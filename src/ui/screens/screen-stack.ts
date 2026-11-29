@@ -1,0 +1,92 @@
+import type { InputAction } from "../input/input";
+import type { Terminal } from "../terminal";
+
+export interface Screen {
+  readonly transparent?: boolean;
+  readonly acceptsText?: boolean;
+  onAction(action: InputAction): void;
+  render(term: Terminal): void;
+  onEnter?(): void;
+  onExit?(): void;
+}
+
+export interface FrameHooks {
+  readonly measure?: () => (() => void) | undefined;
+  readonly drawOverlay?: (term: Terminal) => void;
+}
+
+export class ScreenStack {
+  private readonly screens: Screen[] = [];
+  private framePending = false;
+
+  constructor(
+    private readonly terminal: Terminal,
+    private readonly scheduleFrame: (render: () => void) => void,
+    private readonly hooks?: FrameHooks,
+  ) {
+    terminal.onResize(() => this.requestRender());
+  }
+
+  get wantsText(): boolean {
+    return this.screens.at(-1)?.acceptsText ?? false;
+  }
+
+  push(screen: Screen): void {
+    this.screens.push(screen);
+    screen.onEnter?.();
+    this.requestRender();
+  }
+
+  pop(): void {
+    const screen = this.screens.pop();
+    if (!screen) {
+      return;
+    }
+    screen.onExit?.();
+    this.requestRender();
+  }
+
+  replace(screen: Screen): void {
+    this.screens.pop()?.onExit?.();
+    this.push(screen);
+  }
+
+  reset(screen: Screen): void {
+    while (this.screens.length) {
+      this.screens.pop()?.onExit?.();
+    }
+    this.push(screen);
+  }
+
+  handle(action: InputAction): void {
+    this.screens.at(-1)?.onAction(action);
+    this.requestRender();
+  }
+
+  requestRender(): void {
+    if (this.framePending) {
+      return;
+    }
+
+    this.framePending = true;
+    this.scheduleFrame(() => {
+      this.framePending = false;
+      const done = this.hooks?.measure?.();
+      try {
+        this.terminal.clear();
+
+        let first = this.screens.length - 1;
+        while (first > 0 && this.screens[first]?.transparent) {
+          first -= 1;
+        }
+        for (const screen of this.screens.slice(Math.max(0, first))) {
+          screen.render(this.terminal);
+        }
+        this.hooks?.drawOverlay?.(this.terminal);
+        this.terminal.flush();
+      } finally {
+        done?.();
+      }
+    });
+  }
+}

@@ -1,0 +1,113 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`cycles visible targets and predicts the actual hit chance without advancing the world > first 1`] = `
+" Прицел · клетка (3, 1)
+ Крыса · попадание 75%
+ ↑ ↓ ← → — курсор   T — цель   Enter — выстрел   R — перезарядка   Esc — отмена
+
+
+
+
+
+
+
+                                 .............
+                                 ..·⌖....
+                                 .@..#
+                                 ....s...
+                                 .............
+
+
+
+
+
+
+
+
+ ЗДР ━━━━━━━━━━ 32/32       В руках Пистолет 3/6                Груз 1,07/15 кг
+ Старый склад                                                      F1 — справка"
+`;
+
+exports[`cycles visible targets and predicts the actual hit chance without advancing the world > next 1`] = `
+" Прицел · клетка (4, 3)
+ Поселенец · попадание 72%
+ ↑ ↓ ← → — курсор   T — цель   Enter — выстрел   R — перезарядка   Esc — отмена
+
+
+
+
+
+
+
+                                 .............
+                                 ...r....
+                                 .@·.#
+                                 ...·⌖...
+                                 .............
+
+
+
+
+
+
+
+
+ ЗДР ━━━━━━━━━━ 32/32       В руках Пистолет 3/6                Груз 1,07/15 кг
+ Старый склад                                                      F1 — справка"
+`;
+
+exports[`selects with the mouse, stops the preview at a wall, then clicks to fire > wall 1`] = `
+" Прицел · клетка (8, 2)
+ Преграда на линии огня · Стена
+ ↑ ↓ ← → — курсор   T — цель   Enter — выстрел   R — перезарядка   Esc — отмена
+
+
+
+
+
+
+
+                                 .............
+                                 ........
+                                 .@··×   ⌖
+                                 ........
+                                 .............
+
+
+
+
+
+
+
+
+ ЗДР ━━━━━━━━━━ 32/32       В руках Пистолет 3/6                Груз 1,07/15 кг
+ Старый склад                                                      F1 — справка"
+`;
+
+exports[`selects with the mouse, stops the preview at a wall, then clicks to fire > wall colors 1`] = `
+"80*text/panel
+80*text/panel
+8*text/panel 9*dim/panel 4*text/panel 7*dim/panel 8*text/panel 10*dim/panel 4*text/panel 14*dim/panel 6*text/panel 9*dim/panel text/panel
+80*.
+80*.
+80*.
+80*.
+80*.
+80*.
+80*.
+33*. 13*floor/background 34*.
+33*. 8*floor/background 39*.
+33*. floor/background hero/background 2*dim/selection hero/selection 3*. hero/selection 38*.
+33*. 8*floor/background 39*.
+33*. 13*floor/background 34*.
+80*.
+80*.
+80*.
+80*.
+80*.
+80*.
+80*.
+80*.
+text/panel 3*dim/panel text/panel 10*ok/panel 13*text/panel 7*dim/panel 29*text/panel 4*dim/panel 12*text/panel
+69*text/panel 10*dim/panel text/panel"
+`;

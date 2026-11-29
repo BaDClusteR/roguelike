@@ -1,0 +1,143 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`centers the main menu in a 80 × 25 grid > colors 1`] = `
+"80*.
+80*.
+80*.
+80*.
+80*.
+80*.
+80*.
+80*.
+23*. 2*faint/background 15*text/background 17*faint/background 23*.
+23*. faint/background 32*. faint/background 23*.
+23*. faint/background 32*. faint/background 23*.
+23*. faint/background 2*. hero/selection text/selection 10*hero/selection 16*text/selection 2*. faint/background 23*.
+23*. faint/background 4*. 10*dim/background 18*. faint/background 23*.
+23*. faint/background 4*. 9*dim/background 19*. faint/background 23*.
+23*. faint/background 4*. 9*text/background 19*. faint/background 23*.
+23*. faint/background 32*. faint/background 23*.
+23*. 34*faint/background 23*.
+80*.
+80*.
+80*.
+80*.
+80*.
+80*.
+80*.
+80*."
+`;
+
+exports[`centers the main menu in a 80 × 25 grid 1`] = `
+"
+
+
+
+
+
+
+
+                       ┌─ ТЕКСТОВАЯ RPG ────────────────┐
+                       │                                │
+                       │                                │
+                       │  › Новая игра                  │
+                       │    Продолжить                  │
+                       │    Загрузить                   │
+                       │    Настройки                   │
+                       │                                │
+                       └────────────────────────────────┘
+
+
+
+
+
+
+
+"
+`;
+
+exports[`centers the main menu in a 120 × 40 grid > colors 1`] = `
+"120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+43*. 2*faint/background 15*text/background 17*faint/background 43*.
+43*. faint/background 32*. faint/background 43*.
+43*. faint/background 32*. faint/background 43*.
+43*. faint/background 2*. hero/selection text/selection 10*hero/selection 16*text/selection 2*. faint/background 43*.
+43*. faint/background 4*. 10*dim/background 18*. faint/background 43*.
+43*. faint/background 4*. 9*dim/background 19*. faint/background 43*.
+43*. faint/background 4*. 9*text/background 19*. faint/background 43*.
+43*. faint/background 32*. faint/background 43*.
+43*. 34*faint/background 43*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*."
+`;
+
+exports[`centers the main menu in a 120 × 40 grid 1`] = `
+"
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                           ┌─ ТЕКСТОВАЯ RPG ────────────────┐
+                                           │                                │
+                                           │                                │
+                                           │  › Новая игра                  │
+                                           │    Продолжить                  │
+                                           │    Загрузить                   │
+                                           │    Настройки                   │
+                                           │                                │
+                                           └────────────────────────────────┘
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+"
+`;

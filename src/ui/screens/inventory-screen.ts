@@ -1,0 +1,379 @@
+import type { Translator } from "../../i18n";
+import type { InventoryCommand } from "../../sim/commands/command";
+import type { CommandResult, Game } from "../../sim/game";
+import { carryingCapacity } from "../../sim/rules/combat";
+import { inventoryWeight, itemsOnFloor, itemSlot, itemWeight } from "../../sim/rules/items";
+import type { EquipSlot, ItemId, ItemInstance } from "../../sim/state/items";
+import type { ContentRegistry, ItemTemplate } from "../../sim/templates";
+import type { Terminal } from "../terminal";
+import { drawBar } from "../widgets/bar";
+import type { Rect } from "../widgets/box";
+import { centered, contains, highlightRow, titledFrame } from "../widgets/box";
+import { SelectionList } from "../widgets/selection-list";
+import { field, print, printRight, shortcut, wrapText } from "../widgets/text";
+import { createHelpScreen } from "./help-screen";
+import type { Screen, ScreenStack } from "./screen-stack";
+
+interface ItemScreenOptions {
+  readonly stack: ScreenStack;
+  readonly game: Game;
+  readonly content: ContentRegistry;
+  readonly text: Translator;
+  readonly ground?: boolean;
+  readonly submit: (command: InventoryCommand) => CommandResult;
+}
+
+const LIST_DIVIDER = 47;
+const groups = ["equipped", "melee", "armor", "misc"] as const;
+type ItemGroup = (typeof groups)[number];
+
+interface ItemRow {
+  readonly item: Readonly<ItemInstance>;
+  readonly template: ItemTemplate;
+  readonly slot: EquipSlot | undefined;
+  readonly equipped: boolean;
+  readonly number: number;
+}
+
+type Row = ItemRow | { readonly group: ItemGroup };
+
+export function createInventoryScreen({
+  stack,
+  game,
+  content,
+  text,
+  ground = false,
+  submit,
+}: ItemScreenOptions): Screen {
+  const actor = game.state.core.playerId;
+  const hero = () => game.state.location.entities[actor];
+  const list = new SelectionList([]);
+  let area: Rect = { x: 0, y: 0, width: 0, height: 1 };
+  let selection: ItemId | undefined;
+  let count: number | undefined;
+  let message = "";
+
+  function rows(): Row[] {
+    const player = hero();
+    const items = ground
+      ? player?.position
+        ? itemsOnFloor(game.state.location, player.position)
+        : []
+      : (player?.inventory?.items ?? []);
+    const entries = items.flatMap((item): ItemRow[] => {
+      const template = content.items?.[item.templateId];
+      if (!template) {
+        return [];
+      }
+      const slot = itemSlot(template);
+      const equipped = slot !== undefined && !ground && player?.equipment?.[slot] === item.id;
+      return [{ item, template, slot, equipped, number: 0 }];
+    });
+    if (ground) {
+      return entries.map((entry, index) => ({ ...entry, number: index + 1 }));
+    }
+    const sections: Record<ItemGroup, ItemRow[]> = { equipped: [], melee: [], armor: [], misc: [] };
+    for (const entry of entries) {
+      const kind = entry.template.kind === "ranged" ? "melee" : entry.template.kind;
+      sections[entry.equipped ? "equipped" : kind].push(entry);
+    }
+    let number = 0;
+    return groups.flatMap((group): Row[] =>
+      sections[group].length === 0
+        ? []
+        : [{ group }, ...sections[group].map((row) => ({ ...row, number: ++number }))],
+    );
+  }
+
+  function refreshList() {
+    const current = rows();
+    const previous = current.findIndex((row) => "item" in row && row.item.id === selection);
+    list.replace(
+      current.map((row) => ({ label: "", disabled: "group" in row })),
+      previous < 0 ? list.selected : previous,
+      area.height,
+    );
+    selection = selectedRow(current)?.item.id;
+    return current;
+  }
+
+  function selectedRow(current: readonly Row[]): ItemRow | undefined {
+    const row = current[list.selected];
+    return row && "item" in row ? row : undefined;
+  }
+
+  function execute(command: InventoryCommand): void {
+    const result = submit(command);
+    count = undefined;
+    message = result.ok ? "" : text.t(result.reason);
+  }
+
+  function drawList(term: Terminal, panel: Rect, current: readonly Row[]): void {
+    const { x, y } = panel;
+    print(term, x + 2, y + 1, text.t("ui.inventory.numberHeading"), "dim");
+    print(term, x + 5, y + 1, text.t("ui.inventory.nameHeading"), "dim");
+    printRight(term, x + 38, y + 1, text.t("ui.inventory.countHeading"), "dim");
+    printRight(term, x + 45, y + 1, text.t("ui.inventory.weightHeading"), "dim");
+    print(term, x, y + 2, `├${"─".repeat(LIST_DIVIDER - 1)}┤`, "faint");
+
+    current.slice(list.firstVisible, list.firstVisible + area.height).forEach((row, index) => {
+      const line = area.y + index;
+      if ("group" in row) {
+        print(term, x + 2, line, text.t(`ui.inventory.group.${row.group}`), "dim");
+        return;
+      }
+      const selected = list.firstVisible + index === list.selected;
+      const bg = selected ? "selection" : "background";
+      if (selected) {
+        highlightRow(term, area.x, line, area.width);
+      }
+      print(term, x + 2, line, String(row.number).padStart(2, "0"), "dim", bg, 3);
+      print(
+        term,
+        x + 5,
+        line,
+        text.t(row.template.nameKey),
+        row.template.tone ?? (selected ? "hero" : "text"),
+        bg,
+        row.equipped ? 20 : 28,
+      );
+      if (row.equipped) {
+        print(term, x + 25, line, text.t(`ui.inventory.equipped.${row.slot}`), "dim", bg);
+      }
+      printRight(
+        term,
+        x + 38,
+        line,
+        text.t("ui.inventory.number", { value: row.item.count }),
+        "text",
+        bg,
+      );
+      printRight(
+        term,
+        x + 45,
+        line,
+        text.t("ui.inventory.number", { value: itemWeight(content, row.item) / 1000 }),
+        "text",
+        bg,
+      );
+    });
+    if (list.firstVisible > 0) {
+      term.put(x + 46, area.y, "↑", "dim");
+    }
+    if (list.firstVisible + area.height < current.length) {
+      term.put(x + 46, area.y + area.height - 1, "↓", "dim");
+    }
+  }
+
+  function drawCard(term: Terminal, panel: Rect, selected: ItemRow): void {
+    const { template } = selected;
+    const x = panel.x + LIST_DIVIDER + 2;
+    const y = panel.y;
+    const width = panel.x + panel.width - x - 2;
+    const divider = "─".repeat(width);
+    print(
+      term,
+      x,
+      y + 1,
+      text.t(template.nameKey).toUpperCase(),
+      template.tone ?? "hero",
+      undefined,
+      width,
+    );
+    print(term, x, y + 2, text.t(`ui.inventory.kind.${template.kind}`), "dim");
+    print(term, x, y + 3, divider, "faint");
+    const valueX = x + 17;
+    let line = y + 4;
+    const property = (name: string, value: string) => {
+      field(term, x, line++, valueX, text.t(name), value);
+    };
+    if (template.kind === "melee" || template.kind === "ranged") {
+      const [count, sides] = template.weapon.dice;
+      const hit = template.weapon.hitBonus ?? 0;
+      property("ui.inventory.damage", text.t("ui.inventory.dice", { count, sides }));
+      property(
+        "ui.inventory.hit",
+        text.t("ui.inventory.hitValue", { sign: hit > 0 ? "+" : "", value: hit }),
+      );
+      if (template.kind === "ranged") {
+        const { range, ammo, capacity } = template.weapon;
+        const label = content.items?.[ammo]?.nameKey;
+        property("ui.inventory.range", text.t("ui.inventory.number", { value: range }));
+        if (label) {
+          property("ui.inventory.ammo", text.t(label));
+        }
+        property(
+          "ui.inventory.magazine",
+          text.t("ui.world.magazine", { loaded: selected.item.loaded ?? 0, capacity }),
+        );
+      }
+    } else if (template.kind === "armor") {
+      property(
+        "ui.inventory.protection",
+        text.t("ui.inventory.number", { value: template.protection }),
+      );
+    }
+    property(
+      "ui.inventory.unitWeight",
+      text.t("ui.inventory.kilograms", { value: template.weight / 1000 }),
+    );
+    print(term, x, line++, divider, "faint");
+    wrapText(text.t(template.descriptionKey), width)
+      .slice(0, panel.y + panel.height - 5 - line)
+      .forEach((paragraph, index) => print(term, x, line + 1 + index, paragraph, "text"));
+  }
+
+  function drawControls(
+    term: Terminal,
+    panel: Rect,
+    selected: ItemRow | undefined,
+    multiple: boolean,
+  ): void {
+    const { x, y, height } = panel;
+    const player = hero();
+    if (player) {
+      const weight = inventoryWeight(content, player);
+      const capacity = carryingCapacity(content, player);
+      print(term, x + 2, y + height - 3, text.t("ui.world.load"), "dim");
+      drawBar(term, x + 7, y + height - 3, 20, weight, capacity, "ok");
+      print(
+        term,
+        x + 28,
+        y + height - 3,
+        text.t("ui.world.loadValue", { weight: weight / 1000, capacity: capacity / 1000 }),
+        "text",
+      );
+    }
+    const controls: [string, string][] = [];
+    const row = y + height - 2;
+    let next = x + 2;
+    if (selected && count !== undefined) {
+      const label = text.t("ui.inventory.chooseCount", { count, total: selected.item.count });
+      print(term, next, row, label, "text");
+      next += [...label].length + 3;
+      controls.push(["← →", "ui.inventory.quantity"], ["Enter", "ui.inventory.drop"]);
+    } else if (selected) {
+      if (multiple) {
+        controls.push(["↑ ↓", "ui.inventory.navigate"]);
+      }
+      if (ground || selected.slot) {
+        const key = ground
+          ? "ui.pickup.controls"
+          : selected.equipped
+            ? "ui.inventory.unequip"
+            : "ui.inventory.equip";
+        controls.push(["Enter", key]);
+      }
+      if (!ground) {
+        controls.push(["D", "ui.inventory.drop"]);
+        if (selected.item.count > 1) {
+          controls.push(["S", "ui.inventory.split"]);
+        }
+      }
+    }
+    controls.push(["Esc", count === undefined ? "ui.close" : "ui.inventory.cancelCount"]);
+    for (const [key, label] of controls) {
+      next = shortcut(term, next, row, key, text.t(label)) + 3;
+    }
+  }
+
+  return {
+    onAction(action) {
+      if (action.type === "openHelp") {
+        stack.push(createHelpScreen(stack, text));
+        return;
+      }
+      if (action.type === "cancel" || (!ground && action.type === "openInventory")) {
+        if (count !== undefined) {
+          count = undefined;
+        } else {
+          stack.pop();
+        }
+        return;
+      }
+      const current = refreshList();
+      const selected = selectedRow(current);
+      if (count !== undefined && selected) {
+        if (action.type === "move") {
+          const delta = action.direction === "east" ? 1 : action.direction === "west" ? -1 : 0;
+          count = Math.max(1, Math.min(selected.item.count - 1, count + delta));
+        } else if (action.type === "confirm") {
+          execute({ type: "drop", actor, item: selected.item.id, count });
+        }
+        return;
+      }
+
+      if (action.type === "move") {
+        if (action.direction === "north" || action.direction === "south") {
+          list.move(action.direction === "north" ? -1 : 1, area.height);
+          selection = selectedRow(current)?.item.id;
+        }
+      } else if (
+        action.type === "pointer" &&
+        action.kind !== "leave" &&
+        contains(area, action.cell)
+      ) {
+        if (action.kind === "click") {
+          list.selectRow(action.cell.y - area.y);
+        } else if (action.kind === "wheel") {
+          list.move(action.delta, area.height);
+        }
+        selection = selectedRow(current)?.item.id;
+      } else if (selected) {
+        const { item, slot, equipped } = selected;
+        if (action.type === "confirm") {
+          if (ground) {
+            execute({ type: "pickUp", actor, item: item.id });
+          } else if (slot && equipped) {
+            execute({ type: "unequip", actor, slot });
+          } else if (slot) {
+            execute({ type: "equip", actor, item: item.id, slot });
+          }
+        } else if (action.type === "dropItem" && !ground) {
+          execute({ type: "drop", actor, item: item.id });
+        } else if (action.type === "splitStack" && !ground && item.count > 1) {
+          count = 1;
+          message = "";
+        }
+      }
+    },
+    render(term) {
+      if (term.cols < 80 || term.rows < 15) {
+        return;
+      }
+      const panel = centered(term, Math.min(120, term.cols), Math.min(40, term.rows));
+      const { x, y, width, height } = panel;
+      const seam = x + LIST_DIVIDER;
+      titledFrame(
+        term,
+        panel,
+        text.t(ground ? "ui.pickup.title" : "ui.inventory.title"),
+        ground ? "" : text.t("ui.inventory.form"),
+      );
+      term.put(seam, y, "┬", "faint");
+      for (let row = 1; row < height - 4; row += 1) {
+        term.put(seam, y + row, "│", "faint");
+      }
+      print(
+        term,
+        x,
+        y + height - 4,
+        `├${"─".repeat(LIST_DIVIDER - 1)}┴${"─".repeat(width - LIST_DIVIDER - 2)}┤`,
+        "faint",
+      );
+      area = { x: x + 1, y: y + 3, width: LIST_DIVIDER - 1, height: height - 7 };
+      const current = refreshList();
+      const selected = selectedRow(current);
+      drawList(term, panel, current);
+      if (selected) {
+        drawCard(term, panel, selected);
+      } else {
+        print(term, x + 2, y + 4, text.t(ground ? "ui.pickup.empty" : "ui.inventory.empty"), "dim");
+      }
+      if (message) {
+        print(term, seam + 2, y + height - 5, message, "text", undefined, width - LIST_DIVIDER - 4);
+      }
+      drawControls(term, panel, selected, current.filter((row) => "item" in row).length > 1);
+    },
+  };
+}

@@ -1,0 +1,679 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`chooses among ground items, equips the knife and updates the HUD > ground 1`] = `
+"┌─ НА ПОЛУ ────────────────────────────────────┬───────────────────────────────┐
+│ №  наименование                  кол.     кг │ НОЖ                           │
+├──────────────────────────────────────────────┤ ближнее оружие                │
+│›01 Нож                              1    0,3 │ ───────────────────────────── │
+│ 02 Патрон                           8   0,16 │ Урон             1к6          │
+│                                              │ К попаданию      +10 п. п.    │
+│                                              │ Вес единицы      0,3 кг       │
+│                                              │ ───────────────────────────── │
+│                                              │                               │
+│                                              │ Влезает в карман. На складе   │
+│                                              │ за такой попросят половину    │
+│                                              │ аванса.                       │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+├──────────────────────────────────────────────┴───────────────────────────────┤
+│ Груз ━━━━━━━━━━━━━━━━━━━━ 0/15 кг                                            │
+│ ↑ ↓ — выбор   Enter — поднять   Esc — закрыть                                │
+└──────────────────────────────────────────────────────────────────────────────┘"
+`;
+
+exports[`chooses among ground items, equips the knife and updates the HUD > ground colors 1`] = `
+"2*faint/background 9*text/background 69*faint/background
+faint/background . dim/background 2*. 12*dim/background 18*. 4*dim/background 5*. 2*dim/background . faint/background . 3*hero/background 27*. faint/background
+48*faint/background . 14*dim/background 16*. faint/background
+faint/background hero/selection 2*dim/selection text/selection 3*hero/selection 39*text/selection faint/background . 29*faint/background . faint/background
+faint/background . 2*dim/background . 6*text/background 27*. text/background 3*. 4*text/background . faint/background . 4*dim/background 13*. 3*text/background 10*. faint/background
+faint/background 46*. faint/background . 11*dim/background 6*. 9*text/background 4*. faint/background
+faint/background 46*. faint/background . 11*dim/background 6*. 6*text/background 7*. faint/background
+faint/background 46*. faint/background . 29*faint/background . faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background . 27*text/background 3*. faint/background
+faint/background 46*. faint/background . 26*text/background 4*. faint/background
+faint/background 46*. faint/background . 7*text/background 23*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+80*faint/background
+faint/background . 4*dim/background . 20*faint/background . 7*text/background 44*. faint/background
+faint/background . 3*text/background 8*dim/background 3*. 5*text/background 10*dim/background 3*. 3*text/background 10*dim/background 32*. faint/background
+80*faint/background"
+`;
+
+exports[`chooses among ground items, equips the knife and updates the HUD > selected 1`] = `
+"┌─ ОПИСЬ ГРУЗА ────────────────────────────────┬─────────────────── форма К-2 ─┐
+│ №  наименование                  кол.     кг │ НОЖ                           │
+├──────────────────────────────────────────────┤ ближнее оружие                │
+│ ОРУЖИЕ                                       │ ───────────────────────────── │
+│›01 Нож                              1    0,3 │ Урон             1к6          │
+│                                              │ К попаданию      +10 п. п.    │
+│                                              │ Вес единицы      0,3 кг       │
+│                                              │ ───────────────────────────── │
+│                                              │                               │
+│                                              │ Влезает в карман. На складе   │
+│                                              │ за такой попросят половину    │
+│                                              │ аванса.                       │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+├──────────────────────────────────────────────┴───────────────────────────────┤
+│ Груз ━━━━━━━━━━━━━━━━━━━━ 0,3/15 кг                                          │
+│ Enter — экипировать   D — выбросить   Esc — закрыть                          │
+└──────────────────────────────────────────────────────────────────────────────┘"
+`;
+
+exports[`renders an empty inventory > colors 1`] = `
+"2*faint/background 13*text/background 65*faint/background
+faint/background . dim/background 2*. 12*dim/background 18*. 4*dim/background 5*. 2*dim/background . faint/background 31*. faint/background
+48*faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background . 10*dim/background 35*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+80*faint/background
+faint/background . 4*dim/background . 20*faint/background . 7*text/background 44*. faint/background
+faint/background . 3*text/background 10*dim/background 64*. faint/background
+80*faint/background"
+`;
+
+exports[`renders an empty inventory 1`] = `
+"┌─ ОПИСЬ ГРУЗА ────────────────────────────────┬─────────────────── форма К-2 ─┐
+│ №  наименование                  кол.     кг │                               │
+├──────────────────────────────────────────────┤                               │
+│                                              │                               │
+│ Груза нет.                                   │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+├──────────────────────────────────────────────┴───────────────────────────────┤
+│ Груз ━━━━━━━━━━━━━━━━━━━━ 0/15 кг                                            │
+│ Esc — закрыть                                                                │
+└──────────────────────────────────────────────────────────────────────────────┘"
+`;
+
+exports[`renders groups, columns and a fixed-width inventory list next to an expanding card > narrow 1`] = `
+"┌─ ОПИСЬ ГРУЗА ────────────────────────────────┬─────────────────── форма К-2 ─┐
+│ №  наименование                  кол.     кг │ НОЖ                           │
+├──────────────────────────────────────────────┤ ближнее оружие                │
+│ ОРУЖИЕ                                       │ ───────────────────────────── │
+│›01 Нож                              1    0,3 │ Урон             1к6          │
+│ БРОНЯ                                        │ К попаданию      +10 п. п.    │
+│ 02 Куртка                           1    1,1 │ Вес единицы      0,3 кг       │
+│ ПРОЧЕЕ                                       │ ───────────────────────────── │
+│ 03 Патрон                           1   0,02 │                               │
+│                                              │ Влезает в карман. На складе   │
+│                                              │ за такой попросят половину    │
+│                                              │ аванса.                       │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+│                                              │                               │
+├──────────────────────────────────────────────┴───────────────────────────────┤
+│ Груз ━━━━━━━━━━━━━━━━━━━━ 1,42/15 кг                                         │
+│ ↑ ↓ — выбор   Enter — экипировать   D — выбросить   Esc — закрыть            │
+└──────────────────────────────────────────────────────────────────────────────┘"
+`;
+
+exports[`renders groups, columns and a fixed-width inventory list next to an expanding card > narrow colors 1`] = `
+"2*faint/background 13*text/background 65*faint/background
+faint/background . dim/background 2*. 12*dim/background 18*. 4*dim/background 5*. 2*dim/background . faint/background . 3*hero/background 27*. faint/background
+48*faint/background . 14*dim/background 16*. faint/background
+faint/background . 6*dim/background 39*. faint/background . 29*faint/background . faint/background
+faint/background hero/selection 2*dim/selection text/selection 3*hero/selection 39*text/selection faint/background . 4*dim/background 13*. 3*text/background 10*. faint/background
+faint/background . 5*dim/background 40*. faint/background . 11*dim/background 6*. 9*text/background 4*. faint/background
+faint/background . 2*dim/background . 6*text/background 27*. text/background 4*. 3*text/background . faint/background . 11*dim/background 6*. 6*text/background 7*. faint/background
+faint/background . 6*dim/background 39*. faint/background . 29*faint/background . faint/background
+faint/background . 2*dim/background . 6*text/background 27*. text/background 3*. 4*text/background . faint/background 31*. faint/background
+faint/background 46*. faint/background . 27*text/background 3*. faint/background
+faint/background 46*. faint/background . 26*text/background 4*. faint/background
+faint/background 46*. faint/background . 7*text/background 23*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 31*. faint/background
+80*faint/background
+faint/background . 4*dim/background . 2*ok/background 18*faint/background . 10*text/background 41*. faint/background
+faint/background . 3*text/background 8*dim/background 3*. 5*text/background 14*dim/background 3*. text/background 12*dim/background 3*. 3*text/background 10*dim/background 12*. faint/background
+80*faint/background"
+`;
+
+exports[`renders groups, columns and a fixed-width inventory list next to an expanding card > wide 1`] = `
+"┌─ ОПИСЬ ГРУЗА ────────────────────────────────┬─────────────────────────────────────────────────────────── форма К-2 ─┐
+│ №  наименование                  кол.     кг │ НОЖ                                                                   │
+├──────────────────────────────────────────────┤ ближнее оружие                                                        │
+│ ОРУЖИЕ                                       │ ───────────────────────────────────────────────────────────────────── │
+│›01 Нож                              1    0,3 │ Урон             1к6                                                  │
+│ БРОНЯ                                        │ К попаданию      +10 п. п.                                            │
+│ 02 Куртка                           1    1,1 │ Вес единицы      0,3 кг                                               │
+│ ПРОЧЕЕ                                       │ ───────────────────────────────────────────────────────────────────── │
+│ 03 Патрон                           1   0,02 │                                                                       │
+│                                              │ Влезает в карман. На складе за такой попросят половину аванса.        │
+│                                              │                                                                       │
+│                                              │                                                                       │
+│                                              │                                                                       │
+│                                              │                                                                       │
+│                                              │                                                                       │
+│                                              │                                                                       │
+│                                              │                                                                       │
+│                                              │                                                                       │
+│                                              │                                                                       │
+│                                              │                                                                       │
+│                                              │                                                                       │
+│                                              │                                                                       │
+│                                              │                                                                       │
+│                                              │                                                                       │
+│                                              │                                                                       │
+│                                              │                                                                       │
+│                                              │                                                                       │
+│                                              │                                                                       │
+│                                              │                                                                       │
+│                                              │                                                                       │
+│                                              │                                                                       │
+│                                              │                                                                       │
+│                                              │                                                                       │
+│                                              │                                                                       │
+│                                              │                                                                       │
+│                                              │                                                                       │
+├──────────────────────────────────────────────┴───────────────────────────────────────────────────────────────────────┤
+│ Груз ━━━━━━━━━━━━━━━━━━━━ 1,42/15 кг                                                                                 │
+│ ↑ ↓ — выбор   Enter — экипировать   D — выбросить   Esc — закрыть                                                    │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘"
+`;
+
+exports[`renders groups, columns and a fixed-width inventory list next to an expanding card > wide colors 1`] = `
+"2*faint/background 13*text/background 105*faint/background
+faint/background . dim/background 2*. 12*dim/background 18*. 4*dim/background 5*. 2*dim/background . faint/background . 3*hero/background 67*. faint/background
+48*faint/background . 14*dim/background 56*. faint/background
+faint/background . 6*dim/background 39*. faint/background . 69*faint/background . faint/background
+faint/background hero/selection 2*dim/selection text/selection 3*hero/selection 39*text/selection faint/background . 4*dim/background 13*. 3*text/background 50*. faint/background
+faint/background . 5*dim/background 40*. faint/background . 11*dim/background 6*. 9*text/background 44*. faint/background
+faint/background . 2*dim/background . 6*text/background 27*. text/background 4*. 3*text/background . faint/background . 11*dim/background 6*. 6*text/background 47*. faint/background
+faint/background . 6*dim/background 39*. faint/background . 69*faint/background . faint/background
+faint/background . 2*dim/background . 6*text/background 27*. text/background 3*. 4*text/background . faint/background 71*. faint/background
+faint/background 46*. faint/background . 62*text/background 8*. faint/background
+faint/background 46*. faint/background 71*. faint/background
+faint/background 46*. faint/background 71*. faint/background
+faint/background 46*. faint/background 71*. faint/background
+faint/background 46*. faint/background 71*. faint/background
+faint/background 46*. faint/background 71*. faint/background
+faint/background 46*. faint/background 71*. faint/background
+faint/background 46*. faint/background 71*. faint/background
+faint/background 46*. faint/background 71*. faint/background
+faint/background 46*. faint/background 71*. faint/background
+faint/background 46*. faint/background 71*. faint/background
+faint/background 46*. faint/background 71*. faint/background
+faint/background 46*. faint/background 71*. faint/background
+faint/background 46*. faint/background 71*. faint/background
+faint/background 46*. faint/background 71*. faint/background
+faint/background 46*. faint/background 71*. faint/background
+faint/background 46*. faint/background 71*. faint/background
+faint/background 46*. faint/background 71*. faint/background
+faint/background 46*. faint/background 71*. faint/background
+faint/background 46*. faint/background 71*. faint/background
+faint/background 46*. faint/background 71*. faint/background
+faint/background 46*. faint/background 71*. faint/background
+faint/background 46*. faint/background 71*. faint/background
+faint/background 46*. faint/background 71*. faint/background
+faint/background 46*. faint/background 71*. faint/background
+faint/background 46*. faint/background 71*. faint/background
+faint/background 46*. faint/background 71*. faint/background
+120*faint/background
+faint/background . 4*dim/background . 2*ok/background 18*faint/background . 10*text/background 81*. faint/background
+faint/background . 3*text/background 8*dim/background 3*. 5*text/background 14*dim/background 3*. text/background 12*dim/background 3*. 3*text/background 10*dim/background 52*. faint/background
+120*faint/background"
+`;
+
+exports[`renders help from the binding table and closes it without taking a turn > colors 1`] = `
+"80*.
+2*faint/background 9*text/background 69*faint/background
+faint/background 78*. faint/background
+faint/background . 3*dim/background 74*. faint/background
+faint/background . 31*text/background 9*. 16*dim/background 21*. faint/background
+faint/background . 8*text/background 32*. 14*dim/background 23*. faint/background
+faint/background . text/background 39*. 25*dim/background 12*. faint/background
+faint/background . text/background 39*. 14*dim/background 23*. faint/background
+faint/background . 8*dim/background 69*. faint/background
+faint/background . text/background 39*. 11*dim/background 26*. faint/background
+faint/background . text/background 39*. 19*dim/background 18*. faint/background
+faint/background . 9*text/background 31*. 22*dim/background 15*. faint/background
+faint/background . 4*dim/background 73*. faint/background
+faint/background . text/background 39*. 19*dim/background 18*. faint/background
+faint/background . text/background 39*. 15*dim/background 22*. faint/background
+faint/background . 5*text/background 35*. 34*dim/background 3*. faint/background
+faint/background . text/background 39*. 17*dim/background 20*. faint/background
+faint/background . text/background 39*. 22*dim/background 15*. faint/background
+faint/background . 9*dim/background 68*. faint/background
+faint/background . 4*text/background 36*. 15*dim/background 22*. faint/background
+faint/background . 3*text/background 37*. 16*dim/background 21*. faint/background
+faint/background . 3*text/background 37*. 22*dim/background 15*. faint/background
+faint/background . 3*text/background 10*dim/background 64*. faint/background
+80*faint/background
+80*."
+`;
+
+exports[`renders help from the binding table and closes it without taking a turn 1`] = `
+"
+┌─ СПРАВКА ────────────────────────────────────────────────────────────────────┐
+│                                                                              │
+│ МИР                                                                          │
+│ ↑ 8 → 6 ↓ 2 ← 4 Q 7 E 9 Z 1 C 3         Движение и выбор                     │
+│ Пробел 5                                Пропустить ход                       │
+│ A                                       Указать направление удара            │
+│ L                                       Открыть журнал                       │
+│ СТРЕЛЬБА                                                                     │
+│ F                                       Прицелиться                          │
+│ R                                       Перезарядить оружие                  │
+│ T Shift+T                               Перебрать видимые цели               │
+│ ГРУЗ                                                                         │
+│ I                                       Открыть опись груза                  │
+│ G                                       Поднять предмет                      │
+│ Enter                                   Подтвердить, экипировать или снять   │
+│ D                                       Выбросить предмет                    │
+│ S                                       Выбросить часть стопки               │
+│ ИНТЕРФЕЙС                                                                    │
+│ F1 ?                                    Открыть справку                      │
+│ Esc                                     Отмена или назад                     │
+│ + −                                     Изменить размер шрифта               │
+│ Esc — закрыть                                                                │
+└──────────────────────────────────────────────────────────────────────────────┘
+"
+`;
+
+exports[`renders the start and the next room at 80×25 > next room 1`] = `
+" Вы вошли в локацию «Старый склад».
+
+
+
+
+    #######################         ###############
+   .......................#         #...............
+  #.......................#         #................
+  #.......................#         #................
+  #.......................#         #.................
+  #........#....#.........#         #...............
+  #.......................###########......#......#  .
+  #.......................#...........................
+  #.......................+...............@............
+  #......~................#...........................
+  #......~~...............###########......#......#  .
+  #.......................#         #...............
+  #........#....#.........#         #.................
+  #.......................#         #................
+  #.......................#         #................
+   .......................#         #...............
+    ......................#         #..............
+     #############+########         #........... .
+ ЗДР ━━━━━━━━━━ 32/32       В руках кулаки                         Груз 0/15 кг
+ Старый склад                                                      F1 — справка"
+`;
+
+exports[`renders the start and the next room at 80×25 > next room colors 1`] = `
+"text/panel 34*faint/panel 45*text/panel
+80*text/panel
+80*text/panel
+80*.
+80*.
+4*. 23*memory/background 9*. 9*wall/background 3*memory/background 3*wall/background 29*.
+3*. 24*memory/background 9*. wall/background 7*floor/background 4*memory/background 4*floor/background 28*.
+2*. 25*memory/background 9*. wall/background 7*floor/background 3*memory/background 6*floor/background 27*.
+2*. 25*memory/background 9*. wall/background 7*floor/background 2*memory/background 7*floor/background 27*.
+2*. 25*memory/background 9*. wall/background 7*floor/background memory/background 9*floor/background 26*.
+2*. 25*memory/background 9*. wall/background 6*floor/background 2*memory/background 7*floor/background 28*.
+2*. 29*memory/background 6*wall/background 6*floor/background wall/background 6*floor/background wall/background 2*. floor/background 26*.
+2*. 29*memory/background 23*floor/background 26*.
+2*. 28*memory/background 12*floor/background hero/background 12*floor/background 25*.
+2*. 29*memory/background 23*floor/background 26*.
+2*. 29*memory/background 6*wall/background 6*floor/background wall/background 6*floor/background wall/background 2*. floor/background 26*.
+2*. 25*memory/background 9*. wall/background 6*floor/background 2*memory/background 7*floor/background 28*.
+2*. 25*memory/background 9*. wall/background 7*floor/background memory/background 9*floor/background 26*.
+2*. 25*memory/background 9*. wall/background 7*floor/background 2*memory/background 7*floor/background 27*.
+2*. 25*memory/background 9*. wall/background 7*floor/background 3*memory/background 6*floor/background 27*.
+3*. 24*memory/background 9*. wall/background 7*floor/background 4*memory/background 4*floor/background 28*.
+4*. 23*memory/background 9*. wall/background 8*floor/background 3*memory/background 3*floor/background 29*.
+5*. 22*memory/background 9*. wall/background 8*floor/background 3*memory/background . floor/background 30*.
+text/panel 3*dim/panel text/panel 10*ok/panel 13*text/panel 7*dim/panel 32*text/panel 4*dim/panel 9*text/panel
+69*text/panel 10*dim/panel text/panel"
+`;
+
+exports[`renders the start and the next room at 80×25 > start 1`] = `
+" Вы вошли в локацию «Старый склад».
+
+
+
+
+    #####  ##########
+   ......  ..........
+  #....... ........   .
+  #.......  ......  ...
+  #........ .....  .....
+  #........#....#.......
+  #.........)...........
+  #..........[%.........
+  #.........@..|=).......
+  #......~..............
+  #......~~.............
+  #.....................
+  #........#....#.......
+  #........ ..... .....
+  #.......  ...... ....
+   .......  ....... ..
+    ...... .........
+     ##### #######+#
+ ЗДР ━━━━━━━━━━ 32/32       В руках кулаки                         Груз 0/15 кг
+ Старый склад                                                      F1 — справка"
+`;
+
+exports[`renders the start and the next room at 80×25 > start colors 1`] = `
+"80*text/panel
+80*text/panel
+80*text/panel
+80*.
+80*.
+4*. 5*wall/background 2*. 10*wall/background 59*.
+3*. 6*floor/background 2*. 10*floor/background 59*.
+2*. wall/background 7*floor/background . 8*floor/background 3*. floor/background 57*.
+2*. wall/background 7*floor/background 2*. 6*floor/background 2*. 3*floor/background 57*.
+2*. wall/background 8*floor/background . 5*floor/background 2*. 5*floor/background 56*.
+2*. wall/background 8*floor/background wall/background 4*floor/background wall/background 7*floor/background 56*.
+2*. wall/background 9*floor/background item/background 11*floor/background 56*.
+2*. wall/background 10*floor/background 2*item/background 9*floor/background 56*.
+2*. wall/background 9*floor/background hero/background 2*floor/background metal/background item/background metal/background 7*floor/background 55*.
+2*. wall/background 6*floor/background dim/background 14*floor/background 56*.
+2*. wall/background 6*floor/background 2*dim/background 13*floor/background 56*.
+2*. wall/background 21*floor/background 56*.
+2*. wall/background 8*floor/background wall/background 4*floor/background wall/background 7*floor/background 56*.
+2*. wall/background 8*floor/background . 5*floor/background . 5*floor/background 57*.
+2*. wall/background 7*floor/background 2*. 6*floor/background . 4*floor/background 57*.
+3*. 7*floor/background 2*. 7*floor/background . 2*floor/background 58*.
+4*. 6*floor/background . 9*floor/background 60*.
+5*. 5*wall/background . 7*wall/background door/background wall/background 60*.
+text/panel 3*dim/panel text/panel 10*ok/panel 13*text/panel 7*dim/panel 32*text/panel 4*dim/panel 9*text/panel
+69*text/panel 10*dim/panel text/panel"
+`;
+
+exports[`renders the start and the next room at 120×40 > next room 1`] = `
+" Вы вошли в локацию «Старый склад».
+
+
+
+
+    #######################         ###############
+   .......................#         #...............
+  #.......................#         #................
+  #.......................#         #................
+  #.......................#         #.................
+  #........#....#.........#         #...............
+  #.......................###########......#......#  .
+  #.......................#...........................
+  #.......................+...............@............
+  #......~................#...........................
+  #......~~...............###########......#......#  .
+  #.......................#         #...............
+  #........#....#.........#         #.................
+  #.......................#         #................
+  #.......................#         #................
+   .......................#         #...............
+    ......................#         #..............
+     #############+########         #........... .
+                 ...                ############
+                 ...
+                  .
+
+
+
+
+
+
+
+
+
+
+
+
+ ЗДР ━━━━━━━━━━ 32/32       В руках кулаки                                                                 Груз 0/15 кг
+ Старый склад                                                                                              F1 — справка"
+`;
+
+exports[`renders the start and the next room at 120×40 > next room colors 1`] = `
+"text/panel 34*faint/panel 85*text/panel
+120*text/panel
+120*text/panel
+120*.
+120*.
+4*. 23*memory/background 9*. 9*wall/background 3*memory/background 3*wall/background 69*.
+3*. 24*memory/background 9*. wall/background 7*floor/background 4*memory/background 4*floor/background 68*.
+2*. 25*memory/background 9*. wall/background 7*floor/background 3*memory/background 6*floor/background 67*.
+2*. 25*memory/background 9*. wall/background 7*floor/background 2*memory/background 7*floor/background 67*.
+2*. 25*memory/background 9*. wall/background 7*floor/background memory/background 9*floor/background 66*.
+2*. 25*memory/background 9*. wall/background 6*floor/background 2*memory/background 7*floor/background 68*.
+2*. 29*memory/background 6*wall/background 6*floor/background wall/background 6*floor/background wall/background 2*. floor/background 66*.
+2*. 29*memory/background 23*floor/background 66*.
+2*. 28*memory/background 12*floor/background hero/background 12*floor/background 65*.
+2*. 29*memory/background 23*floor/background 66*.
+2*. 29*memory/background 6*wall/background 6*floor/background wall/background 6*floor/background wall/background 2*. floor/background 66*.
+2*. 25*memory/background 9*. wall/background 6*floor/background 2*memory/background 7*floor/background 68*.
+2*. 25*memory/background 9*. wall/background 7*floor/background memory/background 9*floor/background 66*.
+2*. 25*memory/background 9*. wall/background 7*floor/background 2*memory/background 7*floor/background 67*.
+2*. 25*memory/background 9*. wall/background 7*floor/background 3*memory/background 6*floor/background 67*.
+3*. 24*memory/background 9*. wall/background 7*floor/background 4*memory/background 4*floor/background 68*.
+4*. 23*memory/background 9*. wall/background 8*floor/background 3*memory/background 3*floor/background 69*.
+5*. 22*memory/background 9*. wall/background 8*floor/background 3*memory/background . floor/background 70*.
+17*. 3*memory/background 16*. 9*wall/background 3*memory/background 72*.
+17*. 3*memory/background 100*.
+18*. memory/background 101*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+text/panel 3*dim/panel text/panel 10*ok/panel 13*text/panel 7*dim/panel 72*text/panel 4*dim/panel 9*text/panel
+109*text/panel 10*dim/panel text/panel"
+`;
+
+exports[`renders the start and the next room at 120×40 > start 1`] = `
+" Вы вошли в локацию «Старый склад».
+
+
+
+
+    #####  ##########
+   ......  ..........
+  #....... ........   .
+  #.......  ......  ...
+  #........ .....  .....
+  #........#....#.......
+  #.........)...........
+  #..........[%.........
+  #.........@..|=).......
+  #......~..............
+  #......~~.............
+  #.....................
+  #........#....#.......
+  #........ ..... .....
+  #.......  ...... ....
+   .......  ....... ..
+    ...... .........
+     ##### #######+#
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ ЗДР ━━━━━━━━━━ 32/32       В руках кулаки                                                                 Груз 0/15 кг
+ Старый склад                                                                                              F1 — справка"
+`;
+
+exports[`renders the start and the next room at 120×40 > start colors 1`] = `
+"120*text/panel
+120*text/panel
+120*text/panel
+120*.
+120*.
+4*. 5*wall/background 2*. 10*wall/background 99*.
+3*. 6*floor/background 2*. 10*floor/background 99*.
+2*. wall/background 7*floor/background . 8*floor/background 3*. floor/background 97*.
+2*. wall/background 7*floor/background 2*. 6*floor/background 2*. 3*floor/background 97*.
+2*. wall/background 8*floor/background . 5*floor/background 2*. 5*floor/background 96*.
+2*. wall/background 8*floor/background wall/background 4*floor/background wall/background 7*floor/background 96*.
+2*. wall/background 9*floor/background item/background 11*floor/background 96*.
+2*. wall/background 10*floor/background 2*item/background 9*floor/background 96*.
+2*. wall/background 9*floor/background hero/background 2*floor/background metal/background item/background metal/background 7*floor/background 95*.
+2*. wall/background 6*floor/background dim/background 14*floor/background 96*.
+2*. wall/background 6*floor/background 2*dim/background 13*floor/background 96*.
+2*. wall/background 21*floor/background 96*.
+2*. wall/background 8*floor/background wall/background 4*floor/background wall/background 7*floor/background 96*.
+2*. wall/background 8*floor/background . 5*floor/background . 5*floor/background 97*.
+2*. wall/background 7*floor/background 2*. 6*floor/background . 4*floor/background 97*.
+3*. 7*floor/background 2*. 7*floor/background . 2*floor/background 98*.
+4*. 6*floor/background . 9*floor/background 100*.
+5*. 5*wall/background . 7*wall/background door/background wall/background 100*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+120*.
+text/panel 3*dim/panel text/panel 10*ok/panel 13*text/panel 7*dim/panel 72*text/panel 4*dim/panel 9*text/panel
+109*text/panel 10*dim/panel text/panel"
+`;
+
+exports[`scrolls to a selected item without changing game time > colors 1`] = `
+"2*faint/background 13*text/background 65*faint/background
+faint/background . dim/background 2*. 12*dim/background 18*. 4*dim/background 5*. 2*dim/background . faint/background . 6*hero/background 24*. faint/background
+48*faint/background . 5*dim/background 25*. faint/background
+faint/background . 2*dim/background . 3*text/background 30*. text/background 4*. 3*text/background dim/background faint/background . 29*faint/background . faint/background
+faint/background . 2*dim/background . 3*text/background 30*. text/background 4*. 3*text/background . faint/background . 6*dim/background 11*. text/background 12*. faint/background
+faint/background . 2*dim/background . 3*text/background 30*. text/background 4*. 3*text/background . faint/background . 11*dim/background 6*. 6*text/background 7*. faint/background
+faint/background . 2*dim/background . 3*text/background 30*. text/background 4*. 3*text/background . faint/background . 29*faint/background . faint/background
+faint/background . 2*dim/background . 3*text/background 30*. text/background 4*. 3*text/background . faint/background 31*. faint/background
+faint/background . 2*dim/background . 3*text/background 30*. text/background 4*. 3*text/background . faint/background . 27*text/background 3*. faint/background
+faint/background . 2*dim/background . 3*text/background 30*. text/background 4*. 3*text/background . faint/background . 24*text/background 6*. faint/background
+faint/background . 2*dim/background . 3*text/background 30*. text/background 4*. 3*text/background . faint/background . 24*text/background 6*. faint/background
+faint/background . 2*dim/background . 3*text/background 30*. text/background 4*. 3*text/background . faint/background 31*. faint/background
+faint/background . 2*dim/background . 3*text/background 30*. text/background 4*. 3*text/background . faint/background 31*. faint/background
+faint/background . 2*dim/background . 3*text/background 30*. text/background 4*. 3*text/background . faint/background 31*. faint/background
+faint/background . 2*dim/background . 3*text/background 30*. text/background 4*. 3*text/background . faint/background 31*. faint/background
+faint/background . 2*dim/background . 3*text/background 30*. text/background 4*. 3*text/background . faint/background 31*. faint/background
+faint/background . 2*dim/background . 3*text/background 30*. text/background 4*. 3*text/background . faint/background 31*. faint/background
+faint/background . 2*dim/background . 3*text/background 30*. text/background 4*. 3*text/background . faint/background 31*. faint/background
+faint/background . 2*dim/background . 3*text/background 30*. text/background 4*. 3*text/background . faint/background 31*. faint/background
+faint/background . 5*dim/background 40*. faint/background 31*. faint/background
+faint/background hero/selection 2*dim/selection text/selection 6*hero/selection 36*text/selection faint/background 31*. faint/background
+80*faint/background
+faint/background . 4*dim/background . 10*ok/background 10*faint/background . 9*text/background 42*. faint/background
+faint/background . 3*text/background 8*dim/background 3*. 5*text/background 14*dim/background 3*. text/background 12*dim/background 3*. 3*text/background 10*dim/background 12*. faint/background
+80*faint/background"
+`;
+
+exports[`scrolls to a selected item without changing game time 1`] = `
+"┌─ ОПИСЬ ГРУЗА ────────────────────────────────┬─────────────────── форма К-2 ─┐
+│ №  наименование                  кол.     кг │ КУРТКА                        │
+├──────────────────────────────────────────────┤ броня                         │
+│ 07 Нож                              1    0,3↑│ ───────────────────────────── │
+│ 08 Нож                              1    0,3 │ Защита           2            │
+│ 09 Нож                              1    0,3 │ Вес единицы      1,1 кг       │
+│ 10 Нож                              1    0,3 │ ───────────────────────────── │
+│ 11 Нож                              1    0,3 │                               │
+│ 12 Нож                              1    0,3 │ Плотная ткань, крепкие швы.   │
+│ 13 Нож                              1    0,3 │ Моя прежняя после первой      │
+│ 14 Нож                              1    0,3 │ доставки выглядела хуже.      │
+│ 15 Нож                              1    0,3 │                               │
+│ 16 Нож                              1    0,3 │                               │
+│ 17 Нож                              1    0,3 │                               │
+│ 18 Нож                              1    0,3 │                               │
+│ 19 Нож                              1    0,3 │                               │
+│ 20 Нож                              1    0,3 │                               │
+│ 21 Нож                              1    0,3 │                               │
+│ 22 Нож                              1    0,3 │                               │
+│ БРОНЯ                                        │                               │
+│›23 Куртка                           1    1,1 │                               │
+├──────────────────────────────────────────────┴───────────────────────────────┤
+│ Груз ━━━━━━━━━━━━━━━━━━━━ 7,7/15 кг                                          │
+│ ↑ ↓ — выбор   Enter — экипировать   D — выбросить   Esc — закрыть            │
+└──────────────────────────────────────────────────────────────────────────────┘"
+`;

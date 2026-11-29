@@ -1,0 +1,193 @@
+const cases = ["nom", "gen", "dat", "acc", "ins", "prep"] as const;
+export type GramCase = (typeof cases)[number];
+export type Gender = "masculine" | "feminine" | "neuter";
+
+export interface Noun {
+  readonly kind: "noun";
+  readonly forms: Readonly<Record<GramCase, string>>;
+  readonly gender: Gender;
+  readonly animate: boolean;
+}
+
+export const PLAYER = { kind: "player" } as const;
+
+type Param =
+  | string
+  | number
+  | boolean
+  | Noun
+  | typeof PLAYER
+  | { readonly kind: "nounKey"; readonly key: string };
+type Params = Readonly<Record<string, Param>>;
+
+export type Tone = "hostile" | "danger" | "item" | "psi" | "tech";
+
+export interface TextPart {
+  readonly text: string;
+  readonly tone?: Tone;
+}
+
+type Pattern =
+  | string
+  | {
+      readonly text: string;
+      readonly tones: Readonly<Partial<Record<string, Tone>>>;
+    };
+
+export type Message =
+  | Pattern
+  | {
+      readonly kind: "plural";
+      readonly count: string;
+      readonly forms: Readonly<Partial<Record<Intl.LDMLPluralRule, Pattern>>> & {
+        readonly other: Pattern;
+      };
+    }
+  | {
+      readonly kind: "playerVariant";
+      readonly actor: string;
+      readonly target: string;
+      readonly playerActor: Pattern;
+      readonly playerTarget: Pattern;
+      readonly other: Pattern;
+    };
+
+export type Catalog = Readonly<Record<string, Message>>;
+
+export interface Lexicon {
+  readonly nouns?: Readonly<Record<string, Noun>>;
+  readonly verbs?: Readonly<Record<string, Readonly<Record<Gender | "plural", string>>>>;
+}
+
+export interface Translator {
+  has(key: string): boolean;
+  t(key: string, params?: Params): string;
+  parts(key: string, params?: Params): readonly TextPart[];
+}
+
+const genderIndex: Readonly<Record<Gender, number>> = { masculine: 0, feminine: 1, neuter: 2 };
+
+function isCase(format: string): format is GramCase {
+  return cases.some((name) => name === format);
+}
+
+function isPlayer(value: Param | undefined): boolean {
+  return typeof value === "object" && value.kind === "player";
+}
+
+export function createTranslator(
+  locale: string,
+  catalog: Catalog,
+  { nouns = {}, verbs = {} }: Lexicon = {},
+): Translator {
+  const plurals = new Intl.PluralRules(locale);
+  const numbers = new Intl.NumberFormat(locale);
+  const messageAt = (key: string) => (Object.hasOwn(catalog, key) ? catalog[key] : undefined);
+  const nounAt = (key: string) => (Object.hasOwn(nouns, key) ? nouns[key] : undefined);
+
+  function asNoun(value: Param | undefined): Noun | undefined {
+    if (typeof value === "object") {
+      if (value.kind === "nounKey") {
+        return nounAt(value.key);
+      }
+      if (value.kind === "noun") {
+        return value;
+      }
+    }
+  }
+
+  function select(message: Message, params: Params): Pattern {
+    if (typeof message === "string" || !("kind" in message)) {
+      return message;
+    }
+    switch (message.kind) {
+      case "plural": {
+        const count = params[message.count];
+        const form = typeof count === "number" ? plurals.select(count) : "other";
+        return message.forms[form] ?? message.forms.other;
+      }
+      case "playerVariant": {
+        if (isPlayer(params[message.actor])) {
+          return message.playerActor;
+        }
+        if (isPlayer(params[message.target])) {
+          return message.playerTarget;
+        }
+        return message.other;
+      }
+    }
+  }
+
+  function interpolate(token: string, name: string, format: string, params: Params): string {
+    const value = Object.hasOwn(params, name) ? params[name] : undefined;
+    const noun = asNoun(value);
+    if (noun) {
+      if (format.startsWith("gender|")) {
+        return format.slice(7).split("|")[genderIndex[noun.gender]] ?? token;
+      }
+      const nounCase = format || "nom";
+      if (isCase(nounCase)) {
+        return noun.forms[nounCase];
+      }
+    }
+    if (typeof value === "object" && value.kind === "nounKey" && !noun) {
+      return value.key;
+    }
+    if (typeof value === "string" && format === "key") {
+      const reference = messageAt(value);
+      if (typeof reference === "string") {
+        return reference;
+      }
+      return nounAt(value)?.forms.nom ?? value;
+    }
+    if (typeof value === "string" && format.startsWith("agree|")) {
+      const subject = params[format.slice(6)];
+      const form = isPlayer(subject) ? "plural" : asNoun(subject)?.gender;
+      const verb = Object.hasOwn(verbs, value) ? verbs[value] : undefined;
+      return form ? (verb?.[form] ?? value) : value;
+    }
+    if (
+      !format &&
+      (typeof value === "number" || typeof value === "boolean" || typeof value === "string")
+    ) {
+      return typeof value === "number" ? numbers.format(value) : String(value);
+    }
+    return token;
+  }
+
+  function parts(key: string, params: Params = {}): readonly TextPart[] {
+    const message = messageAt(key);
+    if (message === undefined) {
+      return [{ text: nounAt(key)?.forms.nom ?? key }];
+    }
+    const pattern = select(message, params);
+    const { text, tones } =
+      typeof pattern === "string" ? { text: pattern, tones: undefined } : pattern;
+    const segments: TextPart[] = [];
+    let offset = 0;
+    for (const match of text.matchAll(/\{([\w]+)(?::([^{}]+))?\}/g)) {
+      const { 0: token, 1: name = "", 2: format = "", index } = match;
+      if (index > offset) {
+        segments.push({ text: text.slice(offset, index) });
+      }
+      const value = interpolate(token, name, format, params);
+      const tone = tones?.[name];
+      segments.push(tone ? { text: value, tone } : { text: value });
+      offset = index + token.length;
+    }
+    if (offset < text.length) {
+      segments.push({ text: text.slice(offset) });
+    }
+    return segments;
+  }
+
+  return {
+    has: (key) => messageAt(key) !== undefined || nounAt(key) !== undefined,
+    parts,
+    t(key, params) {
+      return parts(key, params)
+        .map((part) => part.text)
+        .join("");
+    },
+  };
+}

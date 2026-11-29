@@ -1,0 +1,213 @@
+import type { Lexicon } from "../../i18n";
+
+type Noun = NonNullable<Lexicon["nouns"]>[string];
+
+function itemNoun(
+  gender: Noun["gender"],
+  ...[nom, gen, dat, acc, ins, prep]: [string, string, string, string, string, string]
+): Noun {
+  return { kind: "noun", gender, animate: false, forms: { nom, gen, dat, acc, ins, prep } };
+}
+
+export const ruLexicon = {
+  nouns: {
+    "item.knife.name": itemNoun("masculine", "Нож", "ножа", "ножу", "нож", "ножом", "ноже"),
+    "item.pipe.name": itemNoun(
+      "masculine",
+      "Обломок трубы",
+      "обломка трубы",
+      "обломку трубы",
+      "обломок трубы",
+      "обломком трубы",
+      "обломке трубы",
+    ),
+    "item.jacket.name": itemNoun(
+      "feminine",
+      "Куртка",
+      "куртки",
+      "куртке",
+      "куртку",
+      "курткой",
+      "куртке",
+    ),
+    "item.cannedFood.name": itemNoun(
+      "feminine",
+      "Банка консервов",
+      "банки консервов",
+      "банке консервов",
+      "банку консервов",
+      "банкой консервов",
+      "банке консервов",
+    ),
+    "item.ammo.name": itemNoun(
+      "masculine",
+      "Патрон",
+      "патрона",
+      "патрону",
+      "патрон",
+      "патроном",
+      "патроне",
+    ),
+    "item.shell.name": itemNoun(
+      "masculine",
+      "Дробовой патрон",
+      "дробового патрона",
+      "дробовому патрону",
+      "дробовой патрон",
+      "дробовым патроном",
+      "дробовом патроне",
+    ),
+    "item.pistol.name": itemNoun(
+      "masculine",
+      "Пистолет",
+      "пистолета",
+      "пистолету",
+      "пистолет",
+      "пистолетом",
+      "пистолете",
+    ),
+    "item.sawnOff.name": itemNoun(
+      "masculine",
+      "Обрез",
+      "обреза",
+      "обрезу",
+      "обрез",
+      "обрезом",
+      "обрезе",
+    ),
+    "creature.banditShooter.name": {
+      kind: "noun",
+      gender: "masculine",
+      animate: true,
+      forms: {
+        nom: "Бандит-стрелок",
+        gen: "бандита-стрелка",
+        dat: "бандиту-стрелку",
+        acc: "бандита-стрелка",
+        ins: "бандитом-стрелком",
+        prep: "бандите-стрелке",
+      },
+    },
+    "creature.cyborg.name": {
+      kind: "noun",
+      gender: "masculine",
+      animate: true,
+      forms: {
+        nom: "Киборг",
+        gen: "киборга",
+        dat: "киборгу",
+        acc: "киборга",
+        ins: "киборгом",
+        prep: "киборге",
+      },
+    },
+    "creature.unknown.name": {
+      kind: "noun",
+      gender: "neuter",
+      animate: true,
+      forms: {
+        nom: "Существо",
+        gen: "существа",
+        dat: "существу",
+        acc: "существо",
+        ins: "существом",
+        prep: "существе",
+      },
+    },
+    "creature.courier.name": {
+      kind: "noun",
+      gender: "masculine",
+      animate: true,
+      forms: {
+        nom: "Курьер",
+        gen: "курьера",
+        dat: "курьеру",
+        acc: "курьера",
+        ins: "курьером",
+        prep: "курьере",
+      },
+    },
+    "creature.rat.name": {
+      kind: "noun",
+      gender: "feminine",
+      animate: true,
+      forms: {
+        nom: "Крыса",
+        gen: "крысы",
+        dat: "крысе",
+        acc: "крысу",
+        ins: "крысой",
+        prep: "крысе",
+      },
+    },
+    "creature.cat.name": {
+      kind: "noun",
+      gender: "feminine",
+      animate: true,
+      forms: {
+        nom: "Дикая кошка",
+        gen: "дикой кошки",
+        dat: "дикой кошке",
+        acc: "дикую кошку",
+        ins: "дикой кошкой",
+        prep: "дикой кошке",
+      },
+    },
+    "creature.bandit.name": {
+      kind: "noun",
+      gender: "masculine",
+      animate: true,
+      forms: {
+        nom: "Бандит",
+        gen: "бандита",
+        dat: "бандиту",
+        acc: "бандита",
+        ins: "бандитом",
+        prep: "бандите",
+      },
+    },
+    "creature.mutant.name": {
+      kind: "noun",
+      gender: "masculine",
+      animate: true,
+      forms: {
+        nom: "Мутант",
+        gen: "мутанта",
+        dat: "мутанту",
+        acc: "мутанта",
+        ins: "мутантом",
+        prep: "мутанте",
+      },
+    },
+    "creature.settler.name": {
+      kind: "noun",
+      gender: "masculine",
+      animate: true,
+      forms: {
+        nom: "Поселенец",
+        gen: "поселенца",
+        dat: "поселенцу",
+        acc: "поселенца",
+        ins: "поселенцем",
+        prep: "поселенце",
+      },
+    },
+  },
+  verbs: {
+    "verb.shoot": {
+      masculine: "подстрелил",
+      feminine: "подстрелила",
+      neuter: "подстрелило",
+      plural: "подстрелили",
+    },
+    "verb.stab": { masculine: "пырнул", feminine: "пырнула", neuter: "пырнуло", plural: "пырнули" },
+    "verb.hit": { masculine: "ударил", feminine: "ударила", neuter: "ударило", plural: "ударили" },
+    "verb.bite": { masculine: "укусил", feminine: "укусила", neuter: "укусило", plural: "укусили" },
+    "verb.scratch": {
+      masculine: "поцарапал",
+      feminine: "поцарапала",
+      neuter: "поцарапало",
+      plural: "поцарапали",
+    },
+  },
+} satisfies Lexicon;

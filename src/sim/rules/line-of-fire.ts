@@ -1,0 +1,37 @@
+import type { Point } from "../core/geometry";
+import { bresenhamLine } from "../core/geometry";
+import type { EntityId } from "../core/ids";
+import type { DeepReadonly } from "../state/readonly";
+import type { LocationState } from "../state/state";
+import type { ContentRegistry } from "../templates";
+import { tileAt } from "./terrain";
+
+export type ShotImpact =
+  | { readonly kind: "cell" | "terrain"; readonly position: Point }
+  | { readonly kind: "actor"; readonly position: Point; readonly target: EntityId };
+
+export interface LineOfFire {
+  readonly trajectory: readonly Point[];
+  readonly impact: ShotImpact;
+}
+
+export function lineOfFire(
+  content: ContentRegistry,
+  location: DeepReadonly<Pick<LocationState, "width" | "height" | "tiles">>,
+  actorAt: (point: Point) => EntityId | undefined,
+  from: Point,
+  to: Point,
+): LineOfFire {
+  const trajectory: Point[] = [];
+  for (const point of bresenhamLine(from, to).slice(1)) {
+    trajectory.push(point);
+    if (!tileAt(content, location, point)?.transparent) {
+      return { trajectory, impact: { kind: "terrain", position: point } };
+    }
+    const target = actorAt(point);
+    if (target !== undefined) {
+      return { trajectory, impact: { kind: "actor", position: point, target } };
+    }
+  }
+  return { trajectory, impact: { kind: "cell", position: { ...to } } };
+}
