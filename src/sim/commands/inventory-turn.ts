@@ -1,4 +1,5 @@
 import type { GameEvent } from "../events/event";
+import { canGrip } from "../rules/wounds";
 import { carryingCapacity } from "../rules/combat";
 import {
   inventoryWeight,
@@ -97,6 +98,12 @@ export function executeInventory(
       if (!template || itemSlot(template) !== command.slot) {
         return { ok: false, reason: "command.wrongSlot" };
       }
+      if (
+        (template.kind === "ranged" || template.kind === "melee") &&
+        !canGrip(content, actor, template.weapon)
+      ) {
+        return { ok: false, reason: "command.cannotGrip" };
+      }
       if (equipment?.[command.slot] === item.id) {
         return { ok: false, reason: "command.alreadyEquipped" };
       }
@@ -110,6 +117,54 @@ export function executeInventory(
       }
       delete equipment[command.slot];
       return finish("itemUnequipped", equipped);
+    }
+    case "unload": {
+      const gun = command.item === undefined ? slotItem(actor, "hand") : item;
+      if (!gun) {
+        return {
+          ok: false,
+          reason: command.item === undefined ? "command.noRangedWeapon" : "command.noItem",
+        };
+      }
+      const template = content.items?.[gun.templateId];
+      if (template?.kind !== "ranged") {
+        return {
+          ok: false,
+          reason: command.item === undefined ? "command.noRangedWeapon" : "command.notRangedItem",
+        };
+      }
+      const count = gun.loaded ?? 0;
+      if (count === 0) {
+        return { ok: false, reason: "command.emptyMagazine" };
+      }
+      const ammo = template.weapon.ammo;
+      const reserve = items.find((entry) => entry.templateId === ammo);
+      if (reserve) {
+        if (!Number.isSafeInteger(reserve.count + count)) {
+          return { ok: false, reason: "command.invalidCount" };
+        }
+        reserve.count += count;
+      } else {
+        if (!Number.isSafeInteger(state.core.nextId + 1)) {
+          return { ok: false, reason: "command.idExhausted" };
+        }
+        items.push({ id: state.core.nextId++, templateId: ammo, count });
+      }
+      gun.loaded = 0;
+      return {
+        ok: true,
+        events: [
+          {
+            type: "weaponUnloaded",
+            actor: actor.id,
+            at: state.core.time,
+            owner: combatant(actor, position),
+            item: gun.templateId,
+            count,
+            loaded: 0,
+          },
+        ],
+      };
     }
   }
 }

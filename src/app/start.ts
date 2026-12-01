@@ -1,23 +1,33 @@
+import { upgradeDepotSave } from "./upgrade-depot-save";
 import { depotContent } from "../content/depot";
+import { roomPaletteAt } from "../content/room-palettes";
 import { createTranslator } from "../i18n";
 import { ruLexicon } from "../locale/ru/lexicon";
 import { ruMessages } from "../locale/ru/messages";
 import { BrowserInput } from "../platform/browser/browser-input";
 import { CanvasTerminal } from "../platform/browser/canvas-terminal";
 import { browserSettingStorage } from "../platform/browser/setting-storage";
+import { createIndexedSaveStorage } from "../platform/browser/indexed-save-storage";
+import { downloadSave, selectSaveFile } from "../platform/browser/save-files";
 import type { Game } from "../sim/game";
+import { loadGame } from "../sim/game";
+import type { SaveHeader, SaveKind } from "../sim/save/types";
 import { createFontSettings, FONT_SIZE } from "../ui/font-settings";
 import { resolveKey } from "../ui/input/bindings";
-import { createMainMenu } from "../ui/screens/menus";
+import { createMainMenu, createPauseMenu } from "../ui/screens/menus";
+import { createSavesScreen } from "../ui/screens/saves-screen";
 import { ScreenStack } from "../ui/screens/screen-stack";
 import type { WorldScreen } from "../ui/screens/world-screen";
 import { createWorldScreen } from "../ui/screens/world-screen";
 import { MIN_COLUMNS, MIN_ROWS } from "../ui/terminal";
 import type { Theme } from "../ui/theme";
-import { coldLightTheme } from "../ui/theme";
+import { coldLightTheme, dustAndAmberTheme } from "../ui/theme";
 import { loadDevWhenEnabled } from "./dev-flag";
 import type { attachDevMode } from "./dev-mode";
 import { createDepotGame } from "./new-game";
+import { createThemeTransition } from "./theme-transition";
+import { SaveFailure, SaveService } from "./save-service";
+import { print } from "../ui/widgets/text";
 
 export async function start(
   canvas: HTMLCanvasElement,
@@ -39,6 +49,21 @@ export async function start(
     minFontSize: FONT_SIZE.min,
     smallWindowMessage: text.t("ui.smallWindow"),
   });
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const transitionTo = createThemeTransition(
+    theme,
+    {
+      now: () => performance.now(),
+      frame: (draw) => requestAnimationFrame(draw),
+      reducedMotion: () => reducedMotion.matches,
+    },
+    (palette) => {
+      terminal.setTheme(palette);
+      terminal.flush();
+      canvas.style.backgroundColor = palette.background;
+      canvas.style.color = palette.dim;
+    },
+  );
   const font = createFontSettings(browserSettingStorage, (size) => terminal.setFontSize(size));
   const devModule = await loadDevWhenEnabled(
     import.meta.env.DEV,
@@ -46,48 +71,221 @@ export async function start(
     () => import("./dev-mode"),
   );
   let currentWorld: WorldScreen | undefined;
-  const screens = new ScreenStack(
-    terminal,
-    (render) => requestAnimationFrame(render),
-    devModule
-      ? {
-          measure: () => dev?.profiler.start("ui.render"),
-          drawOverlay: (term) => dev?.renderOverlay(term),
-        }
-      : undefined,
+  let currentGame: Game | undefined;
+  let latest: SaveHeader | undefined;
+  let feedback: string | undefined;
+  const randomId = () => crypto.randomUUID();
+  const saves = new SaveService(
+    createIndexedSaveStorage(),
+    depotContent,
+    randomId,
+    Date.now,
+    () => performance.now(),
+    async () => navigator.storage?.persist(),
+    upgradeDepotSave,
   );
+  const screens = new ScreenStack(terminal, (render) => requestAnimationFrame(render), {
+    measure: () => dev?.profiler.start("ui.render"),
+    drawOverlay(term) {
+      if (feedback && term.cols > 6 && term.rows > 5) {
+        print(term, 3, 3, text.t(feedback), "warn", "panel", term.cols - 6);
+      }
+      dev?.renderOverlay(term);
+    },
+  });
+  const errorKey = (error: unknown) => (error instanceof SaveFailure ? error.key : "save.storage");
+  function status(key: string): void {
+    feedback = key;
+    screens.requestRender();
+  }
+  async function refreshLatest(): Promise<void> {
+    latest = (await saves.list())[0];
+    screens.requestRender();
+  }
+  async function save(game: Game, kind: SaveKind, name = ""): Promise<void> {
+    await saves.save(game, kind, name);
+    dev?.traceSave();
+    await refreshLatest();
+    if (kind !== "auto") {
+      status("save.saved");
+    }
+  }
+  async function load(id?: string): Promise<void> {
+    const chosen = id ?? (await saves.list())[0]?.id;
+    if (!chosen) {
+      throw new SaveFailure("save.missing");
+    }
+    const game = await saves.load(
+      chosen,
+      (snapshot) => dev?.restoreGame(snapshot) ?? loadGame(snapshot, depotContent),
+    );
+    showGame(game);
+    status("save.loaded");
+  }
+  function showSaves(mode: "save" | "load"): void {
+    const game = currentGame;
+    screens.push(
+      createSavesScreen(screens, text, mode, {
+        list: () => saves.list(),
+        save: (name) =>
+          game ? save(game, "manual", name) : Promise.reject(new SaveFailure("save.dead")),
+        load,
+        async delete(id) {
+          await saves.delete(id);
+          await refreshLatest();
+        },
+        async export(id) {
+          await downloadSave(await saves.export(id));
+        },
+        async import() {
+          let json: string | undefined;
+          try {
+            json = await selectSaveFile();
+          } catch {
+            throw new SaveFailure("save.invalid");
+          } finally {
+            canvas.focus({ preventScroll: true });
+          }
+          if (json !== undefined) {
+            await saves.import(json);
+            await refreshLatest();
+          }
+        },
+        estimate: async () => (await navigator.storage?.estimate())?.usage,
+        error: errorKey,
+      }),
+    );
+  }
+  function showGame(game: Game): void {
+    feedback = undefined;
+    screens.reset(menu());
+    screens.push(world(game));
+  }
 
   function world(game: Game): WorldScreen {
-    currentWorld = createWorldScreen(screens, game, depotContent, text, (paint) => {
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        return;
-      }
+    const screen = createWorldScreen(screens, game, depotContent, text, {
+      dev: !!devModule,
+      animateShot: (paint) => animate(120, paint),
+      animateBlast: (paint) => animate(520, paint),
+      animateNotice: (paint) => animate(1600, paint, true),
+      animateCritical: (paint) => animate(2200, paint, true),
+      onPause: () =>
+        screens.push(
+          createPauseMenu(screens, text, font, {
+            save: () => showSaves("save"),
+            load: () => showSaves("load"),
+            exit: () => screens.reset(menu()),
+          }),
+        ),
+      onLoad: () => showSaves("load"),
+    });
+    function animate(
+      duration: number,
+      paint: (value: number | undefined) => void,
+      loop = false,
+    ): () => void {
       let start: number | undefined;
+      let frameId: number | undefined;
       function frame(time: number): void {
+        frameId = undefined;
         start ??= time;
         const elapsed = time - start;
-        paint(elapsed < 120 ? elapsed / 120 : undefined);
-        if (elapsed < 120) {
-          requestAnimationFrame(frame);
+        if (reducedMotion.matches || (!loop && elapsed >= duration)) {
+          paint(undefined);
+          return;
+        }
+        frameId = requestAnimationFrame(frame);
+        paint((elapsed % duration) / duration);
+      }
+      function cancelFrame() {
+        if (frameId !== undefined) {
+          cancelAnimationFrame(frameId);
+          frameId = undefined;
         }
       }
-      requestAnimationFrame(frame);
-    });
-    return currentWorld;
+      function restart() {
+        cancelFrame();
+        start = undefined;
+        if (!reducedMotion.matches) {
+          frameId = requestAnimationFrame(frame);
+        } else {
+          paint(undefined);
+        }
+      }
+      if (loop) {
+        reducedMotion.addEventListener("change", restart);
+      }
+      restart();
+      return () => {
+        cancelFrame();
+        if (loop) {
+          reducedMotion.removeEventListener("change", restart);
+        }
+      };
+    }
+    const updatePalette = () => {
+      const { core, location } = game.state;
+      const position = location.entities[core.playerId]?.position;
+      transitionTo(roomPaletteAt(location.id, position) === "amber" ? dustAndAmberTheme : theme);
+    };
+    let unsubscribe: (() => void) | undefined;
+    const wrapped: WorldScreen = {
+      ...screen,
+      onEnter() {
+        currentWorld = wrapped;
+        currentGame = game;
+        unsubscribe = game.subscribe((events) => {
+          updatePalette();
+          if (
+            events.some(({ type }) => type === "locationEntered") &&
+            game.state.location.entities[game.state.core.playerId]
+          ) {
+            void save(game, "auto").catch((error: unknown) => status(errorKey(error)));
+          }
+        });
+        updatePalette();
+        screen.onEnter?.();
+      },
+      onExit() {
+        unsubscribe?.();
+        if (currentWorld === wrapped) {
+          currentWorld = undefined;
+          currentGame = undefined;
+        }
+        transitionTo(theme);
+        screen.onExit?.();
+      },
+    };
+    return wrapped;
   }
 
   function menu() {
-    return createMainMenu(screens, text, font, () => world(dev?.startGame() ?? createDepotGame()));
+    return createMainMenu(
+      screens,
+      text,
+      font,
+      (seed = randomId()) => world(dev?.startGame(seed) ?? createDepotGame(seed)),
+      {
+        available: () => latest !== undefined,
+        resume: () => {
+          void load().catch((error: unknown) => status(errorKey(error)));
+        },
+        load: () => showSaves("load"),
+      },
+    );
   }
 
   const dev: ReturnType<typeof attachDevMode> | undefined = devModule?.attachDevMode(
     screens,
     canvas,
-    (game) => {
-      screens.reset(menu());
-      screens.push(world(game));
-    },
+    showGame,
     () => currentWorld?.actorUnderPointer(),
+    {
+      save: (game, name) => save(game, "manual", name),
+      load,
+      list: () => saves.list(),
+      metrics: () => saves.metrics,
+    },
   );
   const input = new BrowserInput(canvas, dev?.resolveKey ?? resolveKey, (x, y) =>
     terminal.cellAt(x, y),
@@ -95,13 +293,40 @@ export async function start(
 
   input.subscribe(
     (action) => {
+      if (action.type !== "pointer") {
+        feedback = undefined;
+      }
+      if (
+        currentWorld &&
+        (currentWorld.isInteractionTop() ||
+          (screens.isTop(currentWorld) && !currentWorld.isAwaitingNotice()))
+      ) {
+        if (action.type === "quickSave" && currentGame) {
+          void save(currentGame, "quick").catch((error: unknown) => status(errorKey(error)));
+          return;
+        }
+        if (action.type === "quickLoad") {
+          void saves
+            .list()
+            .then((entries) => {
+              const quick = entries.find(({ kind }) => kind === "quick");
+              if (!quick) {
+                throw new SaveFailure("save.noQuick");
+              }
+              return load(quick.id);
+            })
+            .catch((error: unknown) => status(errorKey(error)));
+          return;
+        }
+      }
       if (action.type === "changeFontSize") {
         font.change(action.delta);
       }
       if (
         terminal.cols > 0 &&
         terminal.rows > 0 &&
-        (currentWorld?.isAwaitingNotice() || !dev?.handle(action))
+        ((currentWorld?.isAwaitingNotice() && !currentWorld.isInteractionTop()) ||
+          !dev?.handle(action))
       ) {
         screens.handle(action);
       }
@@ -109,5 +334,11 @@ export async function start(
     () => screens.wantsText,
   );
   screens.push(menu());
+  void refreshLatest().catch((error: unknown) => status(errorKey(error)));
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden" && currentGame) {
+      void save(currentGame, "auto").catch((error: unknown) => status(errorKey(error)));
+    }
+  });
   canvas.focus({ preventScroll: true });
 }

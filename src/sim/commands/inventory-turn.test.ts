@@ -195,7 +195,7 @@ it("uses the knife's hit bonus and die, and subtracts a worn jacket from the sam
   };
   const seed = Array.from({ length: 100 }, (_, i) => `hit-${i}`).find((candidate) => {
     const roll = rangedRoll(candidate);
-    return roll > 70 && roll <= 85;
+    return roll > 80 && roll <= 95;
   });
   expect(seed).toBeDefined();
   const bare = setup(floor, "@N.", seed);
@@ -209,9 +209,10 @@ it("uses the knife's hit bonus and die, and subtracts a worn jacket from the sam
   rng.int(1, 100);
   const damage = rng.roll(1, 6) + 1;
   const attack = { type: "attack", actor: 1, target: 2 } as const;
-  expect(bare.run(attack)[0]?.type).toBe("attackMissed");
+  expect(bare.run(attack)[0]).toMatchObject({ type: "damageTaken", quality: "graze" });
   expect(armed.run(attack)[0]).toMatchObject({
     type: "damageTaken",
+    quality: "clean",
     verbKey: "verb.stab",
     amount: damage,
   });
@@ -232,9 +233,8 @@ it("lets an NPC equip its best weapon and transfers equipped and carried items o
     run({ type: "attack", actor: 1, target: 2 });
   }
   expect(raider()).toBeUndefined();
-  expect(itemsOnFloor(game.state.location, { x: 1, y: 0 })).toEqual(
-    [...(original ?? [])].reverse(),
-  );
+  expect(itemsOnFloor(game.state.location, { x: 2, y: 0 })).toEqual([original?.[0]]);
+  expect(itemsOnFloor(game.state.location, { x: 1, y: 0 })).toEqual([original?.[1]]);
   expect(game.actorAt({ x: 1, y: 0 })).toBeUndefined();
 });
 

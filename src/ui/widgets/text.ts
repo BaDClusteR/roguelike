@@ -8,8 +8,11 @@ export function print(
   fg: ColorId,
   bg?: ColorId,
   width = term.cols - x,
+  opacity?: number,
 ): void {
-  [...text].slice(0, Math.max(0, width)).forEach((ch, i) => term.put(x + i, y, ch, fg, bg));
+  [...text]
+    .slice(0, Math.max(0, width))
+    .forEach((ch, i) => term.put(x + i, y, ch, fg, bg, opacity));
 }
 
 export function wrapText(text: string, width: number): string[] {

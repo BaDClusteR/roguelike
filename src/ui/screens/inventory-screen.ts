@@ -1,7 +1,14 @@
 import type { Translator } from "../../i18n";
-import type { InventoryCommand } from "../../sim/commands/command";
+import type { InventoryCommand, UseItemCommand } from "../../sim/commands/command";
 import type { CommandResult, Game } from "../../sim/game";
-import { carryingCapacity } from "../../sim/rules/combat";
+import { blastDamage } from "../../sim/rules/blast";
+import {
+  carryingCapacity,
+  effectiveStats,
+  minimumWeaponStrength,
+  weaponCost,
+} from "../../sim/rules/combat";
+import { actionCost } from "../../sim/core/time";
 import { inventoryWeight, itemsOnFloor, itemSlot, itemWeight } from "../../sim/rules/items";
 import type { EquipSlot, ItemId, ItemInstance } from "../../sim/state/items";
 import type { ContentRegistry, ItemTemplate } from "../../sim/templates";
@@ -20,7 +27,8 @@ interface ItemScreenOptions {
   readonly content: ContentRegistry;
   readonly text: Translator;
   readonly ground?: boolean;
-  readonly submit: (command: InventoryCommand) => CommandResult;
+  readonly dev?: boolean;
+  readonly submit: (command: InventoryCommand | UseItemCommand) => CommandResult;
 }
 
 const LIST_DIVIDER = 47;
@@ -43,6 +51,7 @@ export function createInventoryScreen({
   content,
   text,
   ground = false,
+  dev = false,
   submit,
 }: ItemScreenOptions): Screen {
   const actor = game.state.core.playerId;
@@ -102,7 +111,7 @@ export function createInventoryScreen({
     return row && "item" in row ? row : undefined;
   }
 
-  function execute(command: InventoryCommand): void {
+  function execute(command: InventoryCommand | UseItemCommand): void {
     const result = submit(command);
     count = undefined;
     message = result.ok ? "" : text.t(result.reason);
@@ -188,13 +197,22 @@ export function createInventoryScreen({
       field(term, x, line++, valueX, text.t(name), value);
     };
     if (template.kind === "melee" || template.kind === "ranged") {
-      const [count, sides] = template.weapon.dice;
-      const hit = template.weapon.hitBonus ?? 0;
-      property("ui.inventory.damage", text.t("ui.inventory.dice", { count, sides }));
-      property(
-        "ui.inventory.hit",
-        text.t("ui.inventory.hitValue", { sign: hit > 0 ? "+" : "", value: hit }),
-      );
+      const explosion =
+        template.kind === "ranged" ? content.items?.[template.weapon.ammo]?.explosion : undefined;
+      if (explosion) {
+        const { damage, radius, edgePercent } = explosion;
+        const min = blastDamage(damage, radius, radius, edgePercent);
+        property("ui.inventory.damage", text.t("ui.character.range", { min, max: damage }));
+        property("ui.inventory.blast", text.t("ui.inventory.number", { value: radius }));
+      } else {
+        const [count, sides] = template.weapon.dice;
+        const hit = template.weapon.hitBonus ?? 0;
+        property("ui.inventory.damage", text.t("ui.inventory.dice", { count, sides }));
+        property(
+          "ui.inventory.hit",
+          text.t("ui.inventory.hitValue", { sign: hit > 0 ? "+" : "", value: hit }),
+        );
+      }
       if (template.kind === "ranged") {
         const { range, ammo, capacity } = template.weapon;
         const label = content.items?.[ammo]?.nameKey;
@@ -206,6 +224,33 @@ export function createInventoryScreen({
           "ui.inventory.magazine",
           text.t("ui.world.magazine", { loaded: selected.item.loaded ?? 0, capacity }),
         );
+      }
+      const actor = hero();
+      if (actor) {
+        const speed = effectiveStats(content, actor).speed;
+        const time = (action: "attack" | "aim" | "reload") => {
+          const ticks = actionCost(
+            action,
+            speed,
+            weaponCost(content, actor, template.weapon, action),
+          );
+          const label = text.t(
+            `ui.inventory.speed.${ticks < 90 ? "fast" : ticks <= 110 ? "normal" : "slow"}`,
+          );
+          property(
+            `ui.inventory.time.${action}`,
+            dev ? text.t("ui.inventory.speedTicks", { label, ticks }) : label,
+          );
+        };
+        time("attack");
+        time("aim");
+        if (template.kind === "ranged") {
+          time("reload");
+        }
+        const strength = minimumWeaponStrength(content, actor, template.weapon);
+        if (strength) {
+          property("ui.inventory.strength", String(strength));
+        }
       }
     } else if (template.kind === "armor") {
       property(
@@ -263,8 +308,13 @@ export function createInventoryScreen({
             ? "ui.inventory.unequip"
             : "ui.inventory.equip";
         controls.push(["Enter", key]);
+      } else if (selected.template.kind === "misc" && selected.template.use) {
+        controls.push(["Enter", "ui.inventory.use"]);
       }
       if (!ground) {
+        if (selected.template.kind === "ranged" && selected.item.loaded) {
+          controls.push(["U", "ui.inventory.unload"]);
+        }
         controls.push(["D", "ui.inventory.drop"]);
         if (selected.item.count > 1) {
           controls.push(["S", "ui.inventory.split"]);
@@ -328,9 +378,13 @@ export function createInventoryScreen({
             execute({ type: "unequip", actor, slot });
           } else if (slot) {
             execute({ type: "equip", actor, item: item.id, slot });
+          } else if (selected.template.kind === "misc" && selected.template.use) {
+            execute({ type: "use", actor, item: item.id });
           }
         } else if (action.type === "dropItem" && !ground) {
           execute({ type: "drop", actor, item: item.id });
+        } else if (action.type === "unload" && !ground && selected.template.kind === "ranged") {
+          execute({ type: "unload", actor, item: item.id });
         } else if (action.type === "splitStack" && !ground && item.count > 1) {
           count = 1;
           message = "";

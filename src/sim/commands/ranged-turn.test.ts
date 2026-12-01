@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { chebyshevDistance } from "../core/geometry";
-import { effectiveStats, rangedHitChance } from "../rules/combat";
+import { attackProfile } from "../rules/combat";
 import { heldGun, inventoryWeight, itemsOnFloor } from "../rules/items";
 import { rangedContent, rangedScenario } from "../testing/ranged";
 import { stateHash } from "../testing/scenario";
@@ -45,6 +45,33 @@ it("keeps the loaded magazine on the same item through dropping and picking up",
   expect(heldGun(rangedContent, game.state.location.entities[actor]!)?.item.loaded).toBe(2);
 });
 
+it.each([false, true])("returns rounds to inventory when unloaded by item ID: %s", (selected) => {
+  const { game, run } = rangedScenario(["@.."], {
+    player: { loaded: 3, reserve: selected ? 4 : 0, shells: 1 },
+  });
+  const hero = () => game.state.location.entities[actor]!;
+  const weight = inventoryWeight(rangedContent, hero());
+  if (selected) {
+    run({ type: "unequip", actor, slot: "hand" });
+  }
+  const nextId = game.state.core.nextId;
+  const command = selected
+    ? ({ type: "unload", actor, item: 20 } as const)
+    : ({ type: "unload", actor } as const);
+  expect(run(command)[0]).toMatchObject({ type: "weaponUnloaded", count: 3, loaded: 0 });
+  expect(hero().inventory?.items.find(({ templateId }) => templateId === "item.round")?.count).toBe(
+    selected ? 7 : 3,
+  );
+  expect(hero().inventory?.items.find(({ templateId }) => templateId === "item.shell")?.count).toBe(
+    1,
+  );
+  expect(inventoryWeight(rangedContent, hero())).toBe(weight);
+  expect(game.state.core.nextId).toBe(selected ? nextId : nextId + 1);
+  const before = stateHash(game.state);
+  expect(game.execute(command)).toEqual({ ok: false, reason: "command.emptyMagazine" });
+  expect(stateHash(game.state)).toBe(before);
+});
+
 it("stops on an opaque wall and spends the round without rolling against the hidden actor", () => {
   const { game, run } = rangedScenario(["@.#N."], { player: { loaded: 1 } });
   const rng = [...game.state.core.rng];
@@ -81,10 +108,11 @@ it("checks the first actor instead of the selected target across transparent rub
 
 it("reduces accuracy by distance and rejects beyond the weapon range atomically", () => {
   const { game, run } = rangedScenario(["@......N"], { player: { loaded: 3 } });
-  const stats = effectiveStats(rangedContent, game.state.location.entities[actor]!);
+  const shooter = game.state.location.entities[actor]!;
   const { weapon } = rangedContent.items["item.gun"];
-  expect(rangedHitChance(stats, stats, weapon, 1)).toBe(80);
-  expect(rangedHitChance(stats, stats, weapon, 5)).toBe(48);
+  expect(attackProfile(rangedContent, shooter, shooter, weapon, 1).clean).toBe(90);
+  expect(attackProfile(rangedContent, shooter, shooter, weapon, 2).clean).toBe(90);
+  expect(attackProfile(rangedContent, shooter, shooter, weapon, 5).clean).toBe(66);
   const before = stateHash(game.state);
   expect(game.execute({ type: "fire", actor, target: 2 })).toEqual({
     ok: false,

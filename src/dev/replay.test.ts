@@ -5,6 +5,7 @@ import { createGame } from "../sim/game";
 import type { ContentRegistry } from "../sim/templates";
 import { replayScenario } from "../sim/testing/replay";
 import { rangedScenario } from "../sim/testing/ranged";
+import { effectsScenario } from "../sim/testing/effects";
 import { asciiStart, stateHash, testContent } from "../sim/testing/scenario";
 import { parseReplay, recordGame } from "./replay";
 
@@ -19,6 +20,7 @@ it("records actual combat and dev commands and reproduces the state hash after J
     { type: "dev.reveal", actor: 1 },
     { type: "dev.advanceTime", actor: 1, ticks: 200 },
     { type: "dev.setHealth", actor: 1, target: 2, hp: 0 },
+    { type: "dev.killGroup", actor: 1, scope: "all" },
     { type: "dev.teleport", actor: 1, to: { x: 2, y: 0 } },
     { type: "move", actor: 1, direction: "east" },
   ];
@@ -47,6 +49,7 @@ it.each([
   '{"version":1,"seed":"ok","commands":[{"type":"move","actor":1,"direction":"up"}]}',
   '{"version":1,"seed":"ok","commands":[{"type":"dev.spawn","actor":1,"templateId":"rat","at":{"x":3,"y":4}}]}',
   '{"version":1,"seed":"ok","commands":[{"type":"dev.advanceTime","actor":1,"ticks":0}]}',
+  '{"version":1,"seed":"ok","commands":[{"type":"dev.killGroup","actor":1,"scope":"player"}]}',
   '{"version":1,"seed":"ok","commands":[{"type":"drop","actor":1,"item":2,"count":0}]}',
   '{"version":1,"seed":"ok","commands":[{"type":"equip","actor":1,"item":2,"slot":"feet"}]}',
   '{"version":1,"seed":"ok","commands":[{"type":"dev.give","actor":1,"templateId":"creature.cat","count":1}]}',
@@ -69,6 +72,9 @@ it("reproduces shots at entities and cells, reloads, AI and magazine state acros
     { type: "fire", actor: 1, target: { x: 2, y: 1 } },
     { type: "reload", actor: 1 },
     { type: "fire", actor: 1, target: { x: 3, y: 1 } },
+    { type: "unload", actor: 1 },
+    { type: "reload", actor: 1 },
+    { type: "unload", actor: 1, item: 20 },
   ];
   const results = commands.map((command) => recording.game.execute(command));
   expect(results.every(({ ok }) => ok)).toBe(true);
@@ -76,6 +82,28 @@ it("reproduces shots at entities and cells, reloads, AI and magazine state acros
   expect(replay?.commands).toEqual(commands);
   expect(replayScenario(factory, replay!).hash).toBe(stateHash(recording.game.state));
   const duplicate = factory("ranged-replay");
+  expect(commands.map((command) => duplicate.execute(command))).toEqual(results);
+});
+
+it("replays timed effects, consumables, Psi and their developer commands", () => {
+  const factory = (seed: string) => effectsScenario(["@.N...."], seed).game;
+  const recording = recordGame(factory("psi-replay"));
+  const commands: Command[] = [
+    { type: "dev.setPsi", actor: 1, points: 18 },
+    { type: "dev.effect", actor: 1, effectId: "effect.poison", duration: 300 },
+    { type: "dev.give", actor: 1, templateId: "item.kit", count: 1 },
+    { type: "usePsi", actor: 1, ability: "psi.focus" },
+    { type: "usePsi", actor: 1, ability: "psi.cell", target: { x: 2, y: 0 } },
+    { type: "usePsi", actor: 1, ability: "psi.push", target: { x: 2, y: 0 } },
+    { type: "use", actor: 1, item: 3 },
+    { type: "dev.advanceTime", actor: 1, ticks: 400 },
+  ];
+  const results = commands.map((command) => recording.game.execute(command));
+  expect(results.every(({ ok }) => ok)).toBe(true);
+  const replay = parseReplay(JSON.stringify(recording.replay()));
+  expect(replay?.commands).toEqual(commands);
+  expect(replayScenario(factory, replay!).hash).toBe(stateHash(recording.game.state));
+  const duplicate = factory("psi-replay");
   expect(commands.map((command) => duplicate.execute(command))).toEqual(results);
 });
 

@@ -5,16 +5,34 @@ export type { Direction };
 
 export type InputAction =
   | { readonly type: "move"; readonly direction: Direction; readonly repeat?: boolean }
+  | { readonly type: "selectNumber"; readonly number: number }
+  | { readonly type: "commitTrade" }
+  | { readonly type: "openJournal" }
+  | { readonly type: "talk" }
   | { readonly type: "confirm" }
   | { readonly type: "cancel" }
   | { readonly type: "wait"; readonly repeat?: boolean }
+  | { readonly type: "rest" }
   | { readonly type: "openLog" }
   | { readonly type: "openHelp" }
   | { readonly type: "aimAttack" }
+  | { readonly type: "aimDoor" }
+  | { readonly type: "interact" }
   | { readonly type: "aimShot" }
+  | { readonly type: "aimZone" }
+  | { readonly type: "showWounds" }
+  | { readonly type: "focusAttack" }
+  | { readonly type: "showPerks" }
   | { readonly type: "cycleTarget"; readonly delta: -1 | 1 }
   | { readonly type: "reload" }
+  | { readonly type: "unload" }
   | { readonly type: "openInventory" }
+  | { readonly type: "openPsi" }
+  | { readonly type: "openCharacter" }
+  | { readonly type: "quickSave" }
+  | { readonly type: "quickLoad" }
+  | { readonly type: "exportSave" }
+  | { readonly type: "importSave" }
   | { readonly type: "pickUp" }
   | { readonly type: "dropItem" }
   | { readonly type: "splitStack" }

@@ -4,9 +4,18 @@ import { DIRECTIONS, step } from "../sim/core/geometry";
 import type { Point } from "../sim/core/geometry";
 import type { EntityId } from "../sim/core/ids";
 import { TICKS_PER_SECOND } from "../sim/core/time";
+import type { GameEvent } from "../sim/events/event";
 import type { Game } from "../sim/game";
+import type { SaveHeader } from "../sim/save/types";
+import { validQuest } from "../sim/script/validate";
+import { merchantPrices, merchantTemplate } from "../sim/rules/trade";
+import { isKnownFaction, reputation } from "../sim/rules/reputation";
+import { isScriptKey } from "../sim/script/types";
 import { tileAt } from "../sim/rules/terrain";
+import { duelExpectations, hasPerk, maximumHealth } from "../sim/rules/combat";
+import { isAttribute } from "../sim/state/progression";
 import { isItemTemplateId } from "../sim/state/items";
+import { isEffectId } from "../sim/state/effects";
 import type { ContentRegistry } from "../sim/templates";
 import { creatureTemplate } from "../sim/templates";
 import type { TraceChannel } from "../sim/core/diagnostics";
@@ -88,12 +97,17 @@ interface CommandContext {
   readonly content: ContentRegistry;
   readonly activeGame: () => Game | undefined;
   readonly actorUnderPointer: () => EntityId | undefined;
-  readonly execute: (game: Game, command: DevCommand) => void;
+  readonly execute: (game: Game, command: DevCommand) => readonly GameEvent[];
   readonly output: (line: string) => void;
   readonly clear: () => void;
   readonly setChannel: (channel: TraceChannel, active: boolean) => void;
   readonly replaySave: () => void;
   readonly replayLoad: () => Promise<boolean>;
+  readonly saves?: {
+    readonly save: (game: Game, name: string) => Promise<unknown>;
+    readonly load: (id?: string) => Promise<unknown>;
+    readonly list: () => Promise<SaveHeader[]>;
+  };
 }
 
 interface Entry {
@@ -128,7 +142,57 @@ export function createConsoleCommands(context: CommandContext) {
     throw new ConsoleError("dev.error.noSpawnCell");
   }
 
+  function merchant(game: Game, id?: string) {
+    const { core, location } = game.state;
+    const preferred =
+      id === undefined
+        ? core.interaction?.kind === "trade"
+          ? core.interaction.merchantId
+          : undefined
+        : integer(id);
+    const npc =
+      preferred === undefined
+        ? Object.values(location.entities).find(
+            (entity) => entity.actor && merchantTemplate(context.content, entity),
+          )
+        : location.entities[preferred];
+    const template = npc?.actor && merchantTemplate(context.content, npc);
+    if (!npc || !template) {
+      throw new ConsoleError("command.noTrade");
+    }
+    return { npc, template };
+  }
+
   const entries: Record<string, Entry> = {
+    ...(context.saves && {
+      save: {
+        usage: "save [name]",
+        min: 0,
+        max: 1,
+        async run(args: readonly string[]) {
+          await context.saves?.save(active(), args[0] ?? "");
+          context.output(text.t("save.saved"));
+        },
+      },
+      load: {
+        usage: "load [id]",
+        min: 0,
+        max: 1,
+        async run(args: readonly string[]) {
+          await context.saves?.load(args[0]);
+        },
+      },
+      saves: {
+        usage: "saves",
+        min: 0,
+        async run() {
+          const entries = (await context.saves?.list()) ?? [];
+          for (const { id, name, kind } of entries) {
+            context.output(`${id} · ${name || text.t(`ui.save.kind.${kind}`)}`);
+          }
+        },
+      },
+    }),
     help: {
       usage: "help",
       min: 0,
@@ -148,6 +212,42 @@ export function createConsoleCommands(context: CommandContext) {
         context.output(text.t("dev.result.teleport", to));
       },
     },
+    goto: {
+      usage: "goto location",
+      min: 1,
+      run(args) {
+        const game = active();
+        const requested = args[0]!;
+        const index = game.state.core.world?.locations;
+        const location =
+          index && Object.hasOwn(index, requested) ? requested : `location.${requested}`;
+        context.execute(game, { type: "dev.goto", actor: game.state.core.playerId, location });
+        const name = index?.[location]?.nameKey ?? `${location}.name`;
+        context.output(text.t("dev.result.goto", { name }));
+      },
+    },
+    locations: {
+      usage: "locations",
+      min: 0,
+      run() {
+        const { core } = active().state;
+        for (const { id, nameKey, generated } of Object.values(core.world?.locations ?? {})) {
+          const status = generated ? "dev.location.generated" : "dev.location.pending";
+          context.output(text.t("dev.result.location", { id, name: nameKey, status }));
+        }
+      },
+    },
+    regen: {
+      usage: "regen",
+      min: 0,
+      run() {
+        const game = active();
+        const { core } = game.state;
+        context.execute(game, { type: "dev.regen", actor: core.playerId });
+        const revision = core.world?.locations[core.activeLocationId]?.revision ?? 0;
+        context.output(text.t("dev.result.regen", { revision }));
+      },
+    },
     god: {
       usage: "god",
       min: 0,
@@ -160,15 +260,22 @@ export function createConsoleCommands(context: CommandContext) {
       },
     },
     heal: {
-      usage: "heal",
+      usage: "heal [wounds]",
       min: 0,
-      run() {
+      max: 1,
+      run(args) {
         const game = active();
         const actor = game.state.core.playerId;
-        const hp = creatureTemplate(
-          context.content,
-          game.state.location.entities[actor]?.templateId,
-        )?.maxHp;
+        if (args[0] === "wounds") {
+          context.execute(game, { type: "dev.healWounds", actor });
+          context.output(text.t("dev.result.healWounds"));
+          return;
+        }
+        if (args.length) {
+          throw new ConsoleError("dev.error.usage");
+        }
+        const player = game.state.location.entities[actor];
+        const hp = player && maximumHealth(context.content, player);
         if (hp === undefined) {
           throw new ConsoleError("command.noTarget");
         }
@@ -176,19 +283,165 @@ export function createConsoleCommands(context: CommandContext) {
         context.output(text.t("dev.result.heal", { hp }));
       },
     },
+    wound: {
+      usage: "wound zone [light|heavy] [id]",
+      min: 1,
+      max: 3,
+      run([zone = "", degree, id]) {
+        const game = active();
+        const actor = game.state.core.playerId;
+        const severity = degree === "heavy" ? "heavy" : "light";
+        if (id !== undefined && degree !== "heavy" && degree !== "light") {
+          throw new ConsoleError("dev.error.usage");
+        }
+        const selected = degree === "light" || degree === "heavy" ? id : degree;
+        const target = selected === undefined ? actor : integer(selected);
+        context.execute(game, { type: "dev.wound", actor, zone, severity, target });
+        context.output(text.t("dev.result.wound", { id: target, zone }));
+      },
+    },
+    hp: {
+      usage: "hp points",
+      min: 1,
+      max: 1,
+      run(args) {
+        const game = active();
+        const actor = game.state.core.playerId;
+        const hp = integer(args[0]);
+        context.execute(game, { type: "dev.setHealth", actor, target: actor, hp });
+        context.output(text.t("dev.result.hp", { hp }));
+      },
+    },
+    stat: {
+      usage: "stat strength|dexterity|intelligence value",
+      min: 2,
+      max: 2,
+      run(args) {
+        const attribute = args[0];
+        if (!isAttribute(attribute)) {
+          throw new ConsoleError("command.invalidStat");
+        }
+        const game = active();
+        const value = integer(args[1]);
+        context.execute(game, {
+          type: "dev.setStat",
+          actor: game.state.core.playerId,
+          attribute,
+          value,
+        });
+        context.output(text.t("dev.result.stat", { attribute: `attribute.${attribute}`, value }));
+      },
+    },
+    morale: {
+      usage: "morale id",
+      min: 1,
+      max: 1,
+      run(args) {
+        const id = integer(args[0]);
+        const actor = active().state.location.entities[id];
+        if (!actor?.actor) {
+          throw new ConsoleError("command.noTarget");
+        }
+        const profile = actor.brain && context.content.brains?.[actor.brain.profileId]?.morale;
+        context.output(
+          text.t("dev.result.morale", {
+            id,
+            current: `dev.morale.${actor.combat?.morale ?? "ready"}`,
+            response: `dev.morale.${profile?.outcome ?? "hold"}`,
+          }),
+        );
+      },
+    },
+    perks: {
+      usage: "perks",
+      min: 0,
+      max: 0,
+      run() {
+        const game = active();
+        const hero = game.state.location.entities[game.state.core.playerId];
+        if (!hero) {
+          throw new ConsoleError("command.noTarget");
+        }
+        for (const perk of context.content.perks ?? []) {
+          context.output(
+            text.t("dev.result.perk", {
+              name: perk.nameKey,
+              threshold: perk.threshold,
+              attribute: `attribute.${perk.attribute}`,
+              state: hasPerk(context.content, hero, perk.rule)
+                ? "dev.perk.unlocked"
+                : "dev.perk.locked",
+            }),
+          );
+        }
+      },
+    },
+    duels: {
+      usage: "duels",
+      min: 0,
+      max: 0,
+      run() {
+        for (const duel of duelExpectations(context.content)) {
+          context.output(
+            text.t("dev.result.duel", {
+              from: creatureTemplate(context.content, duel.attacker)?.nameKey ?? duel.attacker,
+              to: creatureTemplate(context.content, duel.defender)?.nameKey ?? duel.defender,
+              weapon:
+                (duel.weapon && context.content.items?.[duel.weapon]?.nameKey) ||
+                "dev.duel.natural",
+              expected: Math.round(duel.expected * 10) / 10,
+              min: duel.minimum,
+              max: duel.maximum,
+            }),
+          );
+        }
+      },
+    },
+    xp: {
+      usage: "xp amount",
+      min: 1,
+      run(args) {
+        const amount = integer(args[0]);
+        const game = active();
+        const actor = game.state.core.playerId;
+        const events = context.execute(game, { type: "dev.giveXp", actor, amount });
+        const gained = events.find((event) => event.type === "xpGained")?.amount ?? 0;
+        const total = game.state.location.entities[actor]?.progression?.xp ?? 0;
+        context.output(text.t("dev.result.xp", { gained, total }));
+      },
+    },
+    level: {
+      usage: "level number",
+      min: 1,
+      run(args) {
+        const level = integer(args[0]);
+        const game = active();
+        const actor = game.state.core.playerId;
+        context.execute(game, { type: "dev.setLevel", actor, level });
+        context.output(text.t("dev.result.level", { level }));
+      },
+    },
     kill: {
-      usage: "kill [id]",
+      usage: "kill [id|all|hostile]",
       min: 0,
       max: 1,
       run(args) {
         const game = active();
-        const target = args.length ? integer(args[0]) : context.actorUnderPointer();
+        const actor = game.state.core.playerId;
+        const scope = args[0];
+        if (scope === "all" || scope === "hostile") {
+          const events = context.execute(game, { type: "dev.killGroup", actor, scope });
+          const count = events.filter((event) => event.type === "actorDied").length;
+          context.output(text.t("dev.result.killGroup", { count }));
+          return;
+        }
+        const target = scope === undefined ? context.actorUnderPointer() : integer(scope);
         if (target === undefined || target < 1) {
           throw new ConsoleError("command.noTarget");
         }
         context.execute(game, {
           type: "dev.setHealth",
-          actor: game.state.core.playerId,
+          actor,
           target,
           hp: 0,
         });
@@ -263,6 +516,69 @@ export function createConsoleCommands(context: CommandContext) {
         context.output(text.t("dev.result.time", { ticks: game.state.core.time - before }));
       },
     },
+    effect: {
+      usage: "effect template|bleed [ticks]",
+      min: 1,
+      max: 2,
+      run(args) {
+        const game = active();
+        const name = args[0] ?? "";
+        if (name === "bleed") {
+          const ticks = args.length === 2 ? integer(args[1]) : 6 * TICKS_PER_SECOND;
+          context.execute(game, {
+            type: "dev.bleed",
+            actor: game.state.core.playerId,
+            duration: ticks,
+          });
+          context.output(text.t("dev.result.effect", { name: "dev.effect.bleed", ticks }));
+          return;
+        }
+        const effectId = name.includes(".") ? name : `effect.${name}`;
+        if (!isEffectId(effectId) || !context.content.effects?.[effectId]) {
+          throw new ConsoleError("command.unknownEffect");
+        }
+        const template = context.content.effects[effectId];
+        const ticks = args.length === 2 ? integer(args[1]) : template.duration;
+        context.execute(game, {
+          type: "dev.effect",
+          actor: game.state.core.playerId,
+          effectId,
+          duration: ticks,
+        });
+        context.output(text.t("dev.result.effect", { name: template.nameKey, ticks }));
+      },
+    },
+    uneffect: {
+      usage: "uneffect template|bleed|all",
+      min: 1,
+      max: 1,
+      run(args) {
+        const game = active();
+        const name = args[0] ?? "";
+        const effectId =
+          name === "all" || name === "bleed" || name.includes(".") ? name : `effect.${name}`;
+        if (effectId !== "all" && effectId !== "bleed" && !isEffectId(effectId)) {
+          throw new ConsoleError("command.unknownEffect");
+        }
+        context.execute(game, {
+          type: "dev.removeEffect",
+          actor: game.state.core.playerId,
+          effectId,
+        });
+        context.output(text.t("dev.result.uneffect"));
+      },
+    },
+    psi: {
+      usage: "psi points",
+      min: 1,
+      max: 1,
+      run(args) {
+        const game = active();
+        const points = integer(args[0]);
+        context.execute(game, { type: "dev.setPsi", actor: game.state.core.playerId, points });
+        context.output(text.t("dev.result.psi", { points }));
+      },
+    },
     seed: {
       usage: "seed",
       min: 0,
@@ -270,8 +586,238 @@ export function createConsoleCommands(context: CommandContext) {
         context.output(text.t("dev.result.seed", { seed: active().state.core.meta.worldSeed }));
       },
     },
+    quest: {
+      usage: "quest id start|stage stage|done|fail",
+      min: 2,
+      max: 3,
+      run([name, op, stage]) {
+        const game = active();
+        const quest = name?.startsWith("quest.") ? name : `quest.${name}`;
+        if (!validQuest(context.content, quest)) {
+          throw new ConsoleError("command.noQuest");
+        }
+        const effect =
+          op === "start" && stage === undefined
+            ? ({ type: "startQuest", quest } as const)
+            : op === "stage" && isScriptKey(stage)
+              ? ({ type: "setQuestStage", quest, stage } as const)
+              : (op === "done" || op === "fail") && stage === undefined
+                ? ({
+                    type: "finishQuest",
+                    quest,
+                    status: op === "done" ? "done" : "failed",
+                  } as const)
+                : undefined;
+        if (!effect) {
+          throw new ConsoleError("dev.error.usage");
+        }
+        context.execute(game, { type: "dev.quest", actor: game.state.core.playerId, effect });
+        const current = game.state.core.quests?.[quest];
+        context.output(
+          text.t("dev.result.quest", {
+            id: quest,
+            stage: current?.stage ?? "—",
+            status: `ui.journal.status.${current?.status ?? "unstarted"}`,
+          }),
+        );
+      },
+    },
+    quests: {
+      usage: "quests",
+      min: 0,
+      max: 0,
+      run() {
+        const entries = Object.entries(active().state.core.quests ?? {});
+        if (!entries.length) {
+          context.output(text.t("ui.journal.empty"));
+        }
+        for (const [id, progress] of entries) {
+          if (progress) {
+            context.output(
+              text.t("dev.result.quest", {
+                id,
+                stage: progress.stage,
+                status: `ui.journal.status.${progress.status}`,
+              }),
+            );
+          }
+        }
+      },
+    },
+    money: {
+      usage: "money count",
+      min: 1,
+      max: 1,
+      run([value]) {
+        const game = active();
+        const count = integer(value);
+        context.execute(game, { type: "dev.money", actor: game.state.core.playerId, count });
+        context.output(text.t("dev.result.money", { count }));
+      },
+    },
+    restock: {
+      usage: "restock [merchant]",
+      min: 0,
+      max: 1,
+      run([id]) {
+        const game = active();
+        const { npc } = merchant(game, id);
+        context.execute(game, {
+          type: "dev.restock",
+          actor: game.state.core.playerId,
+          target: npc.id,
+        });
+        context.output(text.t("dev.result.restock", { id: npc.id }));
+      },
+    },
+    prices: {
+      usage: "prices",
+      min: 0,
+      max: 0,
+      run() {
+        const game = active();
+        const { npc, template } = merchant(game);
+        const { core } = game.state;
+        context.output(
+          text.t("dev.result.prices", {
+            sell: template.markup,
+            buy: template.markdown,
+            rep: npc.faction ? reputation(core, npc.faction) : 0,
+          }),
+        );
+        const listed = new Set(npc.inventory?.items.map(({ templateId }) => templateId));
+        for (const id of listed) {
+          const item = context.content.items?.[id];
+          const price = merchantPrices(context.content, core, npc, id);
+          if (item && price) {
+            context.output(
+              text.t("dev.result.price", {
+                name: item.nameKey,
+                base: item.value ?? 0,
+                buy: price.buy,
+                sell: price.sell,
+              }),
+            );
+          }
+        }
+      },
+    },
+    rep: {
+      usage: "rep faction [value]",
+      min: 1,
+      max: 2,
+      run([name, raw]) {
+        const game = active();
+        const faction = name?.startsWith("faction.") ? name : `faction.${name}`;
+        if (!isKnownFaction(context.content, faction)) {
+          throw new ConsoleError("command.invalidReputation");
+        }
+        if (raw !== undefined) {
+          context.execute(game, {
+            type: "dev.reputation",
+            actor: game.state.core.playerId,
+            faction,
+            value: integer(raw),
+          });
+        }
+        context.output(
+          text.t("dev.result.rep", {
+            faction: context.content.factionNames?.[faction] ?? faction,
+            value: reputation(game.state.core, faction),
+          }),
+        );
+      },
+    },
+    dialog: {
+      usage: "dialog id",
+      min: 1,
+      max: 1,
+      run([name]) {
+        const game = active();
+        const id = name?.startsWith("dialog.") ? name : `dialog.${name}`;
+        if (!isScriptKey(id) || !context.content.dialogs?.[id as `dialog.${string}`]) {
+          throw new ConsoleError("command.dialogUnavailable");
+        }
+        context.execute(game, {
+          type: "dev.dialog",
+          actor: game.state.core.playerId,
+          dialog: id as `dialog.${string}`,
+        });
+        context.output(text.t("dev.result.dialog"));
+      },
+    },
+    flag: {
+      usage: "flag key [value]",
+      min: 1,
+      max: 2,
+      run([key, raw]) {
+        const game = active();
+        if (!isScriptKey(key)) {
+          throw new ConsoleError("command.invalidFlag");
+        }
+        if (raw !== undefined) {
+          const number = raw.trim() ? Number(raw) : NaN;
+          const value =
+            raw === "true"
+              ? true
+              : raw === "false"
+                ? false
+                : Number.isFinite(number)
+                  ? number
+                  : raw;
+          context.execute(game, {
+            type: "dev.setFlag",
+            actor: game.state.core.playerId,
+            key,
+            value,
+          });
+        }
+        const flags = game.state.core.flags ?? {};
+        context.output(
+          Object.hasOwn(flags, key)
+            ? text.t("dev.result.flag", { key, value: JSON.stringify(flags[key]) })
+            : text.t("dev.result.flagUnset", { key }),
+        );
+      },
+    },
+    flags: {
+      usage: "flags",
+      min: 0,
+      max: 0,
+      run() {
+        const flags = active().state.core.flags ?? {};
+        const keys = Object.keys(flags).sort();
+        if (!keys.length) {
+          context.output(text.t("dev.result.noFlags"));
+        }
+        for (const key of keys) {
+          context.output(text.t("dev.result.flag", { key, value: JSON.stringify(flags[key]) }));
+        }
+      },
+    },
+    trigger: {
+      usage: "trigger id",
+      min: 1,
+      max: 1,
+      run([trigger]) {
+        const game = active();
+        const events = context.execute(game, {
+          type: "dev.trigger",
+          actor: game.state.core.playerId,
+          trigger: trigger ?? "",
+        });
+        context.output(
+          text.t(
+            events.some(({ type }) => type === "triggered")
+              ? "dev.result.triggered"
+              : "dev.result.triggerSkipped",
+            { trigger: trigger ?? "" },
+          ),
+        );
+      },
+    },
     log: {
-      usage: "log ai|combat on|off",
+      usage: "log ai|combat|save|script|dialog on|off",
       min: 2,
       run(args) {
         const channel = traceChannels.find((value) => value === args[0]);

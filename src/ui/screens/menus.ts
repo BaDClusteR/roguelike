@@ -6,29 +6,97 @@ import { centered, contains, titledFrame } from "../widgets/box";
 import { SelectionList } from "../widgets/selection-list";
 import { print } from "../widgets/text";
 import type { Screen, ScreenStack } from "./screen-stack";
+import { createTextPrompt } from "./text-prompt";
+
+interface ResumeMenu {
+  readonly available: () => boolean;
+  readonly resume: () => void;
+  readonly load: () => void;
+}
 
 export function createMainMenu(
   stack: ScreenStack,
   text: Translator,
   font: FontSettings,
-  newGame: () => Screen,
+  newGame: (seed?: string) => Screen,
+  resume?: ResumeMenu,
 ): Screen {
-  const items = [
-    { label: text.t("ui.menu.newGame"), activate: () => stack.push(newGame()) },
-    { label: text.t("ui.menu.continue"), disabled: true },
-    { label: text.t("ui.menu.load"), disabled: true },
+  return createMenu(stack, text.t("ui.title"), [
+    {
+      label: text.t("ui.menu.newGame"),
+      activate: () => {
+        if (resume) {
+          stack.push(
+            createTextPrompt(
+              stack,
+              text,
+              text.t("ui.menu.seed"),
+              text.t("ui.menu.seedHint"),
+              (seed) => stack.push(newGame(seed.trim() || undefined)),
+            ),
+          );
+        } else {
+          stack.push(newGame());
+        }
+      },
+    },
+    {
+      label: text.t("ui.menu.continue"),
+      get disabled() {
+        return !resume?.available();
+      },
+      activate: resume?.resume,
+    },
+    { label: text.t("ui.menu.load"), disabled: !resume, activate: resume?.load },
     {
       label: text.t("ui.menu.settings"),
       activate: () => stack.push(createSettings(stack, text, font)),
     },
-  ];
+  ]);
+}
+
+export function createPauseMenu(
+  stack: ScreenStack,
+  text: Translator,
+  font: FontSettings,
+  actions: { save: () => void; load: () => void; exit: () => void },
+): Screen {
+  return createMenu(
+    stack,
+    text.t("ui.menu.pause"),
+    [
+      { label: text.t("ui.menu.return"), activate: () => stack.pop() },
+      { label: text.t("ui.menu.save"), activate: actions.save },
+      { label: text.t("ui.menu.load"), activate: actions.load },
+      {
+        label: text.t("ui.menu.settings"),
+        activate: () => stack.push(createSettings(stack, text, font)),
+      },
+      { label: text.t("ui.death.back"), activate: actions.exit },
+    ],
+    true,
+  );
+}
+
+function createMenu(
+  stack: ScreenStack,
+  title: string,
+  items: readonly { label: string; disabled?: boolean; activate?: () => void }[],
+  closable = false,
+): Screen {
   const list = new SelectionList(items);
   let area: Rect | undefined;
 
   return {
     onAction(action) {
+      if (action.type === "cancel" && closable) {
+        stack.pop();
+      }
       if (action.type === "confirm") {
-        items[list.selected]?.activate?.();
+        const selected = items[list.selected];
+        if (!selected?.disabled) {
+          selected?.activate?.();
+        }
       }
       if (action.type === "move") {
         if (action.direction === "north") {
@@ -56,8 +124,8 @@ export function createMainMenu(
         area = undefined;
         return;
       }
-      const box = centered(term, 34, 9);
-      titledFrame(term, box, text.t("ui.title"));
+      const box = centered(term, 34, items.length + 5);
+      titledFrame(term, box, title);
       area = { x: box.x + 3, y: box.y + 3, width: box.width - 6, height: items.length };
       list.render(term, area);
     },

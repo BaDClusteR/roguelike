@@ -6,18 +6,25 @@ import { print } from "../ui/widgets/text";
 import type { RollingProfiler } from "./diagnostics";
 import { displayMicros } from "./diagnostics";
 
-const labels = ["game.execute", "game.fieldOfView", "game.ai", "ui.render"] as const;
+const labels = [
+  "game.execute",
+  "game.fieldOfView",
+  "game.ai",
+  "game.generateLocation",
+  "ui.render",
+] as const;
 
 export function renderMetrics(
   term: Terminal,
   game: Game | undefined,
   profiler: RollingProfiler,
   text: Translator,
+  save?: { bytes: number; snapshots: number; ms: number },
 ): void {
   if (term.cols < 42 || term.rows < 13) {
     return;
   }
-  const box = { x: term.cols - 41, y: 1, width: 40, height: 10 };
+  const box = { x: term.cols - 41, y: 1, width: 40, height: save ? 12 : 11 };
   fill(term, box, "panel");
   frame(term, box, "faint", "panel");
   const x = box.x + 2;
@@ -35,7 +42,7 @@ export function renderMetrics(
   print(
     term,
     x,
-    box.y + 6,
+    box.y + 7,
     text.t("dev.metrics.grid", { cols: term.cols, rows: term.rows }),
     "dim",
     "panel",
@@ -46,7 +53,7 @@ export function renderMetrics(
     print(
       term,
       x,
-      box.y + 7,
+      box.y + 8,
       text.t("dev.metrics.entities", {
         entities: entities.length,
         actors: entities.filter((entity) => entity.actor).length,
@@ -58,8 +65,19 @@ export function renderMetrics(
     print(
       term,
       x,
-      box.y + 8,
+      box.y + 9,
       text.t("dev.metrics.time", { ticks: game.state.core.time }),
+      "dim",
+      "panel",
+      width,
+    );
+  }
+  if (save) {
+    print(
+      term,
+      x,
+      box.y + 10,
+      text.t("dev.metrics.save", { ...save, ms: Math.round(save.ms) }),
       "dim",
       "panel",
       width,

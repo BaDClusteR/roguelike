@@ -1,0 +1,169 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`lists unlocked perks and the nearest locked perk for each attribute 1`] = `
+"┌─ ЛИЧНОЕ ДЕЛО ──────────────────────────────────────────────────── форма Л–1 ─┐
+│                                                                              │
+│  Позывной    Курьер                      Уровень     1                       │
+│  Занятие     Доставка, частный подряд    Опыт        ━━━━━━━━━━━━━━          │
+│                                          0 опыта · ещё 50 до уровня          │
+│                                                                              │
+├───────────────────────────────────────┬──────────────────────────────────────┤
+│  ПЕРКИ                                │  СОСТОЯНИЕ                           │
+│  Сила                                 │  Здоровье    ━━━━━━━━━━━  32/32      │
+│    ✓ Тяжёлая рука                     │  Пси         ━━━━━━━━━━━  20/20      │
+│    ✓ Плечом                           │                                      │
+│    ○ Твёрдый хват · нужно 11          │  ЭКИПИРОВКА                          │
+│  Ловкость                             │  в руках     свободно                │
+│    ✓ Быстрые руки                     │  на теле     свободно                │
+│    ○ Навскидку · нужно 9              │                                      │
+│  Интеллект                            │  ЭФФЕКТЫ                             │
+│    ○ Намётанный глаз · нужно 7        │  Нет активных эффектов               │
+│                                       │                                      │
+│                                       │                                      │
+│                                       │                                      │
+├───────────────────────────────────────┴──────────────────────────────────────┤
+│  Поселенцы · нейтрально                  Бандиты · враждебно                 │
+│                                          K — характеристики  W — травмы      │
+│                                                            H / Esc — закрыть │
+└──────────────────────────────────────────────────────────────────────────────┘"
+`;
+
+exports[`opens the document with and without points and lets the player confirm or cancel investment > colors 1`] = `
+"2*faint/background 13*text/background 65*faint/background
+faint/background 78*. faint/background
+faint/background 2*. 8*dim/background 4*. 6*text/background 22*. 7*dim/background 5*. text/background 23*. faint/background
+faint/background 2*. 7*dim/background 5*. 24*text/background 4*. 4*dim/background 8*. 14*faint/background 10*. faint/background
+faint/background 42*. 26*dim/background 10*. faint/background
+faint/background 78*. faint/background
+80*faint/background
+faint/background 2*. 14*dim/background 23*. faint/background 2*. 9*dim/background 27*. faint/background
+faint/background 4*. 4*text/background 14*. hero/background 4*. 6*text/background 4*faint/background 2*. faint/background 2*. 8*dim/background 4*. 11*ok/background 2*. 5*text/background 6*. faint/background
+faint/background 4*. 8*text/background 10*. hero/background 4*. 7*text/background 3*faint/background 2*. faint/background 2*. 3*dim/background 9*. 11*psi/background 2*. 5*text/background 6*. faint/background
+faint/background 4*. 9*text/background 9*. hero/background 4*. 5*text/background 5*faint/background 2*. faint/background 38*. faint/background
+faint/background 2*. 17*dim/background 20*. faint/background 2*. 10*dim/background 26*. faint/background
+faint/background 39*. faint/background 2*. 7*dim/background 5*. 8*text/background 16*. faint/background
+faint/background 2*. 5*dim/background 32*. faint/background 2*. 7*dim/background 5*. 8*text/background 16*. faint/background
+faint/background 2*. 16*dim/background 4*. 3*text/background 14*. faint/background 38*. faint/background
+faint/background 2*. 14*dim/background 6*. 3*text/background 14*. faint/background 2*. 7*dim/background 29*. faint/background
+faint/background 2*. 6*dim/background 14*. text/background 16*. faint/background 2*. 21*dim/background 15*. faint/background
+faint/background 2*. 8*dim/background 12*. 3*text/background 14*. faint/background 38*. faint/background
+faint/background 2*. 5*dim/background 15*. 2*text/background 15*. faint/background 38*. faint/background
+faint/background 2*. 4*dim/background 16*. 7*text/background 10*. faint/background 38*. faint/background
+80*faint/background
+faint/background 2*. 22*neutral/background 18*. 19*hostile/background 17*. faint/background
+faint/background 42*. text/background 8*dim/background 2*. text/background 9*dim/background 15*. faint/background
+faint/background 60*. 17*dim/background . faint/background
+80*faint/background"
+`;
+
+exports[`opens the document with and without points and lets the player confirm or cancel investment > with points 1`] = `
+"┌─ ЛИЧНОЕ ДЕЛО ──────────────────────────────────────────────────── форма Л–1 ─┐
+│                                                                              │
+│  Позывной    Курьер                      Уровень     2                       │
+│  Занятие     Доставка, частный подряд    Опыт        ━━━━━━━━━━━━━━          │
+│                                          50 опыта · ещё 80 до уровня         │
+│                                                                              │
+├───────────────────────────────────────┬──────────────────────────────────────┤
+│  ХАРАКТЕРИСТИКИ                       │  СОСТОЯНИЕ                           │
+│  › Сила              6    ━━━━━━━━━━  │  Здоровье    ━━━━━━━━━━━  32/32      │
+│    Ловкость          7    ━━━━━━━━━━  │  Пси         ━━━━━━━━━━━  20/20      │
+│    Интеллект         5    ━━━━━━━━━━  │                                      │
+│  Свободные очки  2                    │  ЭКИПИРОВКА                          │
+│                                       │  в руках     свободно                │
+│  В БОЮ                                │  на теле     свободно                │
+│  Попадание вблизи    88%              │                                      │
+│  Урон без брони      3–6              │  ЭФФЕКТЫ                             │
+│  Защита              0                │  Нет активных эффектов               │
+│  Скорость            100              │                                      │
+│  Обзор               12               │                                      │
+│  Груз                0/15 кг          │                                      │
+├───────────────────────────────────────┴──────────────────────────────────────┤
+│  Поселенцы · нейтрально                  Бандиты · враждебно                 │
+│  ↑ ↓ — выбрать характеристику   Enter — вK — перкикоW — травмы               │
+│                                                            H / Esc — закрыть │
+└──────────────────────────────────────────────────────────────────────────────┘"
+`;
+
+exports[`opens the document with and without points and lets the player confirm or cancel investment > without points 1`] = `
+"┌─ ЛИЧНОЕ ДЕЛО ──────────────────────────────────────────────────── форма Л–1 ─┐
+│                                                                              │
+│  Позывной    Курьер                      Уровень     1                       │
+│  Занятие     Доставка, частный подряд    Опыт        ━━━━━━━━━━━━━━          │
+│                                          0 опыта · ещё 50 до уровня          │
+│                                                                              │
+├───────────────────────────────────────┬──────────────────────────────────────┤
+│  ХАРАКТЕРИСТИКИ                       │  СОСТОЯНИЕ                           │
+│    Сила              6    ━━━━━━━━━━  │  Здоровье    ━━━━━━━━━━━  32/32      │
+│    Ловкость          7    ━━━━━━━━━━  │  Пси         ━━━━━━━━━━━  20/20      │
+│    Интеллект         5    ━━━━━━━━━━  │                                      │
+│  Свободные очки  0                    │  ЭКИПИРОВКА                          │
+│                                       │  в руках     свободно                │
+│  В БОЮ                                │  на теле     свободно                │
+│  Попадание вблизи    88%              │                                      │
+│  Урон без брони      3–6              │  ЭФФЕКТЫ                             │
+│  Защита              0                │  Нет активных эффектов               │
+│  Скорость            100              │                                      │
+│  Обзор               12               │                                      │
+│  Груз                0/15 кг          │                                      │
+├───────────────────────────────────────┴──────────────────────────────────────┤
+│  Поселенцы · нейтрально                  Бандиты · враждебно                 │
+│                                          K — перки  W — травмы               │
+│                                                            H / Esc — закрыть │
+└──────────────────────────────────────────────────────────────────────────────┘"
+`;
+
+exports[`shows equipped items and scrolls through effects with their duration and description > effects at bottom 1`] = `
+"┌─ ЛИЧНОЕ ДЕЛО ──────────────────────────────────────────────────── форма Л–1 ─┐
+│                                                                              │
+│  Позывной    Курьер                      Уровень     1                       │
+│  Занятие     Доставка, частный подряд    Опыт        ━━━━━━━━━━━━━━          │
+│                                          0 опыта · ещё 50 до уровня          │
+│                                                                              │
+├───────────────────────────────────────┬──────────────────────────────────────┤
+│  ХАРАКТЕРИСТИКИ                       │  СОСТОЯНИЕ                           │
+│    Сила              6    ━━━━━━━━━━  │  Здоровье    ━━━━━━━━━━━  32/32      │
+│    Ловкость          7    ━━━━━━━━━━  │  Пси         ━━━━━━━━━━━  20/20      │
+│    Интеллект         5    ━━━━━━━━━━  │                                      │
+│  Свободные очки  0                    │  ЭКИПИРОВКА                          │
+│                                       │  в руках     свободно                │
+│  В БОЮ                                │  на теле     Куртка                  │
+│  Попадание вблизи    95%              │                                      │
+│  Урон без брони      3–6              │  ЭФФЕКТЫ                     6–9 / 9 │
+│  Защита              2                │  Усталость 4 с                       │
+│  Скорость            190              │    Замедляет действия.               │
+│  Обзор               12               │  Сосредоточение 6 с                  │
+│  Груз                1,1/15 кг        │    Повышает шанс попадания.          │
+├───────────────────────────────────────┴──────────────────────────────────────┤
+│  Поселенцы · нейтрально                  Бандиты · враждебно                 │
+│                                          K — перки  W — травмы               │
+│  PgUp PgDn / колесо — эффекты                              H / Esc — закрыть │
+└──────────────────────────────────────────────────────────────────────────────┘"
+`;
+
+exports[`shows equipped items and scrolls through effects with their duration and description > effects at top 1`] = `
+"┌─ ЛИЧНОЕ ДЕЛО ──────────────────────────────────────────────────── форма Л–1 ─┐
+│                                                                              │
+│  Позывной    Курьер                      Уровень     1                       │
+│  Занятие     Доставка, частный подряд    Опыт        ━━━━━━━━━━━━━━          │
+│                                          0 опыта · ещё 50 до уровня          │
+│                                                                              │
+├───────────────────────────────────────┬──────────────────────────────────────┤
+│  ХАРАКТЕРИСТИКИ                       │  СОСТОЯНИЕ                           │
+│    Сила              6    ━━━━━━━━━━  │  Здоровье    ━━━━━━━━━━━  32/32      │
+│    Ловкость          7    ━━━━━━━━━━  │  Пси         ━━━━━━━━━━━  20/20      │
+│    Интеллект         5    ━━━━━━━━━━  │                                      │
+│  Свободные очки  0                    │  ЭКИПИРОВКА                          │
+│                                       │  в руках     свободно                │
+│  В БОЮ                                │  на теле     Куртка                  │
+│  Попадание вблизи    95%              │                                      │
+│  Урон без брони      3–6              │  ЭФФЕКТЫ                     1–4 / 9 │
+│  Защита              2                │  Отравление 4 с                      │
+│  Скорость            190              │    Отнимает здоровье раз в секунду.  │
+│  Обзор               12               │  Спешка 8 с                          │
+│  Груз                1,1/15 кг        │    Ускоряет действия. Затем          │
+├───────────────────────────────────────┴──────────────────────────────────────┤
+│  Поселенцы · нейтрально                  Бандиты · враждебно                 │
+│                                          K — перки  W — травмы               │
+│  PgUp PgDn / колесо — эффекты                              H / Esc — закрыть │
+└──────────────────────────────────────────────────────────────────────────────┘"
+`;

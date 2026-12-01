@@ -1,0 +1,86 @@
+{
+  "saveVersion": 4,
+  "name": "wound fixture",
+  "snapshot": {
+    "core": {
+      "meta": {
+        "worldSeed": "fixture"
+      },
+      "time": 0,
+      "rng": [1, 2, 3, 4],
+      "nextId": 3,
+      "playerId": 1,
+      "activeLocationId": "test",
+      "log": [],
+      "knownZones": {
+        "creature.bandit": ["arm"]
+      }
+    },
+    "locations": [
+      {
+        "id": "test",
+        "width": 2,
+        "height": 1,
+        "tiles": {
+          "$array": "u16",
+          "data": "AAAAAA=="
+        },
+        "explored": {
+          "$array": "u8",
+          "data": "AQE="
+        },
+        "entities": {
+          "1": {
+            "id": 1,
+            "actor": {
+              "nextActAt": 0
+            },
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "templateId": "creature.courier",
+            "combat": {
+              "aim": {
+                "target": 2,
+                "stacks": 2
+              }
+            },
+            "effects": [
+              {
+                "effectId": "effect.woundLeg",
+                "expiresAt": 9007199254740991,
+                "stacks": 1,
+                "wound": {
+                  "zone": "leg",
+                  "severity": "heavy"
+                }
+              }
+            ]
+          },
+          "2": {
+            "id": 2,
+            "templateId": "creature.bandit",
+            "position": {
+              "x": 1,
+              "y": 0
+            },
+            "actor": {
+              "nextActAt": 0
+            },
+            "combat": {
+              "morale": "surrender",
+              "victoryAwarded": true
+            }
+          }
+        },
+        "smoke": {
+          "1": {
+            "density": 78,
+            "until": 2400
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,12 +1,20 @@
+import type { DialogId } from "../dialog/types";
+import type { QuestId } from "../quests/types";
 import type { Point } from "../core/geometry";
-import type { EntityId, LocationId, TemplateId } from "../core/ids";
+import type { EntityId, FactionId, LocationId, TemplateId } from "../core/ids";
 import type { ItemTemplateId } from "../state/items";
+import type { EffectId, PsiAbilityId } from "../state/effects";
 import type { LineOfFire } from "../rules/line-of-fire";
+import type { Attribute } from "../state/progression";
+import type { HitQuality, Morale } from "../state/combat";
+import type { Treatment, WoundSeverity, ZoneId } from "../state/wounds";
+import type { FlagValue, ObjectId } from "../script/types";
 
 export interface Combatant {
   readonly id: EntityId;
   readonly position: Point;
   readonly templateId?: TemplateId;
+  readonly tag?: string;
 }
 
 interface AttackEvent {
@@ -17,6 +25,142 @@ interface AttackEvent {
 }
 
 export type GameEvent =
+  | {
+      readonly type: "questEntryAdded";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly quest: QuestId;
+    }
+  | {
+      readonly type: "tradeOpened" | "tradeEnded";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly merchant: EntityId;
+    }
+  | {
+      readonly type: "tradeCompleted";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly merchant: EntityId;
+      readonly cost: number;
+      readonly proceeds: number;
+    }
+  | { readonly type: "merchantRestocked"; readonly actor: EntityId; readonly at: number }
+  | {
+      readonly type: "dialogStarted" | "dialogEnded";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly npc: EntityId;
+    }
+  | {
+      readonly type: "dialogChosen";
+      readonly dialog: DialogId;
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly npc: EntityId;
+      readonly node: string;
+      readonly choice: string;
+    }
+  | {
+      readonly type: "reputationChanged";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly faction: FactionId;
+      readonly before: number;
+      readonly after: number;
+    }
+  | {
+      readonly type: "aggression";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly subject: Combatant;
+    }
+  | {
+      readonly type: "scriptMessage";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly textKey: string;
+      readonly important?: true;
+    }
+  | {
+      readonly type: "scriptError";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly reason: "limit" | "effect";
+      readonly detail: string;
+    }
+  | {
+      readonly type: "flagSet";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly key: string;
+      readonly value: FlagValue;
+    }
+  | {
+      readonly type: "scriptItemChanged";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly item: ItemTemplateId;
+      readonly delta: number;
+    }
+  | {
+      readonly type: "weaknessLearned";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly creature: TemplateId;
+      readonly zone: ZoneId;
+    }
+  | {
+      readonly type: "triggered";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly trigger: string;
+    }
+  | {
+      readonly type: "interacted";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly object: ObjectId;
+      readonly position: Point;
+    }
+  | {
+      readonly type: "doorLockChanged";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly position: Point;
+      readonly locked: boolean;
+    }
+  | {
+      readonly type: "effectApplied" | "effectExpired";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly subject: Combatant;
+      readonly effectId: EffectId;
+      readonly stacks: number;
+    }
+  | {
+      readonly type: "effectDamage";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly subject: Combatant;
+      readonly cause: EffectId | PsiAbilityId | ItemTemplateId;
+      readonly amount: number;
+    }
+  | {
+      readonly type: "actorHealed";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly subject: Combatant;
+      readonly amount: number;
+    }
+  | {
+      readonly type: "psiUsed";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly subject: Combatant;
+      readonly ability: PsiAbilityId;
+      readonly target?: Point;
+    }
   | (LineOfFire & {
       readonly type: "shotFired";
       readonly actor: EntityId;
@@ -24,7 +168,28 @@ export type GameEvent =
       readonly shooter: Combatant;
     })
   | {
-      readonly type: "weaponReloaded";
+      readonly type: "explosion";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly center: Point;
+      readonly rings: readonly (readonly Point[])[];
+      readonly destroyed: number;
+    }
+  | {
+      readonly type: "blastDamage";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly subject: Combatant;
+      readonly amount: number;
+    }
+  | {
+      readonly type: "terrainDestroyed";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly position: Point;
+    }
+  | {
+      readonly type: "weaponReloaded" | "weaponUnloaded";
       readonly actor: EntityId;
       readonly at: number;
       readonly owner: Combatant;
@@ -33,7 +198,8 @@ export type GameEvent =
       readonly loaded: number;
     }
   | {
-      readonly type: "itemPickedUp" | "itemDropped" | "itemEquipped" | "itemUnequipped";
+      readonly type:
+        "itemPickedUp" | "itemDropped" | "itemEquipped" | "itemUnequipped" | "itemUsed";
       readonly actor: EntityId;
       readonly at: number;
       readonly owner: Combatant;
@@ -49,22 +215,95 @@ export type GameEvent =
     }
   | { readonly type: "actorWaited"; readonly actor: EntityId; readonly at: number }
   | {
+      readonly type: "actorRested" | "actorStaggered";
+      readonly actor: EntityId;
+      readonly at: number;
+    }
+  | {
+      readonly type: "doorOpened" | "doorClosed" | "doorForced";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly position: Point;
+    }
+  | {
       readonly type: "actorSpawned";
       readonly actor: EntityId;
       readonly at: number;
       readonly position: Point;
     }
   | (AttackEvent & { readonly type: "attackMissed" })
+  | (AttackEvent & { readonly type: "attackAimed"; readonly stacks: number })
   | (AttackEvent & {
       readonly type: "damageTaken";
       readonly amount: number;
       readonly verbKey: string;
+      readonly quality: HitQuality;
+      readonly zone?: { readonly id: ZoneId; readonly nameKey: string };
     })
+  | {
+      readonly type: "woundInflicted";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly subject: Combatant;
+      readonly zone: string;
+      readonly severity: WoundSeverity;
+      readonly effectId: EffectId;
+      readonly source?: EntityId;
+    }
+  | {
+      readonly type: "woundTreated";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly subject: Combatant;
+      readonly treatment: Treatment;
+      readonly zone?: string;
+    }
+  | {
+      readonly type: "attackPrepared" | "specialReleased";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly subject: Combatant;
+      readonly cells: readonly Point[];
+      readonly cueKey: string;
+      readonly threatensPlayer: boolean;
+    }
+  | {
+      readonly type: "moraleChanged";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly subject: Combatant;
+      readonly outcome: Morale;
+      readonly victor?: EntityId;
+      readonly xp: number;
+    }
   | {
       readonly type: "actorDied";
       readonly actor: EntityId;
       readonly at: number;
       readonly fallen: Combatant;
+      readonly killer?: EntityId;
+      readonly awardedXp?: number;
+      readonly faction?: import("../core/ids").FactionId;
+    }
+  | {
+      readonly type: "xpGained";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly amount: number;
+    }
+  | {
+      readonly type: "levelUp";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly level: number;
+      readonly points: number;
+    }
+  | {
+      readonly type: "skillPointSpent";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly attribute: Attribute;
+      readonly value: number;
     }
   | { readonly type: "playerDied"; readonly actor: EntityId; readonly at: number }
   | {
@@ -84,4 +323,5 @@ export type GameEvent =
       readonly location: LocationId;
       readonly actor: EntityId;
       readonly at: number;
+      readonly regenerated?: true;
     };

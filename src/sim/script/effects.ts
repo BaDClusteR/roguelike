@@ -1,0 +1,229 @@
+import { changeQuest } from "../quests/progress";
+import { merchantTemplate } from "../rules/trade";
+import { restock } from "../trade/stock";
+import { reputation, setReputation } from "../rules/reputation";
+import { applyEffect } from "../commands/effects";
+import { giveXp } from "../commands/progression";
+import { spawnActor } from "../commands/spawn";
+import { cellPoint } from "../core/grid";
+import type { Rng } from "../core/rng";
+import type { Trace } from "../core/diagnostics";
+import type { GameEvent } from "../events/event";
+import { addStack, itemsNeeded } from "../rules/items";
+import { tileAt } from "../rules/terrain";
+import { learnZone } from "../rules/wounds";
+import { EQUIP_SLOTS } from "../state/items";
+import type { Entity, GameView } from "../state/state";
+import type { SpatialIndex } from "../state/spatial-index";
+import type { ContentRegistry } from "../templates";
+import { evaluateCondition } from "./conditions";
+import type { Condition, Effect } from "./types";
+
+export interface ScriptContext {
+  readonly state: GameView;
+  readonly content: ContentRegistry;
+  readonly subject: Entity | undefined;
+  readonly spatial: SpatialIndex;
+  readonly rng: Rng;
+  readonly trace?: Trace;
+}
+
+type Apply<K extends Effect["type"]> = (
+  effect: Effect & { type: K },
+  context: ScriptContext,
+) => GameEvent[];
+
+function origin({ state, subject }: ScriptContext) {
+  return { actor: subject?.id ?? state.core.playerId, at: state.core.time };
+}
+
+function failure(context: ScriptContext, effect: Effect["type"]): GameEvent[] {
+  return [{ type: "scriptError", ...origin(context), reason: "effect", detail: effect }];
+}
+
+export function checkCondition(condition: Condition | undefined, context: ScriptContext): boolean {
+  const result = evaluateCondition(condition, context);
+  if (condition) {
+    context.trace?.("script", () => ({
+      key: "dev.trace.script.condition",
+      params: { actor: origin(context).actor, type: condition.type, result: Number(result) },
+    }));
+  }
+  return result;
+}
+
+export const effectHandlers = {
+  startQuest: changeQuest,
+  setQuestStage: changeQuest,
+  finishQuest: changeQuest,
+  journalEntry: changeQuest,
+  openTrade(_effect, context) {
+    const { state, content, subject } = context;
+    const { core, location } = state;
+    if (core.interaction?.kind !== "dialog" || subject?.id !== core.playerId) {
+      return failure(context, "openTrade");
+    }
+    const merchant = location.entities[core.interaction.npcId];
+    if (!merchant?.actor || !merchantTemplate(content, merchant)) {
+      return failure(context, "openTrade");
+    }
+    const events = restock(state, content, merchant);
+    if (events.some(({ type }) => type === "scriptError")) {
+      return events;
+    }
+    core.interaction = { kind: "trade", merchantId: merchant.id };
+    return [...events, { type: "tradeOpened", ...origin(context), merchant: merchant.id }];
+  },
+  changeReputation({ faction, delta }, { state: { core } }) {
+    return setReputation(core, faction, reputation(core, faction) + delta);
+  },
+  setFlag({ key, value }, context) {
+    const flags = (context.state.core.flags ??= {});
+    flags[key] = value;
+    return [{ type: "flagSet", ...origin(context), key, value }];
+  },
+  giveItem({ item, count = 1 }, context) {
+    const { subject, content, state } = context;
+    const stack = { templateId: item, count };
+    if (!subject?.actor || !Number.isSafeInteger(state.core.nextId + itemsNeeded(content, stack))) {
+      return failure(context, "giveItem");
+    }
+    if (
+      !Number.isSafeInteger(
+        count +
+          (subject.inventory?.items.find(({ templateId }) => templateId === item)?.count ?? 0),
+      )
+    ) {
+      return failure(context, "giveItem");
+    }
+    addStack(
+      content,
+      (subject.inventory ??= { items: [] }).items,
+      stack,
+      () => state.core.nextId++,
+    );
+    return [{ type: "scriptItemChanged", ...origin(context), item, delta: count }];
+  },
+  takeItem({ item, count = 1 }, context) {
+    const { subject } = context;
+    const inventory = subject?.inventory;
+    if (!subject || !inventory || !evaluateCondition({ type: "hasItem", item, count }, context)) {
+      return failure(context, "takeItem");
+    }
+    let remaining = count;
+    for (const stack of inventory.items) {
+      if (stack.templateId !== item || remaining === 0) {
+        continue;
+      }
+      const taken = Math.min(stack.count, remaining);
+      stack.count -= taken;
+      remaining -= taken;
+      if (stack.count === 0 && subject.equipment) {
+        for (const slot of EQUIP_SLOTS) {
+          if (subject.equipment[slot] === stack.id) {
+            delete subject.equipment[slot];
+          }
+        }
+      }
+    }
+    inventory.items = inventory.items.filter(({ count }) => count > 0);
+    return [{ type: "scriptItemChanged", ...origin(context), item, delta: -count }];
+  },
+  giveXp({ amount }, context) {
+    return context.subject?.actor
+      ? giveXp(context.content, context.subject, context.state.core.time, amount)
+      : failure(context, "giveXp");
+  },
+  setDoor({ tag, open, locked }, context) {
+    const {
+      state: { location },
+      spatial,
+    } = context;
+    const match = Object.entries(location.doors ?? {}).find(([, door]) => door.tag === tag);
+    if (!match) {
+      return [];
+    }
+    const [key, door] = match;
+    const index = Number(key);
+    const position = cellPoint(index, location.width);
+    const nextLocked = locked ?? (open === true ? false : !!door.locked);
+    const nextOpen = !nextLocked && (open ?? door.open);
+    if (!nextOpen && door.open && spatial.actorAt(position) !== undefined) {
+      return failure(context, "setDoor");
+    }
+    const events: GameEvent[] = [];
+    if (!!door.locked !== nextLocked) {
+      if (nextLocked) {
+        door.locked = true;
+      } else {
+        delete door.locked;
+      }
+      events.push({ type: "doorLockChanged", ...origin(context), position, locked: nextLocked });
+    }
+    if (door.open !== nextOpen) {
+      door.open = nextOpen;
+      location.tiles[index] = nextOpen ? door.openTile : door.closedTile;
+      events.push({ type: nextOpen ? "doorOpened" : "doorClosed", ...origin(context), position });
+    }
+    return events;
+  },
+  applyEffect({ effect, duration }, context) {
+    const { state, content, subject } = context;
+    return subject?.actor && subject.position
+      ? applyEffect(state, content, subject, effect, { duration })
+      : failure(context, "applyEffect");
+  },
+  spawn({ creature, at }, context) {
+    const { state, spatial, content, rng } = context;
+    const zone = state.location.zones?.[at];
+    if (!zone) {
+      return failure(context, "spawn");
+    }
+    const candidates = [];
+    for (let y = zone.y; y < zone.y + zone.height; y += 1) {
+      for (let x = zone.x; x < zone.x + zone.width; x += 1) {
+        const point = { x, y };
+        if (
+          tileAt(content, state.location, point)?.passable &&
+          spatial.actorAt(point) === undefined
+        ) {
+          candidates.push(point);
+        }
+      }
+    }
+    if (candidates.length === 0) {
+      return failure(context, "spawn");
+    }
+    const result = spawnActor(state, content, spatial, creature, rng.pick(candidates));
+    return result.ok ? result.events : failure(context, "spawn");
+  },
+  message({ textKey, important }, context) {
+    return [
+      { type: "scriptMessage", ...origin(context), textKey, ...(important ? { important } : {}) },
+    ];
+  },
+  learnWeakness({ creature, zone }, context) {
+    learnZone(context.state.core, creature, zone);
+    return [{ type: "weaknessLearned", ...origin(context), creature, zone }];
+  },
+} satisfies { [K in Effect["type"]]: Apply<K> };
+
+export function runEffects(effects: readonly Effect[], context: ScriptContext): GameEvent[] {
+  const events: GameEvent[] = [];
+  for (const effect of effects) {
+    context.trace?.("script", () => ({
+      key: "dev.trace.script.effect",
+      params: { actor: origin(context).actor, type: effect.type },
+    }));
+    const handler = effectHandlers[effect.type] as (
+      effect: Effect,
+      context: ScriptContext,
+    ) => GameEvent[];
+    const outcome = handler(effect, context);
+    events.push(...outcome);
+    if (outcome.some(({ type }) => type === "scriptError")) {
+      break;
+    }
+  }
+  return events;
+}

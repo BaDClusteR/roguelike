@@ -1,4 +1,4 @@
-import type { CellPosition, ColorId, Terminal, Theme } from "../../ui/terminal";
+import type { CellArea, CellPosition, ColorId, Terminal, Theme, Tint } from "../../ui/terminal";
 import { boxRectangles } from "./box-drawing";
 import { calculateGrid, gridCellAt } from "./grid-layout";
 import type { GridLayout } from "./grid-layout";
@@ -10,6 +10,18 @@ interface Cell {
   readonly fg: ColorId;
   readonly bg: ColorId;
   readonly opacity?: number;
+  readonly haze?: Tint;
+  readonly layers?: readonly Tint[];
+}
+
+function sameLayers(a: readonly Tint[] | undefined, b: readonly Tint[] | undefined): boolean {
+  return (
+    a === b ||
+    (!!a &&
+      !!b &&
+      a.length === b.length &&
+      a.every((layer, i) => layer.color === b[i]?.color && layer.opacity === b[i]?.opacity))
+  );
 }
 
 interface CanvasOptions {
@@ -33,6 +45,8 @@ export class CanvasTerminal implements Terminal {
   private height = -1;
   private dpr = 1;
   private bitmapDirty = true;
+  private paletteDirty = false;
+  private theme: Theme;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -43,6 +57,7 @@ export class CanvasTerminal implements Terminal {
       throw new Error("Canvas 2D context is unavailable.");
     }
     this.context = context;
+    this.theme = options.theme;
     this.preferredFontSize = options.minFontSize;
 
     new ResizeObserver(() => this.resize()).observe(canvas);
@@ -60,6 +75,13 @@ export class CanvasTerminal implements Terminal {
   setFontSize(size: number): void {
     this.preferredFontSize = size;
     this.resize(true);
+  }
+
+  setTheme(theme: Theme): void {
+    if (theme !== this.theme) {
+      this.theme = theme;
+      this.paletteDirty = true;
+    }
   }
 
   onResize(callback: () => void): () => void {
@@ -91,9 +113,21 @@ export class CanvasTerminal implements Terminal {
     fg: ColorId,
     bg: ColorId = "background",
     opacity = 1,
+    haze?: Tint,
   ): void {
     if (x >= 0 && x < this.cols && y >= 0 && y < this.rows) {
-      this.current[y * this.cols + x] = { ch, fg, bg, opacity };
+      const i = y * this.cols + x;
+      this.current[i] = { ch, fg, bg, opacity, haze, layers: this.current[i]?.layers };
+    }
+  }
+
+  tint(area: CellArea, layers: readonly Tint[]): void {
+    for (let y = area.y; y < area.y + area.height; y += 1) {
+      for (let x = area.x; x < area.x + area.width; x += 1) {
+        const i = y * this.cols + x;
+        const cell = this.current[i] ?? { ch: " ", fg: "text", bg: "background" };
+        this.current[i] = { ...cell, layers };
+      }
     }
   }
 
@@ -103,15 +137,18 @@ export class CanvasTerminal implements Terminal {
 
   flush(): void {
     const { canvas, context, layout } = this;
-    if (this.bitmapDirty) {
+    if (this.bitmapDirty || this.paletteDirty) {
+      if (this.bitmapDirty) {
+        canvas.width = Math.round(this.width * this.dpr);
+        canvas.height = Math.round(this.height * this.dpr);
+        context.textAlign = "center";
+        context.font = this.font;
+      }
       this.bitmapDirty = false;
-      canvas.width = Math.round(this.width * this.dpr);
-      canvas.height = Math.round(this.height * this.dpr);
-      context.fillStyle = this.options.theme.background;
+      this.paletteDirty = false;
+      context.fillStyle = this.theme.background;
       context.fillRect(0, 0, canvas.width, canvas.height);
-
-      context.textAlign = "center";
-      context.font = this.font;
+      this.shown.fill(undefined);
       if (!layout) {
         this.drawSmallWindow();
       }
@@ -127,7 +164,10 @@ export class CanvasTerminal implements Terminal {
         next?.ch === previous?.ch &&
         next?.fg === previous?.fg &&
         next?.bg === previous?.bg &&
-        next?.opacity === previous?.opacity
+        next?.opacity === previous?.opacity &&
+        next?.haze?.color === previous?.haze?.color &&
+        next?.haze?.opacity === previous?.haze?.opacity &&
+        sameLayers(next?.layers, previous?.layers)
       ) {
         continue;
       }
@@ -196,7 +236,7 @@ export class CanvasTerminal implements Terminal {
 
   private drawSmallWindow(): void {
     const { canvas, context, dpr } = this;
-    context.fillStyle = this.options.theme.text;
+    context.fillStyle = this.theme.text;
     context.font = `${14 * dpr}px ${fontFace}`;
     context.textBaseline = "middle";
     context.fillText(
@@ -209,13 +249,28 @@ export class CanvasTerminal implements Terminal {
 
   private drawCell(x: number, y: number, width: number, height: number, cell?: Cell): void {
     const { context } = this;
-    context.fillStyle = this.options.theme[cell?.bg ?? "background"];
+    context.fillStyle = this.theme[cell?.bg ?? "background"];
     context.fillRect(x, y, width, height);
+    const paintTint = ({ color, opacity }: Tint): void => {
+      context.fillStyle = this.theme[color];
+      context.globalAlpha = opacity;
+      context.fillRect(x, y, width, height);
+      context.globalAlpha = 1;
+    };
+    if (cell?.haze) {
+      paintTint(cell.haze);
+    }
+    this.drawGlyph(x, y, width, height, cell);
+    cell?.layers?.forEach(paintTint);
+  }
+
+  private drawGlyph(x: number, y: number, width: number, height: number, cell?: Cell): void {
     if (!cell || cell.ch === " ") {
       return;
     }
 
-    context.fillStyle = this.options.theme[cell.fg];
+    const { context } = this;
+    context.fillStyle = this.theme[cell.fg];
     context.globalAlpha = cell.opacity ?? 1;
     const rectangles = boxRectangles(cell.ch, width, height, this.dpr);
     if (rectangles) {

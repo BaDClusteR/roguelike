@@ -1,30 +1,119 @@
 import type { Rng } from "../core/rng";
 import type { Entity, Stats } from "../state/state";
+import type { HitQuality, PerkRule } from "../state/combat";
 import type { ContentRegistry, NaturalWeapon, RangedWeapon } from "../templates";
 import { creatureTemplate } from "../templates";
 import type { DeepReadonly } from "../state/readonly";
+import { blastDamage } from "./blast";
 import { slotItem } from "./items";
+import { canGrip, woundPenalties } from "./wounds";
+import type { BodyZone } from "../state/wounds";
 
 const baseStats: Stats = { strength: 5, dexterity: 5, intelligence: 5, armor: 0 };
 const fists: NaturalWeapon = { dice: [1, 2], verbKey: "verb.hit" };
+export const BASE_CLEAN_CHANCE = 80;
+export const GRAZE_BAND = 15;
+export const AIM_CLEAN_BONUS = 12;
+const AIM_CRITICAL_BONUS = 4;
+const EXPOSED_BONUS = 18;
 
-type Fighter = DeepReadonly<Pick<Entity, "templateId" | "stats" | "inventory" | "equipment">>;
+type Fighter = DeepReadonly<
+  Pick<
+    Entity,
+    "templateId" | "stats" | "inventory" | "equipment" | "effects" | "progression" | "combat"
+  >
+>;
+export type Weapon = NaturalWeapon | RangedWeapon;
+type AccuracyStats = Stats & { readonly hitBonus?: number };
+type MeleeStats = Stats & { readonly trainedStrength?: number };
 
-export function effectiveStats(content: ContentRegistry, entity: Fighter): Stats {
+export function permanentStats(content: ContentRegistry, entity: Fighter) {
+  const creature = creatureTemplate(content, entity.templateId);
   const stats = {
     ...baseStats,
-    ...creatureTemplate(content, entity.templateId)?.stats,
+    ...creature?.stats,
     ...entity.stats,
+    speed: creature?.speed ?? 100,
+    hitBonus: 0,
+    trainedStrength: 0,
   };
+  for (const attribute of entity.progression?.allocation ?? []) {
+    stats[attribute] += 1;
+    if (attribute === "strength") {
+      stats.trainedStrength += 1;
+    }
+  }
+  return stats;
+}
+
+export function hasPerk(content: ContentRegistry, entity: Fighter, rule: PerkRule): boolean {
+  const perk = content.perks?.find((entry) => entry.rule === rule);
+  return !!perk && permanentStats(content, entity)[perk.attribute] >= perk.threshold;
+}
+
+export function effectiveStats(content: ContentRegistry, entity: Fighter) {
+  const stats = permanentStats(content, entity);
   const worn = slotItem(entity, "body");
   const armor = worn && content.items?.[worn.templateId];
-  return armor?.kind === "armor" ? { ...stats, armor: stats.armor + armor.protection } : stats;
+  if (armor?.kind === "armor") {
+    stats.armor += armor.protection;
+  }
+  if (entity.combat?.morale === "enrage") {
+    stats.speed += 25;
+    stats.hitBonus += 12;
+  }
+  for (const effect of entity.effects ?? []) {
+    const modifiers = content.effects?.[effect.effectId]?.modifiers;
+    if (modifiers) {
+      for (const key of Object.keys(modifiers) as (keyof typeof modifiers)[]) {
+        stats[key] += (modifiers[key] ?? 0) * effect.stacks;
+      }
+    }
+  }
+  for (const wound of woundPenalties(content, entity)) {
+    stats.hitBonus -= wound.hit ?? 0;
+    stats.speed = Math.floor((stats.speed * (wound.speed ?? 100)) / 100);
+  }
+  stats.speed = Math.max(1, stats.speed);
+  return stats;
+}
+
+export function maximumHealth(content: ContentRegistry, entity: Fighter): number | undefined {
+  const creature = creatureTemplate(content, entity.templateId);
+  if (creature?.maxHp === undefined) {
+    return;
+  }
+  const strength = entity.stats?.strength ?? creature.stats?.strength ?? baseStats.strength;
+  return Math.max(1, creature.maxHp + 2 * (effectiveStats(content, entity).strength - strength));
+}
+
+function meleeBonus({ strength, trainedStrength = 0 }: MeleeStats): number {
+  return Math.floor((strength - trainedStrength) / 3) + trainedStrength;
+}
+
+export function combatSummary(content: ContentRegistry, entity: Fighter) {
+  const stats = effectiveStats(content, entity);
+  const held = slotItem(entity, "hand");
+  const item = held && content.items?.[held.templateId];
+  const ranged = item?.kind === "ranged";
+  const weapon = ranged ? item.weapon : meleeWeapon(content, entity);
+  const explosion = ranged ? content.items?.[item.weapon.ammo]?.explosion : undefined;
+  const [count, sides] = weapon.dice;
+  const bonus = ranged ? 0 : meleeBonus(stats);
+  return {
+    accuracy: explosion ? 100 : attackProfile(content, entity, { stats: baseStats }, weapon).clean,
+    minDamage: explosion
+      ? blastDamage(explosion.damage, explosion.radius, explosion.radius, explosion.edgePercent)
+      : Math.max(0, count + bonus),
+    maxDamage: explosion?.damage ?? Math.max(0, count * sides + bonus),
+    ...stats,
+  };
 }
 
 export function meleeWeapon(content: ContentRegistry, entity: Fighter): NaturalWeapon {
   const held = slotItem(entity, "hand");
   const item = held && content.items?.[held.templateId];
-  return item?.kind === "melee"
+  return item?.kind === "melee" && canGrip(content, entity, item.weapon)
     ? item.weapon
     : (creatureTemplate(content, entity.templateId)?.naturalWeapon ?? fists);
 }
@@ -38,69 +127,207 @@ export function meleeScore(weapon: NaturalWeapon): number {
   return ((dice * (sides + 1)) / 2) * hitChance(baseStats, baseStats, weapon.hitBonus);
 }
 
-export function hitChance(attacker: Stats, defender: Stats, bonus = 0): number {
-  return Math.min(95, Math.max(5, 70 + 5 * (attacker.dexterity - defender.dexterity) + bonus));
-}
-
-export function resolveMelee(
-  attacker: Stats,
-  defender: Stats,
-  weapon: NaturalWeapon,
-  rng: Rng,
-  trace?: (roll: number, chance: number, damage: number | undefined) => void,
-): number | undefined {
-  return rollAttack(
-    hitChance(attacker, defender, weapon.hitBonus),
-    weapon.dice,
-    Math.floor(attacker.strength / 3) - defender.armor,
-    rng,
-    trace,
+export function hitChance(attacker: AccuracyStats, defender: Stats, bonus = 0): number {
+  return Math.min(
+    95,
+    Math.max(
+      5,
+      BASE_CLEAN_CHANCE +
+        4 * (attacker.dexterity - defender.dexterity) +
+        (attacker.hitBonus ?? 0) +
+        bonus,
+    ),
   );
 }
 
-export function rangePenalty(distance: number): number {
-  return 8 * Math.max(0, distance - 1);
-}
-
-export function rangedHitChance(
-  attacker: Stats,
-  defender: Stats,
-  weapon: RangedWeapon,
-  distance: number,
+export function minimumWeaponStrength(
+  content: ContentRegistry,
+  actor: Fighter,
+  weapon: Weapon,
 ): number {
-  return hitChance(attacker, defender, (weapon.hitBonus ?? 0) - rangePenalty(distance));
+  return Math.max(0, (weapon.minStrength ?? 0) - (hasPerk(content, actor, "firmGrip") ? 2 : 0));
 }
 
-export function resolveShot(
-  attacker: Stats,
-  defender: Stats,
-  weapon: RangedWeapon,
-  distance: number,
-  rng: Rng,
-  trace?: (roll: number, chance: number, damage: number | undefined) => void,
-): number | undefined {
-  return rollAttack(
-    rangedHitChance(attacker, defender, weapon, distance),
-    weapon.dice,
-    -defender.armor,
-    rng,
-    trace,
+export function strengthShortfall(
+  content: ContentRegistry,
+  actor: Fighter,
+  weapon: Weapon,
+): number {
+  return Math.max(
+    0,
+    minimumWeaponStrength(content, actor, weapon) - effectiveStats(content, actor).strength,
   );
 }
 
-function rollAttack(
-  chance: number,
-  dice: NaturalWeapon["dice"],
-  modifier: number,
-  rng: Rng,
-  trace?: (roll: number, chance: number, damage: number | undefined) => void,
-): number | undefined {
-  const roll = rng.int(1, 100);
-  if (roll > chance) {
-    trace?.(roll, chance, undefined);
-    return;
+export function weaponCost(
+  content: ContentRegistry,
+  actor: Fighter,
+  weapon: Weapon,
+  action: "attack" | "aim" | "reload",
+): number {
+  if (action === "aim") {
+    return Math.ceil((weapon.aimCost ?? 100) / (hasPerk(content, actor, "snapAim") ? 2 : 1));
   }
-  const damage = Math.max(0, rng.roll(...dice) + modifier);
-  trace?.(roll, chance, damage);
-  return damage;
+  if (action === "reload") {
+    return "range" in weapon
+      ? Math.ceil(weapon.reloadCost / (hasPerk(content, actor, "quickHands") ? 2 : 1))
+      : 0;
+  }
+  const base =
+    "range" in weapon
+      ? weapon.fireCost + (hasPerk(content, actor, "firmGrip") ? 0 : (weapon.recoilCost ?? 0))
+      : (weapon.attackCost ?? 100);
+  return base + strengthShortfall(content, actor, weapon) * 15;
+}
+
+export function effectiveRange(attacker: Stats, weapon: RangedWeapon, stacks = 0): number {
+  return Math.min(
+    weapon.range,
+    Math.max(1, (weapon.effectiveRange ?? 2) + Math.floor((attacker.dexterity - 5) / 3) + stacks),
+  );
+}
+
+export function rangePenalty(distance: number, reach: number): number {
+  return 8 * Math.max(0, distance - reach);
+}
+
+export interface AttackProfile {
+  readonly critical: number;
+  readonly clean: number;
+  readonly graze: number;
+  readonly miss: number;
+  readonly modifier: number;
+  readonly reach: number;
+}
+
+export function zoneArmor(content: ContentRegistry, defender: Fighter, zone?: BodyZone): number {
+  const armor = effectiveStats(content, defender).armor + (zone?.armor ?? 0);
+  const item = slotItem(defender, "body");
+  const template = item && content.items?.[item.templateId];
+  return zone && template?.kind === "armor" && template.covers && !template.covers.includes(zone.id)
+    ? armor - template.protection
+    : armor;
+}
+
+export function attackProfile(
+  content: ContentRegistry,
+  actor: Fighter,
+  defender: Fighter & { readonly id?: number },
+  weapon: Weapon,
+  distance = 1,
+  zone?: BodyZone,
+): AttackProfile {
+  const attacker = effectiveStats(content, actor);
+  const target = effectiveStats(content, defender);
+  const aim = actor.combat?.aim;
+  const stacks = aim && aim.target === defender.id ? aim.stacks : 0;
+  const reach = "range" in weapon ? effectiveRange(attacker, weapon, stacks) : 1;
+  const vulnerability =
+    (defender.combat?.exposed ? EXPOSED_BONUS : 0) +
+    (defender.combat?.morale === "enrage" ? 12 : 0);
+  const clean = hitChance(
+    attacker,
+    target,
+    (weapon.hitBonus ?? 0) +
+      stacks * AIM_CLEAN_BONUS +
+      vulnerability -
+      rangePenalty(distance, reach) -
+      8 * strengthShortfall(content, actor, weapon) -
+      Math.max(0, (zone?.aimPenalty ?? 0) - stacks * 5),
+  );
+  const critical = Math.min(
+    clean,
+    (weapon.critical ?? 0) +
+      Math.max(0, Math.floor((attacker.dexterity - 5) / 2)) +
+      stacks * (AIM_CRITICAL_BONUS + (hasPerk(content, actor, "coldCalculation") ? 4 : 0)),
+  );
+  const graze = Math.min(100 - clean, GRAZE_BAND);
+  const modifier =
+    ("range" in weapon ? 0 : meleeBonus(attacker)) - zoneArmor(content, defender, zone);
+  return { clean, critical, graze, miss: 100 - clean - graze, modifier, reach };
+}
+
+export function rollAttack(
+  profile: AttackProfile,
+  weapon: Weapon,
+  rng: Rng,
+  modifier: () => number = () => profile.modifier,
+): {
+  readonly roll: number;
+  readonly quality: HitQuality | "miss";
+  readonly damage: number;
+} {
+  const roll = rng.int(1, 100);
+  if (roll > profile.clean + profile.graze) {
+    return { roll, quality: "miss", damage: 0 };
+  }
+  const quality = roll <= profile.critical ? "critical" : roll <= profile.clean ? "clean" : "graze";
+  const [count, sides] = weapon.dice;
+  const base = quality === "critical" ? count * sides : rng.roll(count, sides);
+  const damage = Math.max(0, base + modifier());
+  return { roll, quality, damage: quality === "graze" ? Math.ceil(damage / 2) : damage };
+}
+
+export function duelExpectations(content: ContentRegistry) {
+  return (content.duels ?? []).flatMap((duel) => {
+    const actor = { templateId: duel.attacker };
+    const defender = { templateId: duel.defender };
+    const item = duel.weapon && content.items?.[duel.weapon];
+    const weapon =
+      item && (item.kind === "melee" || item.kind === "ranged")
+        ? item.weapon
+        : meleeWeapon(content, actor);
+    const hp = maximumHealth(content, defender);
+    if (hp === undefined) {
+      return [];
+    }
+    return [
+      {
+        ...duel,
+        expected: expectedCleanHits(hp, weapon, attackProfile(content, actor, defender, weapon)),
+      },
+    ];
+  });
+}
+
+function expectedCleanHits(hp: number, weapon: Weapon, profile: AttackProfile): number {
+  const [count, sides] = weapon.dice;
+  let dice = [1];
+  for (let die = 0; die < count; die += 1) {
+    const next = new Array<number>(dice.length + sides).fill(0);
+    dice.forEach((probability, total) => {
+      for (let face = 1; face <= sides; face += 1) {
+        next[total + face] = next[total + face]! + probability / sides;
+      }
+    });
+    dice = next;
+  }
+  const critical = profile.critical / profile.clean;
+  const damage = new Map<number, number>();
+  const add = (roll: number, probability: number) => {
+    const amount = Math.max(0, roll + profile.modifier);
+    damage.set(amount, (damage.get(amount) ?? 0) + probability);
+  };
+  dice.forEach((probability, total) => add(total, (1 - critical) * probability));
+  add(count * sides, critical);
+  const productive = [...damage].filter(([amount, probability]) => amount > 0 && probability > 0);
+  const chance = productive.reduce((sum, [, probability]) => sum + probability, 0);
+  if (chance === 0) {
+    return Infinity;
+  }
+  // A zero-damage hit repeats the same state. Positive hits only lead to smaller health totals.
+  const expectation = [0];
+  for (let health = 1; health <= hp; health += 1) {
+    const rest = productive.reduce(
+      (sum, [amount, probability]) =>
+        sum + probability * expectation[Math.max(0, health - amount)]!,
+      0,
+    );
+    expectation.push((1 + rest) / chance);
+  }
+  return expectation[hp]!;
+}
+
+export function victoryShare(content: ContentRegistry, templateId: Entity["templateId"]): number {
+  return Math.ceil((creatureTemplate(content, templateId)?.xp ?? 0) / 2);
 }

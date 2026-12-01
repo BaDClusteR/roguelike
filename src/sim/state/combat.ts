@@ -1,0 +1,27 @@
+import type { Point } from "../core/geometry";
+import type { EntityId } from "../core/ids";
+
+export type HitQuality = "graze" | "clean" | "critical";
+export type Morale = "flee" | "surrender" | "enrage" | "hold";
+export type SpecialShape = "adjacent" | "line" | "leap";
+export type PerkRule =
+  | "heavyHand"
+  | "forceDoor"
+  | "firmGrip"
+  | "quickHands"
+  | "snapAim"
+  | "sidestep"
+  | "trainedEye"
+  | "coldCalculation"
+  | "efficientPsi";
+
+export interface CombatState {
+  aim?: { readonly target: EntityId; readonly stacks: 1 | 2 };
+  preparation?: { readonly cells: readonly Point[] };
+  exposed?: true;
+  evaded?: true;
+  staggered?: true;
+  morale?: Exclude<Morale, "hold">;
+  fleeUntil?: number;
+  victoryAwarded?: true;
+}

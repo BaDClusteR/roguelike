@@ -1,10 +1,12 @@
-import type { ColorId, Terminal } from "./terminal";
+import type { CellArea, ColorId, Terminal, Tint } from "./terminal";
 
 interface Cell {
   readonly ch: string;
   readonly fg: ColorId;
   readonly bg: ColorId;
   readonly opacity?: number;
+  readonly haze?: Tint;
+  readonly layers?: readonly Tint[];
 }
 
 export class MemoryTerminal implements Terminal {
@@ -34,9 +36,29 @@ export class MemoryTerminal implements Terminal {
     fg: ColorId,
     bg: ColorId = "background",
     opacity = 1,
+    haze?: Tint,
   ): void {
     if (x >= 0 && x < this.cols && y >= 0 && y < this.rows) {
-      this.cells[y * this.cols + x] = opacity === 1 ? { ch, fg, bg } : { ch, fg, bg, opacity };
+      const i = y * this.cols + x;
+      const layers = this.cells[i]?.layers;
+      this.cells[i] = {
+        ch,
+        fg,
+        bg,
+        ...(opacity === 1 ? {} : { opacity }),
+        ...(haze ? { haze } : {}),
+        ...(layers ? { layers } : {}),
+      };
+    }
+  }
+
+  tint(area: CellArea, layers: readonly Tint[]): void {
+    for (let y = area.y; y < area.y + area.height; y += 1) {
+      for (let x = area.x; x < area.x + area.width; x += 1) {
+        const i = y * this.cols + x;
+        const cell = this.cells[i] ?? { ch: " ", fg: "text", bg: "background" };
+        this.cells[i] = { ...cell, layers };
+      }
     }
   }
 

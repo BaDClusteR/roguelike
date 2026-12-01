@@ -10,6 +10,8 @@ const keyNames: Readonly<Partial<Record<string, string>>> = {
   ArrowDown: "↓",
   ArrowLeft: "←",
   Escape: "Esc",
+  PageUp: "PgUp",
+  PageDown: "PgDn",
   Equal: "+",
   "Shift+Equal": "+",
   NumpadAdd: "+",
@@ -18,6 +20,7 @@ const keyNames: Readonly<Partial<Record<string, string>>> = {
   "Shift+Slash": "?",
   "Shift+Digit7": "?",
   "Shift+KeyT": "Shift+T",
+  "Shift+KeyR": "Shift+R",
 };
 
 function helpGroups(text: Translator, source: typeof bindings) {

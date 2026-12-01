@@ -4,6 +4,7 @@ import type { DeepReadonly } from "../state/readonly";
 import type { Entity, LocationState } from "../state/state";
 import type { ContentRegistry, ItemTemplate } from "../templates";
 import { creatureTemplate } from "../templates";
+import { canGrip } from "./wounds";
 
 interface CarriedItems<T extends Readonly<ItemInstance>> {
   readonly inventory?: { readonly items: readonly T[] };
@@ -29,11 +30,11 @@ export function slotItem<T extends Readonly<ItemInstance>>(
 
 export function heldGun<T extends Readonly<ItemInstance>>(
   content: ContentRegistry,
-  entity: CarriedItems<T>,
+  entity: CarriedItems<T> & Pick<DeepReadonly<Entity>, "effects" | "templateId">,
 ) {
   const item = slotItem(entity, "hand");
   const template = item && content.items?.[item.templateId];
-  if (item && template?.kind === "ranged") {
+  if (item && template?.kind === "ranged" && canGrip(content, entity, template.weapon)) {
     return { item, template };
   }
 }

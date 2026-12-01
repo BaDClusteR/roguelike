@@ -43,11 +43,25 @@ export function frame(term: Terminal, rect: Rect, fg: ColorId, bg?: ColorId): vo
   }
 }
 
-export function titledFrame(term: Terminal, rect: Rect, title: string, note = ""): void {
+export function titledFrame(
+  term: Terminal,
+  rect: Rect,
+  title: string,
+  note = "",
+  titleColor: ColorId = "text",
+): void {
   frame(term, rect, "faint");
   const width = rect.width - 4;
   const noteWidth = note ? [...note].length + 2 : 0;
-  print(term, rect.x + 2, rect.y, ` ${title.toUpperCase()} `, "text", undefined, width - noteWidth);
+  print(
+    term,
+    rect.x + 2,
+    rect.y,
+    ` ${title.toUpperCase()} `,
+    titleColor,
+    undefined,
+    width - noteWidth,
+  );
   if (note && noteWidth < width) {
     print(term, rect.x + rect.width - noteWidth - 2, rect.y, ` ${note} `, "faint");
   }

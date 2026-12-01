@@ -12,7 +12,11 @@ import { createWorldScreen } from "../ui/screens/world-screen";
 
 const text = createTranslator("ru", ruMessages, ruLexicon);
 
-function setup(withTargets = true, loaded = 3, animate?: Parameters<typeof createWorldScreen>[4]) {
+function setup(
+  withTargets = true,
+  loaded = 3,
+  animate?: NonNullable<Parameters<typeof createWorldScreen>[4]>["animateShot"],
+) {
   const term = new MemoryTerminal(80, 25);
   const stack = new ScreenStack(term, (draw) => draw());
   const start = asciiStart(
@@ -41,7 +45,7 @@ function setup(withTargets = true, loaded = 3, animate?: Parameters<typeof creat
   };
   player.equipment = { hand: 20 };
   const game = createGame({ content: depotContent, start, seed: "aim-screen" });
-  stack.push(createWorldScreen(stack, game, depotContent, text, animate));
+  stack.push(createWorldScreen(stack, game, depotContent, text, { animateShot: animate }));
   const rounds = () => heldGun(depotContent, game.state.location.entities[1]!)?.item.loaded;
   return { game, stack, term, rounds };
 }
@@ -58,13 +62,13 @@ function find(term: MemoryTerminal, label: string) {
 it("cycles visible targets and predicts the actual hit chance without advancing the world", () => {
   const { game, stack, term } = setup();
   stack.handle({ type: "aimShot" });
-  expect(term.toText()).toContain("Крыса · попадание 75%");
+  expect(term.toText()).toContain("Крыса · чисто 92% · задел 8% · промах 0%");
   expect(term.toText()).toMatchSnapshot("first");
   stack.handle({ type: "cycleTarget", delta: 1 });
-  expect(term.toText()).toContain("Поселенец · попадание 72%");
+  expect(term.toText()).toContain("Поселенец · чисто 95% · задел 5% · промах 0%");
   expect(term.toText()).toMatchSnapshot("next");
   stack.handle({ type: "cycleTarget", delta: 1 });
-  expect(term.toText()).toContain("Крыса · попадание 75%");
+  expect(term.toText()).toContain("Крыса · чисто 92% · задел 8% · промах 0%");
   stack.handle({ type: "cancel" });
   expect(term.toText()).not.toContain("Прицел");
   expect(game.state.core.time).toBe(0);
@@ -88,6 +92,18 @@ it("selects with the mouse, stops the preview at a wall, then clicks to fire", (
   expect(game.state.core.time).toBe(90);
 });
 
+it("marks the effective range on a long, open trajectory", () => {
+  const { stack, term } = setup(false);
+  const hero = find(term, "@");
+  stack.handle({ type: "aimShot" });
+  stack.handle({ type: "pointer", kind: "click", cell: { x: hero.x + 7, y: hero.y - 2 } });
+  const marker = find(term, "|");
+  expect(marker.x - hero.x).toBe(4);
+  expect(term.cellAt(marker.x, marker.y)).toMatchObject({ fg: "warn", bg: "selection" });
+  expect(term.toText()).toMatchSnapshot();
+  expect(term.toColorMap()).toMatchSnapshot("range colors");
+});
+
 it("reports an empty magazine and keeps aim open until a valid reload", () => {
   const { game, stack, term, rounds } = setup(false, 0);
   stack.handle({ type: "aimShot" });
@@ -97,7 +113,7 @@ it("reports an empty magazine and keeps aim open until a valid reload", () => {
   expect(game.state.core.time).toBe(0);
   stack.handle({ type: "reload" });
   expect(rounds()).toBe(3);
-  expect(game.state.core.time).toBe(210);
+  expect(game.state.core.time).toBe(105);
   expect(term.toText()).toContain("Вы перезарядили пистолет (+3).");
   expect(term.toText()).not.toContain("Прицел");
 });

@@ -7,6 +7,7 @@ export interface Screen {
   onAction(action: InputAction): void;
   render(term: Terminal): void;
   onEnter?(): void;
+  onReveal?(): void;
   onExit?(): void;
 }
 
@@ -31,6 +32,10 @@ export class ScreenStack {
     return this.screens.at(-1)?.acceptsText ?? false;
   }
 
+  isTop(screen: Screen): boolean {
+    return this.screens.at(-1) === screen;
+  }
+
   push(screen: Screen): void {
     this.screens.push(screen);
     screen.onEnter?.();
@@ -43,6 +48,7 @@ export class ScreenStack {
       return;
     }
     screen.onExit?.();
+    this.screens.at(-1)?.onReveal?.();
     this.requestRender();
   }
 

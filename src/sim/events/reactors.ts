@@ -1,14 +1,88 @@
+import type { Trace } from "../core/diagnostics";
+import { scriptEvents } from "../script/triggers";
+import type { SpatialIndex } from "../state/spatial-index";
 import type { GameView } from "../state/state";
 import type { GameEvent } from "./event";
 import type { EventContext } from "./log";
 import { logEvent } from "./log";
+import { merchantEvents } from "../trade/stock";
+import { reputationEvents } from "./reputation";
+import { progressionEvents } from "./progression";
 
-type Reactor = (state: GameView, event: GameEvent, context: EventContext) => void;
+interface ReactorContext extends EventContext {
+  readonly script?: {
+    spatial: () => SpatialIndex;
+    trace?: Trace;
+    beforeDerived?: (event: GameEvent) => void;
+  };
+}
 
-const reactors: readonly Reactor[] = [logEvent];
+type Reactor = (
+  state: GameView,
+  event: GameEvent,
+  context: ReactorContext,
+  permit: () => boolean,
+) => GameEvent[] | void;
 
-export function runReactors(state: GameView, event: GameEvent, context: EventContext): void {
-  for (const react of reactors) {
-    react(state, event, context);
+const reactors: readonly Reactor[] = [
+  logEvent,
+  progressionEvents,
+  reputationEvents,
+  merchantEvents,
+  (state, event, { content, script }, permit) => {
+    if (script) {
+      return scriptEvents(
+        state,
+        event,
+        { content, spatial: script.spatial(), trace: script.trace },
+        permit,
+      );
+    }
+  },
+];
+
+const MAX_REACTION_DEPTH = 16;
+const MAX_TRIGGER_ACTIVATIONS = 64;
+
+export function runReactors(
+  state: GameView,
+  event: GameEvent,
+  context: ReactorContext,
+): GameEvent[] {
+  const events: GameEvent[] = [];
+  let remaining = MAX_TRIGGER_ACTIVATIONS;
+  let limited = false;
+
+  function visit(source: GameEvent, depth: number): void {
+    const permit = () => {
+      if (limited) {
+        return false;
+      }
+      if (depth < MAX_REACTION_DEPTH && remaining > 0) {
+        remaining -= 1;
+        return true;
+      }
+      limited = true;
+      const error = {
+        type: "scriptError",
+        actor: source.actor,
+        at: source.at,
+        reason: "limit",
+        detail: source.type,
+      } as const;
+      events.push(error);
+      logEvent(state, error, context);
+      return false;
+    };
+    for (const react of reactors) {
+      for (const derived of react(state, source, context, permit) ?? []) {
+        events.push(derived);
+        context.script?.beforeDerived?.(derived);
+        visit(derived, depth + 1);
+      }
+    }
   }
+
+  visit(event, 0);
+  return events;
 }

@@ -1,29 +1,44 @@
 import type { Point } from "../core/geometry";
-import { cellIndex, isInBounds } from "../core/grid";
+import { cellIndex, cellPoint, isInBounds, neighbors } from "../core/grid";
 import type { GridSize } from "../core/grid";
 import type { EntityId, LocationId, TemplateId } from "../core/ids";
 import type { GameStart } from "../state/create-state";
 import type { ItemStack } from "../state/items";
-import type { Entity } from "../state/state";
+import type { Entity, LocationState } from "../state/state";
+import type { Door } from "./world";
+import type { ObjectId, ScriptZone, Trigger } from "../script/types";
 
 interface Spawn {
   readonly id: EntityId;
   readonly templateId: TemplateId;
   readonly position: Point;
+  readonly tag?: string;
 }
 
-export interface LocationBlueprint extends GridSize {
+export interface LocationMap extends GridSize {
   readonly id: LocationId;
   readonly background: number;
+  readonly outline?: { readonly tile: number; readonly around: readonly number[] };
   readonly areas: readonly (Point & GridSize & { readonly tile: number })[];
   readonly features: readonly (Point & { readonly tile: number })[];
-  readonly player: Spawn;
   readonly actors?: readonly Spawn[];
   readonly floorItems?: readonly (ItemStack & { readonly position: Point })[];
+  readonly doors?: readonly (Door & { readonly position: Point })[];
+  readonly objects?: readonly {
+    readonly position: Point;
+    readonly templateId: ObjectId;
+    readonly tag?: string;
+  }[];
+  readonly zones?: Readonly<Record<string, ScriptZone>>;
+  readonly triggers?: readonly Trigger[];
 }
 
-export function buildStart(blueprint: LocationBlueprint): GameStart {
-  const { id, width, height, background, player } = blueprint;
+export interface LocationBlueprint extends LocationMap {
+  readonly player: Spawn;
+}
+
+export function buildLocation(blueprint: LocationMap): LocationState {
+  const { id, width, height, background } = blueprint;
   const tiles = new Uint16Array(width * height).fill(background);
 
   for (const area of blueprint.areas) {
@@ -42,6 +57,21 @@ export function buildStart(blueprint: LocationBlueprint): GameStart {
     }
   }
 
+  const outline = blueprint.outline;
+  if (outline) {
+    const mask = tiles.slice();
+    for (let index = 0; index < tiles.length; index += 1) {
+      if (
+        mask[index] === background &&
+        neighbors(blueprint, cellPoint(index, width)).some((point) =>
+          outline.around.includes(mask[cellIndex(point, width)]!),
+        )
+      ) {
+        tiles[index] = outline.tile;
+      }
+    }
+  }
+
   for (const feature of blueprint.features) {
     if (!isInBounds(blueprint, feature)) {
       throw new Error(`Invalid feature in location ${id}.`);
@@ -51,7 +81,7 @@ export function buildStart(blueprint: LocationBlueprint): GameStart {
 
   const entities: Record<EntityId, Entity> = {};
   let nextId = 1;
-  for (const spawn of [player, ...(blueprint.actors ?? [])]) {
+  for (const spawn of blueprint.actors ?? []) {
     if (Object.hasOwn(entities, spawn.id)) {
       throw new Error(`Duplicate actor ${spawn.id} in location ${id}.`);
     }
@@ -62,16 +92,43 @@ export function buildStart(blueprint: LocationBlueprint): GameStart {
     entities[nextId] = { id: nextId, position, item: { id: nextId, ...stack } };
     nextId += 1;
   }
+  for (const { position, templateId, tag } of blueprint.objects ?? []) {
+    entities[nextId] = {
+      id: nextId,
+      position: { ...position },
+      object: templateId,
+      ...(tag ? { tag } : {}),
+    };
+    nextId += 1;
+  }
 
+  const location: LocationState = {
+    id,
+    width,
+    height,
+    tiles,
+    explored: new Uint8Array(tiles.length),
+    entities,
+    ...(blueprint.zones ? { zones: structuredClone(blueprint.zones) } : {}),
+    ...(blueprint.triggers ? { triggers: structuredClone(blueprint.triggers) } : {}),
+  };
+  for (const { position, ...door } of blueprint.doors ?? []) {
+    if (!isInBounds(blueprint, position)) {
+      throw new Error(`Invalid door in location ${id}.`);
+    }
+    const index = cellIndex(position, width);
+    (location.doors ??= {})[index] = door;
+    tiles[index] = door.open ? door.openTile : door.closedTile;
+  }
+  return location;
+}
+
+export function buildStart(blueprint: LocationBlueprint): GameStart {
   return {
-    playerId: player.id,
-    location: {
-      id,
-      width,
-      height,
-      tiles,
-      explored: new Uint8Array(tiles.length),
-      entities,
-    },
+    playerId: blueprint.player.id,
+    location: buildLocation({
+      ...blueprint,
+      actors: [blueprint.player, ...(blueprint.actors ?? [])],
+    }),
   };
 }

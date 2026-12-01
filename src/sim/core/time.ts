@@ -1,27 +1,42 @@
-import type { TurnCommand } from "../commands/command";
+import type { DialogCommand, TurnCommand } from "../commands/command";
 import type { EntityId } from "./ids";
 import type { Actor, Entity } from "../state/state";
 
 export const TICKS_PER_SECOND = 100;
 
 export const ACTION_COST = {
+  talk: TICKS_PER_SECOND,
+  dialogChoose: TICKS_PER_SECOND,
+  endInteraction: 0,
   move: TICKS_PER_SECOND,
   wait: TICKS_PER_SECOND,
+  rest: 60 * TICKS_PER_SECOND,
   attack: TICKS_PER_SECOND,
+  aim: TICKS_PER_SECOND,
+  prepareAttack: TICKS_PER_SECOND,
+  releaseAttack: TICKS_PER_SECOND,
   fire: 90,
   reload: 210,
+  unload: 90,
   pickUp: 30,
   drop: 40,
   equip: 60,
   unequip: 50,
-} as const satisfies Record<TurnCommand["type"], number>;
+  use: 80,
+  usePsi: 100,
+  spendSkillPoint: 0,
+  interact: 70,
+  openDoor: 70,
+  closeDoor: 70,
+  forceDoor: 140,
+} as const satisfies Record<TurnCommand["type"] | DialogCommand["type"], number>;
 
 export function actionCost(
   type: TurnCommand["type"],
   speed: number,
   base: number = ACTION_COST[type],
 ): number {
-  return Math.max(1, Math.round((base * 100) / speed));
+  return base === 0 ? 0 : Math.max(1, Math.round((base * 100) / speed));
 }
 
 export function nextActor(entities: Readonly<Record<EntityId, Entity>>): Actor | undefined {

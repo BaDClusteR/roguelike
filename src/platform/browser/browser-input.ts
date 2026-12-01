@@ -31,6 +31,17 @@ export class BrowserInput implements InputSource {
           return;
         }
         event.preventDefault();
+        if (
+          event.repeat &&
+          (action.type === "openJournal" ||
+            action.type === "quickSave" ||
+            action.type === "quickLoad" ||
+            action.type === "selectNumber" ||
+            action.type === "confirm" ||
+            action.type === "commitTrade")
+        ) {
+          return;
+        }
         if (event.repeat && (action.type === "move" || action.type === "wait")) {
           receive({ ...action, repeat: true });
         } else {

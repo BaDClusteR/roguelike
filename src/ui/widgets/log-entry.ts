@@ -1,6 +1,7 @@
 import type { Translator, Tone } from "../../i18n";
 import type { LogEntry } from "../../sim/events/log";
 import type { ColorId, Terminal } from "../terminal";
+import { formatGameTime } from "../game-time";
 import { print } from "./text";
 
 const toneColors: Readonly<Record<Tone, ColorId>> = {
@@ -24,7 +25,7 @@ export function drawLogEntry(
 ): void {
   const parts = text.parts(entry.key, entry.params);
   const segments = timestamp
-    ? [{ text: text.t("ui.log.timestamp", { time: entry.at }) }, ...parts]
+    ? [{ text: text.t("ui.log.timestamp", { time: formatGameTime(entry.at, true) }) }, ...parts]
     : parts;
   const end = x + width;
   for (const part of segments) {

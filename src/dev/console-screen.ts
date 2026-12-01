@@ -86,14 +86,32 @@ export function createConsoleScreen(stack: ScreenStack, options: ConsoleOptions)
           }
           break;
         }
+        case "openJournal":
+        case "commitTrade":
+        case "selectNumber":
+        case "talk":
         case "wait":
+        case "rest":
         case "openLog":
         case "openHelp":
         case "aimAttack":
+        case "aimDoor":
+        case "interact":
         case "aimShot":
+        case "aimZone":
+        case "showWounds":
+        case "focusAttack":
+        case "showPerks":
         case "cycleTarget":
         case "reload":
+        case "unload":
         case "openInventory":
+        case "openPsi":
+        case "openCharacter":
+        case "quickSave":
+        case "quickLoad":
+        case "exportSave":
+        case "importSave":
         case "pickUp":
         case "dropItem":
         case "splitStack":

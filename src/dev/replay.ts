@@ -1,10 +1,14 @@
+import type { QuestId } from "../sim/quests/types";
 import type { Command } from "../sim/commands/command";
 import type { Direction, Point } from "../sim/core/geometry";
 import { DIRECTIONS } from "../sim/core/geometry";
 import type { TemplateId } from "../sim/core/ids";
 import type { Game } from "../sim/game";
+import { isFlagValue, isScriptKey } from "../sim/script/types";
 import type { Replay } from "../sim/replay";
+import { isEffectId, isPsiAbilityId } from "../sim/state/effects";
 import { isEquipSlot, isItemTemplateId } from "../sim/state/items";
+import { isAttribute } from "../sim/state/progression";
 
 type JsonObject = Record<string, unknown>;
 
@@ -36,11 +40,235 @@ function readCommand(value: unknown): Command | undefined {
   }
   const { actor, type } = value;
   switch (type) {
-    case "fire": {
+    case "readQuest": {
+      if (isScriptKey(value.quest) && value.quest.startsWith("quest.")) {
+        return { type, actor, quest: value.quest as QuestId };
+      }
+      break;
+    }
+    case "dev.quest": {
+      const effect = value.effect;
+      if (isRecord(effect) && isScriptKey(effect.quest) && effect.quest.startsWith("quest.")) {
+        const quest = effect.quest as QuestId;
+        if (effect.type === "startQuest") {
+          return { type, actor, effect: { type: effect.type, quest } };
+        }
+        if (effect.type === "setQuestStage" && isScriptKey(effect.stage)) {
+          return { type, actor, effect: { type: effect.type, quest, stage: effect.stage } };
+        }
+        if (
+          effect.type === "finishQuest" &&
+          (effect.status === "done" || effect.status === "failed")
+        ) {
+          return { type, actor, effect: { type: effect.type, quest, status: effect.status } };
+        }
+      }
+      break;
+    }
+    case "tradeCommit": {
+      const readLines = (input: unknown) => {
+        if (!Array.isArray(input)) {
+          return;
+        }
+        const lines = [];
+        for (const line of input as unknown[]) {
+          if (
+            !isRecord(line) ||
+            !isInt(line.item) ||
+            line.item < 1 ||
+            !isInt(line.count) ||
+            line.count < 1
+          ) {
+            return;
+          }
+          lines.push({ item: line.item, count: line.count });
+        }
+        return lines;
+      };
+      const buy = readLines(value.buy);
+      const sell = readLines(value.sell);
+      if (buy && sell) {
+        return { type, actor, buy, sell };
+      }
+      break;
+    }
+    case "dev.money": {
+      if (isInt(value.count) && value.count >= 0) {
+        return { type, actor, count: value.count };
+      }
+      break;
+    }
+    case "dev.restock":
+    case "talk": {
+      if (isInt(value.target) && value.target > 0) {
+        return { type, actor, target: value.target };
+      }
+      break;
+    }
+    case "dialogChoose": {
+      if (isScriptKey(value.node) && isScriptKey(value.choice)) {
+        return { type, actor, node: value.node, choice: value.choice };
+      }
+      break;
+    }
+    case "dev.dialog": {
+      if (
+        typeof value.dialog === "string" &&
+        value.dialog.startsWith("dialog.") &&
+        isScriptKey(value.dialog)
+      ) {
+        return { type, actor, dialog: value.dialog as `dialog.${string}` };
+      }
+      break;
+    }
+    case "dev.reputation": {
+      if (
+        typeof value.faction === "string" &&
+        value.faction.startsWith("faction.") &&
+        isScriptKey(value.faction) &&
+        isInt(value.value)
+      ) {
+        return { type, actor, faction: value.faction as `faction.${string}`, value: value.value };
+      }
+      break;
+    }
+    case "endInteraction":
+    case "travel":
+    case "releaseAttack":
+    case "dev.regen": {
+      return { type, actor };
+    }
+    case "dev.goto": {
+      if (typeof value.location === "string" && value.location.length > 0) {
+        return { type, actor, location: value.location };
+      }
+      break;
+    }
+    case "interact": {
+      const target =
+        readPoint(value.target) ??
+        (isInt(value.target) && value.target > 0 ? value.target : undefined);
+      if (target !== undefined) {
+        return { type, actor, target };
+      }
+      break;
+    }
+    case "dev.setFlag": {
+      if (isScriptKey(value.key) && isFlagValue(value.value)) {
+        return { type, actor, key: value.key, value: value.value };
+      }
+      break;
+    }
+    case "dev.trigger": {
+      if (isScriptKey(value.trigger)) {
+        return { type, actor, trigger: value.trigger };
+      }
+      break;
+    }
+    case "openDoor":
+    case "forceDoor":
+    case "prepareAttack":
+    case "closeDoor": {
+      const target = readPoint(value.target);
+      if (target) {
+        return { type, actor, target };
+      }
+      break;
+    }
+    case "spendSkillPoint": {
+      if (isAttribute(value.attribute)) {
+        return { type, actor, attribute: value.attribute };
+      }
+      break;
+    }
+    case "dev.giveXp": {
+      if (isInt(value.amount) && value.amount > 0) {
+        return { type, actor, amount: value.amount };
+      }
+      break;
+    }
+    case "dev.setLevel": {
+      if (isInt(value.level) && value.level > 0) {
+        return { type, actor, level: value.level };
+      }
+      break;
+    }
+    case "dev.setStat": {
+      const { attribute, value: points } = value;
+      if (isAttribute(attribute) && isInt(points) && points >= 0 && points <= 99) {
+        return { type, actor, attribute, value: points };
+      }
+      break;
+    }
+    case "use": {
+      if (isInt(value.item) && value.item > 0) {
+        return { type, actor, item: value.item };
+      }
+      break;
+    }
+    case "unload": {
+      if (value.item === undefined) {
+        return { type, actor };
+      }
+      if (isInt(value.item) && value.item > 0) {
+        return { type, actor, item: value.item };
+      }
+      break;
+    }
+    case "usePsi": {
+      if (!isPsiAbilityId(value.ability)) {
+        break;
+      }
+      if (value.target === undefined) {
+        return { type, actor, ability: value.ability };
+      }
       const target =
         isInt(value.target) && value.target > 0 ? value.target : readPoint(value.target);
       if (target !== undefined) {
-        return { type, actor, target };
+        return { type, actor, ability: value.ability, target };
+      }
+      break;
+    }
+    case "dev.effect": {
+      const { effectId, duration } = value;
+      if (isEffectId(effectId)) {
+        if (duration === undefined) {
+          return { type, actor, effectId };
+        }
+        if (isInt(duration) && duration > 0) {
+          return { type, actor, effectId, duration };
+        }
+      }
+      break;
+    }
+    case "dev.bleed": {
+      if (isInt(value.duration) && value.duration > 0) {
+        return { type, actor, duration: value.duration };
+      }
+      break;
+    }
+    case "dev.removeEffect": {
+      const { effectId } = value;
+      if (isEffectId(effectId) || effectId === "all" || effectId === "bleed") {
+        return { type, actor, effectId };
+      }
+      break;
+    }
+    case "dev.setPsi": {
+      if (isInt(value.points) && value.points >= 0) {
+        return { type, actor, points: value.points };
+      }
+      break;
+    }
+    case "fire": {
+      const target =
+        isInt(value.target) && value.target > 0 ? value.target : readPoint(value.target);
+      const { zone } = value;
+      if (
+        target !== undefined &&
+        (zone === undefined || (typeof zone === "string" && zone.length > 0))
+      ) {
+        return { type, actor, target, ...(zone === undefined ? {} : { zone }) };
       }
       break;
     }
@@ -87,16 +315,37 @@ function readCommand(value: unknown): Command | undefined {
       }
       break;
     }
+    case "aim":
     case "attack": {
       if (isInt(value.target) && value.target > 0) {
-        return { type, actor, target: value.target };
+        if (type === "aim" || value.zone === undefined) {
+          return { type, actor, target: value.target };
+        }
+        if (typeof value.zone === "string" && value.zone.length > 0) {
+          return { type, actor, target: value.target, zone: value.zone };
+        }
       }
       break;
     }
     case "wait":
+    case "rest":
     case "reload":
+    case "dev.healWounds":
     case "dev.reveal": {
       return { type, actor };
+    }
+    case "dev.wound": {
+      const { zone, severity, target } = value;
+      if (
+        typeof zone === "string" &&
+        zone.length > 0 &&
+        (severity === "light" || severity === "heavy") &&
+        isInt(target) &&
+        target > 0
+      ) {
+        return { type, actor, target, zone, severity };
+      }
+      break;
     }
     case "dev.teleport": {
       const to = readPoint(value.to);
@@ -115,6 +364,12 @@ function readCommand(value: unknown): Command | undefined {
     case "dev.setHealth": {
       if (isInt(value.target) && value.target > 0 && isInt(value.hp) && value.hp >= 0) {
         return { type, actor, target: value.target, hp: value.hp };
+      }
+      break;
+    }
+    case "dev.killGroup": {
+      if (value.scope === "all" || value.scope === "hostile") {
+        return { type, actor, scope: value.scope };
       }
       break;
     }
@@ -163,9 +418,9 @@ export function recordGame(base: Game) {
   const commands: Command[] = [];
   const game: Game = {
     ...base,
-    execute(command) {
+    execute(command, observeBlast) {
       const snapshot = structuredClone(command);
-      const result = base.execute(snapshot);
+      const result = base.execute(snapshot, observeBlast);
       if (result.ok) {
         commands.push(snapshot);
       }

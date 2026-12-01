@@ -9,10 +9,29 @@ export interface CellPosition {
   readonly y: number;
 }
 
+export interface Tint {
+  readonly color: ColorId;
+  readonly opacity: number;
+}
+
+export interface CellArea extends CellPosition {
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface Terminal {
   readonly cols: number;
   readonly rows: number;
-  put(x: number, y: number, ch: string, fg: ColorId, bg?: ColorId, opacity?: number): void;
+  put(
+    x: number,
+    y: number,
+    ch: string,
+    fg: ColorId,
+    bg?: ColorId,
+    opacity?: number,
+    haze?: Tint,
+  ): void;
+  tint(area: CellArea, layers: readonly Tint[]): void;
   clear(): void;
   flush(): void;
   onResize(callback: () => void): () => void;

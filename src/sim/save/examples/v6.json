@@ -1,0 +1,66 @@
+{
+  "saveVersion": 6,
+  "name": "dialog fixture",
+  "snapshot": {
+    "core": {
+      "meta": {
+        "worldSeed": "fixture"
+      },
+      "time": 0,
+      "rng": [1, 2, 3, 4],
+      "nextId": 3,
+      "playerId": 1,
+      "activeLocationId": "test",
+      "log": [],
+      "factions": {
+        "faction.settlers": 10
+      },
+      "interaction": {
+        "kind": "dialog",
+        "npcId": 2,
+        "dialogId": "dialog.settler",
+        "nodeId": "directions"
+      }
+    },
+    "locations": [
+      {
+        "id": "test",
+        "width": 2,
+        "height": 1,
+        "tiles": {
+          "$array": "u16",
+          "data": "AAAAAA=="
+        },
+        "explored": {
+          "$array": "u8",
+          "data": "AQE="
+        },
+        "entities": {
+          "1": {
+            "id": 1,
+            "actor": {
+              "nextActAt": 200
+            },
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "templateId": "creature.courier"
+          },
+          "2": {
+            "id": 2,
+            "actor": {
+              "nextActAt": 0
+            },
+            "position": {
+              "x": 1,
+              "y": 0
+            },
+            "templateId": "creature.settler",
+            "talker": "dialog.settler"
+          }
+        }
+      }
+    ]
+  }
+}

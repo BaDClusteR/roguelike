@@ -1,0 +1,105 @@
+import type { DialogId } from "../dialog/types";
+import type { QuestEffect, QuestId, QuestStatus } from "../quests/types";
+import type { Point } from "../core/geometry";
+import type { FactionId, TemplateId } from "../core/ids";
+import type { EffectId } from "../state/effects";
+import type { ItemTemplateId } from "../state/items";
+import type { Attribute } from "../state/progression";
+import type { ZoneId } from "../state/wounds";
+import type { Glyph } from "../templates";
+
+export type FlagValue = boolean | number | string;
+export type ObjectId = `object.${string}`;
+
+export type Condition =
+  | { readonly type: "questStage"; readonly quest: QuestId; readonly stage: string }
+  | {
+      readonly type: "questStatus";
+      readonly quest: QuestId;
+      readonly status: QuestStatus | "unstarted";
+    }
+  | { readonly type: "reputation"; readonly faction: FactionId; readonly atLeast: number }
+  | { readonly type: "flag"; readonly key: string; readonly equals: FlagValue }
+  | { readonly type: "hasItem"; readonly item: ItemTemplateId; readonly count?: number }
+  | { readonly type: "stat"; readonly stat: Attribute; readonly atLeast: number }
+  | { readonly type: "all" | "any"; readonly of: readonly Condition[] }
+  | { readonly type: "not"; readonly of: Condition };
+
+export type Effect =
+  | QuestEffect
+  | { readonly type: "openTrade" }
+  | { readonly type: "changeReputation"; readonly faction: FactionId; readonly delta: number }
+  | { readonly type: "setFlag"; readonly key: string; readonly value: FlagValue }
+  | {
+      readonly type: "giveItem" | "takeItem";
+      readonly item: ItemTemplateId;
+      readonly count?: number;
+    }
+  | { readonly type: "giveXp"; readonly amount: number }
+  | {
+      readonly type: "setDoor";
+      readonly tag: string;
+      readonly open?: boolean;
+      readonly locked?: boolean;
+    }
+  | { readonly type: "applyEffect"; readonly effect: EffectId; readonly duration: number }
+  | { readonly type: "spawn"; readonly creature: TemplateId; readonly at: string }
+  | { readonly type: "message"; readonly textKey: string; readonly important?: true }
+  | { readonly type: "learnWeakness"; readonly creature: TemplateId; readonly zone: ZoneId };
+
+export interface Script {
+  readonly if?: Condition;
+  readonly do: readonly Effect[];
+}
+
+export type EventPattern =
+  | { readonly type: "enterZone"; readonly zone: string; readonly playerOnly?: boolean }
+  | { readonly type: "enterCell"; readonly position: Point; readonly playerOnly?: boolean }
+  | { readonly type: "actorDied"; readonly tag: string }
+  | { readonly type: "itemPickedUp"; readonly item?: ItemTemplateId }
+  | { readonly type: "locationEntered"; readonly location?: string }
+  | {
+      readonly type: "dialogChosen";
+      readonly dialog: DialogId;
+      readonly node: string;
+      readonly choice: string;
+    };
+
+export interface Trigger extends Script {
+  readonly id: string;
+  readonly on: EventPattern;
+  readonly once?: boolean;
+}
+
+export interface ObjectTemplate extends Script {
+  readonly nameKey: string;
+  readonly glyph?: Glyph;
+  readonly deniedKey?: string;
+  readonly cost?: number;
+}
+
+export interface ScriptZone extends Point {
+  readonly width: number;
+  readonly height: number;
+}
+
+export function isFlagValue(value: unknown): value is FlagValue {
+  return (
+    typeof value === "string" ||
+    typeof value === "boolean" ||
+    (typeof value === "number" && Number.isFinite(value))
+  );
+}
+
+export function isScriptKey(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.-]*$/u.test(value);
+}
+
+export function inZone(point: Point, zone: ScriptZone): boolean {
+  return (
+    point.x >= zone.x &&
+    point.y >= zone.y &&
+    point.x < zone.x + zone.width &&
+    point.y < zone.y + zone.height
+  );
+}

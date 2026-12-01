@@ -23,10 +23,19 @@ export const bindings: readonly Binding[] = [
   movement("southWest", "KeyZ", "Numpad1"),
   movement("southEast", "KeyC", "Numpad3"),
   { codes: ["Space", "Numpad5"], section: "world", label: "wait", action: { type: "wait" } },
+  { codes: ["KeyJ"], section: "world", label: "rest", action: { type: "rest" } },
   { codes: ["KeyA"], section: "world", label: "attack", action: { type: "aimAttack" } },
+  { codes: ["KeyO"], section: "world", label: "door", action: { type: "aimDoor" } },
+  { codes: ["KeyN"], section: "world", label: "talk", action: { type: "talk" } },
+  { codes: ["KeyV"], section: "world", label: "interact", action: { type: "interact" } },
   { codes: ["KeyL"], section: "world", label: "log", action: { type: "openLog" } },
   { codes: ["KeyF"], section: "ranged", label: "aim", action: { type: "aimShot" } },
+  { codes: ["KeyY"], section: "ranged", label: "aimZone", action: { type: "aimZone" } },
+  { codes: ["KeyB"], section: "ranged", label: "focusAttack", action: { type: "focusAttack" } },
+  { codes: ["KeyK"], section: "interface", label: "showPerks", action: { type: "showPerks" } },
+  { codes: ["KeyW"], section: "interface", label: "showWounds", action: { type: "showWounds" } },
   { codes: ["KeyR"], section: "ranged", label: "reload", action: { type: "reload" } },
+  { codes: ["KeyU", "Shift+KeyR"], section: "ranged", label: "unload", action: { type: "unload" } },
   {
     codes: ["KeyT"],
     section: "ranged",
@@ -40,6 +49,23 @@ export const bindings: readonly Binding[] = [
     action: { type: "cycleTarget", delta: -1 },
   },
   { codes: ["KeyI"], section: "inventory", label: "inventory", action: { type: "openInventory" } },
+  { codes: ["KeyP"], section: "world", label: "psi", action: { type: "openPsi" } },
+  { codes: ["KeyH"], section: "world", label: "character", action: { type: "openCharacter" } },
+  { codes: ["F3"], section: "interface", label: "journal", action: { type: "openJournal" } },
+  { codes: ["F5"], section: "interface", label: "quickSave", action: { type: "quickSave" } },
+  { codes: ["F9"], section: "interface", label: "quickLoad", action: { type: "quickLoad" } },
+  {
+    codes: ["PageUp"],
+    section: "interface",
+    label: "characterScroll",
+    action: { type: "scrollText", delta: -1 },
+  },
+  {
+    codes: ["PageDown"],
+    section: "interface",
+    label: "characterScroll",
+    action: { type: "scrollText", delta: 1 },
+  },
   { codes: ["KeyG"], section: "inventory", label: "pickUp", action: { type: "pickUp" } },
   {
     codes: ["Enter", "NumpadEnter"],
@@ -80,6 +106,21 @@ export function resolveKey(event: Keystroke, wantsText: boolean): InputAction | 
   }
   if (wantsText && /^[^\p{C}]\p{M}*$/u.test(event.key)) {
     return { type: "text", text: event.key };
+  }
+  if (wantsText && event.code === "Backspace") {
+    return { type: "editText", key: "backspace" };
+  }
+  if (event.code === "KeyX") {
+    return { type: "exportSave" };
+  }
+  if (event.code === "KeyM") {
+    return { type: "importSave" };
+  }
+  if (event.code === "F6") {
+    return { type: "commitTrade" };
+  }
+  if (!event.shiftKey && /^Digit[0-9]$/u.test(event.code)) {
+    return { type: "selectNumber", number: Number(event.code.slice(-1)) };
   }
   return byCode.get(event.shiftKey ? `Shift+${event.code}` : event.code);
 }

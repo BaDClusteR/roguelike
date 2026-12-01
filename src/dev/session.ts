@@ -2,7 +2,9 @@ import type { Translator } from "../i18n";
 import type { DevCommand } from "../sim/commands/command";
 import type { DebugSink, Profiler } from "../sim/core/diagnostics";
 import type { EntityId } from "../sim/core/ids";
+import type { GameEvent } from "../sim/events/event";
 import type { Game } from "../sim/game";
+import type { GameSnapshot, SaveHeader } from "../sim/save/types";
 import { playReplay } from "../sim/replay";
 import type { ContentRegistry } from "../sim/templates";
 import type { InputAction } from "../ui/input/input";
@@ -25,6 +27,13 @@ export interface DevHost {
   readonly actorUnderPointer: () => EntityId | undefined;
   readonly saveFile: (json: string) => void;
   readonly selectFile: () => Promise<string | undefined>;
+  readonly restore: (snapshot: GameSnapshot, profiler: Profiler, debug: DebugSink) => Game;
+  readonly saves?: {
+    save(game: Game, name: string): Promise<unknown>;
+    load(id?: string): Promise<unknown>;
+    list(): Promise<SaveHeader[]>;
+    metrics(): { bytes: number; snapshots: number; ms: number } | undefined;
+  };
 }
 
 export function createDevSession(host: DevHost) {
@@ -34,6 +43,7 @@ export function createDevSession(host: DevHost) {
   const profiler = new RollingProfiler(host.now);
   const debug = createDebugSink(text, output);
   let recording: ReturnType<typeof recordGame> | undefined;
+  let canReplay = true;
   let consoleOpen = false;
   let metricsOpen = false;
 
@@ -55,7 +65,7 @@ export function createDevSession(host: DevHost) {
     }
   }
 
-  function execute(game: Game, command: DevCommand): void {
+  function execute(game: Game, command: DevCommand): readonly GameEvent[] {
     const result = game.execute(command);
     if (!result.ok) {
       throw new ConsoleError(result.reason);
@@ -63,6 +73,7 @@ export function createDevSession(host: DevHost) {
     if (result.events.some((event) => event.type === "playerDied")) {
       display(game);
     }
+    return result.events;
   }
 
   async function replayLoad(): Promise<boolean> {
@@ -85,6 +96,7 @@ export function createDevSession(host: DevHost) {
       throw new ConsoleError("dev.error.replayMismatch");
     }
     recording = next;
+    canReplay = true;
     display(next.game);
     return true;
   }
@@ -104,9 +116,13 @@ export function createDevSession(host: DevHost) {
       if (!recording) {
         throw new ConsoleError("dev.error.noGame");
       }
+      if (!canReplay) {
+        throw new ConsoleError("dev.error.replayNeedsNewGame");
+      }
       host.saveFile(JSON.stringify(recording.replay(), null, 2));
     },
     replayLoad,
+    saves: host.saves,
   });
 
   function openConsole(): void {
@@ -132,10 +148,26 @@ export function createDevSession(host: DevHost) {
 
   return {
     profiler,
-    startGame(): Game {
+    startGame(seed?: string): Game {
       profiler.clear();
-      recording = recordGame(host.create(undefined, profiler, debug.sink));
+      recording = recordGame(host.create(seed, profiler, debug.sink));
+      canReplay = true;
       return recording.game;
+    },
+    restoreGame(snapshot: GameSnapshot): Game {
+      const game = host.restore(snapshot, profiler, debug.sink);
+      recording = recordGame(game);
+      canReplay = false;
+      return recording.game;
+    },
+    traceSave() {
+      const metrics = host.saves?.metrics();
+      if (metrics) {
+        debug.sink.trace?.("save", () => ({
+          key: "dev.trace.save",
+          params: { ...metrics, ms: Math.round(metrics.ms) },
+        }));
+      }
     },
     handle(action: InputAction): boolean {
       if (action.type === "devConsole") {
@@ -155,7 +187,7 @@ export function createDevSession(host: DevHost) {
     },
     renderOverlay(term: Terminal): void {
       if (metricsOpen && !consoleOpen) {
-        renderMetrics(term, recording?.game, profiler, text);
+        renderMetrics(term, recording?.game, profiler, text, host.saves?.metrics());
       }
     },
   };

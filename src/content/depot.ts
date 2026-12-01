@@ -2,13 +2,29 @@ import type { ContentRegistry } from "../sim/templates";
 import type { LocationBlueprint } from "../sim/world/build-location";
 import { brains, creatures, relations } from "./creatures";
 import { items } from "./items";
+import { effects, psiAbilities } from "./effects";
+import { progression } from "./progression";
+import { duels, perks } from "./combat-depth";
+import { bodies, recovery, woundEffects } from "./wounds";
+
+import { quests } from "./quests";
+import { trade } from "./trade";
+import { dialogs } from "./dialogs";
+import { objects } from "./objects";
 
 const floor = 0;
 const wall = 1;
 const rubble = 2;
 const doorway = 3;
+const weakWall = 4;
+const solid = 6;
+export const doorTiles = { closedTile: 7, openTile: 8 } as const;
 
 export const depotContent = {
+  duels,
+  perks,
+  bodies,
+  recovery,
   tiles: [
     {
       id: "tile.floor",
@@ -16,6 +32,7 @@ export const depotContent = {
       transparent: true,
       nameKey: "tile.floor.name",
       glyph: { ch: ".", fg: "floor" },
+      stainSurface: "floor",
     },
     {
       id: "tile.wall",
@@ -23,6 +40,9 @@ export const depotContent = {
       transparent: false,
       nameKey: "tile.wall.name",
       glyph: { ch: "#", fg: "wall" },
+      wallStyle: "double",
+      stainSurface: "wall",
+      destructible: { hp: 14, becomes: "tile.debris" },
     },
     {
       id: "tile.rubble",
@@ -37,25 +57,83 @@ export const depotContent = {
       transparent: true,
       nameKey: "tile.doorway.name",
       glyph: { ch: "+", fg: "door" },
+      destructible: { hp: 9, becomes: "tile.debris" },
+    },
+    {
+      id: "tile.weakWall",
+      passable: false,
+      transparent: false,
+      nameKey: "tile.weakWall.name",
+      glyph: { ch: "#", fg: "metal" },
+      wallStyle: "double",
+      stainSurface: "wall",
+      destructible: { hp: 12, becomes: "tile.debris" },
+    },
+    {
+      id: "tile.debris",
+      passable: true,
+      transparent: true,
+      nameKey: "tile.debris.name",
+      drag: 4,
+      glyph: { ch: ":", fg: "dim" },
+      stainSurface: "floor",
+    },
+    {
+      id: "tile.solid",
+      passable: false,
+      transparent: false,
+      nameKey: "tile.solid.name",
+      glyph: { ch: "#", fg: "wall" },
+      stainSurface: "wall",
+      destructible: { hp: 18, becomes: "tile.debris" },
+    },
+    {
+      id: "tile.closedDoor",
+      passable: false,
+      transparent: false,
+      nameKey: "tile.closedDoor.name",
+      glyph: { ch: "+", fg: "door" },
+      destructible: { hp: 9, becomes: "tile.debris" },
+    },
+    {
+      id: "tile.openDoor",
+      passable: true,
+      transparent: true,
+      nameKey: "tile.openDoor.name",
+      glyph: { ch: "/", fg: "door" },
+      destructible: { hp: 9, becomes: "tile.debris" },
     },
   ],
   creatures,
+  objects,
+  dialogs,
+  quests,
+  calendar: { day: 1, minute: 0 },
+  trade,
   brains,
   relations,
   items,
+  effects: { ...effects, ...woundEffects },
+  psiAbilities,
+  progression,
+  factionNames: {
+    "faction.settlers": "faction.settlers.name",
+    "faction.bandits": "faction.bandits.name",
+  },
 } as const satisfies ContentRegistry;
 
 export const depot = {
   id: "location.depot",
   width: 132,
   height: 64,
-  background: wall,
+  background: solid,
+  outline: { tile: wall, around: [floor] },
+  doors: [{ position: { x: 26, y: 10 }, ...doorTiles, open: true }],
   player: { id: 1, templateId: "creature.courier", position: { x: 12, y: 10 } },
   actors: [
     { id: 2, templateId: "creature.rat", position: { x: 20, y: 10 } },
     { id: 3, templateId: "creature.cat", position: { x: 49, y: 10 } },
     { id: 4, templateId: "creature.bandit", position: { x: 81, y: 9 } },
-    { id: 5, templateId: "creature.mutant", position: { x: 114, y: 12 } },
     { id: 6, templateId: "creature.settler", position: { x: 10, y: 16 } },
     { id: 7, templateId: "creature.banditShooter", position: { x: 88, y: 13 } },
     { id: 8, templateId: "creature.cyborg", position: { x: 115, y: 16 } },
@@ -69,6 +147,16 @@ export const depot = {
     { templateId: "item.pistol", count: 1, loaded: 6, position: { x: 12, y: 8 } },
     { templateId: "item.shell", count: 4, position: { x: 16, y: 10 } },
     { templateId: "item.sawnOff", count: 1, loaded: 2, position: { x: 17, y: 10 } },
+    { templateId: "item.medkit", count: 1, position: { x: 12, y: 9 } },
+    { templateId: "item.stimulant", count: 1, position: { x: 13, y: 10 } },
+    { templateId: "item.rocketLauncher", count: 1, loaded: 1, position: { x: 12, y: 6 } },
+    { templateId: "item.rocket", count: 2, position: { x: 10, y: 5 } },
+    { templateId: "item.rocket", count: 1, position: { x: 22, y: 20 } },
+    { templateId: "item.rocket", count: 1, position: { x: 24, y: 22 } },
+    { templateId: "item.medkit", count: 1, position: { x: 23, y: 26 } },
+    { templateId: "item.bandage", count: 2, position: { x: 6, y: 5 } },
+    { templateId: "item.splint", count: 1, position: { x: 7, y: 5 } },
+    { templateId: "item.analgesic", count: 1, position: { x: 8, y: 5 } },
   ],
   areas: [
     { x: 3, y: 3, width: 23, height: 16, tile: floor },
@@ -82,13 +170,15 @@ export const depot = {
     { x: 62, y: 9, width: 11, height: 3, tile: floor },
     { x: 95, y: 9, width: 11, height: 3, tile: floor },
     { x: 17, y: 19, width: 3, height: 12, tile: floor },
+    { x: 22, y: 20, width: 3, height: 7, tile: floor },
     { x: 32, y: 39, width: 23, height: 3, tile: floor },
     { x: 81, y: 19, width: 3, height: 10, tile: floor },
     { x: 86, y: 43, width: 18, height: 3, tile: floor },
     { x: 114, y: 21, width: 3, height: 14, tile: floor },
   ],
   features: [
-    { x: 26, y: 9, tile: wall },
+    { x: 26, y: 9, tile: weakWall },
+    { x: 23, y: 19, tile: weakWall },
     { x: 26, y: 10, tile: doorway },
     { x: 26, y: 11, tile: wall },
     { x: 62, y: 9, tile: wall },
