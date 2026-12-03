@@ -1,4 +1,5 @@
-import type { Point } from "../core/geometry";
+import { CELL_FACES, cellFaceMask } from "../core/geometry";
+import type { CellFace, Point } from "../core/geometry";
 import type { TemplateId } from "../core/ids";
 
 export type BloodColor = `blood.${string}`;
@@ -11,6 +12,33 @@ export interface BloodProfile {
 export interface BloodStain {
   color: BloodColor;
   amount: number;
+  scorched?: true;
+}
+
+export type WallBlood = { readonly faces: Partial<Record<CellFace, BloodStain>> };
+export type CellBlood = BloodStain | WallBlood;
+
+export function bloodOnWall(stain: BloodStain): WallBlood {
+  return { faces: Object.fromEntries(CELL_FACES.map((face) => [face, { ...stain }])) };
+}
+
+export function bloodFacing(
+  stain: Readonly<CellBlood> | undefined,
+  cell: Point,
+  eye?: Point,
+): Readonly<BloodStain> | undefined {
+  if (!stain || !("faces" in stain)) {
+    return stain;
+  }
+  const mask = cellFaceMask(cell, eye ?? cell);
+  let strongest: Readonly<BloodStain> | undefined;
+  CELL_FACES.forEach((face, index) => {
+    const candidate = stain.faces[face];
+    if (mask & (1 << index) && candidate && (!strongest || candidate.amount > strongest.amount)) {
+      strongest = candidate;
+    }
+  });
+  return strongest;
 }
 
 export interface Bleeding {
@@ -19,7 +47,7 @@ export interface Bleeding {
 }
 
 export interface Corpse {
-  readonly position: Point;
+  position: Point;
   readonly templateId?: TemplateId;
   charred?: true;
   leak?: { readonly color: BloodColor; remaining: number; nextAt: number };

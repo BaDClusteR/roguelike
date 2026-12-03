@@ -12,6 +12,7 @@ export interface CellPosition {
 export interface Tint {
   readonly color: ColorId;
   readonly opacity: number;
+  readonly backgroundOnly?: true;
 }
 
 export interface CellArea extends CellPosition {
@@ -31,6 +32,7 @@ export interface Terminal {
     opacity?: number,
     haze?: Tint,
   ): void;
+  strike(x: number, y: number, width: number): void;
   tint(area: CellArea, layers: readonly Tint[]): void;
   clear(): void;
   flush(): void;

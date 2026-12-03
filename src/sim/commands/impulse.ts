@@ -2,7 +2,7 @@ import type { Point } from "../core/geometry";
 import type { Rng } from "../core/rng";
 import type { GameEvent } from "../events/event";
 import { itemWeight } from "../rules/items";
-import { tileAt } from "../rules/terrain";
+import { impulsePath, impulseResistance } from "../rules/impulse";
 import type { SpatialIndex } from "../state/spatial-index";
 import type { Entity, GameView } from "../state/state";
 import { creatureTemplate, DEFAULT_CREATURE_MASS } from "../templates";
@@ -26,40 +26,12 @@ export function applyImpulse(
   const mass = entity.item
     ? itemWeight(content, entity.item)
     : (creatureTemplate(content, entity.templateId)?.mass ?? DEFAULT_CREATURE_MASS);
-  const resistance = 8 + Math.ceil(mass / 6000);
-  let dx = Math.sign(from.x - origin.x);
-  let dy = Math.sign(from.y - origin.y);
-  let to = from;
-  let remaining = force;
-  let steps = 0;
-  while (remaining >= resistance && steps < maximumSteps) {
-    const next = { x: to.x + dx, y: to.y + dy };
-    const tile = tileAt(content, state.location, next);
-    if (spatial.actorAt(next) !== undefined) {
-      break;
-    }
-    if (!tile?.passable) {
-      if (!entity.item || !tile || remaining < 2 * resistance) {
-        break;
-      }
-      const wallX = !tileAt(content, state.location, { x: to.x + dx, y: to.y })?.passable;
-      const wallY = !tileAt(content, state.location, { x: to.x, y: to.y + dy })?.passable;
-      if (wallX || wallX === wallY) {
-        dx = -dx;
-      }
-      if (wallY || wallX === wallY) {
-        dy = -dy;
-      }
-      remaining = Math.floor(remaining / 2);
-      continue;
-    }
-    remaining -= resistance + (tile.drag ?? 0);
-    if (remaining < 0) {
-      break;
-    }
-    to = next;
-    steps += 1;
-  }
+  const direction = { x: Math.sign(from.x - origin.x), y: Math.sign(from.y - origin.y) };
+  const to = impulsePath(content, state.location, from, direction, force, impulseResistance(mass), {
+    maximumSteps,
+    bounce: !!entity.item,
+    occupied: (point) => spatial.actorAt(point) !== undefined,
+  }).at(-1)!;
   if (to.x === from.x && to.y === from.y) {
     return [];
   }

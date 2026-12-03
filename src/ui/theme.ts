@@ -20,8 +20,10 @@ const colorRoles = [
   "lurk",
   "danger",
   "bloodPool",
+  "bloodResidue",
   "soot",
   "smoke",
+  "flareLight",
   "bleedingTint",
   "poisonTint",
   "warn",
@@ -31,6 +33,16 @@ const colorRoles = [
   "techBg",
   "lit",
   "glow",
+  "terminalLight",
+  "whiteLight",
+  "warmLight",
+  "warmGlow",
+  "fireLight",
+  "fireGlow",
+  "restDark",
+  "keypadGreenOff",
+  "keypadRedOff",
+  "keypadAmberOff",
   "psi",
   "psiDim",
   "psiGlow",
@@ -38,8 +50,10 @@ const colorRoles = [
 
 export type ColorId = (typeof colorRoles)[number];
 export type Theme = Readonly<Record<ColorId, string>>;
-export const bloodTones: Readonly<Partial<Record<BloodColor, { fg: ColorId; bg: ColorId }>>> = {
-  "blood.red": { fg: "danger", bg: "bloodPool" },
+export const bloodTones: Readonly<
+  Partial<Record<BloodColor, { fg: ColorId; bg: ColorId; residue: ColorId }>>
+> = {
+  "blood.red": { fg: "danger", bg: "bloodPool", residue: "bloodResidue" },
 };
 const knownColors: ReadonlySet<string> = new Set(colorRoles);
 
@@ -63,8 +77,10 @@ export const coldLightTheme: Theme = {
   lurk: "#7a3d38",
   danger: "#d13a36",
   bloodPool: "#321619",
+  bloodResidue: "#633437",
   soot: "#26282a",
   smoke: "#687177",
+  flareLight: "#e34d38",
   bleedingTint: "#a42024",
   poisonTint: "#287743",
   warn: "#dca545",
@@ -74,6 +90,16 @@ export const coldLightTheme: Theme = {
   techBg: "#05140e",
   lit: "#a6c9a8",
   glow: "#10281e",
+  terminalLight: "#4ff0a8",
+  whiteLight: "#f0f3f6",
+  warmLight: "#f7d9a0",
+  warmGlow: "#352718",
+  fireLight: "#ffb65a",
+  fireGlow: "#462516",
+  restDark: "#000000",
+  keypadGreenOff: "#214535",
+  keypadRedOff: "#462121",
+  keypadAmberOff: "#4b391e",
   psi: "#cf73ff",
   psiDim: "#5e2f85",
   psiGlow: "#1d1230",
@@ -99,8 +125,10 @@ export const dustAndAmberTheme: Theme = {
   lurk: "#7a3a2c",
   danger: "#c8372d",
   bloodPool: "#341914",
+  bloodResidue: "#65362f",
   soot: "#302c28",
   smoke: "#776e63",
+  flareLight: "#e34d38",
   bleedingTint: "#a42024",
   poisonTint: "#287743",
   warn: "#d98a3a",
@@ -110,10 +138,38 @@ export const dustAndAmberTheme: Theme = {
   techBg: "#1a1205",
   lit: "#c2a468",
   glow: "#2b2010",
+  terminalLight: "#4ff0a8",
+  whiteLight: "#f0f3f6",
+  warmLight: "#f7d9a0",
+  warmGlow: "#352718",
+  fireLight: "#ffb65a",
+  fireGlow: "#462516",
+  restDark: "#000000",
+  keypadGreenOff: "#214535",
+  keypadRedOff: "#462121",
+  keypadAmberOff: "#4b391e",
   psi: "#b48cff",
   psiDim: "#58438c",
   psiGlow: "#1e1730",
 };
+
+function mixColors(from: string, to: string, part: number): string {
+  if (!/^#[0-9a-f]{6}$/iu.test(from) || !/^#[0-9a-f]{6}$/iu.test(to)) {
+    return part < 0.5 ? from : to;
+  }
+  return (
+    "#" +
+    [1, 3, 5]
+      .map((offset) => {
+        const left = Number.parseInt(from.slice(offset, offset + 2), 16);
+        const right = Number.parseInt(to.slice(offset, offset + 2), 16);
+        return Math.round(left + (right - left) * part)
+          .toString(16)
+          .padStart(2, "0");
+      })
+      .join("")
+  );
+}
 
 export function blendThemes(from: Theme, to: Theme, part: number): Theme {
   if (part <= 0 || from === to) {
@@ -122,25 +178,77 @@ export function blendThemes(from: Theme, to: Theme, part: number): Theme {
   if (part >= 1) {
     return to;
   }
-  const mix = (a: string, b: string) => {
-    if (!/^#[0-9a-f]{6}$/iu.test(a) || !/^#[0-9a-f]{6}$/iu.test(b)) {
-      return part < 0.5 ? a : b;
-    }
-    return (
-      "#" +
-      [1, 3, 5]
-        .map((offset) => {
-          const left = Number.parseInt(a.slice(offset, offset + 2), 16);
-          const right = Number.parseInt(b.slice(offset, offset + 2), 16);
-          return Math.round(left + (right - left) * part)
-            .toString(16)
-            .padStart(2, "0");
-        })
-        .join("")
-    );
-  };
-  return Object.fromEntries(colorRoles.map((role) => [role, mix(from[role], to[role])])) as Theme;
+  return Object.fromEntries(
+    colorRoles.map((role) => [role, mixColors(from[role], to[role], part)]),
+  ) as Theme;
 }
+
+// The warm-room theme is Cold Light moved toward Dust and Amber, each role by its own share.
+// The world changes temperature, the interface barely moves, and anything powered or psionic
+// keeps its exact color, so those meanings read the same in every room.
+const WORLD_SHIFT = 0.95;
+const INTERFACE_SHIFT = 0.4;
+const CREATURE_SHIFT = 0.4;
+const FIXED = 0;
+
+const hearthShift: Readonly<Record<ColorId, number>> = {
+  background: FIXED,
+  panel: INTERFACE_SHIFT,
+  selection: INTERFACE_SHIFT,
+  text: INTERFACE_SHIFT,
+  dim: INTERFACE_SHIFT,
+  faint: INTERFACE_SHIFT,
+  wall: WORLD_SHIFT,
+  floor: WORLD_SHIFT,
+  memory: WORLD_SHIFT,
+  metal: WORLD_SHIFT,
+  door: WORLD_SHIFT,
+  plant: WORLD_SHIFT,
+  item: WORLD_SHIFT,
+  hero: WORLD_SHIFT,
+  neutral: CREATURE_SHIFT,
+  hostile: CREATURE_SHIFT,
+  lurk: CREATURE_SHIFT,
+  danger: INTERFACE_SHIFT,
+  bloodPool: WORLD_SHIFT,
+  bloodResidue: WORLD_SHIFT,
+  soot: WORLD_SHIFT,
+  smoke: WORLD_SHIFT,
+  flareLight: 0,
+  bleedingTint: FIXED,
+  poisonTint: FIXED,
+  warn: INTERFACE_SHIFT,
+  ok: INTERFACE_SHIFT,
+  tech: FIXED,
+  techDim: FIXED,
+  techBg: FIXED,
+  lit: FIXED,
+  glow: FIXED,
+  terminalLight: FIXED,
+  whiteLight: FIXED,
+  warmLight: FIXED,
+  warmGlow: FIXED,
+  fireLight: FIXED,
+  fireGlow: FIXED,
+  restDark: FIXED,
+  keypadGreenOff: FIXED,
+  keypadRedOff: FIXED,
+  keypadAmberOff: FIXED,
+  psi: FIXED,
+  psiDim: FIXED,
+  psiGlow: FIXED,
+};
+
+export const hearthTheme: Theme = {
+  ...(Object.fromEntries(
+    colorRoles.map((role) => [
+      role,
+      mixColors(coldLightTheme[role], dustAndAmberTheme[role], hearthShift[role]),
+    ]),
+  ) as Theme),
+  // Remembered cells keep the darkness of Cold Light; only their temperature changes.
+  memory: "#1c1812",
+};
 
 export function isColorId(role: string | undefined): role is ColorId {
   return role !== undefined && knownColors.has(role);

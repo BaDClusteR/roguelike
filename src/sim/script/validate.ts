@@ -1,8 +1,13 @@
-import type { DialogId } from "../dialog/types";
+import type { DialogId, DialogLine } from "../dialog/types";
+import { dayPeriods } from "../world/schedule";
+import { validHours } from "../world/schedule-validation";
 import type { QuestId } from "../quests/types";
 import { isKnownFaction, MIN_REPUTATION, MAX_REPUTATION } from "../rules/reputation";
 import { isInBounds } from "../core/grid";
 import { bodyZones } from "../rules/wounds";
+import { MAX_NOISE, noiseKinds } from "../rules/noise";
+import { validBlast } from "../rules/blast";
+import type { BlastProfile } from "../templates";
 import { isAttribute } from "../state/progression";
 import type { LocationState } from "../state/state";
 import type { ContentRegistry } from "../templates";
@@ -47,6 +52,22 @@ export function scriptValidator(content: ContentRegistry, source: string, keyExi
       `unknown or invalid condition ${record(value) ? String(value.type) : ""}`,
     );
     switch (value.type) {
+      case "npcAt": {
+        requireValid(
+          isScriptKey(value.npc) && isScriptKey(value.location),
+          source,
+          "invalid NPC location condition",
+        );
+        break;
+      }
+      case "timeOfDay": {
+        requireValid(
+          dayPeriods.some((period) => period === value.period),
+          source,
+          "invalid period of the day",
+        );
+        break;
+      }
       case "questStage": {
         requireValid(
           validQuestStage(content, value.quest, value.stage),
@@ -69,7 +90,7 @@ export function scriptValidator(content: ContentRegistry, source: string, keyExi
       }
       case "reputation": {
         requireValid(
-          isKnownFaction(content, value.faction) &&
+          (value.faction === undefined || isKnownFaction(content, value.faction)) &&
             integer(value.atLeast, MIN_REPUTATION) &&
             value.atLeast <= MAX_REPUTATION,
           source,
@@ -127,6 +148,46 @@ export function scriptValidator(content: ContentRegistry, source: string, keyExi
         `unknown effect ${record(effect) ? String(effect.type) : ""}`,
       );
       switch (effect.type) {
+        case "emitNoise": {
+          requireValid(
+            noiseKinds.some((kind) => kind === effect.kind) &&
+              (effect.loudness === undefined ||
+                (integer(effect.loudness, 1) && effect.loudness <= MAX_NOISE)),
+            source,
+            "invalid noise",
+          );
+          break;
+        }
+        case "toggleLighting": {
+          break;
+        }
+        case "explode": {
+          requireValid(
+            record(effect.blast) &&
+              validBlast(effect.blast as unknown as BlastProfile) &&
+              (effect.position === undefined ||
+                (record(effect.position) &&
+                  integer(effect.position.x, 0) &&
+                  integer(effect.position.y, 0))),
+            source,
+            "invalid explosion",
+          );
+          break;
+        }
+        case "scheduleAppointment": {
+          requireValid(
+            isScriptKey(effect.npc) &&
+              isScriptKey(effect.location) &&
+              integer(effect.from, 0) &&
+              integer(effect.to, 1) &&
+              effect.from < effect.to &&
+              record(effect.place) &&
+              isScriptKey(effect.place.zone) !== isScriptKey(effect.place.tag),
+            source,
+            "invalid NPC appointment",
+          );
+          break;
+        }
         case "startQuest":
         case "finishQuest":
         case "journalEntry":
@@ -153,8 +214,26 @@ export function scriptValidator(content: ContentRegistry, source: string, keyExi
           }
           break;
         }
+        case "searchSurrendered": {
+          requireValid(
+            isScriptKey(effect.found) && isScriptKey(effect.empty),
+            source,
+            "invalid parley outcome",
+          );
+          break;
+        }
         case "openTrade": {
           requireValid(content.trade, source, "trade settings are missing");
+          break;
+        }
+        case "joinParty":
+        case "leaveParty":
+        case "openTransfer": {
+          requireValid(
+            content.party && (effect.tag === undefined || isScriptKey(effect.tag)),
+            source,
+            "invalid party effect",
+          );
           break;
         }
         case "changeReputation": {
@@ -214,6 +293,7 @@ export function scriptValidator(content: ContentRegistry, source: string, keyExi
               id.startsWith("effect.") &&
               exists(content.effects, id) &&
               !content.effects?.[id as `effect.${string}`]?.wound &&
+              !content.effects?.[id as `effect.${string}`]?.need &&
               integer(effect.duration, 1),
             source,
             "invalid status effect",
@@ -259,6 +339,45 @@ export function scriptValidator(content: ContentRegistry, source: string, keyExi
     }
   }
   return { message, script, condition };
+}
+
+export function validateScriptLine(
+  content: ContentRegistry,
+  source: string,
+  line: DialogLine,
+  keyExists?: KeyExists,
+): void {
+  const { message } = scriptValidator(content, source, keyExists);
+  message(line.textKey, "line");
+  for (const [name, param] of Object.entries(line.params ?? {})) {
+    requireValid(isScriptKey(name), source, `invalid parameter ${name}`);
+    switch (param.kind) {
+      case "hero": {
+        break;
+      }
+      case "item": {
+        const item = content.items?.[param.id];
+        requireValid(item, source, `unknown item ${param.id}`);
+        message(item.nameKey, "item name");
+        break;
+      }
+      case "location": {
+        message(`${param.id}.name`, "location");
+        break;
+      }
+      case "code": {
+        requireValid(
+          exists(content.doorCodes, param.key),
+          source,
+          `unknown door code ${param.key}`,
+        );
+        break;
+      }
+      default: {
+        throw new Error(`Invalid parameter ${name} in ${source}.`);
+      }
+    }
+  }
 }
 
 export function validateObjectScripts(content: ContentRegistry, keyExists?: KeyExists): void {
@@ -339,6 +458,8 @@ export function validateLocationScripts(
   }
 
   const objects = new Set<string>();
+  const terminals = new Set<NonNullable<LocationState["entities"][number]["terminal"]>>();
+  const locks = [];
   for (const entity of Object.values(location.entities)) {
     if (tag(entity.tag) && entity.actor) {
       actors.add(entity.tag);
@@ -348,14 +469,29 @@ export function validateLocationScripts(
         exists(content.objects, entity.object) &&
           validPoint(entity.position) &&
           !entity.actor &&
-          !entity.item,
+          !entity.item &&
+          !entity.terminal,
         source,
         `invalid object ${entity.object}`,
       );
       objects.add(entity.object);
     }
+    if (entity.terminal !== undefined) {
+      requireValid(
+        exists(content.terminals, entity.terminal) &&
+          validPoint(entity.position) &&
+          !entity.actor &&
+          !entity.item,
+        source,
+        `invalid terminal ${entity.terminal}`,
+      );
+      terminals.add(entity.terminal);
+    }
   }
   for (const door of Object.values(location.doors ?? {})) {
+    if (door.hours !== undefined) {
+      requireValid(record(door.hours) && validHours(door.hours), source, "invalid business hours");
+    }
     if (tag(door.tag)) {
       doors.add(door.tag);
     }
@@ -367,10 +503,66 @@ export function validateLocationScripts(
       );
       objects.add(door.interaction);
     }
+    if (door.codeLock !== undefined) {
+      const lock = door.codeLock;
+      requireValid(
+        record(lock) &&
+          isScriptKey(lock.codeKey) &&
+          exists(content.doorCodes, lock.codeKey) &&
+          content.doorCodes?.[lock.codeKey]?.length === lock.length &&
+          (lock.lockout === undefined ||
+            (record(lock.lockout) &&
+              integer(lock.lockout.failures, 1) &&
+              integer(lock.lockout.ticks, 1))),
+        source,
+        "invalid code lock",
+      );
+      locks.push(lock);
+    }
+  }
+  for (const entity of Object.values(location.entities)) {
+    if (entity.schedule !== undefined) {
+      const entries = content.schedules?.[entity.schedule];
+      requireValid(
+        entity.actor && exists(content.schedules, entity.schedule) && entries,
+        source,
+        "unknown NPC schedule",
+      );
+      for (const { place, location: destination } of entries) {
+        if (saved || (destination !== undefined && destination !== location.id)) {
+          continue;
+        }
+        requireValid(
+          "zone" in place ? zones.has(place.zone) : tags.has(place.tag),
+          source,
+          `unknown place in ${entity.schedule}`,
+        );
+      }
+    }
   }
   const { script } = scriptValidator(content, source, keyExists);
+  for (const lock of locks) {
+    if (lock.onError !== undefined) {
+      script({ do: lock.onError }, saved ? undefined : doors, zones);
+    }
+  }
   for (const object of objects) {
     script(content.objects?.[object as `object.${string}`], saved ? undefined : doors, zones);
+  }
+  for (const id of terminals) {
+    const terminal = content.terminals?.[id];
+    requireValid(terminal, source, `unknown terminal ${id}`);
+    if (terminal.protection?.onFailure) {
+      script({ do: terminal.protection.onFailure }, saved ? undefined : doors, zones);
+    }
+    for (const action of terminal.actions) {
+      script(action, saved ? undefined : doors, zones);
+    }
+    for (const { onRead } of terminal.mail) {
+      if (onRead) {
+        script(onRead, saved ? undefined : doors, zones);
+      }
+    }
   }
   if (location.triggers === undefined) {
     return;
@@ -426,6 +618,11 @@ export function validateMapScripts(
       tag,
       position,
       object: templateId,
+    })),
+    ...(map.terminals ?? []).map(({ position, templateId }, index) => ({
+      id: index + 1,
+      position,
+      terminal: templateId,
     })),
   ];
   validateLocationScripts(

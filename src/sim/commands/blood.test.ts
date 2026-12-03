@@ -2,12 +2,13 @@ import { expect, it } from "vitest";
 import { cellIndex } from "../core/grid";
 import type { Point } from "../core/geometry";
 import { chebyshevDistance } from "../core/geometry";
-import { createGame } from "../game";
+import { createGame, loadGame } from "../game";
 import { itemsOnFloor } from "../rules/items";
-import { BLOOD_CELL_CAPACITY } from "../state/blood";
+import { BLOOD_CELL_CAPACITY, bloodFacing } from "../state/blood";
 import type { ContentRegistry } from "../templates";
 import { rangedContent } from "../testing/ranged";
 import { asciiStart } from "../testing/scenario";
+import { scorchBlood } from "./blood";
 
 const red = { color: "blood.red", volume: 20 } as const;
 const content = {
@@ -60,8 +61,12 @@ function setup(map: readonly string[], equipped = false, loot = false) {
     };
   }
   const game = createGame({ content, start, seed: "blood", allowDevCommands: true });
-  const stain = (point: Point) =>
-    game.state.location.blood?.[cellIndex(point, game.state.location.width)];
+  const stain = (point: Point, eye?: Point) =>
+    bloodFacing(
+      game.state.location.blood?.[cellIndex(point, game.state.location.width)],
+      point,
+      eye,
+    );
   return { game, stain };
 }
 
@@ -72,7 +77,8 @@ it("sends piercing blood down the line of the hit and drips while a victim stand
     events: expect.arrayContaining([expect.objectContaining({ type: "damageTaken", amount: 7 })]),
   });
   expect(Object.keys(game.state.location.blood ?? {})).toEqual(["8"]);
-  expect(stain({ x: 3, y: 1 })).toEqual({ color: "blood.red", amount: 4 });
+  expect(stain({ x: 3, y: 1 }, { x: 2, y: 1 })).toEqual({ color: "blood.red", amount: 4 });
+  expect(stain({ x: 3, y: 1 }, { x: 4, y: 1 })).toBeUndefined();
   expect(game.state.location.entities[2]?.bleeding).toEqual({ nextAt: 100, until: 800 });
   expect(game.execute({ type: "dev.advanceTime", actor: 1, ticks: 800 }).ok).toBe(true);
   expect(stain({ x: 2, y: 1 })?.amount).toBe(BLOOD_CELL_CAPACITY);
@@ -131,6 +137,36 @@ it("keeps non-blocking bodies, drops loot and leaks an amount based on the creat
   const stains = Object.values(game.state.location.blood ?? {});
   expect(stain(position)?.amount).toBe(BLOOD_CELL_CAPACITY);
   expect(stain({ x: 6, y: 1 })).toEqual({ color: "blood.green", amount: 2 });
-  expect(stains.reduce((total, { amount }) => total + amount, 0)).toBe(22);
+  expect(stains.reduce((total, stain) => total + ("amount" in stain ? stain.amount : 0), 0)).toBe(
+    22,
+  );
   expect(Object.values(game.state.location.corpses ?? {}).every(({ leak }) => !leak)).toBe(true);
+});
+
+it("lets fresh blood cover a scorched stain while retaining soot underneath", () => {
+  const snapshot = setup([".....", ".@N#.", "....."]).game.snapshot();
+  const map = snapshot.locations[0]!;
+  const wall = { x: 3, y: 1 };
+  const west = { x: 2, y: 1 };
+  const east = { x: 4, y: 1 };
+  const cell = cellIndex(wall, map.width);
+  map.soot = { [cell]: true };
+  map.blood = { [cell]: { faces: { west: { color: "blood.red", amount: 2, scorched: true } } } };
+  const game = loadGame(snapshot, content);
+  expect(game.execute({ type: "attack", actor: 1, target: 2 }).ok).toBe(true);
+  expect(game.state.location.soot?.[cell]).toBe(true);
+  const stain = game.state.location.blood?.[cell];
+  expect(bloodFacing(stain, wall, west)).toEqual({ color: "blood.red", amount: 4 });
+  expect(bloodFacing(stain, wall, east)).toBeUndefined();
+});
+
+it("scorches blood only on the face reached by the blast of an intact wall", () => {
+  const { location } = asciiStart(["@.#.."]);
+  const west = { color: "blood.red", amount: 4 } as const;
+  const east = { color: "blood.green", amount: 5 } as const;
+  location.blood = { 2: { faces: { west: { ...west }, east: { ...east } } } };
+  scorchBlood(location, content, { x: 2, y: 0 }, { x: 4, y: 0 });
+  expect(location.blood[2]).toEqual({
+    faces: { west, east: { ...east, amount: 3, scorched: true } },
+  });
 });

@@ -61,6 +61,32 @@ it("reports pointer entry, distinct cells, clicks, wheels and leaving the grid",
   unsubscribe();
 });
 
+it("captures a drag and suppresses the click generated on release", () => {
+  const target = Object.assign(new EventTarget(), { setPointerCapture: vi.fn() });
+  const receive = vi.fn();
+  const input = new BrowserInput(
+    target as unknown as HTMLCanvasElement,
+    () => undefined,
+    (x, y) => ({ x: Math.floor(x / 10), y: Math.floor(y / 10) }),
+  );
+  input.subscribe(receive, () => false);
+  const send = (type: string, clientX: number, clientY: number) =>
+    target.dispatchEvent(
+      event(type, { clientX, clientY, pointerId: 7, button: 0, isPrimary: true }),
+    );
+  send("pointerdown", 11, 12);
+  send("pointermove", 25, 46);
+  send("pointerup", 25, 46);
+  send("click", 25, 46);
+  expect(target.setPointerCapture).toHaveBeenCalledExactlyOnceWith(7);
+  expect(receive).toHaveBeenCalledExactlyOnceWith({
+    type: "pointer",
+    kind: "move",
+    cell: { x: 2, y: 4 },
+    dragFrom: { x: 1, y: 1 },
+  });
+});
+
 it("preserves browser auto-repeat on movement and wait for notice acknowledgement", () => {
   const target = new EventTarget();
   const receive = vi.fn();

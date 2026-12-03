@@ -4,9 +4,12 @@ import type { Terminal } from "../terminal";
 export interface Screen {
   readonly transparent?: boolean;
   readonly acceptsText?: boolean;
+  readonly acceptsTab?: boolean;
+  readonly crt?: boolean;
   onAction(action: InputAction): void;
   render(term: Terminal): void;
   onEnter?(): void;
+  onCover?(): void;
   onReveal?(): void;
   onExit?(): void;
 }
@@ -32,11 +35,20 @@ export class ScreenStack {
     return this.screens.at(-1)?.acceptsText ?? false;
   }
 
+  get wantsTab(): boolean {
+    return this.screens.at(-1)?.acceptsTab ?? false;
+  }
+
+  get showsCrt(): boolean {
+    return this.screens.at(-1)?.crt ?? false;
+  }
+
   isTop(screen: Screen): boolean {
     return this.screens.at(-1) === screen;
   }
 
   push(screen: Screen): void {
+    this.screens.at(-1)?.onCover?.();
     this.screens.push(screen);
     screen.onEnter?.();
     this.requestRender();

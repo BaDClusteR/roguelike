@@ -38,9 +38,12 @@ export function executeDialog(
     if (!npc || !dialog) {
       return { ok: false, reason: "command.noTalker" };
     }
-    const start = content.dialogs?.[dialog]?.starts.find((candidate) =>
-      checkCondition(candidate.if, context),
-    );
+    const template = content.dialogs?.[dialog];
+    const starts =
+      template?.starts.filter((candidate) =>
+        checkCondition(candidate.if, { ...context, speaker: npc }),
+      ) ?? [];
+    const start = template?.randomStart && starts.length > 1 ? context.rng.pick(starts) : starts[0];
     if (!start) {
       return { ok: false, reason: "command.dialogUnavailable" };
     }
@@ -65,7 +68,7 @@ export function executeDialog(
   const choice =
     command.node === nodeId &&
     dialogNode(content, interaction)?.choices.find(({ id }) => id === command.choice);
-  if (!choice || !checkCondition(choice.if, context)) {
+  if (!choice || !checkCondition(choice.if, { ...context, speaker: location.entities[npc] })) {
     return { ok: false, reason: "command.dialogChoiceUnavailable" };
   }
   actor.actor.nextActAt = scheduled;

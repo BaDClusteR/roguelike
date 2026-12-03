@@ -11,6 +11,7 @@ interface Cell {
   readonly bg: ColorId;
   readonly opacity?: number;
   readonly haze?: Tint;
+  readonly struck?: true;
   readonly layers?: readonly Tint[];
 }
 
@@ -20,7 +21,12 @@ function sameLayers(a: readonly Tint[] | undefined, b: readonly Tint[] | undefin
     (!!a &&
       !!b &&
       a.length === b.length &&
-      a.every((layer, i) => layer.color === b[i]?.color && layer.opacity === b[i]?.opacity))
+      a.every(
+        (layer, i) =>
+          layer.color === b[i]?.color &&
+          layer.opacity === b[i]?.opacity &&
+          layer.backgroundOnly === b[i]?.backgroundOnly,
+      ))
   );
 }
 
@@ -117,7 +123,17 @@ export class CanvasTerminal implements Terminal {
   ): void {
     if (x >= 0 && x < this.cols && y >= 0 && y < this.rows) {
       const i = y * this.cols + x;
-      this.current[i] = { ch, fg, bg, opacity, haze, layers: this.current[i]?.layers };
+      this.current[i] = { ch, fg, bg, opacity, haze };
+    }
+  }
+
+  strike(x: number, y: number, width: number): void {
+    for (let column = Math.max(0, x); column < Math.min(this.cols, x + width); column += 1) {
+      const index = y * this.cols + column;
+      const cell = this.current[index];
+      if (cell) {
+        this.current[index] = { ...cell, struck: true };
+      }
     }
   }
 
@@ -126,7 +142,7 @@ export class CanvasTerminal implements Terminal {
       for (let x = area.x; x < area.x + area.width; x += 1) {
         const i = y * this.cols + x;
         const cell = this.current[i] ?? { ch: " ", fg: "text", bg: "background" };
-        this.current[i] = { ...cell, layers };
+        this.current[i] = { ...cell, layers: [...(cell.layers ?? []), ...layers] };
       }
     }
   }
@@ -162,6 +178,7 @@ export class CanvasTerminal implements Terminal {
       const previous = this.shown[i];
       if (
         next?.ch === previous?.ch &&
+        next?.struck === previous?.struck &&
         next?.fg === previous?.fg &&
         next?.bg === previous?.bg &&
         next?.opacity === previous?.opacity &&
@@ -260,8 +277,21 @@ export class CanvasTerminal implements Terminal {
     if (cell?.haze) {
       paintTint(cell.haze);
     }
+    for (const layer of cell?.layers ?? []) {
+      if (layer.backgroundOnly) {
+        paintTint(layer);
+      }
+    }
     this.drawGlyph(x, y, width, height, cell);
-    cell?.layers?.forEach(paintTint);
+    if (cell?.struck) {
+      context.fillStyle = this.theme[cell.fg];
+      context.fillRect(x, y + Math.floor(height / 2), width, Math.max(1, Math.round(this.dpr)));
+    }
+    for (const layer of cell?.layers ?? []) {
+      if (!layer.backgroundOnly) {
+        paintTint(layer);
+      }
+    }
   }
 
   private drawGlyph(x: number, y: number, width: number, height: number, cell?: Cell): void {

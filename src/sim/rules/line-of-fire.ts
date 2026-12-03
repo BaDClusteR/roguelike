@@ -5,10 +5,11 @@ import type { DeepReadonly } from "../state/readonly";
 import type { LocationState } from "../state/state";
 import type { ContentRegistry } from "../templates";
 import { tileAt } from "./terrain";
+import { explosiveAt } from "./blast";
 
 export type ShotImpact =
   | { readonly kind: "cell" | "terrain"; readonly position: Point }
-  | { readonly kind: "actor"; readonly position: Point; readonly target: EntityId };
+  | { readonly kind: "actor" | "object"; readonly position: Point; readonly target: EntityId };
 
 export interface LineOfFire {
   readonly trajectory: readonly Point[];
@@ -17,7 +18,9 @@ export interface LineOfFire {
 
 export function lineOfFire(
   content: ContentRegistry,
-  location: DeepReadonly<Pick<LocationState, "width" | "height" | "tiles">>,
+  location: DeepReadonly<
+    Pick<LocationState, "width" | "height" | "tiles"> & Partial<Pick<LocationState, "entities">>
+  >,
   actorAt: (point: Point) => EntityId | undefined,
   from: Point,
   to: Point,
@@ -31,6 +34,10 @@ export function lineOfFire(
     const target = actorAt(point);
     if (target !== undefined) {
       return { trajectory, impact: { kind: "actor", position: point, target } };
+    }
+    const object = location.entities && explosiveAt(content, location.entities, point);
+    if (object) {
+      return { trajectory, impact: { kind: "object", position: point, target: object.id } };
     }
   }
   return { trajectory, impact: { kind: "cell", position: { ...to } } };

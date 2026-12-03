@@ -1,0 +1,46 @@
+{
+  "saveVersion": 13,
+  "name": "warehouse puzzle",
+  "snapshot": {
+    "core": {
+      "meta": { "worldSeed": "hack-fixture" },
+      "time": 200,
+      "rng": [1, 2, 3, 4],
+      "nextId": 3,
+      "playerId": 1,
+      "activeLocationId": "test",
+      "log": [],
+      "interaction": {
+        "kind": "hack",
+        "entityId": 2,
+        "terminalId": "terminal.warehouse",
+        "secret": "0123",
+        "entered": "01",
+        "attemptsLeft": 6,
+        "attempts": [{ "guess": "3210", "exact": 0, "misplaced": 4 }]
+      }
+    },
+    "locations": [
+      {
+        "id": "test",
+        "width": 2,
+        "height": 1,
+        "tiles": { "$array": "u16", "data": "AAAAAA==" },
+        "explored": { "$array": "u8", "data": "AQE=" },
+        "entities": {
+          "1": {
+            "id": 1,
+            "actor": { "nextActAt": 200 },
+            "position": { "x": 0, "y": 0 },
+            "templateId": "creature.courier"
+          },
+          "2": {
+            "id": 2,
+            "terminal": "terminal.warehouse",
+            "position": { "x": 1, "y": 0 }
+          }
+        }
+      }
+    ]
+  }
+}

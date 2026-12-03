@@ -1,0 +1,38 @@
+{
+  "saveVersion": 16,
+  "name": "hungry courier",
+  "snapshot": {
+    "core": {
+      "meta": { "worldSeed": "needs-fixture" },
+      "time": 25920000,
+      "rng": [1, 2, 3, 4],
+      "nextId": 2,
+      "playerId": 1,
+      "activeLocationId": "test",
+      "log": []
+    },
+    "locations": [
+      {
+        "id": "test",
+        "width": 2,
+        "height": 1,
+        "tiles": { "$array": "u16", "data": "AAAAAA==" },
+        "explored": { "$array": "u8", "data": "AQE=" },
+        "entities": {
+          "1": {
+            "id": 1,
+            "actor": { "nextActAt": 25920000 },
+            "position": { "x": 0, "y": 0 },
+            "templateId": "creature.courier",
+            "needs": { "satiety": 190080000, "rest": 8640000 },
+            "psi": { "points": 3, "recovery": 750, "recoveryFraction": 25 },
+            "effects": [
+              { "effectId": "effect.hungry", "expiresAt": 9007199254740991, "stacks": 1 },
+              { "effectId": "effect.tired", "expiresAt": 9007199254740991, "stacks": 1 }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

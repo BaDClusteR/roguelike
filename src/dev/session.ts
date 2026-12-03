@@ -2,6 +2,7 @@ import type { Translator } from "../i18n";
 import type { DevCommand } from "../sim/commands/command";
 import type { DebugSink, Profiler } from "../sim/core/diagnostics";
 import type { EntityId } from "../sim/core/ids";
+import type { Point } from "../sim/core/geometry";
 import type { GameEvent } from "../sim/events/event";
 import type { Game } from "../sim/game";
 import type { GameSnapshot, SaveHeader } from "../sim/save/types";
@@ -25,6 +26,7 @@ export interface DevHost {
   readonly create: (seed: string | undefined, profiler: Profiler, debug: DebugSink) => Game;
   readonly show: (game: Game) => void;
   readonly actorUnderPointer: () => EntityId | undefined;
+  readonly pointUnderPointer?: () => Point | undefined;
   readonly saveFile: (json: string) => void;
   readonly selectFile: () => Promise<string | undefined>;
   readonly restore: (snapshot: GameSnapshot, profiler: Profiler, debug: DebugSink) => Game;
@@ -46,6 +48,8 @@ export function createDevSession(host: DevHost) {
   let canReplay = true;
   let consoleOpen = false;
   let metricsOpen = false;
+  let noiseOverlay = false;
+  let tacticsActor: number | undefined;
 
   function output(line: string): void {
     entries.push(line);
@@ -106,12 +110,21 @@ export function createDevSession(host: DevHost) {
     content: host.content,
     activeGame: () => recording?.game,
     actorUnderPointer: host.actorUnderPointer,
+    pointUnderPointer: host.pointUnderPointer,
     execute,
     output,
     clear() {
       entries.length = 0;
     },
     setChannel: debug.set,
+    setNoiseOverlay(visible) {
+      noiseOverlay = visible;
+      stack.requestRender();
+    },
+    setTacticsOverlay(id) {
+      tacticsActor = id;
+      stack.requestRender();
+    },
     replaySave() {
       if (!recording) {
         throw new ConsoleError("dev.error.noGame");
@@ -148,13 +161,17 @@ export function createDevSession(host: DevHost) {
 
   return {
     profiler,
+    showsNoise: () => noiseOverlay,
+    tacticsActor: () => tacticsActor,
     startGame(seed?: string): Game {
+      tacticsActor = undefined;
       profiler.clear();
       recording = recordGame(host.create(seed, profiler, debug.sink));
       canReplay = true;
       return recording.game;
     },
     restoreGame(snapshot: GameSnapshot): Game {
+      tacticsActor = undefined;
       const game = host.restore(snapshot, profiler, debug.sink);
       recording = recordGame(game);
       canReplay = false;

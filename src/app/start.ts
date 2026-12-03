@@ -11,6 +11,7 @@ import { createIndexedSaveStorage } from "../platform/browser/indexed-save-stora
 import { downloadSave, selectSaveFile } from "../platform/browser/save-files";
 import type { Game } from "../sim/game";
 import { loadGame } from "../sim/game";
+import { nearCampfire } from "../sim/rules/light";
 import type { SaveHeader, SaveKind } from "../sim/save/types";
 import { createFontSettings, FONT_SIZE } from "../ui/font-settings";
 import { resolveKey } from "../ui/input/bindings";
@@ -18,10 +19,10 @@ import { createMainMenu, createPauseMenu } from "../ui/screens/menus";
 import { createSavesScreen } from "../ui/screens/saves-screen";
 import { ScreenStack } from "../ui/screens/screen-stack";
 import type { WorldScreen } from "../ui/screens/world-screen";
-import { createWorldScreen } from "../ui/screens/world-screen";
+import { createWorldScreen, REST_ANIMATION_MS } from "../ui/screens/world-screen";
 import { MIN_COLUMNS, MIN_ROWS } from "../ui/terminal";
 import type { Theme } from "../ui/theme";
-import { coldLightTheme, dustAndAmberTheme } from "../ui/theme";
+import { coldLightTheme, hearthTheme } from "../ui/theme";
 import { loadDevWhenEnabled } from "./dev-flag";
 import type { attachDevMode } from "./dev-mode";
 import { createDepotGame } from "./new-game";
@@ -87,8 +88,18 @@ export async function start(
   const screens = new ScreenStack(terminal, (render) => requestAnimationFrame(render), {
     measure: () => dev?.profiler.start("ui.render"),
     drawOverlay(term) {
+      canvas.toggleAttribute("data-crt", screens.showsCrt);
       if (feedback && term.cols > 6 && term.rows > 5) {
-        print(term, 3, 3, text.t(feedback), "warn", "panel", term.cols - 6);
+        if (
+          (currentGame?.state.core.interaction?.kind === "terminal" ||
+            currentGame?.state.core.interaction?.kind === "hack") &&
+          currentWorld?.isInteractionTop()
+        ) {
+          const width = term.cols - 4;
+          print(term, 3, term.rows - 3, text.t(feedback).padEnd(width), "tech", "techBg", width);
+        } else {
+          print(term, 3, 3, text.t(feedback), "warn", "panel", term.cols - 6);
+        }
       }
       dev?.renderOverlay(term);
     },
@@ -105,10 +116,10 @@ export async function start(
   async function save(game: Game, kind: SaveKind, name = ""): Promise<void> {
     await saves.save(game, kind, name);
     dev?.traceSave();
-    await refreshLatest();
-    if (kind !== "auto") {
-      status("save.saved");
+    if (kind !== "auto" && currentGame === game) {
+      currentWorld?.notify("save.saved");
     }
+    await refreshLatest();
   }
   async function load(id?: string): Promise<void> {
     const chosen = id ?? (await saves.list())[0]?.id;
@@ -120,7 +131,51 @@ export async function start(
       (snapshot) => dev?.restoreGame(snapshot) ?? loadGame(snapshot, depotContent),
     );
     showGame(game);
-    status("save.loaded");
+    currentWorld?.notify("save.loaded");
+  }
+  function animate(
+    duration: number,
+    paint: (value: number | undefined) => void,
+    loop = false,
+  ): () => void {
+    let start: number | undefined;
+    let frameId: number | undefined;
+    function frame(time: number): void {
+      frameId = undefined;
+      start ??= time;
+      const elapsed = time - start;
+      if (reducedMotion.matches || (!loop && elapsed >= duration)) {
+        paint(undefined);
+        return;
+      }
+      frameId = requestAnimationFrame(frame);
+      paint((elapsed % duration) / duration);
+    }
+    function cancelFrame() {
+      if (frameId !== undefined) {
+        cancelAnimationFrame(frameId);
+        frameId = undefined;
+      }
+    }
+    function restart() {
+      cancelFrame();
+      start = undefined;
+      if (!reducedMotion.matches) {
+        frameId = requestAnimationFrame(frame);
+      } else {
+        paint(undefined);
+      }
+    }
+    if (loop) {
+      reducedMotion.addEventListener("change", restart);
+    }
+    restart();
+    return () => {
+      cancelFrame();
+      if (loop) {
+        reducedMotion.removeEventListener("change", restart);
+      }
+    };
   }
   function showSaves(mode: "save" | "load"): void {
     const game = currentGame;
@@ -153,6 +208,8 @@ export async function start(
         },
         estimate: async () => (await navigator.storage?.estimate())?.usage,
         error: errorKey,
+        calendar: depotContent.calendar,
+        animateName: (ms, update) => animate(ms, update, true),
       }),
     );
   }
@@ -163,10 +220,26 @@ export async function start(
   }
 
   function world(game: Game): WorldScreen {
+    const schedule = (ms: number, clear: () => void) => {
+      const timeout = window.setTimeout(() => {
+        clear();
+        screens.requestRender();
+      }, ms);
+      return () => window.clearTimeout(timeout);
+    };
     const screen = createWorldScreen(screens, game, depotContent, text, {
       dev: !!devModule,
+      animateName: (ms, update) => animate(ms, update, true),
       animateShot: (paint) => animate(120, paint),
       animateBlast: (paint) => animate(520, paint),
+      animateThrow: (milliseconds, paint) => animate(milliseconds, paint),
+      animateBreak: (paint) => animate(REST_ANIMATION_MS, paint),
+      animateFire: (paint) => animate(8000, paint, true),
+      scheduleKeypad: schedule,
+      keypadBlinks: () => !reducedMotion.matches,
+      scheduleSoundCue: schedule,
+      showNoise: () => dev?.showsNoise() ?? false,
+      tacticsActor: () => dev?.tacticsActor(),
       animateNotice: (paint) => animate(1600, paint, true),
       animateCritical: (paint) => animate(2200, paint, true),
       onPause: () =>
@@ -179,54 +252,13 @@ export async function start(
         ),
       onLoad: () => showSaves("load"),
     });
-    function animate(
-      duration: number,
-      paint: (value: number | undefined) => void,
-      loop = false,
-    ): () => void {
-      let start: number | undefined;
-      let frameId: number | undefined;
-      function frame(time: number): void {
-        frameId = undefined;
-        start ??= time;
-        const elapsed = time - start;
-        if (reducedMotion.matches || (!loop && elapsed >= duration)) {
-          paint(undefined);
-          return;
-        }
-        frameId = requestAnimationFrame(frame);
-        paint((elapsed % duration) / duration);
-      }
-      function cancelFrame() {
-        if (frameId !== undefined) {
-          cancelAnimationFrame(frameId);
-          frameId = undefined;
-        }
-      }
-      function restart() {
-        cancelFrame();
-        start = undefined;
-        if (!reducedMotion.matches) {
-          frameId = requestAnimationFrame(frame);
-        } else {
-          paint(undefined);
-        }
-      }
-      if (loop) {
-        reducedMotion.addEventListener("change", restart);
-      }
-      restart();
-      return () => {
-        cancelFrame();
-        if (loop) {
-          reducedMotion.removeEventListener("change", restart);
-        }
-      };
-    }
     const updatePalette = () => {
       const { core, location } = game.state;
       const position = location.entities[core.playerId]?.position;
-      transitionTo(roomPaletteAt(location.id, position) === "amber" ? dustAndAmberTheme : theme);
+      const warm =
+        roomPaletteAt(location.id, position) === "amber" ||
+        (position && nearCampfire(depotContent, location, position));
+      transitionTo(warm ? hearthTheme : theme);
     };
     let unsubscribe: (() => void) | undefined;
     const wrapped: WorldScreen = {
@@ -280,6 +312,7 @@ export async function start(
     canvas,
     showGame,
     () => currentWorld?.actorUnderPointer(),
+    () => currentWorld?.pointUnderPointer(),
     {
       save: (game, name) => save(game, "manual", name),
       load,
@@ -287,8 +320,13 @@ export async function start(
       metrics: () => saves.metrics,
     },
   );
-  const input = new BrowserInput(canvas, dev?.resolveKey ?? resolveKey, (x, y) =>
-    terminal.cellAt(x, y),
+  const input = new BrowserInput(
+    canvas,
+    (event, wantsText) =>
+      event.code === "Tab" && screens.wantsTab
+        ? resolveKey(event, wantsText, true)
+        : (dev?.resolveKey ?? resolveKey)(event, wantsText),
+    (x, y) => terminal.cellAt(x, y),
   );
 
   input.subscribe(

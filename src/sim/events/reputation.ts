@@ -15,6 +15,7 @@ export function reputationEvents(
   if (
     event.type === "actorDied" &&
     event.killer === core.playerId &&
+    event.partyLeader !== core.playerId &&
     isKnownFaction(content, event.faction)
   ) {
     return setReputation(core, event.faction, reputation(core, event.faction) - KILL_PENALTY);
@@ -26,6 +27,9 @@ export function reputationEvents(
         ? event.subject
         : undefined;
   if (!victim || event.actor !== core.playerId || victim.id === core.playerId) {
+    return [];
+  }
+  if (location.entities[victim.id]?.companion?.leaderId === event.actor) {
     return [];
   }
   const faction =

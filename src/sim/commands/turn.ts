@@ -4,7 +4,7 @@ import { chebyshevDistance, step } from "../core/geometry";
 import { isInBounds, neighbors } from "../core/grid";
 import type { RngState } from "../core/rng";
 import { Rng } from "../core/rng";
-import { actionCost } from "../core/time";
+import { actionCost, TICKS_PER_MINUTE, TICKS_PER_SECOND } from "../core/time";
 import type { Combatant, GameEvent } from "../events/event";
 import {
   effectiveStats,
@@ -17,7 +17,8 @@ import {
   weaponCost,
   zoneArmor,
 } from "../rules/combat";
-import { ammoAvailable, heldGun } from "../rules/items";
+import { ammoAvailable, heldGun, slotItem } from "../rules/items";
+import { isLitFor, lightField } from "../rules/light";
 import type { LineOfFire } from "../rules/line-of-fire";
 import { lineOfFire } from "../rules/line-of-fire";
 import { tileAt } from "../rules/terrain";
@@ -38,9 +39,12 @@ import type { Actor, BrainMemory, Entity, GameView, LocationState } from "../sta
 import type { ContentRegistry, NaturalWeapon, RangedWeapon, SpecialAttack } from "../templates";
 import { creatureTemplate } from "../templates";
 import { combatant, removeActor } from "./actor-death";
+import { shedDebris } from "./debris";
 import { bloodFromHit, leaveBloodTrail } from "./blood";
-import { detonate } from "./blast";
-import type { BlastObserver } from "./blast";
+import { damageExplosive, detonate } from "./blast";
+import { damageTerrain } from "./terrain-damage";
+import { explosiveAt, explosiveProfile } from "../rules/blast";
+import type { BlastObserver, ImpactReaction } from "./blast";
 import type { BodyCommand, RejectedCommand, TurnCommand } from "./command";
 import { executeInventory } from "./inventory-turn";
 import { applyEffect } from "./effects";
@@ -49,8 +53,13 @@ import { changeDoor } from "./doors";
 import { spendSkillPoint } from "./progression";
 import { retaliate } from "./hostility";
 import { prepareUse } from "./use-turn";
+import { prepareThrow } from "./throw";
 import { applyImpulse } from "./impulse";
 import { inflictWound } from "./wounds";
+import { bedAt, sleepDuration } from "../rules/rest";
+import { sameParty } from "../rules/party";
+import { companionSpeech } from "./party-turn";
+import type { PartySituation } from "../state/state";
 
 interface PreparedAttack {
   readonly from: Combatant;
@@ -63,7 +72,11 @@ interface PreparedAttack {
 
 type PreparedAction =
   | { type: "move"; from: Point; to: Point; flee: boolean }
-  | { type: "wait" | "rest" }
+  | { type: "swap"; from: Point; to: Point; follower: Entity }
+  | { type: "toggleLight"; item: ItemInstance }
+  | { type: "wait" | "sleep" }
+  | { type: "shout"; warning?: string }
+  | { type: "rest"; minutes?: number }
   | ({ type: "attack" } & PreparedAttack)
   | {
       type: "aim";
@@ -91,6 +104,11 @@ type PreparedAction =
 export interface NpcTurnPlan {
   readonly rng: RngState;
   readonly memory: BrainMemory;
+  readonly frightenedByLight?: boolean;
+  readonly evadingBlast?: boolean;
+  readonly disturbed?: true;
+  readonly habit?: string;
+  readonly speech?: PartySituation;
 }
 
 function calledZone(
@@ -109,13 +127,59 @@ function validate(
   actor: Actor,
   command: BodyCommand,
   at: number,
+  fullbright: boolean,
 ): { ok: true; action: PreparedAction } | RejectedCommand {
   switch (command.type) {
+    case "swap": {
+      const follower = location.entities[command.target];
+      if (
+        !actor.position ||
+        !follower?.actor ||
+        !follower.position ||
+        !sameParty(actor, follower) ||
+        chebyshevDistance(actor.position, follower.position) !== 1 ||
+        !tileAt(content, location, actor.position)?.passable ||
+        !tileAt(content, location, follower.position)?.passable
+      ) {
+        return { ok: false, reason: "command.noCompanion" };
+      }
+      return {
+        ok: true,
+        action: { type: "swap", from: actor.position, to: follower.position, follower },
+      };
+    }
+    case "toggleLight": {
+      const item = slotItem(actor, "light");
+      return item && content.items?.[item.templateId]?.light
+        ? { ok: true, action: { type: "toggleLight", item } }
+        : { ok: false, reason: "command.noLight" };
+    }
     case "wait": {
       return { ok: true, action: { type: "wait" } };
     }
+    case "shout": {
+      const warning =
+        actor.brain && content.brains?.[actor.brain.profileId]?.tactics?.guardTerritory?.warningKey;
+      return {
+        ok: true,
+        action: { type: "shout", warning: command.warning === warning ? warning : undefined },
+      };
+    }
     case "rest": {
-      return { ok: true, action: { type: "rest" } };
+      const minutes = command.untilRecovered ? (command.minutes ?? 60) : command.minutes;
+      if (
+        minutes !== undefined &&
+        (!Number.isSafeInteger(minutes) || minutes < 1 || minutes > 1440)
+      ) {
+        return { ok: false, reason: "command.invalidTime" };
+      }
+      return { ok: true, action: { type: "rest", minutes } };
+    }
+    case "sleep": {
+      if (!actor.position || !bedAt(content, location, actor.position)) {
+        return { ok: false, reason: "command.noBed" };
+      }
+      return { ok: true, action: { type: "sleep" } };
     }
     case "move": {
       const from = actor.position;
@@ -129,7 +193,7 @@ function validate(
       if (!tileAt(content, location, to)?.passable) {
         return { ok: false, reason: "command.blockedTile" };
       }
-      if (spatial.actorAt(to) !== undefined) {
+      if (spatial.actorAt(to) !== undefined || explosiveAt(content, location.entities, to)) {
         return { ok: false, reason: "command.occupied" };
       }
       return { ok: true, action: { type: "move", from, to, flee: command.intent === "flee" } };
@@ -141,12 +205,20 @@ function validate(
         return { ok: false, reason: "command.noPosition" };
       }
       const defender = location.entities[command.target];
-      if (!defender?.actor || !defender.health || !defender.position || defender.id === actor.id) {
+      if (
+        !defender?.health ||
+        !defender.position ||
+        defender.id === actor.id ||
+        (!defender.actor && !explosiveProfile(content, defender))
+      ) {
         return { ok: false, reason: "command.noTarget" };
       }
       const distance = chebyshevDistance(position, defender.position);
       if (command.type === "aim") {
-        if (!seesCombatTarget(content, location, actor, defender.position, at)) {
+        if (!defender.actor) {
+          return { ok: false, reason: "command.noTarget" };
+        }
+        if (!seesCombatTarget(content, location, actor, defender.position, at, fullbright)) {
           return { ok: false, reason: "command.notVisible" };
         }
         const gun = heldGun(content, actor);
@@ -177,7 +249,7 @@ function validate(
         command.zone === undefined ? undefined : calledZone(content, defender, command.zone);
       if (
         command.zone !== undefined &&
-        (!zone || !seesCombatTarget(content, location, actor, defender.position, at))
+        (!zone || !seesCombatTarget(content, location, actor, defender.position, at, fullbright))
       ) {
         return { ok: false, reason: "command.invalidZone" };
       }
@@ -250,7 +322,9 @@ function validate(
       const entity =
         typeof command.target === "number" ? location.entities[command.target] : undefined;
       const target =
-        typeof command.target === "number" ? entity?.actor && entity.position : command.target;
+        typeof command.target === "number"
+          ? entity && (entity.actor || explosiveProfile(content, entity)) && entity.position
+          : command.target;
       if (!target || chebyshevDistance(from, target) === 0) {
         return { ok: false, reason: "command.invalidShotTarget" };
       }
@@ -269,7 +343,7 @@ function validate(
           line.impact.kind !== "actor" ||
           line.impact.target !== entity?.id ||
           content.items?.[weapon.ammo]?.explosion ||
-          !seesCombatTarget(content, location, actor, target, at)
+          !seesCombatTarget(content, location, actor, target, at, fullbright)
         ) {
           return { ok: false, reason: "command.invalidZone" };
         }
@@ -298,6 +372,15 @@ function applyAttack(
     weapon,
     chebyshevDistance(from.position, to.position),
     action.zone,
+    "range" in weapon &&
+      !isLitFor(
+        content,
+        state.location,
+        lightField(content, state.location, at),
+        actor,
+        to.position,
+        actor.id === state.core.playerId && state.core.fullbright === true,
+      ),
   );
   let zone = action.zone;
   const chooseArmor = () => {
@@ -388,6 +471,9 @@ function applyAttack(
   } else if (quality !== "graze" && "drawsBlood" in weapon && weapon.drawsBlood) {
     bloodFromHit(state, content, defender, to.position, from.position, damage, 1, rng);
   }
+  if ("range" in weapon) {
+    shedDebris(state, content, defender.templateId, to.position, from.position, damage, rng);
+  }
   if (health.hp === 0) {
     events.push(...removeActor(state, content, spatial, to, rng, actor.id));
   } else {
@@ -396,6 +482,9 @@ function applyAttack(
       maxHp && woundSeverity(quality, damage, maxHp, !!action.zone, zone?.weakness === "weak");
     if (zone && severity && defender.actor && !defender.invulnerable) {
       events.push(...inflictWound(state, content, defender as Actor, zone, severity, actor.id));
+      if (!("range" in weapon)) {
+        shedDebris(state, content, defender.templateId, to.position, from.position, damage, rng);
+      }
     }
   }
   if (health.hp > 0 && damage > 0 && quality !== "graze") {
@@ -425,14 +514,39 @@ function apply(
   rng: Rng,
   trace: Trace | undefined,
   present?: BlastObserver,
+  impact?: ImpactReaction,
 ): GameEvent[] {
   const at = state.core.time;
   switch (action.type) {
+    case "toggleLight": {
+      if (action.item.lit) {
+        delete action.item.lit;
+      } else {
+        action.item.lit = true;
+      }
+      return [{ type: "lightToggled", actor: actor.id, at, enabled: action.item.lit === true }];
+    }
     case "wait": {
       return [{ type: "actorWaited", actor: actor.id, at }];
     }
+    case "shout": {
+      return action.warning && actor.position
+        ? [
+            {
+              type: "territoryWarned",
+              actor: actor.id,
+              at,
+              subject: combatant(actor, actor.position),
+              textKey: action.warning,
+            },
+          ]
+        : [];
+    }
     case "rest": {
       return [{ type: "actorRested", actor: actor.id, at }];
+    }
+    case "sleep": {
+      return [{ type: "actorFellAsleep", actor: actor.id, at }];
     }
     case "move": {
       const { from, to } = action;
@@ -451,7 +565,53 @@ function apply(
       }
       return events;
     }
+    case "swap": {
+      const { from, to, follower } = action;
+      leaveBloodTrail(state, content, actor, from, rng);
+      leaveBloodTrail(state, content, follower, to, rng);
+      actor.position = to;
+      follower.position = from;
+      spatial.add(actor.id, to);
+      spatial.add(follower.id, from);
+      for (const entity of [actor, follower]) {
+        if (entity.combat) {
+          delete entity.combat.aim;
+          delete entity.combat.preparation;
+        }
+      }
+      return [
+        { type: "actorMoved", actor: actor.id, at, from, to },
+        { type: "actorMoved", actor: follower.id, at, from: to, to: from },
+      ];
+    }
     case "attack": {
+      if (!action.defender.actor) {
+        const damage = damageExplosive(
+          state,
+          content,
+          actor.id,
+          action.defender,
+          rng.roll(...action.weapon.dice),
+        );
+        return damage
+          ? [
+              damage.event,
+              ...(damage.blast
+                ? detonate(
+                    state,
+                    content,
+                    spatial,
+                    actor,
+                    action.to.position,
+                    damage.blast,
+                    rng,
+                    present,
+                    impact,
+                  )
+                : []),
+            ]
+          : [];
+      }
       return applyAttack(action, actor, state, content, spatial, rng, trace);
     }
     case "aim": {
@@ -588,31 +748,71 @@ function apply(
             explosion,
             rng,
             present,
+            impact,
           ),
         );
+        return events;
+      }
+      present?.(state.location);
+      if (line.impact.kind === "cell") {
+        const tile = tileAt(content, state.location, line.impact.position);
+        if (tile?.light && tile.destructible) {
+          const destroyed = damageTerrain(
+            state,
+            content,
+            actor.id,
+            line.impact.position,
+            rng.roll(...weapon.dice),
+          );
+          if (destroyed) {
+            events.push(destroyed);
+          }
+        }
+      }
+      if (line.impact.kind === "object") {
+        const target = state.location.entities[line.impact.target];
+        const damage =
+          target && damageExplosive(state, content, actor.id, target, rng.roll(...weapon.dice));
+        if (damage) {
+          events.push(damage.event);
+          if (damage.blast) {
+            events.push(
+              ...detonate(
+                state,
+                content,
+                spatial,
+                actor,
+                line.impact.position,
+                damage.blast,
+                rng,
+                present,
+                impact,
+              ),
+            );
+          }
+        }
         return events;
       }
       const defender =
         line.impact.kind === "actor" ? state.location.entities[line.impact.target] : undefined;
       if (defender?.health && defender.position) {
-        events.push(
-          ...applyAttack(
-            {
-              from: shooter,
-              to: combatant(defender, defender.position),
-              defender,
-              health: defender.health,
-              weapon,
-              zone: action.zone,
-            },
-            actor,
-            state,
-            content,
-            spatial,
-            rng,
-            trace,
-          ),
+        const hit = applyAttack(
+          {
+            from: shooter,
+            to: combatant(defender, defender.position),
+            defender,
+            health: defender.health,
+            weapon,
+            zone: action.zone,
+          },
+          actor,
+          state,
+          content,
+          spatial,
+          rng,
+          trace,
         );
+        events.push(...(impact?.(hit) ?? hit));
       }
       return events;
     }
@@ -653,6 +853,7 @@ export function executeTurn(
   plan?: NpcTurnPlan,
   trace?: Trace,
   present?: BlastObserver,
+  impact?: ImpactReaction,
 ): { ok: true; events: GameEvent[] } | RejectedCommand {
   if (command.actor !== actor.id) {
     return { ok: false, reason: "command.notYourTurn" };
@@ -675,7 +876,12 @@ export function executeTurn(
     actor.actor.nextActAt = scheduledAt(100);
     return { ok: true, events: [{ type: "actorStaggered", actor: actor.id, at: state.core.time }] };
   }
-  if (actor.combat?.preparation && command.type !== "releaseAttack") {
+  if (
+    actor.combat?.preparation &&
+    command.type !== "releaseAttack" &&
+    !plan?.frightenedByLight &&
+    !plan?.evadingBlast
+  ) {
     return { ok: false, reason: "command.attackPreparing" };
   }
   switch (command.type) {
@@ -715,6 +921,15 @@ export function executeTurn(
       events = result.events;
       break;
     }
+    case "throw": {
+      const result = prepareThrow(state, content, actor, command, present);
+      if (!result.ok) {
+        return result;
+      }
+      nextActAt = scheduledAt(result.cost);
+      events = result.apply();
+      break;
+    }
     case "use":
     case "usePsi": {
       const result = prepareUse(state, content, spatial, actor, command);
@@ -726,8 +941,12 @@ export function executeTurn(
       break;
     }
     case "wait":
+    case "shout":
+    case "toggleLight":
     case "rest":
+    case "sleep":
     case "move":
+    case "swap":
     case "attack":
     case "aim":
     case "prepareAttack":
@@ -741,6 +960,7 @@ export function executeTurn(
         actor,
         command,
         state.core.time,
+        actor.id === state.core.playerId && state.core.fullbright === true,
       );
       if (!validation.ok) {
         return validation;
@@ -759,11 +979,25 @@ export function executeTurn(
                 : action.type === "releaseAttack"
                   ? action.special.recoverCost
                   : action.type === "rest"
-                    ? content.recovery?.rest
-                    : undefined,
-        action.type === "rest" ? 100 : undefined,
+                    ? action.minutes === undefined
+                      ? content.recovery?.rest
+                      : action.minutes * TICKS_PER_MINUTE
+                    : action.type === "sleep"
+                      ? sleepDuration(new Rng(random))
+                      : undefined,
+        action.type === "rest" || action.type === "sleep" ? 100 : undefined,
       );
-      events = apply(action, actor, state, content, spatial, new Rng(random), trace, present);
+      events = apply(
+        action,
+        actor,
+        state,
+        content,
+        spatial,
+        new Rng(random),
+        trace,
+        present,
+        impact,
+      );
       break;
     }
     case "pickUp":
@@ -781,12 +1015,33 @@ export function executeTurn(
     }
   }
   actor.actor.nextActAt = nextActAt;
+  if (
+    command.type === "attack" ||
+    command.type === "fire" ||
+    command.type === "reload" ||
+    command.type === "releaseAttack"
+  ) {
+    actor.combat ??= {};
+    actor.combat.busyUntil = Math.min(Number.MAX_SAFE_INTEGER, nextActAt + TICKS_PER_SECOND);
+  } else if (actor.combat && (actor.combat.busyUntil ?? 0) <= state.core.time) {
+    delete actor.combat.busyUntil;
+  }
   if (actor.combat && nextActAt > previousActAt) {
     delete actor.combat.evaded;
+    if (plan?.frightenedByLight || plan?.evadingBlast) {
+      delete actor.combat.preparation;
+    }
   }
   state.core.rng = random;
   if (actor.brain && plan) {
     actor.brain.memory = plan.memory;
+    if (plan.disturbed) {
+      delete actor.activity;
+    }
+    if (plan.habit) {
+      (state.core.flags ??= {})[plan.habit] = true;
+    }
   }
+  events.push(...companionSpeech(state, content, actor, plan?.speech));
   return { ok: true, events };
 }

@@ -8,9 +8,16 @@ import type { RngState } from "../core/rng";
 import type { LogEntry } from "../events/log";
 import type { Door, LocationExit, WorldIndex } from "../world/world";
 import type { Smoke } from "../rules/smoke";
+import type { DeployedDevice } from "../rules/devices";
+import type { TerminalId } from "../terminal/types";
+import type { ScheduleId } from "../world/schedule";
+import type { Needs } from "../rules/needs";
+import type { HeardNoise } from "../rules/noise";
+import type { ScheduledExplosion } from "../rules/blast";
+import type { Lighting, LightSource } from "../rules/light";
 import type { CombatState } from "./combat";
 import type { ActiveEffect, PsiState } from "./effects";
-import type { Bleeding, BloodStain, Corpse } from "./blood";
+import type { Bleeding, CellBlood, Corpse } from "./blood";
 import type { Attribute, Progression } from "./progression";
 import type { EquipSlot, ItemId, ItemInstance } from "./items";
 import type { ZoneId } from "./wounds";
@@ -24,9 +31,37 @@ export type Stats = Readonly<Record<Attribute, number>> & {
   readonly armor: number;
 };
 
+export const activities = ["sleep", "eat", "wander", "guard"] as const;
+export type Activity = (typeof activities)[number];
+export const partySituations = ["enemy", "flee", "hurt", "empty", "victory"] as const;
+export type PartySituation = (typeof partySituations)[number];
+
+export interface Companion {
+  readonly leaderId: EntityId;
+  friendlyHits?: number;
+  lastSpeech?: Partial<Record<PartySituation, number>>;
+}
+
+export interface TacticsMemory {
+  readonly post?: Point;
+  readonly warned?: EntityId;
+  readonly called?: EntityId;
+  readonly packed?: true;
+  readonly waypoint?: number;
+  readonly ambush?: { readonly point: Point; readonly until: number };
+  readonly retreat?: { readonly from: Point; readonly until: number };
+}
+
 export interface BrainMemory {
   readonly targetId?: EntityId;
   readonly lastSeenAt?: Point;
+  readonly lostInSmokeAt?: number;
+  readonly awareness?: { readonly level: "suspicious" | "alert"; readonly until: number };
+  readonly noise?: HeardNoise;
+  readonly awakenedUntil?: number;
+  readonly decoyAt?: number;
+  readonly tactics?: TacticsMemory;
+  readonly diversion?: { readonly source: EntityId; readonly point: Point; readonly until: number };
 }
 
 export interface Entity {
@@ -35,6 +70,11 @@ export interface Entity {
   readonly id: EntityId;
   readonly tag?: string;
   readonly object?: ObjectId;
+  readonly terminal?: TerminalId;
+  readonly schedule?: ScheduleId;
+  readonly lightSource?: LightSource;
+  activity?: Activity;
+  companion?: Companion;
   combat?: CombatState;
   templateId?: TemplateId;
   position?: Point;
@@ -44,6 +84,7 @@ export interface Entity {
   progression?: Progression;
   effects?: ActiveEffect[];
   psi?: PsiState;
+  needs?: Needs;
   invulnerable?: boolean;
   stats?: Partial<Stats>;
   faction?: FactionId;
@@ -63,6 +104,7 @@ export interface CoreState {
   flags?: Record<string, FlagValue>;
   firedTriggers?: Record<string, true>;
   attackedSurrendered?: true;
+  fullbright?: true;
   knownZones?: Partial<Record<TemplateId, ZoneId[]>>;
   readonly meta: { readonly worldSeed: string; cheats?: true };
   time: number;
@@ -76,14 +118,18 @@ export interface CoreState {
 
 export interface LocationState extends GridSize {
   readonly id: LocationId;
+  lighting?: Lighting;
   readonly zones?: Readonly<Record<string, ScriptZone>>;
   readonly triggers?: readonly Trigger[];
   tiles: Uint16Array;
   explored: Uint8Array;
+  rememberedTiles?: Uint16Array;
   entities: Record<EntityId, Entity>;
-  blood?: Record<number, BloodStain>;
+  blood?: Record<number, CellBlood>;
   soot?: Record<number, true>;
   smoke?: Record<number, Smoke>;
+  devices?: Record<EntityId, DeployedDevice>;
+  scheduled?: Record<EntityId, ScheduledExplosion>;
   corpses?: Record<EntityId, Corpse>;
   terrainDamage?: Record<number, number>;
   doors?: Record<number, Door>;

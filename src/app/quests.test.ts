@@ -245,8 +245,10 @@ it("starts a quest once, rejects unknown stages and validates that content can f
   ).toThrow(/no reachable completion/u);
   expect(() => validateQuests(depotContent, depotWorld, (key) => text.has(key))).not.toThrow();
   expect(formatGameDate(86400 * TICKS_PER_SECOND, depotContent.calendar)).toEqual({
-    day: 2,
-    time: "00:00",
+    day: 21,
+    month: 7,
+    year: 2148,
+    time: "03:28",
   });
 });
 
@@ -279,6 +281,16 @@ it("renders the empty journal, active quests ordered by start time and the archi
   expect(term.toText()).toMatchSnapshot("all");
   stack.handle({ type: "move", direction: "south" });
   expect(term.toText()).toContain("Провалено");
+  const rows = term.toText().split("\n");
+  for (const [name, color] of [
+    ["Пропавший техник", "danger"],
+    ["Посылка на пустошь", "dim"],
+  ] as const) {
+    const y = rows.findIndex((line) => line.includes(name));
+    const x = rows[y]!.indexOf(name);
+    expect(term.cellAt(x, y)).toMatchObject({ fg: color, struck: true });
+    expect(term.cellAt(x + name.length - 1, y)?.struck).toBe(true);
+  }
 });
 
 it("loads a quest fixture and rejects a read cursor past the final note", () => {
@@ -298,6 +310,9 @@ it("adds the quest contacts to visited maps from before quests without resetting
   run.goto("location.wastes");
   run.goto(basementLocation.id);
   const snapshot = game.snapshot();
+  delete snapshot.core.world!.npcs;
+  delete snapshot.core.world!.offstage;
+  delete snapshot.core.world!.appointments;
   for (const [id, templateId, trigger] of [
     ["location.wastes", "creature.contact", "wastes.contactLost"],
     [basementLocation.id, "creature.technician", "basement.technicianLost"],

@@ -26,9 +26,9 @@ export function generateLocation(definition: LocationDefinition, rng: Rng): Loca
   }
   const terrain =
     source.kind === "caves"
-      ? { tiles: generateCaves(source, anchors, rng) }
+      ? { tiles: generateCaves(source, anchors, rng), centers: [] }
       : generateRooms(source, anchors, rng);
-  const { tiles } = terrain;
+  const { tiles, centers, ...fixtures } = terrain;
   const entities: LocationState["entities"] = {};
   const cells = rng.shuffle(
     Array.from(tiles.entries()).flatMap(([index, tile]) => {
@@ -39,13 +39,45 @@ export function generateLocation(definition: LocationDefinition, rng: Rng): Loca
     }),
   );
   let idSequence = 1;
-  for (const { templateId, count } of source.population) {
+  for (const { templateId, count, activity, cluster } of source.population) {
+    const anchor = cluster ? cells.at(-1) : undefined;
     for (let i = 0; i < count && cells.length > 0; i += 1) {
       const id = idSequence++;
-      entities[id] = { id, position: cells.pop()!, templateId, actor: { nextActAt: 0 } };
+      const position = anchor
+        ? cells.reduce((nearest, point) =>
+            chebyshevDistance(anchor, point) < chebyshevDistance(anchor, nearest) ? point : nearest,
+          )
+        : cells.at(-1)!;
+      cells.splice(cells.indexOf(position), 1);
+      entities[id] = {
+        id,
+        position,
+        templateId,
+        actor: { nextActAt: 0 },
+        ...(activity ? { activity } : {}),
+      };
     }
   }
-  return { id, width, height, ...terrain, explored: new Uint8Array(tiles.length), entities };
+  if (source.lamp !== undefined) {
+    for (const point of centers) {
+      const index = cellIndex(point, width);
+      if (
+        tiles[index] === floor &&
+        !anchors.some((anchor) => chebyshevDistance(point, anchor) === 0)
+      ) {
+        tiles[index] = source.lamp;
+      }
+    }
+  }
+  return {
+    id,
+    width,
+    height,
+    tiles,
+    ...fixtures,
+    explored: new Uint8Array(tiles.length),
+    entities,
+  };
 }
 
 export function installExits(
@@ -65,6 +97,9 @@ export function installExits(
     exits[index] = structuredClone(exit);
   }
   location.exits = exits;
+  if (definition.lighting) {
+    location.lighting = definition.lighting;
+  }
 }
 
 export function prepareLocation(
@@ -73,6 +108,7 @@ export function prepareLocation(
   seed: string,
   revision: number,
   firstId: number,
+  registeredNpcs?: Readonly<Record<string, unknown>>,
 ): { location: LocationState; nextId: number } {
   const rng = new Rng(
     createRngState(deriveSeed(seed, "location", definition.id, String(revision))),
@@ -88,6 +124,9 @@ export function prepareLocation(
   };
   const entities: LocationState["entities"] = {};
   for (const original of Object.values(location.entities)) {
+    if (original.actor && original.tag && Object.hasOwn(registeredNpcs ?? {}, original.tag)) {
+      continue;
+    }
     if (
       !original.position ||
       !isInBounds(location, original.position) ||

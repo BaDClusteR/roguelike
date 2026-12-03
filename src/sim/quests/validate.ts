@@ -1,3 +1,4 @@
+import { daysInMonth } from "../core/calendar";
 import { isScriptKey } from "../script/types";
 import { scriptValidator, validateNamedEvent } from "../script/validate";
 import type { ContentRegistry } from "../templates";
@@ -8,15 +9,24 @@ export function validateQuests(
   world?: readonly LocationDefinition[],
   keyExists?: (key: string) => boolean,
 ): void {
-  if (
-    content.calendar &&
-    (!Number.isSafeInteger(content.calendar.day) ||
-      content.calendar.day < 1 ||
-      !Number.isInteger(content.calendar.minute) ||
-      content.calendar.minute < 0 ||
-      content.calendar.minute >= 1440)
-  ) {
-    throw new Error("Invalid calendar start.");
+  const date = content.calendar;
+  if (date) {
+    const { year, month, day, hour, minute } = date;
+    if (
+      ![year, month, day, hour, minute].every(Number.isInteger) ||
+      year < 1 ||
+      year > 9999 ||
+      month < 1 ||
+      month > 12 ||
+      day < 1 ||
+      day > daysInMonth(year, month) ||
+      hour < 0 ||
+      hour > 23 ||
+      minute < 0 ||
+      minute > 59
+    ) {
+      throw new Error("Invalid calendar start.");
+    }
   }
   const actors =
     world &&

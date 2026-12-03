@@ -7,13 +7,18 @@ import type { EventContext } from "./log";
 export function progressionEvents(
   { core, location }: GameView,
   event: GameEvent,
-  { content }: EventContext,
+  { content, progressionPlayer }: EventContext,
 ): GameEvent[] {
-  const player = location.entities[core.playerId];
+  const player = progressionPlayer ?? location.entities[core.playerId];
   if (!player?.progression || !content.progression) {
     return [];
   }
-  if (event.type === "actorDied" && event.killer === player.id && event.actor !== player.id) {
+  if (
+    event.type === "actorDied" &&
+    (event.killer === player.id || event.creditedTo === player.id) &&
+    event.actor !== player.id &&
+    event.partyLeader !== player.id
+  ) {
     return giveXp(
       content,
       player,

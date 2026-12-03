@@ -2,13 +2,14 @@ import type { Translator } from "../../i18n";
 import type { InventoryCommand, UseItemCommand } from "../../sim/commands/command";
 import type { CommandResult, Game } from "../../sim/game";
 import { blastDamage } from "../../sim/rules/blast";
+import { weaponNoise } from "../../sim/rules/noise";
 import {
   carryingCapacity,
   effectiveStats,
   minimumWeaponStrength,
   weaponCost,
 } from "../../sim/rules/combat";
-import { actionCost } from "../../sim/core/time";
+import { actionCost, TICKS_PER_SECOND } from "../../sim/core/time";
 import { inventoryWeight, itemsOnFloor, itemSlot, itemWeight } from "../../sim/rules/items";
 import type { EquipSlot, ItemId, ItemInstance } from "../../sim/state/items";
 import type { ContentRegistry, ItemTemplate } from "../../sim/templates";
@@ -16,18 +17,23 @@ import type { Terminal } from "../terminal";
 import { drawBar } from "../widgets/bar";
 import type { Rect } from "../widgets/box";
 import { centered, contains, highlightRow, titledFrame } from "../widgets/box";
+import type { MarqueeAnimation } from "../widgets/marquee";
+import { createMarquee } from "../widgets/marquee";
 import { SelectionList } from "../widgets/selection-list";
 import { field, print, printRight, shortcut, wrapText } from "../widgets/text";
+import { drawScrollbar } from "../widgets/scrollbar";
 import { createHelpScreen } from "./help-screen";
 import type { Screen, ScreenStack } from "./screen-stack";
 
 interface ItemScreenOptions {
+  readonly animateName?: MarqueeAnimation;
   readonly stack: ScreenStack;
   readonly game: Game;
   readonly content: ContentRegistry;
   readonly text: Translator;
   readonly ground?: boolean;
   readonly dev?: boolean;
+  readonly aimThrow?: (item: ItemId) => void;
   readonly submit: (command: InventoryCommand | UseItemCommand) => CommandResult;
 }
 
@@ -47,11 +53,13 @@ type Row = ItemRow | { readonly group: ItemGroup };
 
 export function createInventoryScreen({
   stack,
+  animateName,
   game,
   content,
   text,
   ground = false,
   dev = false,
+  aimThrow,
   submit,
 }: ItemScreenOptions): Screen {
   const actor = game.state.core.playerId;
@@ -61,6 +69,20 @@ export function createInventoryScreen({
   let selection: ItemId | undefined;
   let count: number | undefined;
   let message = "";
+  let descriptionItem: ItemId | undefined;
+  let descriptionArea: Rect | undefined;
+  let descriptionOffset = 0;
+  let descriptionMax = 0;
+  let scrollClick: ReturnType<typeof drawScrollbar>;
+
+  function scrollDescription(lines: number): void {
+    descriptionOffset = Math.max(0, Math.min(descriptionMax, descriptionOffset + lines));
+  }
+  const marquee = createMarquee(
+    () => stack.requestRender(),
+    () => stack.isTop(screen),
+    animateName,
+  );
 
   function rows(): Row[] {
     const player = hero();
@@ -141,7 +163,7 @@ export function createInventoryScreen({
         term,
         x + 5,
         line,
-        text.t(row.template.nameKey),
+        marquee.read(text.t(row.template.nameKey), row.equipped ? 20 : 28, selected),
         row.template.tone ?? (selected ? "hero" : "text"),
         bg,
         row.equipped ? 20 : 28,
@@ -196,9 +218,33 @@ export function createInventoryScreen({
     const property = (name: string, value: string) => {
       field(term, x, line++, valueX, text.t(name), value);
     };
+    if (template.throwable?.effect.kind === "blast" && template.explosion) {
+      const { radius, damage, edgePercent } = template.explosion;
+      property(
+        "ui.inventory.damage",
+        text.t("ui.character.range", {
+          min: blastDamage(damage, radius, radius, edgePercent),
+          max: damage,
+        }),
+      );
+      property("ui.inventory.blast", text.t("ui.inventory.number", { value: radius }));
+      property(
+        "ui.inventory.fuse",
+        text.t("ui.inventory.fuseSeconds", {
+          seconds: template.throwable.effect.duration / TICKS_PER_SECOND,
+        }),
+      );
+    }
     if (template.kind === "melee" || template.kind === "ranged") {
       const explosion =
         template.kind === "ranged" ? content.items?.[template.weapon.ammo]?.explosion : undefined;
+      const loudness = explosion
+        ? content.noise?.loudness.blast
+        : weaponNoise(content, template.weapon);
+      if (loudness !== undefined) {
+        const label = loudness >= 38 ? "deafening" : loudness >= 16 ? "loud" : "quiet";
+        property("ui.inventory.noise", text.t(`ui.inventory.noise.${label}`));
+      }
       if (explosion) {
         const { damage, radius, edgePercent } = explosion;
         const min = blastDamage(damage, radius, radius, edgePercent);
@@ -263,9 +309,28 @@ export function createInventoryScreen({
       text.t("ui.inventory.kilograms", { value: template.weight / 1000 }),
     );
     print(term, x, line++, divider, "faint");
-    wrapText(text.t(template.descriptionKey), width)
-      .slice(0, panel.y + panel.height - 5 - line)
+    if (descriptionItem !== selected.item.id) {
+      descriptionItem = selected.item.id;
+      descriptionOffset = 0;
+    }
+    const height = Math.max(0, panel.y + panel.height - 6 - line);
+    const paragraphs = wrapText(text.t(template.descriptionKey), width - 1);
+    descriptionArea = { x, y: line + 1, width, height };
+    descriptionMax = Math.max(0, paragraphs.length - height);
+    scrollDescription(0);
+    paragraphs
+      .slice(descriptionOffset, descriptionOffset + height)
       .forEach((paragraph, index) => print(term, x, line + 1 + index, paragraph, "text"));
+    scrollClick = drawScrollbar(
+      term,
+      { x: x + width - 1, y: line + 1 },
+      height,
+      paragraphs.length,
+      descriptionOffset,
+      "text",
+      "faint",
+      "background",
+    );
   }
 
   function drawControls(
@@ -289,6 +354,11 @@ export function createInventoryScreen({
         "text",
       );
     }
+    if (selected && !ground && !selected.template.throwable && aimThrow && count === undefined) {
+      const label = text.t("ui.inventory.throwShortcut");
+      const width = [...`Shift+G — ${label}`].length;
+      shortcut(term, x + panel.width - width - 2, y + height - 3, "Shift+G", label);
+    }
     const controls: [string, string][] = [];
     const row = y + height - 2;
     let next = x + 2;
@@ -308,6 +378,8 @@ export function createInventoryScreen({
             ? "ui.inventory.unequip"
             : "ui.inventory.equip";
         controls.push(["Enter", key]);
+      } else if (selected.template.throwable && aimThrow) {
+        controls.push(["Enter", "ui.inventory.throw"]);
       } else if (selected.template.kind === "misc" && selected.template.use) {
         controls.push(["Enter", "ui.inventory.use"]);
       }
@@ -327,7 +399,8 @@ export function createInventoryScreen({
     }
   }
 
-  return {
+  const screen: Screen = {
+    onExit: marquee.stop,
     onAction(action) {
       if (action.type === "openHelp") {
         stack.push(createHelpScreen(stack, text));
@@ -353,7 +426,22 @@ export function createInventoryScreen({
         return;
       }
 
-      if (action.type === "move") {
+      if (action.type === "pointer" && action.kind === "move" && action.dragFrom) {
+        scrollDescription(scrollClick?.(action.cell, action.dragFrom) ?? 0);
+      } else if (action.type === "scrollText" && descriptionArea) {
+        scrollDescription(action.delta * descriptionArea.height);
+      } else if (
+        action.type === "pointer" &&
+        action.kind !== "leave" &&
+        descriptionArea &&
+        contains(descriptionArea, action.cell)
+      ) {
+        if (action.kind === "wheel") {
+          scrollDescription(action.delta);
+        } else if (action.kind === "click") {
+          scrollDescription(scrollClick?.(action.cell) ?? 0);
+        }
+      } else if (action.type === "move") {
         if (action.direction === "north" || action.direction === "south") {
           list.move(action.direction === "north" ? -1 : 1, area.height);
           selection = selectedRow(current)?.item.id;
@@ -378,9 +466,13 @@ export function createInventoryScreen({
             execute({ type: "unequip", actor, slot });
           } else if (slot) {
             execute({ type: "equip", actor, item: item.id, slot });
+          } else if (selected.template.throwable && aimThrow) {
+            aimThrow(item.id);
           } else if (selected.template.kind === "misc" && selected.template.use) {
             execute({ type: "use", actor, item: item.id });
           }
+        } else if (action.type === "throwItem" && !ground && aimThrow) {
+          aimThrow(item.id);
         } else if (action.type === "dropItem" && !ground) {
           execute({ type: "drop", actor, item: item.id });
         } else if (action.type === "unload" && !ground && selected.template.kind === "ranged") {
@@ -392,6 +484,8 @@ export function createInventoryScreen({
       }
     },
     render(term) {
+      descriptionArea = undefined;
+      scrollClick = undefined;
       if (term.cols < 80 || term.rows < 15) {
         return;
       }
@@ -422,6 +516,7 @@ export function createInventoryScreen({
       if (selected) {
         drawCard(term, panel, selected);
       } else {
+        marquee.stop();
         print(term, x + 2, y + 4, text.t(ground ? "ui.pickup.empty" : "ui.inventory.empty"), "dim");
       }
       if (message) {
@@ -430,4 +525,5 @@ export function createInventoryScreen({
       drawControls(term, panel, selected, current.filter((row) => "item" in row).length > 1);
     },
   };
+  return screen;
 }

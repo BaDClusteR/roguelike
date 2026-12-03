@@ -1,0 +1,116 @@
+{
+  "saveVersion": 15,
+  "name": "traveler offstage",
+  "snapshot": {
+    "core": {
+      "meta": { "worldSeed": "traveler-fixture" },
+      "time": 0,
+      "rng": [1, 2, 3, 4],
+      "nextId": 3,
+      "playerId": 1,
+      "activeLocationId": "test.home",
+      "log": [],
+      "world": {
+        "locations": {
+          "test.home": {
+            "id": "test.home",
+            "nameKey": "test.home",
+            "kind": "settlement",
+            "generated": true,
+            "revision": 0,
+            "entry": { "x": 0, "y": 0 },
+            "exits": [
+              {
+                "kind": "exit",
+                "position": { "x": 2, "y": 0 },
+                "destination": "test.away",
+                "arrival": { "x": 0, "y": 0 }
+              }
+            ],
+            "source": {
+              "kind": "map",
+              "map": {
+                "id": "test.home",
+                "width": 3,
+                "height": 1,
+                "background": 0,
+                "areas": [],
+                "features": [],
+                "actors": [
+                  {
+                    "id": 2,
+                    "tag": "test.witness",
+                    "templateId": "creature.witness",
+                    "position": { "x": 1, "y": 0 }
+                  }
+                ]
+              }
+            }
+          },
+          "test.away": {
+            "id": "test.away",
+            "nameKey": "test.away",
+            "kind": "outdoor",
+            "generated": false,
+            "revision": 0,
+            "entry": { "x": 0, "y": 0 },
+            "exits": [],
+            "source": {
+              "kind": "map",
+              "map": {
+                "id": "test.away",
+                "width": 3,
+                "height": 1,
+                "background": 0,
+                "areas": [],
+                "features": [],
+                "zones": { "meeting": { "x": 2, "y": 0, "width": 1, "height": 1 } }
+              }
+            }
+          }
+        },
+        "npcs": {
+          "test.witness": {
+            "id": 2,
+            "home": "test.home",
+            "location": "test.away",
+            "homePosition": { "x": 1, "y": 0 }
+          }
+        },
+        "offstage": {
+          "test.witness": {
+            "since": 0,
+            "entity": {
+              "id": 2,
+              "tag": "test.witness",
+              "actor": { "nextActAt": 0 },
+              "templateId": "creature.witness"
+            }
+          }
+        },
+        "appointments": {
+          "test.witness": [
+            { "from": 0, "to": 6000, "location": "test.away", "place": { "zone": "meeting" } }
+          ]
+        }
+      }
+    },
+    "locations": [
+      {
+        "id": "test.home",
+        "width": 3,
+        "height": 1,
+        "tiles": { "$array": "u16", "data": "AAAAAAAA" },
+        "explored": { "$array": "u8", "data": "AQEB" },
+        "entities": {
+          "1": {
+            "id": 1,
+            "actor": { "nextActAt": 0 },
+            "position": { "x": 0, "y": 0 },
+            "templateId": "creature.courier"
+          }
+        }
+      }
+    ]
+  }
+}

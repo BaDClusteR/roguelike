@@ -59,14 +59,17 @@ function find(term: MemoryTerminal, label: string) {
   return { x: lines[y]!.indexOf(label), y };
 }
 
-it("cycles visible targets and predicts the actual hit chance without advancing the world", () => {
+it("cycles only hostiles and predicts the actual hit chance without advancing the world", () => {
   const { game, stack, term } = setup();
   stack.handle({ type: "aimShot" });
   expect(term.toText()).toContain("Крыса · чисто 92% · задел 8% · промах 0%");
   expect(term.toText()).toMatchSnapshot("first");
   stack.handle({ type: "cycleTarget", delta: 1 });
+  expect(term.toText()).toContain("Крыса · чисто 92% · задел 8% · промах 0%");
+  const hero = find(term, "@");
+  stack.handle({ type: "pointer", kind: "click", cell: { x: hero.x + 3, y: hero.y + 1 } });
   expect(term.toText()).toContain("Поселенец · чисто 95% · задел 5% · промах 0%");
-  expect(term.toText()).toMatchSnapshot("next");
+  expect(term.toText()).toMatchSnapshot("manual neutral target");
   stack.handle({ type: "cycleTarget", delta: 1 });
   expect(term.toText()).toContain("Крыса · чисто 92% · задел 8% · промах 0%");
   stack.handle({ type: "cancel" });

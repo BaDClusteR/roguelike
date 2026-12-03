@@ -1,0 +1,39 @@
+{
+  "saveVersion": 12,
+  "name": "laboratory terminal session",
+  "snapshot": {
+    "core": {
+      "meta": { "worldSeed": "terminal-fixture" },
+      "time": 0,
+      "rng": [1, 2, 3, 4],
+      "nextId": 3,
+      "playerId": 1,
+      "activeLocationId": "test",
+      "log": [],
+      "interaction": { "kind": "terminal", "entityId": 2, "terminalId": "terminal.lab" },
+      "flags": { "terminal.lab.mail.shift": true, "terminal.lab.action.gate": true }
+    },
+    "locations": [
+      {
+        "id": "test",
+        "width": 2,
+        "height": 1,
+        "tiles": { "$array": "u16", "data": "AAAAAA==" },
+        "explored": { "$array": "u8", "data": "AQE=" },
+        "entities": {
+          "1": {
+            "id": 1,
+            "actor": { "nextActAt": 70 },
+            "position": { "x": 0, "y": 0 },
+            "templateId": "creature.courier"
+          },
+          "2": {
+            "id": 2,
+            "terminal": "terminal.lab",
+            "position": { "x": 1, "y": 0 }
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,7 +1,8 @@
 import type { Point } from "../core/geometry";
+import { TICKS_PER_SECOND } from "../core/time";
 import { isEffectId, isPsiAbilityId } from "../state/effects";
 import { itemsOnFloor } from "../rules/items";
-import type { GameView } from "../state/state";
+import type { Entity, GameView } from "../state/state";
 import type { ContentRegistry } from "../templates";
 import { creatureTemplate } from "../templates";
 import type { Combatant, GameEvent } from "./event";
@@ -32,27 +33,99 @@ export function appendLog(log: LogEntry[], entry: LogEntry): void {
 export interface EventContext {
   readonly content: ContentRegistry;
   readonly isVisible: (point: Point) => boolean;
+  readonly quiet?: boolean;
+  readonly progressionPlayer?: Entity;
 }
 
 export function logEvent(
   state: GameView,
   event: GameEvent,
-  { content, isVisible }: EventContext,
+  { content, isVisible, quiet }: EventContext,
 ): void {
+  if (quiet) {
+    return;
+  }
   const { playerId, log } = state.core;
   const name = (actor: Combatant): LogParam =>
     actor.id === playerId
       ? { kind: "player" }
       : {
           kind: "nounKey",
-          key: creatureTemplate(content, actor.templateId)?.nameKey ?? "creature.unknown.name",
+          key: isVisible(actor.position)
+            ? (creatureTemplate(content, actor.templateId)?.nameKey ?? "creature.unknown.name")
+            : "creature.silhouette.name",
         };
 
   switch (event.type) {
+    case "partyJoined":
+    case "partyLeft":
+    case "partyDied":
+    case "partyBetrayed":
+    case "partySpeech": {
+      appendLog(log, {
+        key: event.textKey ?? `log.${event.type}`,
+        at: event.at,
+        params: {
+          actor: {
+            kind: "nounKey",
+            key:
+              creatureTemplate(content, event.subject.templateId)?.nameKey ??
+              "creature.unknown.name",
+          },
+        },
+      });
+      break;
+    }
+    case "lightingChanged":
+    case "itemsTransferred":
+    case "blastTriggered": {
+      break;
+    }
+    case "objectDamaged": {
+      const name = content.objects?.[event.object]?.nameKey;
+      if (name && isVisible(event.position)) {
+        appendLog(log, {
+          key: event.destroyed ? "log.objectDestroyed" : "log.objectDamaged",
+          at: event.at,
+          params: { name },
+        });
+      }
+      break;
+    }
+    case "noiseEmitted": {
+      break;
+    }
+    case "noiseHeard": {
+      if (event.marker) {
+        appendLog(log, {
+          key: "log.noiseHeard",
+          at: event.at,
+          params: {
+            sound: `noise.kind.${event.kind}`,
+            direction: `noise.direction.${event.direction}`,
+          },
+        });
+      }
+      break;
+    }
+    case "noiseAnswered": {
+      appendLog(log, { key: "log.noiseAnswered", at: event.at, params: {} });
+      break;
+    }
     case "questEntryAdded": {
       const quest = content.quests?.[event.quest];
       if (quest) {
         appendLog(log, { key: "log.questUpdated", at: event.at, params: { name: quest.nameKey } });
+      }
+      break;
+    }
+    case "territoryWarned": {
+      if (isVisible(event.subject.position)) {
+        appendLog(log, {
+          at: event.at,
+          key: event.textKey,
+          params: { actor: name(event.subject) },
+        });
       }
       break;
     }
@@ -82,6 +155,15 @@ export function logEvent(
       break;
     }
     case "tradeOpened":
+    case "terminalOpened":
+    case "terminalClosed":
+    case "terminalMailRead":
+    case "terminalActionCompleted":
+    case "keypadOpened":
+    case "keypadRejected":
+    case "hackStarted":
+    case "hackAttempted":
+    case "hackProgramUsed":
     case "tradeEnded":
     case "merchantRestocked":
     case "dialogStarted":
@@ -108,6 +190,28 @@ export function logEvent(
               ? { level: event.level, points: event.points }
               : { attribute: `attribute.${event.attribute}`, value: event.value };
         appendLog(log, { key: `log.${event.type}`, at: event.at, params });
+      }
+      break;
+    }
+    case "lightToggled": {
+      if (event.actor === playerId) {
+        appendLog(log, {
+          key: event.enabled ? "log.light.on" : "log.light.off",
+          at: event.at,
+          params: {},
+        });
+      }
+      break;
+    }
+    case "needChanged": {
+      if (event.actor === playerId) {
+        appendLog(log, {
+          key: event.effectId ? "log.need.changed" : `log.need.${event.gauge}.normal`,
+          at: event.at,
+          params: event.effectId
+            ? { name: content.effects?.[event.effectId]?.nameKey ?? `${event.effectId}.name` }
+            : {},
+        });
       }
       break;
     }
@@ -168,9 +272,20 @@ export function logEvent(
       }
       break;
     }
+    case "actorLeft":
+    case "actorArrived": {
+      if (isVisible(event.traveler.position)) {
+        appendLog(log, {
+          key: `log.${event.type}`,
+          at: event.at,
+          params: { actor: name(event.traveler) },
+        });
+      }
+      break;
+    }
     case "threatSpotted": {
       appendLog(log, {
-        key: "log.threatSpotted",
+        key: event.interrupting ? `log.threatSpotted.${event.interrupting}` : "log.threatSpotted",
         params: { threat: name(event.threat) },
         at: event.at,
         priority: "important",
@@ -202,6 +317,7 @@ export function logEvent(
     case "itemEquipped":
     case "itemUnequipped":
     case "itemUsed":
+    case "itemThrown":
     case "weaponReloaded":
     case "weaponUnloaded": {
       const template = content.items?.[event.item];
@@ -240,6 +356,14 @@ export function logEvent(
     }
     case "damageTaken":
     case "attackMissed": {
+      if (event.actor === playerId && !isVisible(event.target.position)) {
+        appendLog(log, {
+          key: event.type === "damageTaken" ? "log.shadowHit" : "log.shadowMiss",
+          params: {},
+          at: event.at,
+        });
+        break;
+      }
       if (
         event.target.id === playerId ||
         (isVisible(event.attacker.position) && isVisible(event.target.position))
@@ -289,10 +413,24 @@ export function logEvent(
       break;
     }
     case "actorRested":
+    case "actorFellAsleep":
     case "actorStaggered": {
       if (event.actor === playerId) {
         appendLog(log, { key: `log.${event.type}`, at: event.at, params: {} });
       }
+      break;
+    }
+    case "timePassed": {
+      const elapsed = Math.floor(event.elapsed / TICKS_PER_SECOND);
+      appendLog(log, {
+        key: event.interrupted ? `log.break.${event.interrupted}` : `log.break.${event.activity}`,
+        at: event.at,
+        params: {
+          hours: Math.floor(elapsed / 3600),
+          minutes: Math.floor(elapsed / 60) % 60,
+          seconds: elapsed % 60,
+        },
+      });
       break;
     }
     case "attackAimed": {
@@ -326,12 +464,17 @@ export function logEvent(
           key: `log.morale.${event.outcome}`,
           at: event.at,
           params: { actor: name(event.subject) },
+          priority: event.outcome === "surrender" ? "important" : undefined,
         });
       }
       break;
     }
     case "actorDied": {
-      if (event.actor !== playerId && isVisible(event.fallen.position)) {
+      if (
+        event.actor !== playerId &&
+        event.partyLeader !== playerId &&
+        isVisible(event.fallen.position)
+      ) {
         appendLog(log, {
           key: "log.actorDied",
           params: { actor: name(event.fallen) },

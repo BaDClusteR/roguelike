@@ -1,10 +1,12 @@
 import type { Translator } from "../../i18n";
-import type { BodyCommand, UsePsiCommand } from "../../sim/commands/command";
+import type { BodyCommand, ThrowCommand, UsePsiCommand } from "../../sim/commands/command";
 import type { Point } from "../../sim/core/geometry";
 import { bresenhamLine, chebyshevDistance, step } from "../../sim/core/geometry";
 import { isInBounds } from "../../sim/core/grid";
 import type { CommandResult, Game } from "../../sim/game";
 import { blastRings } from "../../sim/rules/blast";
+import { TICKS_PER_SECOND } from "../../sim/core/time";
+import { throwPath } from "../../sim/rules/devices";
 import { attackProfile, effectiveRange, effectiveStats, meleeWeapon } from "../../sim/rules/combat";
 import { heldGun } from "../../sim/rules/items";
 import { lineOfFire } from "../../sim/rules/line-of-fire";
@@ -12,12 +14,19 @@ import { areHostile } from "../../sim/rules/relations";
 import { hasLineOfSight, tileAt } from "../../sim/rules/terrain";
 import { bodyZones } from "../../sim/rules/wounds";
 import type { PsiAbilityId } from "../../sim/state/effects";
+import type { ItemInstance } from "../../sim/state/items";
 import type { ContentRegistry, PsiAbility } from "../../sim/templates";
 import { creatureTemplate } from "../../sim/templates";
 import type { Rect } from "../widgets/box";
 import { contains, fill, highlightRow, titledFrame } from "../widgets/box";
 import { print, shortcut } from "../widgets/text";
 import type { Screen, ScreenStack } from "./screen-stack";
+
+export interface ThrowChoice {
+  readonly item: Readonly<ItemInstance>;
+  readonly nameKey: string;
+  readonly range: number;
+}
 
 interface AimOptions {
   readonly stack: ScreenStack;
@@ -27,9 +36,10 @@ interface AimOptions {
   readonly setFocus: (point: Point | undefined) => void;
   readonly view: () =>
     { readonly area: Rect; readonly origin: Point; readonly log: Rect } | undefined;
-  readonly submit: (command: BodyCommand | UsePsiCommand) => CommandResult;
+  readonly submit: (command: BodyCommand | UsePsiCommand | ThrowCommand) => CommandResult;
   readonly psi?: { readonly id: PsiAbilityId; readonly ability: PsiAbility };
   readonly melee?: boolean;
+  readonly thrown?: ThrowChoice;
   readonly zonesFirst?: boolean;
 }
 
@@ -42,6 +52,7 @@ export function createAimScreen({
   view,
   submit,
   psi,
+  thrown,
   melee = false,
   zonesFirst = false,
 }: AimOptions): Screen {
@@ -68,7 +79,8 @@ export function createAimScreen({
           !entity.health ||
           !entity.position ||
           (melee && chebyshevDistance(from, entity.position) !== 1) ||
-          !game.isVisible(entity.position)
+          !game.isVisible(entity.position) ||
+          !areHostile(content, hero, entity, game.state.core, game.state.location.entities)
         ) {
           return [];
         }
@@ -76,15 +88,12 @@ export function createAimScreen({
           {
             id: entity.id,
             point: entity.position,
-            hostile: areHostile(content, hero, entity, game.state.core),
           },
         ];
       })
       .sort(
         (a, b) =>
-          Number(b.hostile) - Number(a.hostile) ||
-          chebyshevDistance(from, a.point) - chebyshevDistance(from, b.point) ||
-          a.id - b.id,
+          chebyshevDistance(from, a.point) - chebyshevDistance(from, b.point) || a.id - b.id,
       );
   }
 
@@ -115,7 +124,7 @@ export function createAimScreen({
     }
   }
 
-  function send(command: BodyCommand | UsePsiCommand): void {
+  function send(command: BodyCommand | UsePsiCommand | ThrowCommand): void {
     const result = submit(command);
     rejection = result.ok ? undefined : result.reason;
   }
@@ -160,6 +169,8 @@ export function createAimScreen({
     }
     if (psi) {
       send({ type: "usePsi", actor: player, ability: psi.id, target: cursor });
+    } else if (thrown) {
+      send({ type: "throw", actor: player, item: thrown.item.id, target: cursor });
     } else if (zonesOpen || melee) {
       const selection = woundTarget();
       const zones = selection ? bodyZones(content, selection.target) : [];
@@ -177,7 +188,9 @@ export function createAimScreen({
   return {
     transparent: true,
     onEnter() {
-      const initial = targets()[0]?.point ?? game.state.location.entities[player]?.position;
+      const initial =
+        (thrown ? undefined : targets()[0]?.point) ??
+        game.state.location.entities[player]?.position;
       if (initial) {
         select(initial);
       }
@@ -193,7 +206,7 @@ export function createAimScreen({
         } else {
           stack.pop();
         }
-      } else if (action.type === "aimZone" && !psi && !melee) {
+      } else if (action.type === "aimZone" && !psi && !melee && !thrown) {
         zonesOpen = !zonesOpen;
         rejection = undefined;
       } else if (action.type === "move" && zonesOpen) {
@@ -208,14 +221,14 @@ export function createAimScreen({
         cycle(action.delta);
       } else if (action.type === "confirm") {
         fire();
-      } else if (action.type === "focusAttack" && cursor && !psi) {
+      } else if (action.type === "focusAttack" && cursor && !psi && !thrown) {
         const target = game.actorAt(cursor);
         if (target !== undefined && target !== player && game.isVisible(cursor)) {
           send({ type: "aim", actor: player, target });
         } else {
           rejection = "command.noTarget";
         }
-      } else if (action.type === "reload" && !psi && !melee) {
+      } else if (action.type === "reload" && !psi && !melee && !thrown) {
         send({ type: "reload", actor: player });
       } else if (action.type === "pointer" && action.kind === "click") {
         if (zoneRows && contains(zoneRows, action.cell)) {
@@ -249,11 +262,12 @@ export function createAimScreen({
       }
       const { area, origin, log } = camera;
       const range =
-        psi && psi.ability.aim.kind !== "self"
+        thrown?.range ??
+        (psi && psi.ability.aim.kind !== "self"
           ? psi.ability.aim.range
           : melee
             ? 1
-            : equipped?.template.weapon.range;
+            : equipped?.template.weapon.range);
       if (range === undefined) {
         return;
       }
@@ -274,6 +288,38 @@ export function createAimScreen({
       let caption = text.t("ui.aim.distance", { distance, range });
       if (distance > range) {
         caption = text.t("command.outOfRange");
+      } else if (thrown) {
+        const path = throwPath(content, location, from, cursor, thrown.item);
+        const template = content.items?.[thrown.item.templateId];
+        const effect = template?.throwable?.effect;
+        if (effect?.kind === "blast" && template?.explosion) {
+          const radius = template.explosion.radius;
+          const rings = blastRings(content, location, path.at(-1)!, radius);
+          caption = text.t("ui.aim.throwBlast", {
+            radius,
+            seconds: effect.duration / TICKS_PER_SECOND,
+          });
+          for (const point of rings.flat()) {
+            const cell = { x: area.x + point.x - origin.x, y: area.y + point.y - origin.y };
+            if (contains(area, cell) && game.isVisible(point)) {
+              term.tint({ ...cell, width: 1, height: 1 }, [
+                { color: "warn", opacity: 0.24, backgroundOnly: true },
+              ]);
+            }
+          }
+          if (rings.some((ring) => ring.some(({ x, y }) => x === from.x && y === from.y))) {
+            caption += text.t("ui.aim.blastRisk");
+          }
+        }
+        for (const [index, point] of path.slice(1).entries()) {
+          if (game.isVisible(point)) {
+            const landing = index === path.length - 2;
+            paint(point, landing ? "×" : "·", landing);
+          }
+        }
+        if (path.length === 1) {
+          paint(from, "×", true);
+        }
       } else if (distance > 0 && psi) {
         if (
           hasLineOfSight(from, cursor, (point) => !tileAt(content, location, point)?.transparent)
@@ -303,7 +349,10 @@ export function createAimScreen({
           }
         }
         const { impact } = trace;
-        if (game.isVisible(impact.position)) {
+        if (impact.kind === "actor" && game.silhouetteAt(impact.position)) {
+          paint(impact.position, "×", true);
+          caption = text.t("ui.aim.silhouette");
+        } else if (game.isVisible(impact.position)) {
           paint(impact.position, "×", true);
           const explosion = content.items?.[equipped.template.weapon.ammo]?.explosion;
           if (explosion) {
@@ -323,6 +372,15 @@ export function createAimScreen({
           } else if (impact.kind === "terrain") {
             const name = tileAt(content, location, impact.position)?.nameKey;
             caption = text.t("ui.aim.wall", { name: name ?? "ui.aim.obstacle" });
+          } else if (impact.kind === "object") {
+            const entity = location.entities[impact.target];
+            const object = entity?.object && content.objects?.[entity.object];
+            if (object) {
+              caption = text.t("ui.aim.explosive", {
+                name: object.nameKey,
+                hp: entity?.health?.hp ?? 0,
+              });
+            }
           } else if (impact.kind === "actor") {
             const defender = location.entities[impact.target];
             if (defender?.health) {
@@ -355,14 +413,16 @@ export function createAimScreen({
         log.y,
         psi
           ? text.t("ui.aim.psi", { ability: psi.ability.nameKey, x: cursor.x, y: cursor.y })
-          : text.t(melee ? "ui.aim.melee" : "ui.aim.zoneCell", { x: cursor.x, y: cursor.y }),
+          : thrown
+            ? text.t("ui.aim.thrownItem", { item: thrown.nameKey })
+            : text.t(melee ? "ui.aim.melee" : "ui.aim.zoneCell", { x: cursor.x, y: cursor.y }),
         psi ? "psi" : "text",
         "panel",
         log.width - 2,
       );
       const detail = rejection
         ? text.t(rejection)
-        : psi || melee || equipped?.item.loaded
+        : psi || melee || thrown || equipped?.item.loaded
           ? caption
           : text.t("command.emptyMagazine");
       print(term, left, log.y + 1, detail, "text", "panel", log.width - 2);
@@ -383,11 +443,13 @@ export function createAimScreen({
         x,
         row,
         "Enter",
-        text.t(psi ? "ui.aim.cast" : melee ? "ui.aim.strike" : "ui.aim.fire"),
+        text.t(
+          thrown ? "ui.aim.throw" : psi ? "ui.aim.cast" : melee ? "ui.aim.strike" : "ui.aim.fire",
+        ),
         "panel",
       );
       fireButton = { x: fireStart, y: row, width: x - fireStart, height: 1 };
-      if (!psi && !melee) {
+      if (!psi && !melee && !thrown) {
         x = shortcut(term, x + shortcutGap, row, "R", text.t("ui.aim.reload"), "panel");
         x = shortcut(term, x + shortcutGap, row, "B", text.t("ui.aim.focus"), "panel");
       }

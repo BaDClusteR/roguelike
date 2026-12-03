@@ -1,6 +1,7 @@
 import type { Translator } from "../i18n";
 import type { Screen, ScreenStack } from "../ui/screens/screen-stack";
 import { fill, frame } from "../ui/widgets/box";
+import { drawScrollbar } from "../ui/widgets/scrollbar";
 import { print, wrapText } from "../ui/widgets/text";
 import type { ConsoleEditor } from "./console-editor";
 
@@ -21,6 +22,7 @@ export function createConsoleScreen(stack: ScreenStack, options: ConsoleOptions)
   let maxOffset = 0;
   let page = 1;
   let pending = false;
+  let scrollClick: ReturnType<typeof drawScrollbar>;
 
   function scroll(lines: number): void {
     offset = Math.max(0, Math.min(maxOffset, offset + lines));
@@ -77,21 +79,28 @@ export function createConsoleScreen(stack: ScreenStack, options: ConsoleOptions)
           break;
         }
         case "scrollText": {
-          scroll(-action.delta * page);
+          scroll(-action.delta * (action.line ? 1 : page));
           break;
         }
         case "pointer": {
           if (action.kind === "wheel") {
             scroll(-action.delta);
+          } else if (action.kind === "click") {
+            scroll(-(scrollClick?.(action.cell) ?? 0));
+          } else if (action.kind === "move" && action.dragFrom) {
+            scroll(-(scrollClick?.(action.cell, action.dragFrom) ?? 0));
           }
           break;
         }
         case "openJournal":
+        case "switchPanel":
         case "commitTrade":
         case "selectNumber":
         case "talk":
         case "wait":
         case "rest":
+        case "openRest":
+        case "toggleLight":
         case "openLog":
         case "openHelp":
         case "aimAttack":
@@ -114,6 +123,7 @@ export function createConsoleScreen(stack: ScreenStack, options: ConsoleOptions)
         case "importSave":
         case "pickUp":
         case "dropItem":
+        case "throwItem":
         case "splitStack":
         case "changeFontSize":
         case "devConsole":
@@ -123,6 +133,7 @@ export function createConsoleScreen(stack: ScreenStack, options: ConsoleOptions)
       }
     },
     render(term) {
+      scrollClick = undefined;
       if (term.rows < 12 || term.cols < 20) {
         return;
       }
@@ -141,11 +152,21 @@ export function createConsoleScreen(stack: ScreenStack, options: ConsoleOptions)
         width,
       );
       print(term, left, box.y + 2, text.t("dev.console.controls"), "dim", "panel", width);
-      const lines = options.entries().flatMap((line) => wrapText(line, width));
+      const lines = options.entries().flatMap((line) => wrapText(line, width - 1));
       page = Math.max(1, box.height - 5);
       maxOffset = Math.max(0, lines.length - page);
       scroll(0);
       const end = lines.length - offset;
+      scrollClick = drawScrollbar(
+        term,
+        { x: left + width - 1, y: box.y + 3 },
+        page,
+        lines.length,
+        maxOffset - offset,
+        "dim",
+        "faint",
+        "panel",
+      );
       lines.slice(Math.max(0, end - page), end).forEach((line, index) => {
         print(term, left, box.y + 3 + index, line, "text", "panel", width);
       });

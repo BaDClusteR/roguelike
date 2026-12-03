@@ -1,18 +1,19 @@
-import { bresenhamLine, DIRECTIONS, step } from "../core/geometry";
+import { bresenhamLine, CELL_FACES, cellFaceMask, DIRECTIONS, step } from "../core/geometry";
 import type { Point } from "../core/geometry";
 import { cellIndex, neighbors } from "../core/grid";
 import { Rng } from "../core/rng";
 import { TICKS_PER_SECOND } from "../core/time";
 import { blastRings } from "../rules/blast";
 import { maximumHealth } from "../rules/combat";
+import { liquidAfterBlast } from "../rules/liquids";
 import { tileAt } from "../rules/terrain";
-import { BLOOD_CELL_CAPACITY } from "../state/blood";
-import type { BloodColor, Corpse } from "../state/blood";
+import { BLOOD_CELL_CAPACITY, BLOOD_POOL_MIN, bloodOnWall } from "../state/blood";
+import type { BloodColor, BloodStain, Corpse, WallBlood } from "../state/blood";
 import type { Entity, GameView, LocationState } from "../state/state";
 import { creatureTemplate, DEFAULT_CREATURE_MASS } from "../templates";
 import type { ContentRegistry } from "../templates";
 
-function bloodProfile(content: ContentRegistry, entity: Entity) {
+export function bloodProfile(content: ContentRegistry, entity: Entity) {
   const template = creatureTemplate(content, entity.templateId);
   const blood = template?.blood;
   return (
@@ -24,6 +25,48 @@ function bloodProfile(content: ContentRegistry, entity: Entity) {
   );
 }
 
+export function scorchBlood(
+  location: LocationState,
+  content: ContentRegistry,
+  point: Point,
+  origin: Point,
+): void {
+  const blood = location.blood;
+  const index = cellIndex(point, location.width);
+  const stain = blood?.[index];
+  if (!blood || !stain) {
+    return;
+  }
+  function scorch(drop: BloodStain, pooled: boolean): boolean {
+    const remaining = liquidAfterBlast(content, drop.color, drop.amount, pooled);
+    if (remaining <= 0) {
+      return false;
+    }
+    drop.amount = pooled ? remaining : Math.min(BLOOD_POOL_MIN - 1, remaining);
+    drop.scorched = true;
+    return true;
+  }
+  if ("faces" in stain) {
+    const mask = cellFaceMask(point, origin);
+    CELL_FACES.forEach((face, side) => {
+      const drop = stain.faces[face];
+      if (mask & (1 << side) && drop && !scorch(drop, false)) {
+        delete stain.faces[face];
+      }
+    });
+    if (Object.keys(stain.faces).length === 0) {
+      delete blood[index];
+    }
+  } else if (
+    !scorch(
+      stain,
+      tileAt(content, location, point)?.stainSurface === "floor" && stain.amount >= BLOOD_POOL_MIN,
+    )
+  ) {
+    delete blood[index];
+  }
+}
+
 function stain(
   location: LocationState,
   content: ContentRegistry,
@@ -31,30 +74,73 @@ function stain(
   color: BloodColor,
   amount: number,
   rng: Rng,
+  { hot = false, source = point }: { hot?: boolean; source?: Point } = {},
 ): void {
   const surface = tileAt(content, location, point)?.stainSurface;
   if (!surface || amount <= 0) {
     return;
   }
   const blood = (location.blood ??= {});
+  function deposit(index: number, previous: BloodStain | undefined, quantity: number) {
+    const residue = previous?.scorched && previous.amount < BLOOD_POOL_MIN;
+    const existing = !hot && residue ? 0 : (previous?.amount ?? 0);
+    const deposited = Math.min(quantity, BLOOD_CELL_CAPACITY - existing);
+    return {
+      remaining: quantity - deposited,
+      next:
+        deposited > 0
+          ? {
+              color,
+              amount: existing + deposited,
+              ...(hot && location.soot?.[index] ? { scorched: true as const } : {}),
+            }
+          : previous,
+    };
+  }
+  if (surface === "wall") {
+    const index = cellIndex(point, location.width);
+    const previous = blood[index];
+    const wall: WallBlood = previous
+      ? "faces" in previous
+        ? previous
+        : bloodOnWall(previous)
+      : { faces: {} };
+    const mask = cellFaceMask(point, source);
+    CELL_FACES.forEach((face, side) => {
+      if (mask & (1 << side)) {
+        const { next } = deposit(index, wall.faces[face], amount);
+        if (next) {
+          wall.faces[face] = next;
+        }
+      }
+    });
+    blood[index] = wall;
+    return;
+  }
   function add(cell: Point, quantity: number): number {
     const index = cellIndex(cell, location.width);
     const previous = blood[index];
-    const deposited = Math.min(quantity, BLOOD_CELL_CAPACITY - (previous?.amount ?? 0));
-    if (deposited > 0) {
-      blood[index] = { color, amount: (previous?.amount ?? 0) + deposited };
+    const { remaining, next } = deposit(
+      index,
+      previous && !("faces" in previous) ? previous : undefined,
+      quantity,
+    );
+    if (next) {
+      blood[index] = next;
     }
-    return quantity - deposited;
+    return remaining;
   }
   let remaining = add(point, amount);
-  if (surface !== "floor" || remaining === 0) {
+  if (remaining === 0) {
     return;
   }
-  const nearby = neighbors(location, point).filter(
-    (cell) =>
+  const nearby = neighbors(location, point).filter((cell) => {
+    const stain = blood[cellIndex(cell, location.width)];
+    return (
       tileAt(content, location, cell)?.stainSurface === "floor" &&
-      (blood[cellIndex(cell, location.width)]?.amount ?? 0) < BLOOD_CELL_CAPACITY,
-  );
+      (!stain || "faces" in stain || stain.amount < BLOOD_CELL_CAPACITY)
+    );
+  });
   while (remaining > 0 && nearby.length > 0) {
     const offset = rng.int(0, nearby.length - 1);
     const [cell] = nearby.splice(offset, 1);
@@ -91,7 +177,7 @@ export function bloodFromHit(
     const forward = direction >= 0 ? step(position, DIRECTIONS[index]!) : position;
     const point = tileAt(content, state.location, forward)?.stainSurface ? forward : position;
     const drops = Math.floor(amount / lanes) + Number(lane < amount % lanes);
-    stain(state.location, content, point, profile.color, drops, rng);
+    stain(state.location, content, point, profile.color, drops, rng, { source: position });
   }
 
   const at = state.core.time;
@@ -134,25 +220,32 @@ export function leaveBloodTrail(
 export function bloodFromBlast(
   state: GameView,
   content: ContentRegistry,
-  victim: Entity,
   position: Point,
+  origin: Point,
+  radius: number,
+  color: BloodColor,
+  volume: number,
   rng: Rng,
 ): void {
-  const profile = bloodProfile(content, victim);
-  if (!profile) {
-    return;
-  }
   const { location } = state;
-  const rings = blastRings(content, location, position, profile.volume >= 15 ? 3 : 2);
-  const acceptsBlood = (point: Point) => !!tileAt(content, location, point)?.stainSurface;
-  const close = rings.slice(0, 2).flat().filter(acceptsBlood);
-  const distant = rings.slice(2).flat().filter(acceptsBlood);
-  const spray = rng.shuffle(distant).slice(0, Math.min(profile.volume, 3));
-  const dots = Math.min(profile.volume, 8);
-  const rest = rng.shuffle([...close, ...distant.filter((point) => !spray.includes(point))]);
-  for (const point of [...spray, ...rest].slice(0, dots)) {
-    stain(location, content, point, profile.color, profile.volume >= 15 ? rng.int(2, 3) : 1, rng);
-  }
+  const vx = position.x - origin.x;
+  const vy = position.y - origin.y;
+  const rings = blastRings(content, location, position, radius);
+  const surfaces = rings.flat().filter((point) => tileAt(content, location, point)?.stainSurface);
+  const outward = (point: Point) => (point.x - position.x) * vx + (point.y - position.y) * vy >= 0;
+  const far = rng.shuffle(
+    surfaces.filter(
+      (point) =>
+        outward(point) &&
+        (Math.abs(point.x - position.x) > 1 || Math.abs(point.y - position.y) > 1),
+    ),
+  );
+  const near = rng.shuffle(surfaces.filter((point) => !far.includes(point)));
+  const targets = [...far, ...near].slice(0, Math.min(volume, Math.max(4, radius * 4)));
+  targets.forEach((point, index) => {
+    const amount = Math.floor(volume / targets.length) + Number(index < volume % targets.length);
+    stain(location, content, point, color, amount, rng, { hot: true, source: position });
+  });
 }
 export function recordCorpse(
   state: GameView,

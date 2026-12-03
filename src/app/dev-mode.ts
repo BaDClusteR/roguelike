@@ -8,6 +8,7 @@ import { ruLexicon } from "../locale/ru/lexicon";
 import { ruMessages } from "../locale/ru/messages";
 import { saveReplayFile, selectReplayFile } from "../platform/browser/replay-files";
 import type { EntityId } from "../sim/core/ids";
+import type { Point } from "../sim/core/geometry";
 import type { Game } from "../sim/game";
 import { loadGame } from "../sim/game";
 import { resolveKey } from "../ui/input/bindings";
@@ -19,6 +20,7 @@ export function attachDevMode(
   canvas: HTMLCanvasElement,
   show: (game: Game) => void,
   actorUnderPointer: () => EntityId | undefined,
+  pointUnderPointer: () => Point | undefined,
   saves?: DevHost["saves"],
 ) {
   const text = createTranslator("ru", { ...ruMessages, ...ruDevMessages }, ruLexicon);
@@ -28,6 +30,7 @@ export function attachDevMode(
     text,
     show,
     actorUnderPointer,
+    pointUnderPointer,
     now: () => performance.now(),
     create: (seed, profiler, debug) =>
       createDepotGame(seed, { profiler, debug, allowDevCommands: true }),

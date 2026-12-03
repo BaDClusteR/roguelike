@@ -1,4 +1,4 @@
-import type { DialogChoice } from "../sim/dialog/types";
+import type { DialogChoice, DialogTemplate } from "../sim/dialog/types";
 import type { ContentRegistry } from "../sim/templates";
 
 const delivery: DialogChoice = {
@@ -21,7 +21,77 @@ const delivery: DialogChoice = {
 const askSearch: DialogChoice = { id: "search", textKey: "dialog.medic.searchAsk", next: "search" };
 const bye: DialogChoice = { id: "bye", textKey: "dialog.bye" };
 
+function shortDialog(lines: readonly string[]): DialogTemplate {
+  const entries = lines.map((textKey) => [textKey, { textKey, choices: [bye] }] as const);
+  return {
+    randomStart: true,
+    starts: entries.map(([node]) => ({ node })),
+    nodes: Object.fromEntries(entries),
+  };
+}
+
+function recruit(textKey: string): DialogTemplate {
+  return {
+    starts: [{ node: "invite" }],
+    nodes: {
+      invite: {
+        textKey,
+        choices: [{ id: "join", textKey: "dialog.party.join", do: [{ type: "joinParty" }] }, bye],
+      },
+    },
+  };
+}
+
 export const dialogs = {
+  "dialog.companionFighter": recruit("dialog.party.fighter"),
+  "dialog.companionTechnician": recruit("dialog.party.technician"),
+  "dialog.companion": {
+    starts: [{ node: "main" }],
+    nodes: {
+      main: {
+        textKey: "dialog.party.ready",
+        choices: [
+          { id: "transfer", textKey: "dialog.party.transfer", do: [{ type: "openTransfer" }] },
+          { id: "leave", textKey: "dialog.party.dismiss", next: "leave" },
+          bye,
+        ],
+      },
+      leave: {
+        textKey: "dialog.party.confirm",
+        choices: [
+          { id: "confirm", textKey: "dialog.party.dismissConfirm", do: [{ type: "leaveParty" }] },
+          bye,
+        ],
+      },
+    },
+  },
+  "dialog.tradeGuard": shortDialog([
+    "dialog.tradeGuard.business",
+    "dialog.tradeGuard.watch",
+    "dialog.tradeGuard.prices",
+  ]),
+  "dialog.surrender": {
+    starts: [{ node: "hello" }],
+    nodes: {
+      hello: {
+        textKey: "dialog.surrender.hello",
+        choices: [
+          {
+            id: "pockets",
+            textKey: "dialog.surrender.search",
+            do: [{ type: "searchSurrendered", found: "handed", empty: "empty" }],
+          },
+          { id: "spare", textKey: "dialog.surrender.spare" },
+        ],
+      },
+      handed: { textKey: "dialog.surrender.handed", choices: [bye] },
+      empty: { textKey: "dialog.surrender.empty", choices: [bye] },
+    },
+  },
+  "dialog.spared": {
+    starts: [{ node: "hello" }],
+    nodes: { hello: { textKey: "dialog.spared.hello", choices: [bye] } },
+  },
   "dialog.settler": {
     starts: [
       { node: "again", if: { type: "flag", key: "settlement.metGuide", equals: true } },
@@ -77,10 +147,7 @@ export const dialogs = {
     },
   },
   "dialog.merchant": {
-    starts: [
-      { node: "hello", if: { type: "reputation", faction: "faction.settlers", atLeast: -9 } },
-      { node: "refuse" },
-    ],
+    starts: [{ node: "hello", if: { type: "reputation", atLeast: -9 } }, { node: "refuse" }],
     nodes: {
       hello: {
         textKey: "dialog.merchant.hello",

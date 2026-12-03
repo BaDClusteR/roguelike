@@ -18,6 +18,9 @@ function entryPoints(
   if (event.type === "actorSpawned") {
     return { to: event.position };
   }
+  if (event.type === "actorArrived") {
+    return { to: event.traveler.position };
+  }
   if (event.type === "locationEntered") {
     return { to: context.state.location.entities[event.actor]?.position };
   }

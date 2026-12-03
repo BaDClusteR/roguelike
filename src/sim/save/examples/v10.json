@@ -1,0 +1,75 @@
+{
+  "saveVersion": 10,
+  "name": "unexplored laboratory",
+  "snapshot": {
+    "core": {
+      "meta": { "worldSeed": "lab-fixture" },
+      "time": 0,
+      "rng": [1, 2, 3, 4],
+      "nextId": 2,
+      "playerId": 1,
+      "activeLocationId": "test",
+      "log": [],
+      "world": {
+        "locations": {
+          "test": {
+            "id": "test",
+            "nameKey": "test.name",
+            "kind": "outdoor",
+            "entry": { "x": 0, "y": 0 },
+            "exits": [],
+            "generated": true,
+            "revision": 0,
+            "source": {
+              "kind": "map",
+              "map": {
+                "id": "test",
+                "width": 1,
+                "height": 1,
+                "background": 0,
+                "areas": [],
+                "features": []
+              }
+            }
+          },
+          "location.lab.1": {
+            "id": "location.lab.1",
+            "nameKey": "location.lab.1.name",
+            "kind": "dungeon",
+            "entry": { "x": 5, "y": 5 },
+            "exits": [],
+            "generated": false,
+            "revision": 0,
+            "source": {
+              "kind": "rooms",
+              "width": 55,
+              "height": 33,
+              "floor": 0,
+              "wall": 1,
+              "bedrock": 6,
+              "population": [],
+              "door": { "openTile": 8, "closedTile": 7 }
+            }
+          }
+        }
+      }
+    },
+    "locations": [
+      {
+        "id": "test",
+        "width": 1,
+        "height": 1,
+        "tiles": { "$array": "u16", "data": "AAA=" },
+        "explored": { "$array": "u8", "data": "AQ==" },
+        "entities": {
+          "1": {
+            "id": 1,
+            "actor": { "nextActAt": 0 },
+            "position": { "x": 0, "y": 0 },
+            "templateId": "creature.courier"
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,5 +1,5 @@
 import type { Point } from "../../core/geometry";
-import { cellIndex, isInBounds } from "../../core/grid";
+import { cellIndex, cellPoint, isInBounds, neighbors } from "../../core/grid";
 import type { Rng } from "../../core/rng";
 import type { LocationState } from "../../state/state";
 import type { GeneratorParams } from "../world";
@@ -9,8 +9,8 @@ export function generateRooms(
   params: GeneratorParams,
   anchors: readonly Point[],
   rng: Rng,
-): Pick<LocationState, "tiles" | "doors"> {
-  const { width, height, floor, wall, door } = params;
+): Pick<LocationState, "tiles" | "doors"> & { readonly centers: readonly Point[] } {
+  const { width, height, floor, wall, bedrock, door } = params;
   const tiles = new Uint16Array(width * height).fill(wall);
   const rooms = new Uint8Array(tiles.length);
   const centers: Point[] = [];
@@ -40,11 +40,18 @@ export function generateRooms(
     carveLine(tiles, width, point, centers[index % centers.length]!, floor);
   });
 
-  if (!door) {
-    return { tiles };
-  }
   const isFloor = (point: Point) =>
     isInBounds(params, point) && tiles[cellIndex(point, width)] === floor;
+  if (bedrock !== undefined) {
+    for (let index = 0; index < tiles.length; index += 1) {
+      if (tiles[index] === wall && !neighbors(params, cellPoint(index, width)).some(isFloor)) {
+        tiles[index] = bedrock;
+      }
+    }
+  }
+  if (!door) {
+    return { tiles, centers };
+  }
   const isRoom = (point: Point) =>
     isInBounds(params, point) && rooms[cellIndex(point, width)] === 1;
   const candidates: number[] = [];
@@ -74,5 +81,5 @@ export function generateRooms(
     doors[index] = { ...door, open: true };
     tiles[index] = door.openTile;
   }
-  return { tiles, doors };
+  return { tiles, doors, centers };
 }

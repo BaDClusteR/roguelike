@@ -7,6 +7,7 @@ import type { DeepReadonly } from "../state/readonly";
 import { blastDamage } from "./blast";
 import { slotItem } from "./items";
 import { canGrip, woundPenalties } from "./wounds";
+import { needScaledValue } from "./needs";
 import type { BodyZone } from "../state/wounds";
 
 const baseStats: Stats = { strength: 5, dexterity: 5, intelligence: 5, armor: 0 };
@@ -20,7 +21,14 @@ const EXPOSED_BONUS = 18;
 type Fighter = DeepReadonly<
   Pick<
     Entity,
-    "templateId" | "stats" | "inventory" | "equipment" | "effects" | "progression" | "combat"
+    | "templateId"
+    | "stats"
+    | "inventory"
+    | "equipment"
+    | "effects"
+    | "progression"
+    | "combat"
+    | "needs"
   >
 >;
 export type Weapon = NaturalWeapon | RangedWeapon;
@@ -51,7 +59,11 @@ export function hasPerk(content: ContentRegistry, entity: Fighter, rule: PerkRul
   return !!perk && permanentStats(content, entity)[perk.attribute] >= perk.threshold;
 }
 
-export function effectiveStats(content: ContentRegistry, entity: Fighter) {
+export function effectiveStats(
+  content: ContentRegistry,
+  entity: Fighter,
+  { ignoreNeeds = false } = {},
+) {
   const stats = permanentStats(content, entity);
   const worn = slotItem(entity, "body");
   const armor = worn && content.items?.[worn.templateId];
@@ -63,10 +75,13 @@ export function effectiveStats(content: ContentRegistry, entity: Fighter) {
     stats.hitBonus += 12;
   }
   for (const effect of entity.effects ?? []) {
-    const modifiers = content.effects?.[effect.effectId]?.modifiers;
-    if (modifiers) {
+    const template = content.effects?.[effect.effectId];
+    const modifiers = ignoreNeeds && template?.need ? undefined : template?.modifiers;
+    if (template && modifiers) {
       for (const key of Object.keys(modifiers) as (keyof typeof modifiers)[]) {
-        stats[key] += (modifiers[key] ?? 0) * effect.stacks;
+        stats[key] +=
+          needScaledValue(content, entity.needs, template, (e) => e.modifiers?.[key], 0) *
+          effect.stacks;
       }
     }
   }
@@ -84,7 +99,11 @@ export function maximumHealth(content: ContentRegistry, entity: Fighter): number
     return;
   }
   const strength = entity.stats?.strength ?? creature.stats?.strength ?? baseStats.strength;
-  return Math.max(1, creature.maxHp + 2 * (effectiveStats(content, entity).strength - strength));
+  return Math.max(
+    1,
+    creature.maxHp +
+      2 * (effectiveStats(content, entity, { ignoreNeeds: true }).strength - strength),
+  );
 }
 
 function meleeBonus({ strength, trainedStrength = 0 }: MeleeStats): number {
@@ -200,6 +219,8 @@ export interface AttackProfile {
   readonly reach: number;
 }
 
+export const DARK_TARGET_PENALTY = 30;
+
 export function zoneArmor(content: ContentRegistry, defender: Fighter, zone?: BodyZone): number {
   const armor = effectiveStats(content, defender).armor + (zone?.armor ?? 0);
   const item = slotItem(defender, "body");
@@ -216,6 +237,7 @@ export function attackProfile(
   weapon: Weapon,
   distance = 1,
   zone?: BodyZone,
+  obscured = false,
 ): AttackProfile {
   const attacker = effectiveStats(content, actor);
   const target = effectiveStats(content, defender);
@@ -233,7 +255,8 @@ export function attackProfile(
       vulnerability -
       rangePenalty(distance, reach) -
       8 * strengthShortfall(content, actor, weapon) -
-      Math.max(0, (zone?.aimPenalty ?? 0) - stacks * 5),
+      Math.max(0, (zone?.aimPenalty ?? 0) - stacks * 5) -
+      (obscured ? DARK_TARGET_PENALTY : 0),
   );
   const critical = Math.min(
     clean,

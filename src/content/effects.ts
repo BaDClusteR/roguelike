@@ -1,4 +1,5 @@
 import type { ContentRegistry } from "../sim/templates";
+import { TICKS_PER_SECOND } from "../sim/core/time";
 
 export const effects = {
   "effect.stun": {
@@ -45,6 +46,14 @@ export const effects = {
 } as const satisfies NonNullable<ContentRegistry["effects"]>;
 
 export const psiAbilities = {
+  "psi.divert": {
+    nameKey: "psi.divert.name",
+    aim: { kind: "actor", range: 7 },
+    cost: 5,
+    time: 80,
+    effects: [],
+    diversion: { search: 4, ticks: 5 * TICKS_PER_SECOND },
+  },
   "psi.push": {
     nameKey: "psi.push.name",
     aim: { kind: "actor", range: 5 },

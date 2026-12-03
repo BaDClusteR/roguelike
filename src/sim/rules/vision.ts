@@ -7,7 +7,8 @@ import type { ContentRegistry } from "../templates";
 import { sightRadius } from "./wounds";
 import type { Entity } from "../state/state";
 import { fieldOfView } from "./field-of-view";
-import { SIGHT_UNITS_PER_CELL, smokeSightCost } from "./smoke";
+import { SIGHT_UNITS_PER_CELL, smokeField, smokeSightCost } from "./smoke";
+import { isLitFor, lightField } from "./light";
 
 export function locationVision(
   content: ContentRegistry,
@@ -24,7 +25,8 @@ export function locationVision(
     (i) => content.tiles[location.tiles[i] ?? -1]?.transparent !== true,
   );
   const visible = new Uint8Array(geometry.length);
-  const costs = location.smoke && new Uint32Array(geometry.length);
+  const smoke = smokeField(content, location, at);
+  const costs = smoke && new Uint32Array(geometry.length);
   for (let index = 0; index < geometry.length; index += 1) {
     if (geometry[index] !== 1) {
       continue;
@@ -34,7 +36,7 @@ export function locationVision(
     if (squared > radius * radius) {
       continue;
     }
-    const cost = smokeSightCost(location, origin, point, at);
+    const cost = smokeSightCost(smoke, width, origin, point);
     if (costs) {
       costs[index] = cost;
     }
@@ -60,12 +62,14 @@ export function seesCombatTarget(
   actor: DeepReadonly<Entity>,
   target: Point,
   at: number,
+  fullbright = false,
 ): boolean {
   const from = actor.position;
   const radius = sightRadius(content, actor);
   return (
     !!from &&
     distanceSquared(from, target) <= radius * radius &&
-    locationVision(content, location, from, radius, at).canSee(target)
+    locationVision(content, location, from, radius, at).canSee(target) &&
+    isLitFor(content, location, lightField(content, location, at), actor, target, fullbright)
   );
 }

@@ -1,4 +1,5 @@
 import type { Translator } from "../../i18n";
+import type { CalendarStart } from "../../sim/core/calendar";
 import type { LogEntry } from "../../sim/events/log";
 import type { ColorId } from "../terminal";
 import { titledFrame } from "../widgets/box";
@@ -11,6 +12,7 @@ export function createLogScreen(
   text: Translator,
   entries: readonly LogEntry[],
   colorAt: (time: number) => ColorId,
+  calendar?: CalendarStart,
 ): Screen {
   let offsetFromEnd = 0;
   let maxOffset = 0;
@@ -59,6 +61,7 @@ export function createLogScreen(
           colorAt(entry.at),
           undefined,
           true,
+          calendar,
         );
       });
     },

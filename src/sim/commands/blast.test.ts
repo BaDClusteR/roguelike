@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
-import { distanceSquared } from "../core/geometry";
+import { chebyshevDistance, distanceSquared } from "../core/geometry";
 import type { Point } from "../core/geometry";
 import { cellIndex, cellPoint } from "../core/grid";
-import { createGame } from "../game";
+import { createGame, loadGame } from "../game";
 import { SMOKE_DURATION } from "../rules/smoke";
 import { tileAt } from "../rules/terrain";
 import type { ItemTemplateId } from "../state/items";
@@ -120,8 +120,14 @@ it("chains to floor rockets beyond the first radius, credits kills and sprays bl
     expect(game.state.location.entities[30]).toBeUndefined();
     expect(game.state.location.entities[31]).toBeUndefined();
     expect(game.state.location.entities[32]?.item?.templateId).toBe("item.shell");
-    expect(game.state.location.corpses?.[2]).toMatchObject({ position, charred: true });
-    const { width, blood } = game.state.location;
+    expect(game.state.location.corpses?.[2]).toBeUndefined();
+    const { width, blood, smoke, soot } = game.state.location;
+    for (const key of Object.keys(smoke ?? {})) {
+      expect(soot?.[Number(key)]).toBe(true);
+      if (blood?.[Number(key)]) {
+        expect(blood[Number(key)]).toMatchObject({ scorched: true });
+      }
+    }
     expect(
       Object.keys(blood ?? {}).some(
         (key) => distanceSquared(position, cellPoint(Number(key), width)) > 2,
@@ -134,7 +140,7 @@ it("chains to floor rockets beyond the first radius, credits kills and sprays bl
 
 it("soots cells and existing remains, destroys central loot and throws loot at the edge", () => {
   const game = setup(
-    ["@.......", "........", "...N...."],
+    ["@.......", "......N.", "........"],
     [
       { x: 4, y: 1, templateId: "item.shell" },
       { x: 5, y: 1, templateId: "item.shell" },
@@ -148,7 +154,7 @@ it("soots cells and existing remains, destroys central loot and throws loot at t
   expect(entities[31]?.position).toEqual({ x: 7, y: 1 });
   expect(soot?.[cellIndex({ x: 3, y: 1 }, width)]).toBe(true);
   expect(soot?.[cellIndex({ x: 7, y: 1 }, width)]).toBeUndefined();
-  expect(corpses?.[2]?.charred).toBe(true);
+  expect(corpses?.[2]).toMatchObject({ charred: true, position: { x: 7, y: 1 } });
 });
 
 it("lets a blast-thrown item bounce off a wall before the outer ring reaches it", () => {
@@ -156,4 +162,43 @@ it("lets a blast-thrown item bounce off a wall before the outer ring reaches it"
   expect(game.execute({ type: "fire", actor: 1, target: { x: 3, y: 0 } }).ok).toBe(true);
   expect(game.state.location.entities[30]?.position).toEqual({ x: 4, y: 0 });
   expect(tileAt(content, game.state.location, { x: 6, y: 0 })?.id).toBe("tile.debris");
+});
+
+it.each([
+  { center: { x: 4, y: 3 }, landing: { x: 8, y: 3 } },
+  { center: { x: 6, y: 3 }, landing: undefined },
+])("throws inventory outwards when a carrier dies at $center", ({ center, landing }) => {
+  const base = setup(
+    Array.from({ length: 7 }, (_, y) => (y === 3 ? ".@....N....." : "............")),
+  );
+  const saved = base.snapshot();
+  const carrier = saved.locations[0]!.entities[2]!;
+  carrier.health = { hp: 1 };
+  carrier.inventory = { items: [{ id: 30, templateId: "item.shell", count: 1 }] };
+  saved.core.nextId = 31;
+  const game = loadGame(saved, content);
+  expect(game.execute({ type: "fire", actor: 1, target: center }).ok).toBe(true);
+  const dropped = game.state.location.entities[30]?.position;
+  expect(dropped).toBeDefined();
+  if (landing) {
+    expect(dropped).toEqual(landing);
+  } else {
+    expect(chebyshevDistance(dropped!, center)).toBeGreaterThanOrEqual(2);
+  }
+});
+
+it("does not apply the wave twice to loot that lands on a floor stack in a later ring", () => {
+  const base = setup(
+    ["............", ".@...N......", "............"],
+    [{ x: 7, y: 1, templateId: "item.shell" }],
+  );
+  const saved = base.snapshot();
+  const carrier = saved.locations[0]!.entities[2]!;
+  carrier.health = { hp: 1 };
+  carrier.inventory = { items: [{ id: 31, templateId: "item.shell", count: 1 }] };
+  saved.core.nextId = 32;
+  const game = loadGame(saved, content);
+  expect(game.execute({ type: "fire", actor: 1, target: { x: 4, y: 1 } }).ok).toBe(true);
+  expect(game.state.location.entities[31]?.position).toEqual({ x: 7, y: 1 });
+  expect(game.state.location.entities[30]?.position).toEqual({ x: 9, y: 1 });
 });

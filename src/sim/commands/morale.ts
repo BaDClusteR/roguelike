@@ -61,22 +61,30 @@ export function reactToMorale(
           (point) => !tileAt(content, location, point)?.transparent,
         ),
     );
-    const hostile = nearby.filter((other) => areHostile(content, actor, other, state.core));
+    const hostile = nearby.filter((other) =>
+      areHostile(content, actor, other, state.core, state.location.entities),
+    );
     const isolated =
       hostile.length >= 2 &&
-      !nearby.some((other) => attitude(content, actor, other, state.core) === "friendly");
+      !nearby.some(
+        (other) =>
+          attitude(content, actor, other, state.core, state.location.entities) === "friendly",
+      );
     if (!hurt && !fallen && !isolated && !wounded) {
       continue;
     }
     const combat = (actor.combat ??= {});
     const creditedHero =
       hero &&
-      areHostile(content, actor, hero, state.core) &&
+      areHostile(content, actor, hero, state.core, state.location.entities) &&
       ((event.type === "damageTaken" && event.actor === hero.id) ||
         (event.type === "woundInflicted" && event.source === hero.id) ||
         (event.type === "actorDied" && event.killer === hero.id) ||
         hostile.some((other) => other.id === hero.id));
     combat.morale = profile.outcome;
+    if (profile.outcome === "surrender") {
+      combat.parley = { since: core.time };
+    }
     if (profile.outcome !== "enrage") {
       delete combat.aim;
       delete combat.preparation;

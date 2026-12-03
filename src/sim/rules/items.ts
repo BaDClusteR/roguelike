@@ -12,6 +12,9 @@ interface CarriedItems<T extends Readonly<ItemInstance>> {
 }
 
 export function itemSlot(template: ItemTemplate): EquipSlot | undefined {
+  if (template.light) {
+    return "light";
+  }
   if (template.kind === "melee" || template.kind === "ranged") {
     return "hand";
   }

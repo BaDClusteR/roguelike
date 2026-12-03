@@ -6,6 +6,7 @@ interface Cell {
   readonly bg: ColorId;
   readonly opacity?: number;
   readonly haze?: Tint;
+  readonly struck?: true;
   readonly layers?: readonly Tint[];
 }
 
@@ -40,15 +41,23 @@ export class MemoryTerminal implements Terminal {
   ): void {
     if (x >= 0 && x < this.cols && y >= 0 && y < this.rows) {
       const i = y * this.cols + x;
-      const layers = this.cells[i]?.layers;
       this.cells[i] = {
         ch,
         fg,
         bg,
         ...(opacity === 1 ? {} : { opacity }),
         ...(haze ? { haze } : {}),
-        ...(layers ? { layers } : {}),
       };
+    }
+  }
+
+  strike(x: number, y: number, width: number): void {
+    for (let column = Math.max(0, x); column < Math.min(this.cols, x + width); column += 1) {
+      const index = y * this.cols + column;
+      const cell = this.cells[index];
+      if (cell) {
+        this.cells[index] = { ...cell, struck: true };
+      }
     }
   }
 
@@ -57,7 +66,7 @@ export class MemoryTerminal implements Terminal {
       for (let x = area.x; x < area.x + area.width; x += 1) {
         const i = y * this.cols + x;
         const cell = this.cells[i] ?? { ch: " ", fg: "text", bg: "background" };
-        this.cells[i] = { ...cell, layers };
+        this.cells[i] = { ...cell, layers: [...(cell.layers ?? []), ...layers] };
       }
     }
   }

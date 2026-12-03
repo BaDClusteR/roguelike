@@ -1,7 +1,15 @@
 import type { DebugSink, Profiler, TraceChannel } from "../sim/core/diagnostics";
 import type { Translator } from "../i18n";
 
-export const traceChannels: readonly TraceChannel[] = ["ai", "combat", "save", "script", "dialog"];
+export const traceChannels: readonly TraceChannel[] = [
+  "ai",
+  "combat",
+  "save",
+  "script",
+  "dialog",
+  "hack",
+  "noise",
+];
 
 export function createDebugSink(text: Translator, output: (line: string) => void) {
   const enabled = new Set<TraceChannel>();

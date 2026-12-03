@@ -1,0 +1,520 @@
+import { expect, it, vi } from "vitest";
+import { depotContent } from "../content/depot";
+import { lightTiles } from "../content/lighting";
+import { createTranslator } from "../i18n";
+import { ruLexicon } from "../locale/ru/lexicon";
+import { ruMessages } from "../locale/ru/messages";
+import type { Command } from "../sim/commands/command";
+import type { DebugMessage } from "../sim/core/diagnostics";
+import { cellIndex } from "../sim/core/grid";
+import { createGame, loadGame } from "../sim/game";
+import type { Game } from "../sim/game";
+import * as fov from "../sim/rules/field-of-view";
+import {
+  invalidateLighting,
+  lightField,
+  lightTone,
+  nearCampfire,
+  surfaceLight,
+} from "../sim/rules/light";
+import type { Lighting } from "../sim/rules/light";
+import { decodeSave, encodeSave } from "../sim/save/codec";
+import fixture from "../sim/save/examples/v17.json?raw";
+import wallFixture from "../sim/save/examples/v18.json?raw";
+import { bloodFacing } from "../sim/state/blood";
+import { replayScenario } from "../sim/testing/replay";
+import { asciiStart, stateHash } from "../sim/testing/scenario";
+import { MemoryTerminal } from "../ui/memory-terminal";
+import { ScreenStack } from "../ui/screens/screen-stack";
+import { createWorldScreen } from "../ui/screens/world-screen";
+import { createDepotGame } from "./new-game";
+import { upgradeDepotSave } from "./upgrade-depot-save";
+
+const actor = 1;
+const player = { actor } as const;
+const text = createTranslator("ru", ruMessages, ruLexicon);
+const legend = {
+  "@": { tile: 0, creature: "creature.courier", player: true },
+  ".": { tile: 0 },
+  "#": { tile: 1 },
+  L: { tile: lightTiles.lamp },
+  W: { tile: lightTiles.whiteLamp },
+  F: { tile: lightTiles.fire },
+  P: { tile: lightTiles.psi },
+  "+": { tile: 7 },
+  b: { tile: 0, creature: "creature.bandit" },
+  r: { tile: 0, creature: "creature.rat" },
+  c: { tile: 0, creature: "creature.cat" },
+} as const;
+
+function map(rows: readonly string[], lighting: Lighting = "dark") {
+  const start = asciiStart(rows, legend);
+  start.location.lighting = lighting;
+  return start;
+}
+
+function run(game: Game, command: Command) {
+  const result = game.execute(command);
+  if (!result.ok) {
+    throw new Error(result.reason);
+  }
+  return result.events;
+}
+
+it("recalculates wall and door shadows only when the geometry changes", () => {
+  const start = map(["#########", "@.L.+....", "#########"]);
+  start.location.doors = {
+    [cellIndex({ x: 4, y: 1 }, start.location.width)]: { open: false, closedTile: 7, openTile: 8 },
+  };
+  const game = createGame({
+    start,
+    content: depotContent,
+    seed: "shadows",
+    allowDevCommands: true,
+  });
+  const light = (x: number, y = 1) => game.lightLevel({ x, y });
+  expect(light(2)).toBe(100);
+  expect(light(3)).toBeLessThan(light(2));
+  expect(light(2, 0)).toBeGreaterThan(0);
+  expect(light(5)).toBe(0);
+  run(game, { type: "dev.teleport", ...player, to: { x: 3, y: 1 } });
+  run(game, { type: "openDoor", ...player, target: { x: 4, y: 1 } });
+  expect(light(5)).toBeGreaterThan(0);
+  expect(light(6)).toBeLessThan(light(5));
+  run(game, { type: "closeDoor", ...player, target: { x: 4, y: 1 } });
+  expect(light(5)).toBe(0);
+});
+
+it("takes the strongest source, retains its kind and lets dense smoke attenuate the beam", () => {
+  const level = (rows: string, x: number) =>
+    lightField(depotContent, map([rows]).location, 0).levels[x]!;
+  const start = map(["@.L.....P......."]);
+  const combined = lightField(depotContent, start.location, 0);
+  for (let x = 0; x < start.location.width; x += 1) {
+    expect(combined.levels[x]).toBe(
+      Math.max(level("@.L.............", x), level("@.......P.......", x)),
+    );
+  }
+  expect(combined.kind[8]).toBe(lightTone.psi);
+  expect(combined.kind[2]).toBe(lightTone.warm);
+  const smoky = map(["@.L............."]);
+  smoky.location.smoke = { 4: { until: 6000, density: 100 }, 5: { until: 6000, density: 100 } };
+  const smoke = lightField(depotContent, smoky.location, 0);
+  expect(smoke.levels[7]).toBe(0);
+  expect(smoke.levels[1]).toBe(level("@.L.............", 1));
+});
+
+it("retains static projections when a carried source moves and stays within the performance budget", () => {
+  const start = map(["@.L..........."]);
+  start.location.entities[2] = {
+    id: 2,
+    position: { x: 7, y: 0 },
+    lightSource: { radius: 3, intensity: 75 },
+  };
+  const cast = vi.spyOn(fov, "fieldOfView");
+  try {
+    const first = lightField(depotContent, start.location, 0);
+    expect(cast).toHaveBeenCalledTimes(2);
+    start.location.entities[2]!.position = { x: 10, y: 0 };
+    const second = lightField(depotContent, start.location, 1);
+    expect(second.levels[10]).toBe(75);
+    expect(first.levels[10]).toBeLessThan(second.levels[10]!);
+    expect(cast).toHaveBeenCalledTimes(3);
+    invalidateLighting(start.location);
+    lightField(depotContent, start.location, 1);
+    expect(cast).toHaveBeenCalledTimes(5);
+  } finally {
+    cast.mockRestore();
+  }
+  const rows = Array.from({ length: 120 }, (_, y) =>
+    Array.from({ length: 160 }, (_, x) =>
+      x === 0 && y === 0 ? "@" : y % 15 === 7 && x % 20 === 10 ? "L" : ".",
+    ).join(""),
+  );
+  const big = map(rows).location;
+  const began = performance.now();
+  const result = lightField(depotContent, big, 0);
+  expect(performance.now() - began).toBeLessThan(1000);
+  expect(result.levels).toBeInstanceOf(Uint8Array);
+  expect(result.levels[7 * 160 + 10]).toBe(100);
+});
+
+it("uses daylight outdoors and turns on night-only sources at dusk", () => {
+  const start = map(["@................."], "outdoor");
+  start.location.entities[2] = {
+    id: 2,
+    position: { x: 7, y: 0 },
+    lightSource: { radius: 3, intensity: 75, nightOnly: true },
+  };
+  const game = createGame({
+    start,
+    content: depotContent,
+    seed: "daylight",
+    allowDevCommands: true,
+  });
+  const light = (x: number) => game.lightLevel({ x, y: 0 });
+  expect(light(0)).toBe(0);
+  expect(light(7)).toBe(75);
+  run(game, { type: "dev.setTime", ...player, minute: 12 * 60 });
+  expect(light(0)).toBe(100);
+  expect(light(17)).toBe(100);
+  expect(lightField(depotContent, game.state.location, game.state.core.time).glow[7]).toBe(0);
+});
+
+it("distinguishes adjacent details, outlines, anonymous silhouettes and things beyond recognition", () => {
+  const start = map(["..............", "@..r.....c....", ".....#........"], "outdoor");
+  const hero = start.location.entities[1]!;
+  hero.inventory = { items: [{ id: 40, templateId: "item.flashlight", count: 1 }] };
+  hero.equipment = { light: 40 };
+  for (const [id, x] of [
+    [20, 1],
+    [21, 4],
+  ] as const) {
+    start.location.entities[id] = {
+      id,
+      position: { x, y: 1 },
+      item: { id, templateId: "item.cannedFood", count: 1 },
+    };
+  }
+  const game = createGame({
+    start,
+    content: depotContent,
+    seed: "anonymous",
+    allowDevCommands: true,
+  });
+  const term = new MemoryTerminal(80, 25);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(createWorldScreen(stack, game, depotContent, text, { dev: true }));
+  const row = term
+    .toText()
+    .split("\n")
+    .findIndex((line) => line.includes("@"));
+  const col = term.toText().split("\n")[row]!.indexOf("@");
+  const color = (x: number, y = 0) => {
+    const cell = term.cellAt(col + x, row + y);
+    return { glyph: cell?.ch, tone: cell?.fg, glows: cell?.layers?.map(({ color }) => color) };
+  };
+  expect(color(1)).toMatchObject({ glyph: "%", tone: "item" });
+  expect(color(4).glyph).toBeUndefined();
+  expect(color(5, 1)).toMatchObject({ glyph: "■", tone: "faint" });
+  expect(game.visibilityAt({ x: 9, y: 1 })).toBe("unseen");
+  expect(game.silhouetteAt({ x: 9, y: 1 })).toBeUndefined();
+  expect(game.state.location.explored[cellIndex({ x: 4, y: 1 }, start.location.width)]).toBe(0);
+  expect([color(3), color(9)]).toMatchSnapshot("silhouette and unseen actor");
+  stack.handle({ type: "pointer", kind: "move", cell: { x: col + 3, y: row } });
+  expect(term.toText()).toContain("Кто-то в темноте");
+  expect(term.toText()).not.toMatch(/Крыса|ID 2/u);
+  run(game, { type: "dev.fullbright", ...player, enabled: true });
+  stack.requestRender();
+  expect([color(3), color(9)]).toMatchSnapshot("identified actors");
+  expect(term.toText()).toContain("Крыса");
+  run(game, { type: "dev.fullbright", ...player, enabled: false });
+  stack.handle({ type: "toggleLight" });
+  expect(term.toText()).toContain("Фонарь вкл.");
+  expect(game.isVisible({ x: 4, y: 1 })).toBe(true);
+  expect(color(4).glows).toBeUndefined();
+});
+
+it("still sees distant lights in a dark dungeon and reveals actual terrain in dev mode", () => {
+  const start = map(["@...........W.", "....#....+...."]);
+  const game = createGame({
+    start,
+    content: depotContent,
+    seed: "dark-reveal",
+    allowDevCommands: true,
+  });
+  expect(game.isVisible({ x: 1, y: 0 })).toBe(true);
+  expect(game.visibilityAt({ x: 2, y: 0 })).toBe("unseen");
+  expect(game.isVisible({ x: 12, y: 0 })).toBe(true);
+  expect(game.state.location.explored[18]).toBe(0);
+  run(game, { type: "dev.reveal", ...player });
+  expect(game.state.location.explored[18]).toBe(1);
+  expect(game.state.location.rememberedTiles?.[18]).toBe(1);
+  expect(game.state.location.rememberedTiles?.[23]).toBe(7);
+  expect(game.visibilityAt({ x: 4, y: 1 })).toBe("unseen");
+});
+
+it("shows wall lighting only on the faces receiving it, even when differently colored sources overlap", () => {
+  const wall = { x: 3, y: 0 };
+  const fromWest = { x: 0, y: 0 };
+  const fromEast = { x: 4, y: 0 };
+  const single = map(["@.L#....."]).location;
+  const light = lightField(depotContent, single, 0);
+  expect(surfaceLight(single, light, wall, fromWest)).toMatchObject({ kind: lightTone.warm });
+  expect(surfaceLight(single, light, wall, fromEast).glow).toBe(0);
+  const mixed = map(["@.L#..P.."]).location;
+  const both = lightField(depotContent, mixed, 0);
+  expect(surfaceLight(mixed, both, wall, fromWest).kind).toBe(lightTone.warm);
+  expect(surfaceLight(mixed, both, wall, fromEast).kind).toBe(lightTone.psi);
+});
+
+it("brightens terrain with a white lamp and preserves colored sources when the flashlight is on", () => {
+  const start = map(["@..W#....", "....L...."]);
+  const hero = start.location.entities[1]!;
+  hero.inventory = { items: [{ id: 20, templateId: "item.flashlight", count: 1 }] };
+  hero.equipment = { light: 20 };
+  const game = createGame({ start, content: depotContent, seed: "light-colors" });
+  const term = new MemoryTerminal(80, 25);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(createWorldScreen(stack, game, depotContent, text));
+  const row = term
+    .toText()
+    .split("\n")
+    .findIndex((line) => line.includes("@"));
+  const col = term.toText().split("\n")[row]!.indexOf("@");
+  expect(term.cellAt(col + 2, row)).toMatchObject({ ch: ".", fg: "whiteLight" });
+  expect(term.cellAt(col + 2, row)?.layers).toBeUndefined();
+  expect(term.cellAt(col + 4, row)).toMatchObject({ ch: "■", fg: "whiteLight" });
+  const lamp = () => term.cellAt(col + 4, row + 1);
+  expect(lamp()?.layers?.some(({ color }) => color === "warmGlow")).toBe(true);
+  stack.handle({ type: "toggleLight" });
+  expect(lamp()?.layers?.some(({ color }) => color === "warmGlow")).toBe(true);
+  expect(game.lightLevel({ x: 0, y: 0 })).toBe(100);
+});
+
+it("blocks a step into a campfire and animates only its glow without passing game time", () => {
+  const start = map(["@F.....", "..#....", "......."]);
+  const game = createGame({ start, content: depotContent, seed: "campfire" });
+  expect(nearCampfire(depotContent, game.state.location, { x: 0, y: 0 })).toBe(true);
+  expect(nearCampfire(depotContent, game.state.location, { x: 3, y: 0 })).toBe(true);
+  expect(nearCampfire(depotContent, game.state.location, { x: 4, y: 0 })).toBe(false);
+  const blocked = game.execute({ type: "move", ...player, direction: "east" });
+  expect(blocked.ok).toBe(false);
+  const term = new MemoryTerminal(80, 25);
+  const stack = new ScreenStack(term, (draw) => draw());
+  let frame: ((progress: number | undefined) => void) | undefined;
+  const stop = vi.fn();
+  stack.push(
+    createWorldScreen(stack, game, depotContent, text, {
+      animateFire(paint) {
+        frame = paint;
+        return stop;
+      },
+    }),
+  );
+  const row = term
+    .toText()
+    .split("\n")
+    .findIndex((line) => line.includes("@"));
+  const col = term.toText().split("\n")[row]!.indexOf("@");
+  expect(term.cellAt(col + 1, row)?.fg).toBe("fireLight");
+  const hash = stateHash(game.state);
+  const glow = () =>
+    term.cellAt(col + 1, row)?.layers?.find(({ color }) => color === "fireGlow")?.opacity;
+  const before = glow();
+  frame?.(0.15);
+  expect(glow()).not.toBe(before);
+  expect(stateHash(game.state)).toBe(hash);
+  stack.push({ onAction() {}, render() {} });
+  expect(stop).toHaveBeenCalledOnce();
+});
+
+function observerGame(seed: string, output?: DebugMessage[]) {
+  const start = map(["@......b................"]);
+  const hero = start.location.entities[1]!;
+  hero.inventory = {
+    items: [
+      { id: 20, templateId: "item.flashlight", count: 1 },
+      { id: 21, templateId: "item.pistol", count: 1, loaded: 6 },
+    ],
+  };
+  hero.equipment = { light: 20, hand: 21 };
+  return createGame({
+    start,
+    content: depotContent,
+    seed,
+    allowDevCommands: true,
+    debug: {
+      report() {},
+      trace(_channel, message) {
+        output?.push(message());
+      },
+    },
+  });
+}
+
+it("makes a carried lamp reveal the courier to an NPC and replays the resulting AI turns", () => {
+  const hidden = observerGame("hidden-from-bandit");
+  run(hidden, { type: "wait", ...player });
+  expect(hidden.state.location.entities[2]?.brain?.memory.targetId).toBeUndefined();
+  const game = observerGame("seen-by-bandit");
+  const commands = [
+    { type: "toggleLight", ...player },
+    { type: "move", ...player, direction: "east" },
+  ] as const satisfies readonly Command[];
+  run(game, commands[0]);
+  expect(game.state.location.entities[2]?.brain?.memory.targetId).toBe(actor);
+  run(game, commands[1]);
+  expect(game.lightLevel({ x: 1, y: 0 })).toBe(100);
+  expect(replayScenario(observerGame, { version: 1, seed: "seen-by-bandit", commands }).hash).toBe(
+    stateHash(game.state),
+  );
+});
+
+it("uses a real accuracy penalty on dark targets and keeps the combat log anonymous", () => {
+  function shot(lit: boolean) {
+    const debug: DebugMessage[] = [];
+    const game = observerGame("dark-shot", debug);
+    if (lit) {
+      run(game, { type: "dev.fullbright", ...player, enabled: true });
+    }
+    run(game, { type: "fire", ...player, target: { x: 7, y: 0 } });
+    const accuracy = Number(debug.find(({ key }) => key === "dev.trace.combat.roll")?.params.clean);
+    return { accuracy, log: game.state.core.log };
+  }
+  const dark = shot(false);
+  expect(dark.accuracy).toBeLessThan(shot(true).accuracy);
+  expect(dark.log.some(({ key }) => key === "log.shadowHit" || key === "log.shadowMiss")).toBe(
+    true,
+  );
+  expect(JSON.stringify(dark.log)).not.toContain("creature.bandit");
+});
+
+it("round-trips a dark save with its light switch and memory without serializing the solved field", () => {
+  const decoded = decodeSave(fixture, depotContent);
+  if (!decoded.ok) {
+    throw new Error(decoded.reason);
+  }
+  const game = loadGame(decoded.value.snapshot, depotContent);
+  expect(game.lightLevel({ x: 3, y: 0 })).toBeGreaterThan(0);
+  const file = encodeSave(decoded.value.name, game.snapshot());
+  expect(decodeSave(file, depotContent)).toEqual(decoded);
+  expect(file).not.toMatch(/"levels"|"glow"|"kind":2/u);
+  expect(decodeSave(fixture.replace('"lit": true', '"lit": 1'), depotContent)).toMatchObject({
+    ok: false,
+  });
+});
+
+it("forgets unlit floors marked as outlines by an old save but retains real discoveries", () => {
+  const game = createGame({
+    start: map(["@...#+"]),
+    content: depotContent,
+    seed: "remembered-outlines",
+  });
+  const snapshot = game.snapshot();
+  const savedMap = snapshot.locations[0]!;
+  savedMap.explored.set([1, 1, 2, 0, 2, 2]);
+  savedMap.rememberedTiles?.set([0, 0, 0, 0, 1, 7]);
+  const legacy = encodeSave("outlines", snapshot).replace(/"saveVersion":\d+/u, '"saveVersion":20');
+  const decoded = decodeSave(legacy, depotContent);
+  if (!decoded.ok) {
+    throw new Error(decoded.reason);
+  }
+  expect([...decoded.value.snapshot.locations[0]!.explored]).toEqual([1, 1, 0, 0, 2, 2]);
+});
+
+it("round-trips stains on a single wall face and migrates older stains evenly", () => {
+  const decoded = decodeSave(wallFixture, depotContent);
+  expect(decoded.ok).toBe(true);
+  if (!decoded.ok) {
+    throw new Error(decoded.reason);
+  }
+  const { name, snapshot } = decoded.value;
+  const game = loadGame(snapshot, depotContent);
+  const wall = { x: 1, y: 0 };
+  const fromWest = { x: 0, y: 0 };
+  const fromEast = { x: 2, y: 0 };
+  const stain = game.state.location.blood?.[1];
+  expect(bloodFacing(stain, wall, fromWest)?.amount).toBe(4);
+  expect(bloodFacing(stain, wall, fromEast)).toBeUndefined();
+  expect(decodeSave(encodeSave(name, game.snapshot()), depotContent)).toEqual(decoded);
+  const legacy = wallFixture
+    .replace('"saveVersion": 18', '"saveVersion": 17')
+    .replace(
+      '{ "faces": { "west": { "color": "blood.red", "amount": 4 } } }',
+      '{ "color": "blood.red", "amount": 4 }',
+    );
+  const migrated = decodeSave(legacy, depotContent);
+  expect(migrated.ok).toBe(true);
+  if (migrated.ok) {
+    expect(
+      bloodFacing(migrated.value.snapshot.locations[0]!.blood?.[1], wall, fromEast)?.amount,
+    ).toBe(4);
+  }
+  expect(decodeSave(wallFixture.replace('"west"', '"up"'), depotContent).ok).toBe(false);
+});
+
+it("keeps a remembered outline until the player sees the changed terrain again", () => {
+  const start = map(["@..#.............................."], "outdoor");
+  const game = createGame({ start, content: depotContent, seed: "memory", allowDevCommands: true });
+  const wall = 3;
+  expect(game.state.location.rememberedTiles?.[wall]).toBe(1);
+  expect(game.state.location.explored[wall]).toBe(2);
+  run(game, { type: "dev.teleport", ...player, to: { x: 22, y: 0 } });
+  const snapshot = game.snapshot();
+  snapshot.locations[0]!.tiles[wall] = 5;
+  const restored = loadGame(snapshot, depotContent, { allowDevCommands: true });
+  expect(restored.visibilityAt({ x: 3, y: 0 })).toBe("unseen");
+  expect(restored.state.location.rememberedTiles?.[wall]).toBe(1);
+  run(restored, { type: "dev.teleport", ...player, to: { x: 2, y: 0 } });
+  expect(restored.state.location.rememberedTiles?.[wall]).toBe(5);
+});
+
+it("installs lighting in a visited older map without rebuilding tiles changed by the player", () => {
+  const game = createDepotGame("before-light", { allowDevCommands: true });
+  run(game, { type: "dev.goto", ...player, location: "location.settlement" });
+  const snapshot = game.snapshot();
+  const world = snapshot.core.world!;
+  const definition = world.locations[game.state.location.id]!;
+  if (definition.source.kind !== "map") {
+    throw new Error("Expected an authored settlement.");
+  }
+  const oldBlueprint = {
+    ...definition.source.map,
+    lighting: undefined,
+    features: definition.source.map.features.filter(
+      ({ tile }) => tile !== lightTiles.lamp && tile !== lightTiles.fire,
+    ),
+  };
+  world.locations[definition.id] = {
+    ...definition,
+    lighting: undefined,
+    source: { kind: "map", map: oldBlueprint },
+  };
+  const previous = snapshot.locations.find(({ id }) => id === definition.id)!;
+  previous.lighting = undefined;
+  delete previous.rememberedTiles;
+  const fire = cellIndex({ x: 7, y: 11 }, previous.width);
+  const damaged = cellIndex({ x: 21, y: 10 }, previous.width);
+  previous.tiles[fire] = 0;
+  previous.tiles[damaged] = 5;
+  const upgraded = upgradeDepotSave(snapshot);
+  const loaded = loadGame(upgraded, depotContent);
+  expect(loaded.state.location.lighting).toBe("outdoor");
+  expect(loaded.state.location.tiles[fire]).toBe(lightTiles.fire);
+  expect(loaded.state.location.tiles[damaged]).toBe(5);
+  expect(upgradeDepotSave(upgraded)).toBe(upgraded);
+});
+
+it("removes old ceiling lamps in procedural laboratories without replacing damaged terrain", () => {
+  const game = createDepotGame("procedural-lamps", { allowDevCommands: true });
+  run(game, { type: "dev.goto", ...player, location: "location.lab.1" });
+  const snapshot = game.snapshot();
+  const labs = snapshot.core.world!.locations;
+  const visited = labs["location.lab.1"]!;
+  const unvisited = labs["location.lab.2"]!;
+  if (visited.source.kind !== "rooms" || unvisited.source.kind !== "rooms") {
+    throw new Error("Expected generated laboratories.");
+  }
+  const map = snapshot.locations.find(({ id }) => id === visited.id)!;
+  const floor = visited.source.floor;
+  const where = Array.from(map.tiles.keys())
+    .filter((index) => map.tiles[index] === floor)
+    .slice(0, 2);
+  expect(where.length).toBeGreaterThan(1);
+  map.tiles[where[0]!] = 5;
+  map.tiles[where[1]!] = lightTiles.whiteLamp;
+  labs[visited.id] = { ...visited, source: { ...visited.source, lamp: lightTiles.whiteLamp } };
+  labs[unvisited.id] = {
+    ...unvisited,
+    source: { ...unvisited.source, lamp: lightTiles.whiteLamp },
+  };
+  const upgraded = upgradeDepotSave(snapshot);
+  const loaded = loadGame(upgraded, depotContent, { allowDevCommands: true });
+  expect(loaded.state.location.tiles[where[0]!]).toBe(5);
+  expect(loaded.state.location.tiles[where[1]!]).toBe(floor);
+  run(loaded, { type: "dev.goto", ...player, location: "location.lab.2" });
+  expect(loaded.state.location.tiles).not.toContain(lightTiles.whiteLamp);
+  expect(decodeSave(encodeSave("laboratory", loaded.snapshot()), depotContent).ok).toBe(true);
+  expect(upgradeDepotSave(upgraded)).toBe(upgraded);
+});

@@ -1,0 +1,31 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`distinguishes adjacent details, outlines, anonymous silhouettes and things beyond recognition > identified actors 1`] = `
+[
+  {
+    "glows": undefined,
+    "glyph": "r",
+    "tone": "hostile",
+  },
+  {
+    "glows": undefined,
+    "glyph": "c",
+    "tone": "hostile",
+  },
+]
+`;
+
+exports[`distinguishes adjacent details, outlines, anonymous silhouettes and things beyond recognition > silhouette and unseen actor 1`] = `
+[
+  {
+    "glows": undefined,
+    "glyph": "r",
+    "tone": "lurk",
+  },
+  {
+    "glows": undefined,
+    "glyph": undefined,
+    "tone": undefined,
+  },
+]
+`;

@@ -9,6 +9,10 @@ import type { ItemInstance } from "./items";
 import type { Entity, GameView, LocationState } from "./state";
 import { isAttribute } from "./progression";
 import { levelFor, skillPointsAt } from "../rules/progression";
+import { initialNeeds, needGauges } from "../rules/needs";
+import { MAX_LIGHT, validLight } from "../rules/light";
+import { validBlast } from "../rules/blast";
+import { MAX_NOISE } from "../rules/noise";
 
 export interface GameStart {
   readonly location: LocationState;
@@ -17,6 +21,45 @@ export interface GameStart {
 
 export function createState(content: ContentRegistry, seed: string, start: GameStart): GameView {
   const progression = content.progression;
+  const lighting = content.lighting;
+  if (
+    lighting &&
+    (!Number.isSafeInteger(lighting.minimum) ||
+      lighting.minimum < 1 ||
+      lighting.minimum > MAX_LIGHT ||
+      !Number.isSafeInteger(lighting.silhouetteRadius) ||
+      lighting.silhouetteRadius < 0 ||
+      Object.values(lighting.outdoor).some(
+        (level) => !Number.isSafeInteger(level) || level < 0 || level > MAX_LIGHT,
+      ) ||
+      (lighting.terminal && !validLight(lighting.terminal)))
+  ) {
+    throw new RangeError("Invalid location lighting defaults.");
+  }
+  if (content.tiles.some(({ light }) => light && !validLight(light))) {
+    throw new RangeError("Invalid tile light source.");
+  }
+  const needs = content.needs;
+  if (needs) {
+    for (const gauge of needGauges) {
+      const track = needs[gauge];
+      if (
+        !Number.isSafeInteger(track.maximum) ||
+        track.maximum <= 0 ||
+        !Number.isSafeInteger(track.awake) ||
+        !Number.isSafeInteger(track.sleeping) ||
+        track.stages.some(
+          ({ atMost, effect }, index) =>
+            !Number.isSafeInteger(atMost) ||
+            atMost < 0 ||
+            atMost >= (track.stages[index + 1]?.atMost ?? track.maximum) ||
+            content.effects?.[effect]?.need !== gauge,
+        )
+      ) {
+        throw new RangeError(`Invalid needs track ${gauge}.`);
+      }
+    }
+  }
   if (
     progression &&
     (progression.thresholds[0] !== 0 ||
@@ -31,20 +74,53 @@ export function createState(content: ContentRegistry, seed: string, start: GameS
     throw new RangeError("Invalid level thresholds or skill point count.");
   }
   for (const item of Object.values(content.items ?? {})) {
+    if (item?.light && (!validLight(item.light) || item.stackable)) {
+      throw new RangeError(`Invalid light source for item ${item.id}.`);
+    }
     const profile = item?.explosion;
-    if (
-      profile &&
-      (!Number.isSafeInteger(profile.radius) ||
-        profile.radius < 0 ||
-        !Number.isSafeInteger(profile.damage) ||
-        profile.damage < 1 ||
-        !Number.isSafeInteger(profile.terrainDamage) ||
-        profile.terrainDamage < 0 ||
-        !Number.isSafeInteger(profile.edgePercent) ||
-        profile.edgePercent < 0 ||
-        profile.edgePercent > 100)
-    ) {
+    if (profile && !validBlast(profile)) {
       throw new RangeError(`Invalid explosion profile for item ${item.id}.`);
+    }
+    const thrown = item?.throwable;
+    if (thrown) {
+      const { effect } = thrown;
+      const validEffect =
+        effect.kind === "noise"
+          ? Number.isSafeInteger(effect.loudness) &&
+            effect.loudness >= 1 &&
+            effect.loudness <= MAX_NOISE
+          : effect.kind === "blast"
+            ? !!profile
+            : Number.isSafeInteger(effect.radius) &&
+              effect.radius >= 1 &&
+              (effect.kind === "smoke"
+                ? Number.isSafeInteger(effect.growth) && effect.growth > 0
+                : Number.isSafeInteger(effect.steady) &&
+                  effect.steady >= 0 &&
+                  effect.steady < effect.duration &&
+                  Number.isSafeInteger(effect.frightensFor) &&
+                  effect.frightensFor >= 0 &&
+                  effect.frightensFor <= effect.steady &&
+                  !!content.items?.[effect.spent]);
+      if (
+        item.kind !== "misc" ||
+        !Number.isSafeInteger(thrown.range) ||
+        thrown.range < 1 ||
+        (effect.kind !== "noise" &&
+          (!Number.isSafeInteger(effect.duration) || effect.duration < 1)) ||
+        !validEffect
+      ) {
+        throw new RangeError(`Invalid throwable profile for item ${item.id}.`);
+      }
+    }
+  }
+  for (const [id, object] of Object.entries(content.objects ?? {})) {
+    const explosive = object?.explosive;
+    if (
+      explosive &&
+      (!Number.isSafeInteger(explosive.hp) || explosive.hp < 1 || !validBlast(explosive.blast))
+    ) {
+      throw new RangeError(`Invalid explosive object ${id}.`);
     }
   }
   for (const [id, template] of Object.entries(content.effects ?? {})) {
@@ -156,6 +232,9 @@ export function createState(content: ContentRegistry, seed: string, start: GameS
   const player = ownedEntities[playerId];
   if (!player?.actor || !player.position) {
     throw new Error("Expected a positioned player actor in the starting location.");
+  }
+  if (needs) {
+    player.needs ??= initialNeeds(needs);
   }
   if (progression) {
     player.progression ??= { xp: 0, allocation: [], visited: [] };

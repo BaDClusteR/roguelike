@@ -3,14 +3,21 @@ import type { LocationBlueprint } from "../sim/world/build-location";
 import { brains, creatures, relations } from "./creatures";
 import { items } from "./items";
 import { effects, psiAbilities } from "./effects";
+import { needEffects, needs } from "./needs";
+import { fixtures, lighting, lightTiles } from "./lighting";
+import { noise } from "./noise";
 import { progression } from "./progression";
 import { duels, perks } from "./combat-depth";
 import { bodies, recovery, woundEffects } from "./wounds";
 
+import { dayCycle, schedules, storyStart } from "./calendar";
 import { quests } from "./quests";
 import { trade } from "./trade";
 import { dialogs } from "./dialogs";
 import { objects } from "./objects";
+import { terminals } from "./terminals";
+import { doorCodes, hackLevels, hackPrograms } from "./security";
+import { TICKS_PER_SECOND } from "../sim/core/time";
 
 const floor = 0;
 const wall = 1;
@@ -19,8 +26,28 @@ const doorway = 3;
 const weakWall = 4;
 const solid = 6;
 export const doorTiles = { closedTile: 7, openTile: 8 } as const;
+export const depotTools = [
+  { templateId: "item.smokeGrenade", count: 2, position: { x: 12, y: 11 } },
+  { templateId: "item.flare", count: 2, position: { x: 12, y: 12 } },
+  { templateId: "item.flashlight", count: 1, position: { x: 11, y: 9 } },
+] as const;
 
 export const depotContent = {
+  party: {
+    limit: 2,
+    distance: 2,
+    friendlyHits: 3,
+    cooldown: 12 * TICKS_PER_SECOND,
+    dialog: "dialog.companion",
+  },
+  habits: {
+    "creature.rat": { pack: "habit.rat.pack" },
+    "creature.cat": { fearLight: "habit.cat.fearLight", hitAndRun: "habit.cat.hitAndRun" },
+    "creature.banditShooter": { holdPosition: "habit.bandit.holdPosition" },
+    "creature.labGuard": { guardTerritory: "habit.guard.territory" },
+    "creature.cyborg": { investigateNoise: "habit.cyborg.noise" },
+  },
+  liquids: { "blood.red": { blastRetention: { drops: 50, pool: 100 } } },
   duels,
   perks,
   bodies,
@@ -103,22 +130,80 @@ export const depotContent = {
       glyph: { ch: "/", fg: "door" },
       destructible: { hp: 9, becomes: "tile.debris" },
     },
+    {
+      id: "tile.labBreach",
+      passable: true,
+      transparent: true,
+      nameKey: "tile.debris.name",
+      drag: 4,
+      glyph: { ch: ":", fg: "dim" },
+      stainSurface: "floor",
+    },
+    {
+      id: "tile.lamp",
+      passable: true,
+      transparent: true,
+      nameKey: "tile.lamp.name",
+      glyph: { ch: "*", fg: "warmLight" },
+      light: fixtures.lamp,
+      destructible: { hp: 3, becomes: "tile.floor" },
+      stainSurface: "floor",
+    },
+    {
+      id: "tile.campfire",
+      passable: false,
+      transparent: true,
+      nameKey: "tile.campfire.name",
+      glyph: { ch: "^", fg: "fireLight" },
+      light: fixtures.fire,
+      stainSurface: "floor",
+    },
+    {
+      id: "tile.psiLight",
+      passable: true,
+      transparent: true,
+      nameKey: "tile.psiLight.name",
+      glyph: { ch: "≈", fg: "psi" },
+      light: fixtures.psi,
+      stainSurface: "floor",
+    },
+    {
+      id: "tile.whiteLamp",
+      passable: true,
+      transparent: true,
+      nameKey: "tile.whiteLamp.name",
+      glyph: { ch: "*", fg: "whiteLight" },
+      light: fixtures.whiteLamp,
+      stainSurface: "floor",
+    },
   ],
   creatures,
   objects,
+  terminals,
+  doorCodes,
+  hackLevels,
+  hackPrograms,
   dialogs,
+  surrenderDialog: "dialog.surrender",
+  sparedDialog: "dialog.spared",
   quests,
-  calendar: { day: 1, minute: 0 },
+  calendar: storyStart,
+  dayCycle,
+  schedules,
   trade,
   brains,
   relations,
   items,
-  effects: { ...effects, ...woundEffects },
+  needs,
+  lighting,
+  noise,
+  effects: { ...effects, ...woundEffects, ...needEffects },
   psiAbilities,
   progression,
   factionNames: {
     "faction.settlers": "faction.settlers.name",
     "faction.bandits": "faction.bandits.name",
+    "faction.scrappers": "faction.scrappers.name",
   },
 } as const satisfies ContentRegistry;
 
@@ -133,7 +218,12 @@ export const depot = {
   actors: [
     { id: 2, templateId: "creature.rat", position: { x: 20, y: 10 } },
     { id: 3, templateId: "creature.cat", position: { x: 49, y: 10 } },
-    { id: 4, templateId: "creature.bandit", position: { x: 81, y: 9 } },
+    {
+      id: 4,
+      templateId: "creature.bandit",
+      position: { x: 81, y: 9 },
+      lightSource: fixtures.carried,
+    },
     { id: 6, templateId: "creature.settler", position: { x: 10, y: 16 } },
     { id: 7, templateId: "creature.banditShooter", position: { x: 88, y: 13 } },
     { id: 8, templateId: "creature.cyborg", position: { x: 115, y: 16 } },
@@ -157,6 +247,7 @@ export const depot = {
     { templateId: "item.bandage", count: 2, position: { x: 6, y: 5 } },
     { templateId: "item.splint", count: 1, position: { x: 7, y: 5 } },
     { templateId: "item.analgesic", count: 1, position: { x: 8, y: 5 } },
+    ...depotTools,
   ],
   areas: [
     { x: 3, y: 3, width: 23, height: 16, tile: floor },
@@ -177,6 +268,7 @@ export const depot = {
     { x: 114, y: 21, width: 3, height: 14, tile: floor },
   ],
   features: [
+    { x: 20, y: 36, tile: lightTiles.psi },
     { x: 26, y: 9, tile: weakWall },
     { x: 23, y: 19, tile: weakWall },
     { x: 26, y: 10, tile: doorway },

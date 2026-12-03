@@ -1,16 +1,19 @@
 import type { Point } from "../core/geometry";
+import type { CoreState, Entity, GameView, LocationState } from "../state/state";
+import type { Corpse } from "../state/blood";
+import { creatureTemplate, DEFAULT_CREATURE_MASS } from "../templates";
+import { shedDebris } from "./debris";
 import { cellIndex, neighbors } from "../core/grid";
 import type { Rng } from "../core/rng";
 import type { GameEvent } from "../events/event";
-import { blastDamage, blastRings } from "../rules/blast";
+import { blastDamage, blastRings, explosiveProfile } from "../rules/blast";
 import { effectiveStats } from "../rules/combat";
 import { SMOKE_DURATION, SMOKE_MAX_DENSITY, smokeDensity } from "../rules/smoke";
 import { tileAt } from "../rules/terrain";
 import type { SpatialIndex } from "../state/spatial-index";
-import type { Actor, GameView, LocationState } from "../state/state";
 import type { BlastProfile, ContentRegistry } from "../templates";
 import { combatant, removeActor } from "./actor-death";
-import { bloodFromBlast } from "./blood";
+import { bloodFromBlast, bloodProfile, scorchBlood } from "./blood";
 import { retaliate } from "./hostility";
 import { applyImpulse } from "./impulse";
 import type { DeepReadonly } from "../state/readonly";
@@ -42,26 +45,93 @@ function scorch(
 export type BlastObserver = (
   location: DeepReadonly<LocationState>,
   ring?: readonly Point[],
+  factions?: DeepReadonly<CoreState["factions"]>,
 ) => void;
+
+export type ImpactReaction = (events: readonly GameEvent[]) => GameEvent[];
+const MAX_CHAIN_DEPTH = 32;
+const MAX_CHAIN_BLASTS = 128;
+
+export function damageExplosive(
+  state: GameView,
+  content: ContentRegistry,
+  source: number,
+  target: Entity,
+  amount: number,
+): { event: GameEvent; blast?: BlastProfile } | undefined {
+  const profile = explosiveProfile(content, target);
+  if (!profile || !target.position || !target.health || !target.object || amount <= 0) {
+    return;
+  }
+  target.health.hp -= amount;
+  const destroyed = target.health.hp <= 0;
+  if (destroyed) {
+    delete state.location.entities[target.id];
+  }
+  return {
+    event: {
+      type: "objectDamaged",
+      actor: source,
+      at: state.core.time,
+      object: target.object,
+      position: target.position,
+      destroyed,
+    },
+    blast: destroyed ? profile.blast : undefined,
+  };
+}
+
+function destroyedByBlast(
+  content: ContentRegistry,
+  subject: Pick<Corpse, "templateId">,
+  force: number,
+  distance: number,
+  radius: number,
+): boolean {
+  const mass = creatureTemplate(content, subject.templateId)?.mass ?? DEFAULT_CREATURE_MASS;
+  return mass * (radius + 1) <= force * 10_000 * (radius + 1 - distance);
+}
+
+function throwCorpse(
+  state: GameView,
+  content: ContentRegistry,
+  spatial: SpatialIndex,
+  corpse: Corpse,
+  origin: Point,
+  force: number,
+  rng: Rng,
+): void {
+  const body: Entity = { id: 0, position: corpse.position, templateId: corpse.templateId };
+  applyImpulse(state, content, spatial, body, origin, force * 2, rng);
+  corpse.position = body.position!;
+  corpse.charred = true;
+  delete corpse.leak;
+}
 
 export function detonate(
   state: GameView,
   content: ContentRegistry,
   spatial: SpatialIndex,
-  source: Actor,
+  source: Entity,
   center: Point,
   explosion: BlastProfile,
   rng: Rng,
   present?: BlastObserver,
+  impact?: ImpactReaction,
 ): GameEvent[] {
   const { location, core } = state;
   const at = core.time;
   const events: GameEvent[] = [];
-  const pending = [{ center, explosion }];
+  const pending = [{ center, explosion, depth: 0 }];
   present?.(location);
 
   for (let index = 0; index < pending.length; index += 1) {
-    const { center: origin, explosion: profile } = pending[index]!;
+    const { center: origin, explosion: profile, depth } = pending[index]!;
+    const enqueue = (point: Point, blast: BlastProfile) => {
+      if (depth < MAX_CHAIN_DEPTH && pending.length < MAX_CHAIN_BLASTS) {
+        pending.push({ center: point, explosion: blast, depth: depth + 1 });
+      }
+    };
     const { radius, damage, edgePercent, terrainDamage } = profile;
     const rings = blastRings(content, location, origin, radius);
     const covered = new Map(
@@ -74,13 +144,28 @@ export function detonate(
       const distance = entity.position && covered.get(cellIndex(entity.position, location.width));
       return distance === undefined ? [] : [{ entity, distance }];
     });
+    const corpses = Object.entries(location.corpses ?? {}).flatMap(([id, corpse]) => {
+      const distance = covered.get(cellIndex(corpse.position, location.width));
+      return distance === undefined ? [] : [{ id: Number(id), corpse, distance }];
+    });
     const wave: GameEvent[] = [];
     let destroyed = 0;
     rings.forEach((ring, distance) => {
+      const firstEvent = wave.length;
       const force = blastDamage(profile.force, distance, radius, edgePercent);
       const impactDamage = blastDamage(damage, distance, radius, edgePercent);
       const terrainForce = blastDamage(terrainDamage, distance, radius, edgePercent);
+      for (const [id, scheduled] of Object.entries(location.scheduled ?? {})) {
+        if (covered.get(cellIndex(scheduled.position, location.width)) === distance) {
+          delete location.scheduled![Number(id)];
+          enqueue(scheduled.position, scheduled.blast);
+        }
+      }
+      if (location.scheduled && !Object.keys(location.scheduled).length) {
+        delete location.scheduled;
+      }
       for (const point of ring) {
+        scorchBlood(location, content, point, origin);
         const change = damageTerrain(state, content, source.id, point, terrainForce);
         if (change) {
           wave.push(change);
@@ -96,6 +181,7 @@ export function detonate(
           const emitted = blastDamage(SMOKE_MAX_DENSITY, distance, radius, 38);
           const density = Math.min(SMOKE_MAX_DENSITY, emitted + smokeDensity(smoke[index], at));
           smoke[index] = { density, until };
+          (location.soot ??= {})[index] = true;
         }
       }
       for (const { entity, distance: band } of subjects) {
@@ -107,13 +193,21 @@ export function detonate(
           const next = content.items?.[entity.item.templateId]?.explosion;
           if (next) {
             delete location.entities[entity.id];
-            pending.push({ center: point, explosion: next });
+            enqueue(point, next);
           } else {
             if (distance > Math.floor(radius / 3)) {
               applyImpulse(state, content, spatial, entity, origin, force, rng);
             }
             if (entity.position === point) {
               delete location.entities[entity.id];
+            }
+          }
+        } else if (entity.object && entity.health) {
+          const result = damageExplosive(state, content, source.id, entity, impactDamage);
+          if (result) {
+            wave.push(result.event);
+            if (result.blast) {
+              enqueue(point, result.blast);
             }
           }
         } else if (entity.actor && entity.health) {
@@ -127,17 +221,94 @@ export function detonate(
           entity.health.hp = Math.max(0, entity.health.hp - amount);
           wave.push({ type: "blastDamage", actor: source.id, at, subject, amount });
           if (entity.health.hp === 0) {
-            bloodFromBlast(state, content, entity, point, rng);
-            wave.push(...removeActor(state, content, spatial, subject, rng, source.id));
+            const destroyed = destroyedByBlast(content, entity, force, distance, radius);
+            const blood = bloodProfile(content, entity);
+            if (blood) {
+              bloodFromBlast(
+                state,
+                content,
+                point,
+                origin,
+                destroyed ? radius : Math.min(radius, 2),
+                blood.color,
+                destroyed ? blood.volume : Math.ceil(blood.volume / 4),
+                rng,
+              );
+            }
+            shedDebris(
+              state,
+              content,
+              entity.templateId,
+              point,
+              origin,
+              destroyed ? amount : Math.ceil(amount / 3),
+              rng,
+              rings.slice(distance).flat(),
+            );
+            wave.push(
+              ...removeActor(state, content, spatial, subject, rng, source.id, {
+                leaveCorpse: !destroyed,
+                impulse: { origin, force },
+              }),
+            );
+            const corpse = location.corpses?.[entity.id];
+            if (corpse) {
+              throwCorpse(state, content, spatial, corpse, origin, force, rng);
+            }
           } else if (!entity.invulnerable) {
+            if (amount && profile.stagger) {
+              (entity.combat ??= {}).staggered = true;
+            }
+            shedDebris(
+              state,
+              content,
+              entity.templateId,
+              point,
+              origin,
+              Math.ceil(amount / 3),
+              rng,
+              ring,
+            );
             wave.push(...applyImpulse(state, content, spatial, entity, origin, force, rng));
           }
         }
       }
-      for (const corpse of Object.values(location.corpses ?? {})) {
-        if (covered.get(cellIndex(corpse.position, location.width)) === distance) {
-          corpse.charred = true;
+      for (const { id, corpse, distance: band } of corpses) {
+        if (band !== distance) {
+          continue;
         }
+        const { position, leak } = corpse;
+        const destroyed = destroyedByBlast(content, corpse, force, distance, radius);
+        if (leak) {
+          bloodFromBlast(
+            state,
+            content,
+            position,
+            origin,
+            destroyed ? radius : Math.min(radius, 2),
+            leak.color,
+            destroyed ? leak.remaining : Math.ceil(leak.remaining / 4),
+            rng,
+          );
+        }
+        if (destroyed) {
+          shedDebris(
+            state,
+            content,
+            corpse.templateId,
+            position,
+            origin,
+            impactDamage,
+            rng,
+            rings.slice(distance).flat(),
+          );
+          delete location.corpses![id];
+        } else {
+          throwCorpse(state, content, spatial, corpse, origin, force, rng);
+        }
+      }
+      if (impact) {
+        wave.push(...impact(wave.splice(firstEvent)));
       }
       present?.(location, ring);
     });

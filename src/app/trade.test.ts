@@ -7,8 +7,11 @@ import { createTranslator } from "../i18n";
 import { ruLexicon } from "../locale/ru/lexicon";
 import { ruMessages } from "../locale/ru/messages";
 import type { Command } from "../sim/commands/command";
+import { neighbors } from "../sim/core/grid";
+import { tileAt } from "../sim/rules/terrain";
 import type { Game } from "../sim/game";
 import { loadGame } from "../sim/game";
+import { areHostile } from "../sim/rules/relations";
 import { ammoAvailable } from "../sim/rules/items";
 import { prices } from "../sim/rules/trade";
 import { decodeSave, encodeSave } from "../sim/save/codec";
@@ -67,6 +70,42 @@ function open(game: Game) {
   apply(game, shop);
   expect(game.state.core.interaction).toEqual({ kind: "trade", merchantId: npc(game).id });
 }
+
+it("opens a short guard conversation on bump and preserves the selected line in save and replay", () => {
+  const recording = recordGame(factory("guard-conversation"));
+  const game = recording.game;
+  const guard = (current: Game) =>
+    Object.values(current.state.location.entities).find(
+      ({ position, templateId }) => position?.y === 17 && templateId === "creature.settlementGuard",
+    )!;
+  const prefix = [goto, { ...hero, type: "dev.teleport", to: { x: 28, y: 17 } }] as const;
+  for (const command of prefix) {
+    apply(game, command);
+  }
+  const bump = { ...hero, type: "move", direction: "west" } as const;
+  const term = new MemoryTerminal(80, 25);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(createWorldScreen(stack, game, depotContent, text));
+  stack.handle(bump);
+  expect(game.state.core.interaction).toMatchObject({
+    kind: "dialog",
+    dialogId: "dialog.tradeGuard",
+    npcId: guard(game).id,
+  });
+  expect(term.toText()).toMatch(/торговцу|торговца|хозяину/u);
+  expect(term.toText()).toContain("1. До встречи.");
+  expect(term.toText()).not.toContain("2.");
+  const saved = decodeSave(encodeSave("guard", game.snapshot()), depotContent);
+  if (!saved.ok) {
+    throw new Error(saved.reason);
+  }
+  expect(loadGame(saved.value.snapshot, depotContent).state.core.interaction).toEqual(
+    game.state.core.interaction,
+  );
+  expect(replayScenario(factory, recording.replay()).hash).toBe(stateHash(game.state));
+  stack.handle({ type: "confirm" });
+  expect(game.state.core.interaction).toBeUndefined();
+});
 
 it("maintains a spread at every reputation and improves both sides of the quote with reputation", () => {
   for (const spec of Object.values(trade.merchants)) {
@@ -231,14 +270,17 @@ it("restores an open shop and snapshots both baskets, the balances and a rejecte
   const term = new MemoryTerminal(80, 18);
   const stack = new ScreenStack(term, (draw) => draw());
   stack.push(createWorldScreen(stack, restored, depotContent, text));
+  const headings = term.toText().split("\n")[2]!;
+  expect(headings.slice(0, 40)).toContain("ТОВАРЫ");
+  expect(headings.slice(40)).toContain("ВАШИ ВЕЩИ");
   expect(term.toText()).toMatchSnapshot("empty");
-  stack.handle({ type: "move", direction: "west" });
-  stack.handle({ type: "confirm" });
-  expect(term.toText()).toMatchSnapshot("money to receive");
   stack.handle({ type: "move", direction: "east" });
   stack.handle({ type: "confirm" });
-  expect(term.toText()).toMatchSnapshot("money to pay");
+  expect(term.toText()).toMatchSnapshot("money to receive");
+  stack.handle({ type: "move", direction: "west" });
   stack.handle({ type: "confirm" });
+  expect(term.toText()).toMatchSnapshot("money to pay");
+  stack.handle({ type: "pointer", kind: "click", cell: { x: 5, y: 4 } });
   expect(term.toText()).toMatchSnapshot("cannot afford");
   stack.handle({ type: "dropItem" });
   stack.handle({ type: "commitTrade" });
@@ -248,23 +290,82 @@ it("restores an open shop and snapshots both baskets, the balances and a rejecte
   expect(restored.state.core.interaction).toBeUndefined();
 });
 
-it("a murdered merchant drops the remaining inventory and costs faction reputation", () => {
+it("drops the entire merchant inventory as loot and costs faction reputation", () => {
   const game = factory("dead-merchant");
   apply(game, goto);
   apply(game, move);
   apply(game, { ...hero, type: "dev.setInvulnerable", enabled: true });
-  const { id } = npc(game);
+  const { id, inventory } = npc(game);
+  const stock = inventory!.items.map(({ id, templateId, count }) => ({ id, templateId, count }));
+  expect(stock.map(({ templateId }) => templateId)).toContain("item.medkit");
+  expect(stock).toContainEqual(expect.objectContaining({ templateId: "item.token", count: 50 }));
   apply(game, { ...hero, type: "dev.setHealth", target: id, hp: 1 });
   for (let count = 0; count < 8 && game.state.location.entities[id]; count += 1) {
     apply(game, { ...hero, type: "attack", target: id });
   }
   expect(game.state.location.entities[id]).toBeUndefined();
   expect(game.state.core.factions?.["faction.settlers"]).toBeLessThanOrEqual(-60);
-  expect(Object.values(game.state.location.entities)).toContainEqual(
-    expect.objectContaining({
-      item: expect.objectContaining({ templateId: "item.medkit" }),
-    }),
+  for (const item of stock) {
+    expect(game.state.location.entities[item.id]?.item).toMatchObject(item);
+  }
+});
+
+it("has heavily armed local guards intervene even while settlement reputation is high", () => {
+  const game = factory("guards-at-the-shop");
+  apply(game, goto);
+  apply(game, move);
+  apply(game, { ...hero, type: "dev.setInvulnerable", enabled: true });
+  apply(game, { ...hero, type: "dev.reputation", faction: "faction.settlers", value: 100 });
+  const attacker = game.state.location.entities[1]!;
+  const guards = Object.values(game.state.location.entities).filter(
+    ({ templateId }) => templateId === "creature.settlementGuard",
   );
+  expect(guards).toHaveLength(2);
+  for (const guard of guards) {
+    expect(guard.health?.hp).toBe(150);
+    expect(guard.faction).toBe(npc(game).faction);
+    expect(guard.inventory?.items).toContainEqual(
+      expect.objectContaining({ templateId: "item.sawnOff", loaded: 2 }),
+    );
+    expect(areHostile(depotContent, guard, attacker, game.state.core)).toBe(false);
+  }
+  const events = [...apply(game, { ...hero, type: "attack", target: npc(game).id })];
+  expect(game.state.core.factions?.["faction.settlers"]).toBeGreaterThan(0);
+  for (const guard of guards) {
+    expect(guard.hostileTo).toContain(1);
+    expect(areHostile(depotContent, guard, attacker, game.state.core)).toBe(true);
+  }
+  for (let i = 0; i < 3; i += 1) {
+    events.push(...apply(game, { ...hero, type: "wait" }));
+  }
+  expect(events).toContainEqual(
+    expect.objectContaining({ type: "shotFired", actor: guards[0]!.id }),
+  );
+});
+
+it("uses the scrapyard group's standing for the shop and retaliation", () => {
+  const game = factory("independent-scrappers");
+  apply(game, { ...hero, type: "dev.goto", location: "location.wastes" });
+  apply(game, { ...hero, type: "dev.teleport", to: { x: 8, y: 17 } });
+  apply(game, { ...hero, type: "dev.reputation", faction: "faction.settlers", value: -10 });
+  apply(game, talk(game));
+  expect(game.state.core.interaction).toMatchObject({ kind: "dialog", nodeId: "hello" });
+  apply(game, leave);
+  apply(game, { ...hero, type: "dev.reputation", faction: "faction.scrappers", value: -10 });
+  apply(game, talk(game));
+  expect(game.state.core.interaction).toMatchObject({ kind: "dialog", nodeId: "refuse" });
+  apply(game, leave);
+  apply(game, { ...hero, type: "dev.setInvulnerable", enabled: true });
+  apply(game, { ...hero, type: "attack", target: npc(game).id });
+  expect(game.state.core.factions?.["faction.scrappers"]).toBeLessThanOrEqual(-40);
+  expect(game.state.core.factions?.["faction.settlers"]).toBe(-10);
+  const guards = Object.values(game.state.location.entities).filter(
+    ({ templateId }) => templateId === "creature.scrapGuard",
+  );
+  expect(guards).toHaveLength(2);
+  expect(
+    guards.every((guard) => guard.faction === "faction.scrappers" && guard.hostileTo?.includes(1)),
+  ).toBe(true);
 });
 
 it("loads an open version-seven shop from a portable fixture", () => {
@@ -311,8 +412,8 @@ it("adds the shopkeepers to previously generated maps without resetting explored
       map: {
         ...definition.source.map,
         actors: definition.source.map.actors
-          ?.filter(({ id }) => id < 3)
-          .map((actor) => ({ ...actor, templateId: "creature.settler" })),
+          ?.filter(({ id }) => id !== 3)
+          .map((actor) => (actor.id < 3 ? { ...actor, templateId: "creature.settler" } : actor)),
       },
     },
   };
@@ -324,7 +425,13 @@ it("adds the shopkeepers to previously generated maps without resetting explored
   expect(Object.keys(restored.state.location.entities).length).toBe(
     Object.keys(map.entities).length + 2,
   );
-  apply(restored, move);
+  const trader = npc(restored);
+  const adjacent = neighbors(restored.state.location, trader.position!).find(
+    (point) =>
+      tileAt(depotContent, restored.state.location, point)?.passable &&
+      restored.actorAt(point) === undefined,
+  )!;
+  apply(restored, { ...hero, type: "dev.teleport", to: adjacent });
   open(restored);
 });
 
@@ -349,4 +456,53 @@ it("restocks on re-entry without having to talk to the trader", () => {
     expect.objectContaining({ type: "merchantRestocked", actor: merchant }),
   );
   expect(wallet(game, merchant)).toBe(50);
+});
+
+it("updates a visited wasteland shop with two armed guards without repopulating them later", () => {
+  const game = factory("old-wasteland-guards");
+  apply(game, { ...hero, type: "dev.goto", location: "location.wastes" });
+  const snapshot = game.snapshot();
+  const id = "location.wastes";
+  const world = snapshot.core.world!;
+  const entry = world.locations[id]!;
+  const map = snapshot.locations.find((entry) => entry.id === id)!;
+  if (entry.source.kind !== "map") {
+    throw new Error("Expected an authored wasteland.");
+  }
+  for (const npc of Object.values(map.entities)) {
+    if (npc.templateId === "creature.scrapGuard") {
+      delete map.entities[npc.id];
+    } else if (npc.templateId === "creature.scrapBuyer") {
+      npc.faction = "faction.settlers";
+    }
+  }
+  world.locations[id] = {
+    ...entry,
+    source: {
+      ...entry.source,
+      map: {
+        ...entry.source.map,
+        actors: entry.source.map.actors?.filter(
+          ({ templateId }) => templateId !== "creature.scrapGuard",
+        ),
+      },
+    },
+  };
+  const upgraded = upgradeDepotSave(snapshot);
+  const current = upgraded.locations.find((entry) => entry.id === id)!;
+  expect(
+    Object.values(current.entities).find(({ templateId }) => templateId === "creature.scrapBuyer"),
+  ).toMatchObject({ faction: "faction.scrappers" });
+  const guards = Object.values(current.entities).filter(
+    ({ templateId }) => templateId === "creature.scrapGuard",
+  );
+  expect(guards).toHaveLength(2);
+  expect(guards[0]?.inventory?.items).toContainEqual(
+    expect.objectContaining({ templateId: "item.sawnOff", loaded: 2 }),
+  );
+  expect(guards[0]?.inventory?.items[0]?.id).not.toBe(guards[1]?.inventory?.items[0]?.id);
+  expect(current.explored).toEqual(map.explored);
+  delete current.entities[guards[0]!.id];
+  expect(upgradeDepotSave(upgraded)).toBe(upgraded);
+  expect(decodeSave(encodeSave("updated wasteland", upgraded), depotContent).ok).toBe(true);
 });

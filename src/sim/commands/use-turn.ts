@@ -6,7 +6,8 @@ import { psiCost } from "../rules/psi";
 import { canTreat, treatmentCost } from "../rules/wounds";
 import { effectiveStats } from "../rules/combat";
 import { treatWounds } from "./wounds";
-import { isInBounds } from "../core/grid";
+import { cellPoint, isInBounds } from "../core/grid";
+import { distanceMap } from "../rules/pathfinding";
 import type { GameEvent } from "../events/event";
 import { hasLineOfSight, tileAt } from "../rules/terrain";
 import type { SpatialIndex } from "../state/spatial-index";
@@ -15,7 +16,7 @@ import type { ContentRegistry } from "../templates";
 import { creatureTemplate } from "../templates";
 import { combatant } from "./actor-death";
 import type { RejectedCommand, UseItemCommand, UsePsiCommand } from "./command";
-import { applyActionEffects } from "./effects";
+import { applyActionEffects, updateNeedEffects } from "./effects";
 import { applyImpulse } from "./impulse";
 import { retaliate } from "./hostility";
 
@@ -56,6 +57,10 @@ export function prepareUse(
         if (item.count === 0) {
           inventory.items.splice(inventory.items.indexOf(item), 1);
         }
+        const eats = actor.needs && content.needs && use.satiety;
+        if (eats && actor.needs && content.needs) {
+          actor.needs.satiety = Math.min(content.needs.satiety.maximum, actor.needs.satiety + eats);
+        }
         return [
           {
             type: "itemUsed",
@@ -65,6 +70,7 @@ export function prepareUse(
             item: item.templateId,
             count: 1,
           },
+          ...(eats ? updateNeedEffects(state, content, actor) : []),
           ...applyActionEffects(
             state,
             content,
@@ -120,6 +126,10 @@ export function prepareUse(
     const entity = id === undefined ? undefined : location.entities[id];
     target = entity?.actor ? (entity as Actor) : undefined;
   }
+  const diversion = ability.diversion;
+  if (diversion && (!target?.brain || !point || target.id === actor.id)) {
+    return { ok: false, reason: "command.invalidPsiTarget" };
+  }
   return {
     ok: true,
     cost: ability.time,
@@ -147,6 +157,45 @@ export function prepareUse(
         }
       }
       if (target) {
+        if (diversion && target.brain && point) {
+          const { location } = state;
+          const alternatives = [
+            ...distanceMap(
+              location,
+              point,
+              (cell) =>
+                tileAt(content, location, cell)?.passable === true &&
+                spatial.actorAt(cell) === undefined,
+              diversion.search,
+            ).keys(),
+          ].map((index) => cellPoint(index, location.width));
+          const goal = alternatives.reduce(
+            (best, cell) =>
+              chebyshevDistance(position, cell) > chebyshevDistance(position, best) ? cell : best,
+            point,
+          );
+          const memory = { ...target.brain.memory };
+          delete memory.targetId;
+          delete memory.lastSeenAt;
+          delete memory.lostInSmokeAt;
+          target.brain.memory = {
+            ...memory,
+            diversion: {
+              source: actor.id,
+              point: { ...goal },
+              until: Math.min(Number.MAX_SAFE_INTEGER, at + diversion.ticks),
+            },
+          };
+          if (target.activity === "sleep" || target.activity === "eat") {
+            delete target.activity;
+          }
+          if (target.combat?.aim?.target === actor.id) {
+            delete target.combat.aim;
+          }
+          if (target.combat?.preparation) {
+            delete target.combat.preparation;
+          }
+        }
         if (
           target.id !== actor.id &&
           ability.effects.some(({ type }) => type === "damage" || type === "push")

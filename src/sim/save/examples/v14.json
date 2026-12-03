@@ -1,0 +1,53 @@
+{
+  "saveVersion": 14,
+  "name": "merchant schedule",
+  "snapshot": {
+    "core": {
+      "meta": { "worldSeed": "calendar-fixture" },
+      "time": 0,
+      "rng": [1, 2, 3, 4],
+      "nextId": 3,
+      "playerId": 1,
+      "activeLocationId": "test",
+      "log": []
+    },
+    "locations": [
+      {
+        "id": "test",
+        "width": 4,
+        "height": 1,
+        "tiles": { "$array": "u16", "data": "AAAAAAAABwA=" },
+        "explored": { "$array": "u8", "data": "AQEBAQ==" },
+        "entities": {
+          "1": {
+            "id": 1,
+            "actor": { "nextActAt": 0 },
+            "position": { "x": 0, "y": 0 },
+            "templateId": "creature.courier"
+          },
+          "2": {
+            "id": 2,
+            "actor": { "nextActAt": 0 },
+            "position": { "x": 1, "y": 0 },
+            "templateId": "creature.merchant",
+            "schedule": "schedule.merchant"
+          }
+        },
+        "zones": {
+          "merchantHome": { "x": 1, "y": 0, "width": 1, "height": 1 },
+          "shopCounter": { "x": 2, "y": 0, "width": 1, "height": 1 }
+        },
+        "doors": {
+          "3": {
+            "open": false,
+            "locked": true,
+            "closedTile": 7,
+            "openTile": 8,
+            "hours": { "from": 420, "to": 1140 },
+            "duringHours": false
+          }
+        }
+      }
+    ]
+  }
+}

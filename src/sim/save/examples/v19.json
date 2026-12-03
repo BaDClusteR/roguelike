@@ -1,0 +1,53 @@
+{
+  "saveVersion": 19,
+  "name": "heard shot",
+  "snapshot": {
+    "core": {
+      "meta": { "worldSeed": "noise-fixture" },
+      "time": 200,
+      "rng": [1, 2, 3, 4],
+      "nextId": 3,
+      "playerId": 1,
+      "activeLocationId": "test",
+      "log": []
+    },
+    "locations": [
+      {
+        "id": "test",
+        "width": 4,
+        "height": 1,
+        "tiles": { "$array": "u16", "data": "AAAAAAAAAAA=" },
+        "explored": { "$array": "u8", "data": "AQEBAQ==" },
+        "entities": {
+          "1": {
+            "id": 1,
+            "actor": { "nextActAt": 200 },
+            "position": { "x": 0, "y": 0 },
+            "templateId": "creature.courier",
+            "needs": { "satiety": 241920000, "rest": 34560000 }
+          },
+          "2": {
+            "id": 2,
+            "actor": { "nextActAt": 240 },
+            "position": { "x": 3, "y": 0 },
+            "templateId": "creature.bandit",
+            "brain": {
+              "profileId": "brain.bandit",
+              "memory": {
+                "awareness": { "level": "suspicious", "until": 950 },
+                "noise": {
+                  "position": { "x": 1, "y": 0 },
+                  "kind": "shot",
+                  "at": 150,
+                  "loudness": 22,
+                  "reaction": "investigate",
+                  "repeats": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

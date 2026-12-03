@@ -36,8 +36,3 @@ export interface QuestTemplate {
     readonly on: QuestEvent;
   })[];
 }
-
-export interface CalendarStart {
-  readonly day: number;
-  readonly minute: number;
-}

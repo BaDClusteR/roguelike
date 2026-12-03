@@ -1,4 +1,4 @@
-import { DIRECTIONS, step } from "../../sim/core/geometry";
+import { step } from "../../sim/core/geometry";
 import type { Point } from "../../sim/core/geometry";
 import { tileAt } from "../../sim/rules/terrain";
 import type { DeepReadonly } from "../../sim/state/readonly";
@@ -6,31 +6,49 @@ import type { LocationState } from "../../sim/state/state";
 import type { ContentRegistry, TileTemplate } from "../../sim/templates";
 
 const connections = ["north", "east", "south", "west"] as const;
-const doubleWalls = ["", "║", "═", "╚", "║", "║", "╔", "╠", "═", "╝", "═", "╩", "╗", "╣", "╦", "╬"];
+const doubleWalls = [
+  "■",
+  "║",
+  "═",
+  "╚",
+  "║",
+  "║",
+  "╔",
+  "╠",
+  "═",
+  "╝",
+  "═",
+  "╩",
+  "╗",
+  "╣",
+  "╦",
+  "╬",
+];
 
 export function terrainGlyph(
   content: ContentRegistry,
   location: DeepReadonly<LocationState>,
   point: Point,
   tile: TileTemplate,
+  known: (point: Point) => boolean,
+  observedTile = (point: Point) => tileAt(content, location, point),
 ): string | undefined {
   if (tile.wallStyle !== "double") {
     return tile.glyph?.ch;
   }
 
-  function bordersOpenSpace(cell: Point): boolean {
-    return DIRECTIONS.some((dir) => tileAt(content, location, step(cell, dir))?.passable);
-  }
-
-  if (!bordersOpenSpace(point)) {
-    return tile.glyph?.ch;
-  }
-  let mask = 0;
+  let actual = 0;
+  let discovered = 0;
+  let count = 0;
   connections.forEach((direction, index) => {
     const adjacent = step(point, direction);
-    if (tileAt(content, location, adjacent)?.wallStyle === "double" && bordersOpenSpace(adjacent)) {
-      mask |= 1 << index;
+    if (observedTile(adjacent)?.wallStyle === "double") {
+      actual |= 1 << index;
+      count += 1;
+      if (known(adjacent)) {
+        discovered |= 1 << index;
+      }
     }
   });
-  return doubleWalls[mask] || tile.glyph?.ch;
+  return doubleWalls[count >= 3 ? discovered : actual];
 }

@@ -1,3 +1,4 @@
+import { changeParty } from "./party-turn";
 import { validQuest, validQuestStage } from "../script/validate";
 import { merchantTemplate } from "../rules/trade";
 import { restock } from "../trade/stock";
@@ -14,6 +15,8 @@ import { Rng } from "../core/rng";
 import { psiMaximum } from "../rules/psi";
 import { addStack, inventoryWeight, itemsNeeded } from "../rules/items";
 import { areHostile } from "../rules/relations";
+import { MAX_NOISE } from "../rules/noise";
+import { validBlast } from "../rules/blast";
 import { tileAt } from "../rules/terrain";
 import { syncVitals } from "../state/actor";
 import type { SpatialIndex } from "../state/spatial-index";
@@ -26,12 +29,14 @@ import { bodyZones } from "../rules/wounds";
 import { inflictWound } from "./wounds";
 import type {
   DevCommand,
+  DevHackCommand,
+  DevTerminalCommand,
   DevDialogCommand,
   DevWorldCommand,
   RejectedCommand,
   RejectReason,
 } from "./command";
-import { applyEffect } from "./effects";
+import { applyEffect, updateNeedEffects } from "./effects";
 import { spawnActor } from "./spawn";
 import { giveXp, setLevel } from "./progression";
 
@@ -61,7 +66,14 @@ export function executeDev(
   content: ContentRegistry,
   spatial: SpatialIndex,
   player: Actor,
-  command: Exclude<DevCommand, DevWorldCommand | DevDialogCommand>,
+  command: Exclude<
+    DevCommand,
+    | DevWorldCommand
+    | DevDialogCommand
+    | DevTerminalCommand
+    | DevHackCommand
+    | { type: "dev.setTime" | "dev.skipTime" }
+  >,
   trace?: Trace,
 ): DevResult {
   const at = state.core.time;
@@ -87,6 +99,15 @@ export function executeDev(
           trace,
         }),
       };
+    }
+    case "dev.party": {
+      return changeParty(
+        state,
+        content,
+        player,
+        state.location.entities[command.target],
+        command.join,
+      );
     }
     case "dev.money": {
       const currency = content.trade?.currency;
@@ -188,7 +209,9 @@ export function executeDev(
     case "dev.effect": {
       if (
         command.type === "dev.effect" &&
-        (!content.effects?.[command.effectId] || content.effects[command.effectId]?.wound)
+        (!content.effects?.[command.effectId] ||
+          content.effects[command.effectId]?.wound ||
+          content.effects[command.effectId]?.need)
       ) {
         return { ok: false, reason: "command.unknownEffect" };
       }
@@ -253,7 +276,11 @@ export function executeDev(
     }
     case "dev.removeEffect": {
       const { effectId } = command;
-      if (effectId !== "all" && effectId !== "bleed" && !content.effects?.[effectId]) {
+      if (
+        effectId !== "all" &&
+        effectId !== "bleed" &&
+        (!content.effects?.[effectId] || content.effects[effectId]?.need)
+      ) {
         return { ok: false, reason: "command.unknownEffect" };
       }
       if (effectId === "all" || effectId === "bleed") {
@@ -261,7 +288,9 @@ export function executeDev(
       }
       if (player.effects && effectId !== "bleed") {
         player.effects = player.effects.filter(
-          (effect) => effectId !== "all" && effect.effectId !== effectId,
+          (effect) =>
+            content.effects?.[effect.effectId]?.need ||
+            (effectId !== "all" && effect.effectId !== effectId),
         );
         syncVitals(content, player);
       }
@@ -277,7 +306,20 @@ export function executeDev(
       }
       player.psi.points = command.points;
       player.psi.recovery = 0;
+      delete player.psi.recoveryFraction;
       return { ok: true, events: [] };
+    }
+    case "dev.setNeed": {
+      if (!player.needs || !content.needs) {
+        return { ok: false, reason: "command.noNeeds" };
+      }
+      if (!Number.isSafeInteger(command.percent) || command.percent < 0 || command.percent > 100) {
+        return { ok: false, reason: "command.invalidNeed" };
+      }
+      player.needs[command.gauge] = Math.round(
+        (content.needs[command.gauge].maximum * command.percent) / 100,
+      );
+      return { ok: true, events: updateNeedEffects(state, content, player) };
     }
     case "dev.give": {
       const template = content.items?.[command.templateId];
@@ -363,7 +405,8 @@ export function executeDev(
           target.id !== player.id &&
           target.actor &&
           target.position &&
-          (command.scope === "all" || areHostile(content, target, player, state.core))
+          (command.scope === "all" ||
+            areHostile(content, target, player, state.core, state.location.entities))
         ) {
           events.push(
             ...removeActor(state, content, spatial, combatant(target, target.position), rng),
@@ -388,9 +431,54 @@ export function executeDev(
       player.invulnerable = command.enabled;
       return { ok: true, events: [] };
     }
+    case "dev.fullbright": {
+      if (command.enabled) {
+        state.core.fullbright = true;
+      } else {
+        delete state.core.fullbright;
+      }
+      return { ok: true, events: [] };
+    }
     case "dev.reveal": {
       state.location.explored.fill(1);
+      state.location.rememberedTiles = state.location.tiles.slice();
       return { ok: true, events: [] };
+    }
+    case "dev.noise": {
+      if (
+        !player.position ||
+        !Number.isInteger(command.loudness) ||
+        command.loudness < 1 ||
+        command.loudness > MAX_NOISE
+      ) {
+        return { ok: false, reason: "command.invalidNoise" };
+      }
+      return {
+        ok: true,
+        events: [
+          {
+            type: "noiseEmitted",
+            at,
+            actor: player.id,
+            position: { ...player.position },
+            kind: "shout",
+            loudness: command.loudness,
+          },
+        ],
+      };
+    }
+    case "dev.boom": {
+      const { position, radius, damage } = command;
+      const blast = { radius, damage, terrainDamage: damage, force: damage, edgePercent: 75 };
+      if (!isInBounds(state.location, position) || !validBlast(blast)) {
+        return { ok: false, reason: "command.invalidBlast" };
+      }
+      return {
+        ok: true,
+        events: [
+          { type: "blastTriggered", actor: player.id, at, position: { ...position }, blast },
+        ],
+      };
     }
   }
 }

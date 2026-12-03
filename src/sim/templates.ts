@@ -1,9 +1,19 @@
-import type { CalendarStart, QuestId, QuestTemplate } from "./quests/types";
+import type { CalendarStart } from "./core/calendar";
+import type { QuestId, QuestTemplate } from "./quests/types";
 import type { MerchantId, TradeSettings } from "./trade/types";
 import type { DialogId, DialogTemplate } from "./dialog/types";
 import type { BrainProfileId, FactionId, TemplateId } from "./core/ids";
 import type { EffectId, PsiAbilityId } from "./state/effects";
+import type { PartySituation } from "./state/state";
 import type { BloodProfile } from "./state/blood";
+import type { LiquidProfile } from "./rules/liquids";
+import type { Throwable } from "./rules/devices";
+import type { NeedGauge, NeedsRules } from "./rules/needs";
+import type { LightingRules, LightSource } from "./rules/light";
+import type { NoiseKind, NoiseReaction, NoiseRules } from "./rules/noise";
+import type { TerminalId, TerminalTemplate } from "./terminal/types";
+import type { DoorCode, HackDifficulty, HackProgram } from "./security/types";
+import type { DayCycle, ScheduleEntry, ScheduleId } from "./world/schedule";
 import type { ProgressionRules } from "./state/progression";
 import type { Attribute } from "./state/progression";
 import type { Morale, PerkRule, SpecialShape } from "./state/combat";
@@ -31,6 +41,7 @@ export interface TileTemplate {
   readonly passable: boolean;
   readonly transparent: boolean;
   readonly drag?: number;
+  readonly light?: LightSource;
   readonly nameKey?: string;
   readonly glyph?: Glyph;
   readonly wallStyle?: "double";
@@ -43,6 +54,8 @@ export interface CreatureTemplate {
   readonly speed: number;
   readonly mass?: number;
   readonly sightRadius?: number;
+  readonly nightSight?: number;
+  readonly hearing?: number;
   readonly nameKey?: string;
   readonly glyph?: Glyph;
   readonly maxHp?: number;
@@ -56,12 +69,14 @@ export interface CreatureTemplate {
   readonly startingItems?: readonly ItemStack[];
   readonly psiAbilities?: readonly PsiAbilityId[];
   readonly blood?: BloodProfile;
+  readonly debris?: { readonly hit: ItemTemplateId; readonly blast: ItemTemplateId };
   readonly xp?: number;
   readonly specialAttack?: SpecialAttack;
   readonly body?: BodyId;
 }
 
 export interface WeaponAccuracy {
+  readonly loudness?: number;
   readonly dice: readonly [count: number, sides: number];
   readonly verbKey: string;
   readonly hitBonus?: number;
@@ -95,6 +110,9 @@ export interface EffectTemplate {
   readonly interruptsPreparation?: boolean;
   readonly wound?: WoundProfile;
   readonly suppressesWounds?: boolean;
+  readonly need?: NeedGauge;
+  readonly healthRecovery?: number;
+  readonly psiRecovery?: number;
 }
 
 export interface PsiAbility {
@@ -104,6 +122,7 @@ export interface PsiAbility {
   readonly aim:
     { readonly kind: "self" } | { readonly kind: "actor" | "cell"; readonly range: number };
   readonly effects: readonly ActionEffect[];
+  readonly diversion?: { readonly search: number; readonly ticks: number };
 }
 
 export interface Consumable {
@@ -111,6 +130,7 @@ export interface Consumable {
   readonly effects: readonly ActionEffect[];
   readonly inCombat?: boolean;
   readonly treatment?: Treatment;
+  readonly satiety?: number;
 }
 
 export interface RangedWeapon extends WeaponAccuracy {
@@ -147,6 +167,7 @@ export interface BlastProfile {
   readonly force: number;
   readonly edgePercent: number;
   readonly terrainDamage: number;
+  readonly stagger?: true;
 }
 
 interface ItemBase {
@@ -158,6 +179,9 @@ interface ItemBase {
   readonly tone?: "tech" | "psi";
   readonly weight: number;
   readonly explosion?: BlastProfile;
+  readonly throwable?: Throwable;
+  readonly light?: LightSource;
+  readonly loudness?: number;
 }
 
 export type ItemTemplate = ItemBase &
@@ -180,6 +204,9 @@ export type ItemTemplate = ItemBase &
 
 export type Attitude = "hostile" | "neutral" | "friendly";
 export type Behavior =
+  | "followLeader"
+  | "followSchedule"
+  | "fearLight"
   | "flee"
   | "useItem"
   | "keepDistance"
@@ -187,14 +214,33 @@ export type Behavior =
   | "meleeAttack"
   | "chase"
   | "investigate"
+  | "investigateNoise"
+  | "throwExplosive"
   | "wander"
   | "idle";
 
 export interface BrainProfile {
+  readonly companion?: {
+    readonly keepClose?: true;
+    readonly lines: Readonly<Partial<Record<PartySituation, readonly string[]>>>;
+  };
+  readonly noise?: Readonly<Partial<Record<NoiseKind | "default", NoiseReaction>>>;
+  readonly protectsFaction?: true;
   readonly behaviors: readonly Behavior[];
   readonly fleeBelow: number;
   readonly preferredRange?: number;
   readonly opensDoors?: boolean;
+  readonly tactics?: {
+    readonly breakLineOfFire?: { readonly reach: number; readonly search: number };
+    readonly ambush?: { readonly search: number; readonly ticks: number };
+    readonly stalk?: true;
+    readonly hitAndRun?: { readonly ticks: number };
+    readonly pack?: { readonly rally: number; readonly engage: number; readonly minimum: number };
+    readonly guardTerritory?: { readonly radius: number; readonly warningKey: string };
+    readonly holdPosition?: { readonly search: number };
+    readonly callForHelp?: { readonly range: number };
+    readonly patrol?: { readonly radius: number };
+  };
   readonly morale?: {
     readonly outcome: Morale;
     readonly below: number;
@@ -203,9 +249,26 @@ export interface BrainProfile {
 }
 
 export interface ContentRegistry {
+  readonly party?: {
+    readonly limit: number;
+    readonly distance: number;
+    readonly friendlyHits: number;
+    readonly cooldown: number;
+    readonly dialog: DialogId;
+  };
+  readonly habits?: Readonly<Partial<Record<TemplateId, Readonly<Record<string, string>>>>>;
+  readonly dayCycle?: DayCycle;
+  readonly schedules?: Readonly<Partial<Record<ScheduleId, readonly ScheduleEntry[]>>>;
+  readonly doorCodes?: Readonly<Record<string, DoorCode>>;
+  readonly hackLevels?: Readonly<Partial<Record<number, HackDifficulty>>>;
+  readonly hackPrograms?: readonly HackProgram[];
+  readonly terminals?: Readonly<Partial<Record<TerminalId, TerminalTemplate>>>;
+  readonly liquids?: Readonly<Partial<Record<TemplateId, LiquidProfile>>>;
   readonly quests?: Readonly<Partial<Record<QuestId, QuestTemplate>>>;
   readonly calendar?: CalendarStart;
   readonly trade?: TradeSettings;
+  readonly surrenderDialog?: DialogId;
+  readonly sparedDialog?: DialogId;
   readonly dialogs?: Readonly<Partial<Record<DialogId, DialogTemplate>>>;
   readonly tiles: readonly TileTemplate[];
   readonly creatures: Readonly<Partial<Record<TemplateId, CreatureTemplate>>>;
@@ -218,6 +281,9 @@ export interface ContentRegistry {
   readonly objects?: Readonly<Partial<Record<ObjectId, ObjectTemplate>>>;
   readonly bodies?: Readonly<Partial<Record<BodyId, readonly BodyZone[]>>>;
   readonly recovery?: RecoveryRules;
+  readonly needs?: NeedsRules;
+  readonly lighting?: LightingRules;
+  readonly noise?: NoiseRules;
   readonly duels?: readonly {
     readonly weapon?: ItemTemplateId;
     readonly attacker: TemplateId;

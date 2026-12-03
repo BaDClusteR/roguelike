@@ -1,7 +1,115 @@
 import type { ContentRegistry } from "../sim/templates";
-import { ACTION_COST } from "../sim/core/time";
+import { ACTION_COST, TICKS_PER_SECOND } from "../sim/core/time";
+import { cannedFoodSatiety } from "./needs";
+import { fixtures } from "./lighting";
 
 export const items = {
+  "item.noisemaker": {
+    id: "item.noisemaker",
+    kind: "misc",
+    stackable: true,
+    weight: 95,
+    value: 2,
+    nameKey: "item.noisemaker.name",
+    descriptionKey: "item.noisemaker.description",
+    glyph: { ch: "○", fg: "metal" },
+    throwable: { range: 12, effect: { kind: "noise", loudness: 24 } },
+  },
+  "item.flashlight": {
+    id: "item.flashlight",
+    kind: "misc",
+    stackable: false,
+    weight: 360,
+    value: 14,
+    nameKey: "item.flashlight.name",
+    descriptionKey: "item.flashlight.description",
+    glyph: { ch: "~", fg: "tech" },
+    light: fixtures.flashlight,
+  },
+  "item.smokeGrenade": {
+    id: "item.smokeGrenade",
+    kind: "misc",
+    stackable: true,
+    weight: 350,
+    nameKey: "item.smokeGrenade.name",
+    descriptionKey: "item.smokeGrenade.description",
+    glyph: { ch: "o", fg: "item" },
+    throwable: {
+      range: 12,
+      effect: {
+        kind: "smoke",
+        radius: 6,
+        growth: TICKS_PER_SECOND,
+        duration: 150 * TICKS_PER_SECOND,
+      },
+    },
+  },
+  "item.fragGrenade": {
+    id: "item.fragGrenade",
+    kind: "misc",
+    stackable: true,
+    weight: 420,
+    value: 38,
+    nameKey: "item.fragGrenade.name",
+    descriptionKey: "item.fragGrenade.description",
+    glyph: { ch: "o", fg: "metal" },
+    throwable: { range: 10, effect: { kind: "blast", duration: 4 * TICKS_PER_SECOND } },
+    explosion: {
+      radius: 3,
+      damage: 21,
+      force: 20,
+      edgePercent: 70,
+      terrainDamage: 14,
+      stagger: true,
+    },
+  },
+  "item.flare": {
+    id: "item.flare",
+    kind: "misc",
+    stackable: true,
+    weight: 180,
+    nameKey: "item.flare.name",
+    descriptionKey: "item.flare.description",
+    glyph: { ch: "!", fg: "danger" },
+    throwable: {
+      range: 12,
+      effect: {
+        kind: "flare",
+        radius: 7,
+        steady: 25 * TICKS_PER_SECOND,
+        duration: 35 * TICKS_PER_SECOND,
+        frightensFor: 10 * TICKS_PER_SECOND,
+        spent: "item.spentFlare",
+      },
+    },
+  },
+  "item.spentFlare": {
+    id: "item.spentFlare",
+    kind: "misc",
+    stackable: true,
+    weight: 80,
+    nameKey: "item.spentFlare.name",
+    descriptionKey: "item.spentFlare.description",
+    glyph: { ch: ";", fg: "metal" },
+  },
+  "item.metalScrap": {
+    id: "item.metalScrap",
+    kind: "misc",
+    stackable: true,
+    weight: 35,
+    nameKey: "item.metalScrap.name",
+    descriptionKey: "item.metalScrap.description",
+    glyph: { ch: ";", fg: "metal" },
+  },
+  "item.warpedMetal": {
+    id: "item.warpedMetal",
+    kind: "misc",
+    stackable: true,
+    weight: 80,
+    nameKey: "item.warpedMetal.name",
+    descriptionKey: "item.warpedMetal.description",
+    glyph: { ch: "%", fg: "metal" },
+  },
   "item.parcel": {
     id: "item.parcel",
     kind: "misc",
@@ -33,6 +141,7 @@ export const items = {
       dice: [1, 10],
       hitBonus: 8,
       verbKey: "verb.stab",
+      loudness: 4,
       drawsBlood: true,
       attackCost: 80,
       aimCost: 70,
@@ -80,7 +189,7 @@ export const items = {
     nameKey: "item.cannedFood.name",
     descriptionKey: "item.cannedFood.description",
     glyph: { ch: "%", fg: "item" },
-    use: { time: 100, effects: [{ type: "heal", amount: 2 }] },
+    use: { time: 100, satiety: cannedFoodSatiety, effects: [{ type: "heal", amount: 2 }] },
   },
   "item.medkit": {
     id: "item.medkit",
@@ -157,6 +266,7 @@ export const items = {
     descriptionKey: "item.shell.description",
     glyph: { ch: "=", fg: "item" },
     bloodSpread: 3,
+    loudness: 6,
   },
   "item.pistol": {
     id: "item.pistol",
@@ -169,6 +279,7 @@ export const items = {
     glyph: { ch: ")", fg: "item" },
     weapon: {
       ammo: "item.ammo",
+      loudness: 22,
       capacity: 6,
       range: 8,
       effectiveRange: 4,
@@ -193,6 +304,7 @@ export const items = {
     glyph: { ch: ")", fg: "metal" },
     weapon: {
       ammo: "item.shell",
+      loudness: 37,
       capacity: 2,
       range: 5,
       effectiveRange: 2,
@@ -239,6 +351,7 @@ export const items = {
     glyph: { ch: ")", fg: "metal" },
     weapon: {
       ammo: "item.rocket",
+      loudness: 29,
       capacity: 1,
       range: 10,
       effectiveRange: 7,

@@ -1,3 +1,4 @@
+import { companionsOf } from "../../sim/rules/party";
 import type { Translator } from "../../i18n";
 import type { FactionId } from "../../sim/core/ids";
 import { TICKS_PER_SECOND } from "../../sim/core/time";
@@ -5,6 +6,7 @@ import type { CommandResult, Game } from "../../sim/game";
 import { carryingCapacity, combatSummary, hasPerk, maximumHealth } from "../../sim/rules/combat";
 import { inventoryWeight, slotItem } from "../../sim/rules/items";
 import { progressionSummary } from "../../sim/rules/progression";
+import { needGauges, needPercent, needStage } from "../../sim/rules/needs";
 import { psiMaximum } from "../../sim/rules/psi";
 import { attitude } from "../../sim/rules/relations";
 import { bodyZones, sightRadius, woundsOf } from "../../sim/rules/wounds";
@@ -165,6 +167,29 @@ export function createCharacterScreen({
       );
       if (template?.occupationKey) {
         field(left, 3, "ui.character.occupation", text.t(template.occupationKey), 12);
+      }
+      const needs = actor.needs;
+      const needsRules = content.needs;
+      if (needs && needsRules) {
+        needGauges.forEach((gauge, index) => {
+          const y = 4 + index;
+          const stage = needStage(needsRules, needs, gauge);
+          const penalty = stage && content.effects?.[stage.effect];
+          const tone = !penalty
+            ? "ok"
+            : (penalty.healthRecovery ?? penalty.psiRecovery ?? 100) <= 45
+              ? "danger"
+              : "warn";
+          heading(left, y, `ui.needs.${gauge}`);
+          drawBar(term, left + 12, y, 10, needs[gauge], needsRules[gauge].maximum, tone);
+          print(
+            term,
+            left + 24,
+            y,
+            text.t("ui.character.percent", { value: needPercent(needsRules, needs, gauge) }),
+            tone,
+          );
+        });
       }
       field(
         right,
@@ -332,7 +357,9 @@ export function createCharacterScreen({
             left,
             18,
             "ui.character.sight",
-            text.t("ui.character.number", { value: sightRadius(content, actor) }),
+            text.t("ui.character.number", {
+              value: sightRadius(content, actor),
+            }),
           );
         }
         field(
@@ -343,6 +370,26 @@ export function createCharacterScreen({
             weight: inventoryWeight(content, actor) / 1000,
             capacity: carryingCapacity(content, actor) / 1000,
           }),
+        );
+      }
+      const companions = companionsOf(game.state.location, actor.id);
+      if (companions.length) {
+        const members = companions.map((companion) =>
+          text.t("ui.party.health", {
+            name:
+              creatureTemplate(content, companion.templateId)?.nameKey ?? "creature.unknown.name",
+            health: companion.health?.hp ?? 0,
+            maximum: maximumHealth(content, companion) ?? 0,
+          }),
+        );
+        print(
+          term,
+          right,
+          5,
+          text.t("ui.party.line", { members: members.join(" · ") }),
+          "ok",
+          undefined,
+          end - right + 1,
         );
       }
       heading(right, 7, "ui.character.condition");
@@ -405,11 +452,13 @@ export function createCharacterScreen({
       for (const { effectId, expiresAt, stacks } of actor.effects ?? []) {
         const active = content.effects?.[effectId];
         if (active && !active.wound) {
-          const label = text.t(stacks > 1 ? "ui.world.effectStack" : "ui.world.effect", {
-            name: active.nameKey,
-            stacks,
-            seconds: seconds(expiresAt),
-          });
+          const label = active.need
+            ? text.t(active.nameKey)
+            : text.t(stacks > 1 ? "ui.world.effectStack" : "ui.world.effect", {
+                name: active.nameKey,
+                stacks,
+                seconds: seconds(expiresAt),
+              });
           effect(
             label,
             active.kind === "buff" ? "ok" : "warn",

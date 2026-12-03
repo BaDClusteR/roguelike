@@ -16,6 +16,7 @@ export interface ActiveEffect {
 export interface PsiState {
   points: number;
   recovery: number;
+  recoveryFraction?: number;
 }
 
 export function isEffectId(value: unknown): value is EffectId {

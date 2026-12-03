@@ -1,0 +1,40 @@
+{
+  "saveVersion": 11,
+  "name": "deployed smoke and flare",
+  "snapshot": {
+    "core": {
+      "meta": { "worldSeed": "devices" },
+      "time": 100,
+      "rng": [1, 2, 3, 4],
+      "nextId": 4,
+      "playerId": 1,
+      "activeLocationId": "test",
+      "log": []
+    },
+    "locations": [
+      {
+        "id": "test",
+        "width": 3,
+        "height": 1,
+        "tiles": { "$array": "u16", "data": "AAAAAAAA" },
+        "explored": { "$array": "u8", "data": "AQEB" },
+        "entities": {
+          "1": {
+            "id": 1,
+            "actor": { "nextActAt": 100 },
+            "position": { "x": 0, "y": 0 },
+            "templateId": "creature.courier"
+          }
+        },
+        "devices": {
+          "2": {
+            "templateId": "item.smokeGrenade",
+            "position": { "x": 1, "y": 0 },
+            "startedAt": 0
+          },
+          "3": { "templateId": "item.flare", "position": { "x": 2, "y": 0 }, "startedAt": 100 }
+        }
+      }
+    ]
+  }
+}

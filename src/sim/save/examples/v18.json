@@ -1,0 +1,34 @@
+{
+  "saveVersion": 18,
+  "name": "wall blood",
+  "snapshot": {
+    "core": {
+      "meta": { "worldSeed": "wall-blood-fixture" },
+      "time": 0,
+      "rng": [1, 2, 3, 4],
+      "nextId": 2,
+      "playerId": 1,
+      "activeLocationId": "test",
+      "log": []
+    },
+    "locations": [
+      {
+        "id": "test",
+        "width": 4,
+        "height": 1,
+        "tiles": { "$array": "u16", "data": "AAABAAAAAAA=" },
+        "explored": { "$array": "u8", "data": "AQEBAQ==" },
+        "blood": { "1": { "faces": { "west": { "color": "blood.red", "amount": 4 } } } },
+        "entities": {
+          "1": {
+            "id": 1,
+            "actor": { "nextActAt": 0 },
+            "position": { "x": 0, "y": 0 },
+            "templateId": "creature.courier",
+            "needs": { "satiety": 241920000, "rest": 34560000 }
+          }
+        }
+      }
+    ]
+  }
+}

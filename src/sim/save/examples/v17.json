@@ -1,0 +1,39 @@
+{
+  "saveVersion": 17,
+  "name": "equipped light",
+  "snapshot": {
+    "core": {
+      "meta": { "worldSeed": "light-fixture" },
+      "time": 0,
+      "rng": [1, 2, 3, 4],
+      "nextId": 3,
+      "playerId": 1,
+      "activeLocationId": "test",
+      "log": []
+    },
+    "locations": [
+      {
+        "id": "test",
+        "lighting": "dark",
+        "width": 4,
+        "height": 1,
+        "tiles": { "$array": "u16", "data": "AAAAAAAAAAA=" },
+        "rememberedTiles": { "$array": "u16", "data": "AAAAAAAAAAA=" },
+        "explored": { "$array": "u8", "data": "AQEBAQ==" },
+        "entities": {
+          "1": {
+            "id": 1,
+            "actor": { "nextActAt": 0 },
+            "position": { "x": 0, "y": 0 },
+            "templateId": "creature.courier",
+            "needs": { "satiety": 241920000, "rest": 34560000 },
+            "inventory": {
+              "items": [{ "id": 2, "templateId": "item.flashlight", "count": 1, "lit": true }]
+            },
+            "equipment": { "light": 2 }
+          }
+        }
+      }
+    ]
+  }
+}

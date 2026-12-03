@@ -4,8 +4,14 @@ import type { GeneratorParams, LocationDefinition, LocationExit } from "../sim/w
 import { depot, doorTiles } from "./depot";
 import { questTags } from "./quests";
 import { basementTags } from "./objects";
+import { terminalFlags } from "./terminals";
+import { labCodeKey, warehouseGateTag } from "./security";
+import { TICKS_PER_SECOND } from "../sim/core/time";
+import { shopHours, travelers, witnessAppointment } from "./calendar";
+import { fixtures, lightTiles } from "./lighting";
 
 const floor = 0;
+const weakWall = 4;
 const wall = 1;
 const rock = 6;
 const depotExit = { x: 3, y: 10 };
@@ -23,6 +29,7 @@ const labDown = { x: 49, y: 27 };
 
 const settlement: LocationMap = {
   id: "location.settlement",
+  lighting: "outdoor",
   width: 34,
   height: 22,
   background: rock,
@@ -32,30 +39,110 @@ const settlement: LocationMap = {
     { x: 17, y: 2, width: 1, height: 18, tile: wall },
   ],
   features: [
+    { x: 7, y: 11, tile: lightTiles.fire },
+    { x: 21, y: 10, tile: lightTiles.lamp },
+    { x: 25, y: 17, tile: lightTiles.lamp },
     { x: 11, y: 5, tile: wall },
     { x: 11, y: 6, tile: wall },
     { x: 11, y: 7, tile: wall },
     { x: 24, y: 14, tile: wall },
     { x: 25, y: 14, tile: wall },
     { x: 26, y: 14, tile: wall },
+    ...[2, 3, 4, 5, 6].map((y) => ({ x: 27, y, tile: wall })),
+    ...[28, 30, 31].map((x) => ({ x, y: 6, tile: wall })),
+    ...[8, 9, 10, 11, 12, 13].flatMap((y) => [19, 24].map((x) => ({ x, y, tile: wall }))),
+    ...[20, 21, 22, 23].map((x) => ({ x, y: 8, tile: wall })),
+    ...[20, 21, 23].map((x) => ({ x, y: 13, tile: wall })),
   ],
   doors: [
     { position: { x: 17, y: 10 }, ...doorTiles, open: false },
     { position: { x: 11, y: 6 }, ...doorTiles, open: false, locked: true },
+    { position: { x: 29, y: 6 }, ...doorTiles, open: false, locked: true, tag: warehouseGateTag },
+    {
+      position: { x: 22, y: 13 },
+      ...doorTiles,
+      open: false,
+      locked: true,
+      tag: "settlement.shop",
+      hours: shopHours,
+    },
   ],
   actors: [
-    { id: 1, position: { x: 8, y: 5 }, templateId: "creature.settler" },
-    { id: 2, position: { x: 26, y: 16 }, templateId: "creature.merchant" },
+    {
+      id: 1,
+      position: { x: 8, y: 5 },
+      templateId: "creature.settler",
+      schedule: "schedule.settler",
+      lightSource: fixtures.carried,
+    },
+    {
+      id: 2,
+      position: { x: 26, y: 16 },
+      templateId: "creature.merchant",
+      schedule: "schedule.merchant",
+    },
     { id: 3, position: { x: 12, y: 15 }, templateId: "creature.medic" },
+    {
+      id: 4,
+      position: { x: 26, y: 15 },
+      templateId: "creature.settlementGuard",
+      schedule: "schedule.guard",
+    },
+    { id: 5, position: { x: 27, y: 17 }, templateId: "creature.settlementGuard" },
+    { id: 6, position: { x: 27, y: 12 }, templateId: "creature.witness", tag: travelers.witness },
+    {
+      id: 7,
+      position: { x: 29, y: 13 },
+      templateId: "creature.lodger",
+      tag: travelers.lodger,
+      schedule: "schedule.lodger",
+    },
+    {
+      id: 8,
+      position: { x: 6, y: 10 },
+      templateId: "creature.companionFighter",
+      tag: "settlement.vera",
+    },
+    {
+      id: 9,
+      position: { x: 8, y: 10 },
+      templateId: "creature.companionTechnician",
+      tag: "settlement.ilya",
+    },
   ],
   floorItems: [
     { position: { x: 8, y: 8 }, templateId: "item.cannedFood", count: 2 },
+    { position: { x: 6, y: 3 }, templateId: "item.noisemaker", count: 2 },
     { position: { x: 22, y: 15 }, templateId: "item.token", count: 50 },
+    { position: { x: 30, y: 3 }, templateId: "item.medkit", count: 1 },
+  ],
+  terminals: [
+    { position: { x: 13, y: 17 }, templateId: "terminal.settlement" },
+    { position: { x: 29, y: 8 }, templateId: "terminal.warehouse" },
+  ],
+  objects: [{ position: { x: 7, y: 14 }, templateId: "object.bed" }],
+  zones: {
+    shopCounter: { x: 22, y: 10, width: 1, height: 1 },
+    merchantHome: { x: 26, y: 16, width: 1, height: 1 },
+    shopWatch: { x: 23, y: 14, width: 1, height: 1 },
+    nightWatch: { x: 26, y: 15, width: 1, height: 1 },
+    settlerSquare: { x: 7, y: 7, width: 3, height: 2 },
+    settlerHome: { x: 8, y: 5, width: 1, height: 1 },
+    lodgerWork: { x: 29, y: 13, width: 1, height: 1 },
+  },
+  triggers: [
+    {
+      id: "settlement.scheduleWitness",
+      on: { type: "locationEntered", location: "location.settlement" },
+      once: true,
+      do: [witnessAppointment],
+    },
   ],
 };
 
 const wastes: LocationMap = {
   id: "location.wastes",
+  lighting: "outdoor",
   width: 49,
   height: 25,
   background: rock,
@@ -66,6 +153,7 @@ const wastes: LocationMap = {
     { x: 36, y: 8, width: 4, height: 6, tile: rock },
   ],
   features: [
+    { x: 8, y: 16, tile: lightTiles.fire },
     { x: 9, y: 8, tile: 2 },
     { x: 10, y: 9, tile: 2 },
     { x: 15, y: 17, tile: 2 },
@@ -75,8 +163,14 @@ const wastes: LocationMap = {
     { id: 1, position: { x: 25, y: 13 }, templateId: "creature.cat" },
     { id: 2, position: { x: 8, y: 18 }, templateId: "creature.scrapBuyer" },
     { id: 3, position: { x: 7, y: 14 }, templateId: "creature.contact", tag: questTags.contact },
+    { id: 4, position: { x: 9, y: 17 }, templateId: "creature.scrapGuard" },
+    { id: 5, position: { x: 7, y: 19 }, templateId: "creature.scrapGuard" },
   ],
   floorItems: [{ position: { x: 16, y: 10 }, templateId: "item.medkit", count: 1 }],
+  zones: {
+    witnessCache: { x: 12, y: 13, width: 1, height: 1 },
+    lodgerShelter: { x: 4, y: 16, width: 1, height: 1 },
+  },
   triggers: [
     {
       id: "wastes.contactLost",
@@ -97,8 +191,11 @@ const basement: LocationMap = {
     { x: 1, y: 2, width: 23, height: 7, tile: floor },
     { x: 7, y: 2, width: 1, height: 7, tile: wall },
     { x: 14, y: 2, width: 1, height: 7, tile: wall },
+    { x: 18, y: 2, width: 1, height: 3, tile: wall },
+    { x: 21, y: 2, width: 1, height: 3, tile: wall },
+    { x: 18, y: 4, width: 4, height: 1, tile: wall },
   ],
-  features: [],
+  features: [{ x: 20, y: 4, tile: weakWall }],
   doors: [
     {
       position: { x: 7, y: 5 },
@@ -109,9 +206,28 @@ const basement: LocationMap = {
       interaction: "object.labKeyDoor",
     },
     { position: { x: 14, y: 5 }, ...doorTiles, open: false, locked: true, tag: basementTags.gates },
+    {
+      position: { x: 7, y: 3 },
+      ...doorTiles,
+      open: false,
+      locked: true,
+      tag: "lab.serviceDoor",
+      codeLock: {
+        codeKey: labCodeKey,
+        length: 4,
+        lockout: { failures: 3, ticks: 15 * TICKS_PER_SECOND },
+        onError: [{ type: "message", textKey: "terminal.lab.keypad.error" }],
+      },
+    },
   ],
   actors: [
-    { id: 1, position: { x: 5, y: 5 }, templateId: "creature.labGuard", tag: basementTags.guard },
+    {
+      id: 1,
+      position: { x: 5, y: 5 },
+      templateId: "creature.labGuard",
+      tag: basementTags.guard,
+      activity: "guard",
+    },
     {
       id: 2,
       position: { x: 11, y: 7 },
@@ -122,7 +238,16 @@ const basement: LocationMap = {
   objects: [
     { position: { x: 10, y: 4 }, templateId: "object.labLever" },
     { position: { x: 22, y: 4 }, templateId: "object.labChest" },
+    { position: { x: 11, y: 3 }, templateId: "object.explosiveBarrel" },
+    { position: { x: 12, y: 3 }, templateId: "object.explosiveBarrel" },
+    { position: { x: 13, y: 3 }, templateId: "object.explosiveBarrel" },
   ],
+  floorItems: [
+    { position: { x: 5, y: 6 }, templateId: "item.fragGrenade", count: 2 },
+    { position: { x: 19, y: 2 }, templateId: "item.token", count: 85 },
+    { position: { x: 20, y: 2 }, templateId: "item.medkit", count: 2 },
+  ],
+  terminals: [{ position: { x: 4, y: 7 }, templateId: "terminal.lab" }],
   zones: {
     ambush: { x: 17, y: 2, width: 1, height: 7 },
     reinforcements: { x: 21, y: 6, width: 3, height: 3 },
@@ -143,6 +268,7 @@ const basement: LocationMap = {
     {
       id: "basement.ambush",
       on: { type: "enterZone", zone: "ambush", playerOnly: true },
+      if: { type: "not", of: { type: "flag", key: terminalFlags.securityOffline, equals: true } },
       once: true,
       do: [
         { type: "message", textKey: "script.basement.ambush", important: true },
@@ -172,6 +298,7 @@ function authored(
     id: map.id,
     nameKey: `${map.id}.name`,
     kind,
+    ...(map.lighting ? { lighting: map.lighting } : {}),
     entry,
     source: { kind: "map", map },
     exits,
@@ -184,7 +311,15 @@ function dungeon(
   source: GeneratorParams,
   exits: readonly LocationExit[],
 ): LocationDefinition {
-  return { id, nameKey: `${id}.name`, kind: "dungeon", entry, source, exits };
+  return {
+    id,
+    nameKey: `${id}.name`,
+    kind: "dungeon",
+    lighting: source.kind === "caves" ? "dark" : "lit",
+    entry,
+    source,
+    exits,
+  };
 }
 
 export const basementExit = exit("down", wastesBasement, basement.id, basementUp);
@@ -193,7 +328,15 @@ export const basementLocation = authored(basement, "dungeon", basementUp, [
 ]);
 
 const caves = { kind: "caves", width: 52, height: 34, floor, wall: rock } as const;
-const lab = { kind: "rooms", width: 55, height: 33, floor, wall, door: doorTiles } as const;
+const lab = {
+  kind: "rooms",
+  width: 55,
+  height: 33,
+  floor,
+  wall,
+  bedrock: rock,
+  door: doorTiles,
+} as const;
 
 export const depotWorld = [
   authored(depot, "settlement", depot.player.position, [
@@ -215,7 +358,7 @@ export const depotWorld = [
     caveUp,
     {
       ...caves,
-      population: [{ templateId: "creature.rat", count: 2 }],
+      population: [{ templateId: "creature.rat", count: 3, activity: "wander", cluster: true }],
     },
     [exit("up", caveUp, wastes.id, wastesCave), exit("down", caveDown, "location.cave.2", caveUp)],
   ),
@@ -225,7 +368,7 @@ export const depotWorld = [
     {
       ...caves,
       population: [
-        { templateId: "creature.rat", count: 3 },
+        { templateId: "creature.rat", count: 3, activity: "wander", cluster: true },
         { templateId: "creature.cat", count: 1 },
       ],
     },
@@ -239,7 +382,10 @@ export const depotWorld = [
     caveUp,
     {
       ...caves,
-      population: [{ templateId: "creature.mutant", count: 2 }],
+      population: [
+        { templateId: "creature.mutant", count: 1, activity: "sleep" },
+        { templateId: "creature.mutant", count: 1, activity: "eat" },
+      ],
     },
     [exit("up", caveUp, "location.cave.2", caveDown)],
   ),
@@ -248,7 +394,11 @@ export const depotWorld = [
     labUp,
     {
       ...lab,
-      population: [{ templateId: "creature.bandit", count: 2 }],
+      population: [
+        { templateId: "creature.bandit", count: 1, activity: "guard" },
+        { templateId: "creature.banditShooter", count: 1, activity: "guard" },
+        { templateId: "creature.grenadier", count: 1 },
+      ],
     },
     [exit("up", labUp, wastes.id, wastesLab), exit("down", labDown, "location.lab.2", labUp)],
   ),

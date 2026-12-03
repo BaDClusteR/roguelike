@@ -7,6 +7,28 @@ export const basementTags = {
 } as const;
 
 export const objects = {
+  "object.explosiveBarrel": {
+    nameKey: "object.explosiveBarrel.name",
+    glyph: { ch: "O", fg: "warn" },
+    explosive: {
+      hp: 6,
+      blast: {
+        radius: 3,
+        damage: 19,
+        force: 21,
+        edgePercent: 72,
+        terrainDamage: 16,
+        stagger: true,
+      },
+    },
+    do: [],
+  },
+  "object.bed": {
+    nameKey: "object.bed.name",
+    glyph: { ch: "≡", fg: "item" },
+    bed: true,
+    do: [],
+  },
   "object.labKeyDoor": {
     nameKey: "object.labKeyDoor.name",
     deniedKey: "script.basement.keyRequired",

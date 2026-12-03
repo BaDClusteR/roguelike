@@ -1,11 +1,15 @@
 import type { Translator } from "../../i18n";
 import type { Game } from "../../sim/game";
+import type { TemplateId } from "../../sim/core/ids";
+import { habitFlag } from "../../sim/rules/habits";
 import type { QuestId } from "../../sim/quests/types";
+import { creatureTemplate } from "../../sim/templates";
 import type { ContentRegistry } from "../../sim/templates";
-import { formatGameDate } from "../game-time";
+import { gameDateLabel } from "../game-time";
 import type { ColorId, Terminal } from "../terminal";
 import type { Rect } from "../widgets/box";
 import { contains, highlightRow, titledFrame } from "../widgets/box";
+import { drawScrollbar } from "../widgets/scrollbar";
 import { print, printRight, wrapText } from "../widgets/text";
 import type { Screen, ScreenStack } from "./screen-stack";
 
@@ -16,6 +20,7 @@ export function createJournalScreen(
   text: Translator,
 ): Screen {
   let all = false;
+  let habits = false;
   let selected: QuestId | undefined;
   let first = 0;
   let offset = 0;
@@ -23,7 +28,9 @@ export function createJournalScreen(
   let lastOffset = 0;
   let list: Rect | undefined;
   let filter: Rect | undefined;
+  let tab: Rect | undefined;
   let close: Rect | undefined;
+  let scrollClick: ReturnType<typeof drawScrollbar>;
 
   function quests() {
     return (Object.keys(game.state.core.quests ?? {}) as QuestId[])
@@ -55,7 +62,42 @@ export function createJournalScreen(
     offset = Math.max(0, Math.min(lastOffset, offset + delta));
   }
 
+  function habitNotes(width: number): { line: string; tone: ColorId }[] {
+    const { flags, knownZones } = game.state.core;
+    const ids = new Set([
+      ...Object.keys(content.habits ?? {}),
+      ...Object.keys(knownZones ?? {}),
+    ] as TemplateId[]);
+    const lines: { line: string; tone: ColorId }[] = [];
+    for (const id of ids) {
+      const template = creatureTemplate(content, id);
+      if (!template?.nameKey) {
+        continue;
+      }
+      const notes = Object.entries(content.habits?.[id] ?? {}).flatMap(([behavior, key]) =>
+        flags?.[habitFlag(id, behavior)] ? [text.t(key)] : [],
+      );
+      for (const zone of knownZones?.[id] ?? []) {
+        const body = template.body && content.bodies?.[template.body];
+        const section = body?.find(({ id }) => id === zone);
+        if (section?.weakness === "weak") {
+          notes.push(text.t("ui.journal.weakPoint", { zone: section.nameKey }));
+        }
+      }
+      if (notes.length) {
+        lines.push({ line: text.t(template.nameKey), tone: "warn" });
+        for (const note of notes) {
+          lines.push(...wrapText(note, width).map((line) => ({ line, tone: "text" as const })));
+        }
+        lines.push({ line: "", tone: "text" });
+      }
+    }
+    lines.pop();
+    return lines.length ? lines : [{ line: text.t("ui.journal.empty"), tone: "dim" }];
+  }
+
   return {
+    acceptsTab: true,
     onEnter() {
       select(0);
     },
@@ -63,12 +105,29 @@ export function createJournalScreen(
       const items = quests();
       const current = items.findIndex(({ id }) => id === selected);
       const cell = action.type === "pointer" && action.kind === "click" ? action.cell : undefined;
+      const scrollDelta =
+        action.type === "pointer" && action.kind === "move" && action.dragFrom
+          ? scrollClick?.(action.cell, action.dragFrom)
+          : cell && scrollClick?.(cell);
       if (
         action.type === "cancel" ||
         action.type === "openJournal" ||
         (cell && close && contains(close, cell))
       ) {
         stack.pop();
+      } else if (action.type === "switchPanel" || (cell && tab && contains(tab, cell))) {
+        habits = !habits;
+        offset = 0;
+      } else if (habits) {
+        if (scrollDelta !== undefined) {
+          scroll(scrollDelta);
+        } else if (action.type === "move") {
+          scroll(action.direction === "north" || action.direction === "west" ? -1 : 1);
+        } else if (action.type === "scrollText") {
+          scroll(action.delta * availableRows);
+        } else if (action.type === "pointer" && action.kind === "wheel") {
+          scroll(action.delta);
+        }
       } else if (action.type === "cycleTarget" || (cell && filter && contains(filter, cell))) {
         all = !all;
         select(quests().findIndex(({ id }) => id === selected));
@@ -80,6 +139,8 @@ export function createJournalScreen(
         }
       } else if (action.type === "scrollText") {
         scroll(action.delta * availableRows);
+      } else if (scrollDelta !== undefined) {
+        scroll(scrollDelta);
       } else if (cell && list && contains(list, cell) && items[first + cell.y - list.y]) {
         select(first + cell.y - list.y);
       } else if (action.type === "pointer" && action.kind === "wheel") {
@@ -91,8 +152,9 @@ export function createJournalScreen(
       }
     },
     render(term: Terminal) {
+      scrollClick = undefined;
       if (term.cols < 30 || term.rows < 8) {
-        list = filter = close = undefined;
+        list = filter = tab = close = undefined;
         return;
       }
       const items = quests();
@@ -107,8 +169,45 @@ export function createJournalScreen(
       titledFrame(
         term,
         { x: 0, y: 0, width: term.cols, height: term.rows },
-        text.t("ui.journal.title"),
+        text.t(habits ? "ui.journal.habits" : "ui.journal.title"),
       );
+      const tabLabel = text.t(habits ? "ui.journal.showQuests" : "ui.journal.showHabits");
+      tab = {
+        x: term.cols - gutter - [...tabLabel].length,
+        y: footer - 1,
+        width: [...tabLabel].length,
+        height: 1,
+      };
+      print(term, tab.x, tab.y, tabLabel, "text");
+      if (habits) {
+        const page = term.cols - 2 * gutter;
+        availableRows -= 1;
+        const notes = habitNotes(page - 1);
+        lastOffset = Math.max(0, notes.length - availableRows);
+        scroll(0);
+        notes.slice(offset, offset + availableRows).forEach(({ line, tone }, index) => {
+          print(term, gutter, 2 + index, line, tone);
+        });
+        scrollClick = drawScrollbar(
+          term,
+          { x: term.cols - gutter - 1, y: 2 },
+          availableRows,
+          notes.length,
+          offset,
+          "text",
+          "faint",
+          "background",
+        );
+        const end = text.t("ui.journal.close");
+        close = {
+          x: term.cols - gutter - [...end].length,
+          y: footer,
+          width: [...end].length,
+          height: 1,
+        };
+        print(term, close.x, close.y, end, "text");
+        return;
+      }
       print(
         term,
         gutter,
@@ -145,30 +244,49 @@ export function createJournalScreen(
           gutter + 2,
           y,
           `${marker} ${text.t(template.nameKey)}`,
-          unread ? "warn" : active ? "text" : "dim",
+          quest.status === "failed" ? "danger" : unread ? "warn" : active ? "text" : "dim",
           active ? "selection" : undefined,
           list!.width - 2,
         );
+        if (quest.status !== "active") {
+          term.strike(
+            gutter + 5,
+            y,
+            Math.min(list!.width - 5, [...text.t(template.nameKey)].length),
+          );
+        }
       });
       if (chosen) {
         const status = chosen.quest.status;
         const statusColor = status === "failed" ? "warn" : "dim";
         print(term, x, 1, text.t(`ui.journal.status.${status}`), statusColor, undefined, width);
-        const lines = chosen.quest.entries.flatMap(({ textKey, at }) => {
-          const date = formatGameDate(at, content.calendar);
+        const lines = chosen.quest.entries.flatMap(({ textKey, at }, index) => {
+          const date = gameDateLabel(text, at, content.calendar, true);
+          const tone: ColorId = index === chosen.quest.entries.length - 1 ? "text" : "dim";
           return [
-            { line: text.t("ui.journal.date", date), tone: "dim" as ColorId },
-            ...wrapText(text.t(textKey), width).map((line) => ({ line, tone: "text" as ColorId })),
+            { line: date, tone: "dim" as ColorId },
+            ...wrapText(text.t(textKey), width - 1).map((line) => ({ line, tone })),
             { line: "", tone: "dim" as ColorId },
           ];
         });
-        lastOffset = Math.max(0, lines.length - 1 - availableRows);
+        lines.pop();
+        lastOffset = Math.max(0, lines.length - availableRows);
         scroll(0);
         lines.slice(offset, offset + availableRows).forEach(({ line, tone }, row) => {
-          print(term, x, 3 + row, line, tone, undefined, width);
+          print(term, x, 3 + row, line, tone, undefined, width - 1);
         });
+        scrollClick = drawScrollbar(
+          term,
+          { x: x + width - 1, y: 3 },
+          availableRows,
+          lines.length,
+          offset,
+          "text",
+          "faint",
+          "background",
+        );
         if (lastOffset > 0) {
-          printRight(term, term.cols - gutter - 1, footer - 1, "PgUp / PgDn", "dim");
+          printRight(term, split - 1, footer - 1, "PgUp / PgDn", "dim");
         }
       }
       const toggle = text.t(all ? "ui.journal.showActive" : "ui.journal.showAll");

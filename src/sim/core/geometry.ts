@@ -22,6 +22,8 @@ const offsets = {
 
 export type Direction = keyof typeof offsets;
 export const DIRECTIONS: readonly Direction[] = Object.keys(offsets) as Direction[];
+export const CELL_FACES = ["north", "east", "south", "west"] as const;
+export type CellFace = (typeof CELL_FACES)[number];
 
 export function step(point: Point, direction: Direction): Point {
   const offset = offsets[direction];
@@ -57,4 +59,18 @@ export function bresenhamLine(from: Point, to: Point): Point[] {
     line.push({ x, y });
   }
   return ordered ? line : line.reverse();
+}
+
+// A diagonal ray touches the two faces next to its last step.
+export function cellFaceMask(cell: Point, origin: Point): number {
+  const previous = bresenhamLine(origin, cell).at(-2);
+  if (!previous) {
+    return (1 << CELL_FACES.length) - 1;
+  }
+  return (
+    (previous.y < cell.y ? 1 : 0) |
+    (previous.x > cell.x ? 2 : 0) |
+    (previous.y > cell.y ? 4 : 0) |
+    (previous.x < cell.x ? 8 : 0)
+  );
 }

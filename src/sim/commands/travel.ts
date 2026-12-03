@@ -1,44 +1,18 @@
 import type { Point } from "../core/geometry";
-import { cellIndex, neighbors } from "../core/grid";
-import type { EntityId } from "../core/ids";
 import { actionCost } from "../core/time";
 import type { GameEvent } from "../events/event";
 import { effectiveStats } from "../rules/combat";
-import { exitAt, tileAt } from "../rules/terrain";
+import { exitAt } from "../rules/terrain";
 import { SpatialIndex } from "../state/spatial-index";
-import type { Actor, GameView, LocationState } from "../state/state";
+import type { Actor, GameView } from "../state/state";
 import type { ContentRegistry } from "../templates";
 import { catchUp } from "../world/catch-up";
 import { prepareLocation } from "../world/generate-location";
 import type { LocationStore } from "../world/location-store";
+import { findLanding } from "../world/npc-travel";
+import { companionsOf } from "../rules/party";
+import { cellIndex } from "../core/grid";
 import type { DevWorldCommand, RejectedCommand, TravelCommand } from "./command";
-
-function landing(
-  content: ContentRegistry,
-  location: LocationState,
-  spatial: SpatialIndex,
-  point: Point,
-  player: EntityId,
-): Point | undefined {
-  if (!tileAt(content, location, point)?.passable) {
-    return;
-  }
-  const frontier = [point];
-  const visited = new Set([cellIndex(point, location.width)]);
-  for (const cell of frontier) {
-    const occupant = spatial.actorAt(cell);
-    if (occupant === undefined || occupant === player) {
-      return cell;
-    }
-    for (const neighbor of neighbors(location, cell)) {
-      const index = cellIndex(neighbor, location.width);
-      if (!visited.has(index) && tileAt(content, location, neighbor)?.passable) {
-        visited.add(index);
-        frontier.push(neighbor);
-      }
-    }
-  }
-}
 
 export function travel(
   state: GameView,
@@ -76,30 +50,64 @@ export function travel(
   const generated = existing
     ? undefined
     : generate(() =>
-        prepareLocation(definition, content, core.meta.worldSeed, revision, core.nextId),
+        prepareLocation(
+          definition,
+          content,
+          core.meta.worldSeed,
+          revision,
+          core.nextId,
+          core.world?.npcs,
+        ),
       );
-  const destination = existing ?? generated?.location;
+  const party = companionsOf(previous, actor.id).map(({ id }) => previous.entities[id] as Actor);
+  const destination =
+    existing && existing !== previous && party.length
+      ? structuredClone(existing)
+      : (existing ?? generated?.location);
   if (!destination) {
     return { ok: false, reason: "command.noArrival" };
   }
-  const spatial = new SpatialIndex(destination);
-  const arrival = landing(
+  let spatial = new SpatialIndex(destination);
+  const arrival = findLanding(
     content,
     destination,
-    spatial,
     exit?.arrival ?? definition.entry,
-    actor.id,
+    (point: Point) => {
+      const occupant = spatial.actorAt(point);
+      return occupant === undefined || occupant === actor.id;
+    },
   );
   if (!arrival) {
     return { ok: false, reason: "command.noArrival" };
   }
   if (destination !== previous) {
-    catchUp(destination, content, core.time);
+    catchUp(destination, content, core.time, arrival);
+    spatial = new SpatialIndex(destination);
+  }
+  const reserved = new Set([cellIndex(arrival, destination.width)]);
+  const partyArrivals: { member: Actor; position: Point }[] = [];
+  for (const member of party) {
+    const position = findLanding(content, destination, arrival, (point) => {
+      const occupant = spatial.actorAt(point);
+      return (
+        !reserved.has(cellIndex(point, destination.width)) &&
+        (occupant === undefined ||
+          (destination === previous &&
+            (occupant === actor.id || party.some(({ id }) => id === occupant))))
+      );
+    });
+    if (!position) {
+      return { ok: false, reason: "command.partyNoArrival" };
+    }
+    reserved.add(cellIndex(position, destination.width));
+    partyArrivals.push({ member, position });
   }
   if (generated) {
     core.nextId = generated.nextId;
     definition.generated = true;
     definition.revision = revision;
+    locations.put(destination);
+  } else if (destination !== existing) {
     locations.put(destination);
   }
   previous.lastSimulatedAt = core.time;
@@ -107,6 +115,9 @@ export function travel(
   locations.markDirty(previous.id);
   if (destination === previous && actor.position) {
     spatial.remove(actor.position);
+    for (const { member } of partyArrivals) {
+      spatial.remove(member.position!);
+    }
   }
   actor.position = { ...arrival };
   if (actor.combat) {
@@ -116,6 +127,24 @@ export function travel(
   actor.actor.nextActAt = nextActAt;
   destination.entities[actor.id] = actor;
   spatial.add(actor.id, arrival);
+  for (const { member, position } of partyArrivals) {
+    delete previous.entities[member.id];
+    member.position = { ...position };
+    member.actor.nextActAt = Math.max(nextActAt, member.actor.nextActAt);
+    if (member.brain && destination !== previous) {
+      member.brain.memory = {};
+    }
+    if (member.combat) {
+      delete member.combat.aim;
+      delete member.combat.preparation;
+    }
+    const named = member.tag && core.world?.npcs?.[member.tag];
+    if (named) {
+      named.location = id;
+    }
+    destination.entities[member.id] = member;
+    spatial.add(member.id, position);
+  }
   core.activeLocationId = id;
   state.location = destination;
   locations.markDirty(id);

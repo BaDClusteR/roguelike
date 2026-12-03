@@ -1,24 +1,29 @@
 import type { DialogId } from "../dialog/types";
 import type { QuestEffect, QuestId, QuestStatus } from "../quests/types";
 import type { Point } from "../core/geometry";
-import type { FactionId, TemplateId } from "../core/ids";
+import type { NoiseKind } from "../rules/noise";
+import type { BlastProfile } from "../templates";
+import type { FactionId, LocationId, TemplateId } from "../core/ids";
 import type { EffectId } from "../state/effects";
 import type { ItemTemplateId } from "../state/items";
 import type { Attribute } from "../state/progression";
 import type { ZoneId } from "../state/wounds";
 import type { Glyph } from "../templates";
+import type { Appointment, DayPeriod } from "../world/schedule";
 
 export type FlagValue = boolean | number | string;
 export type ObjectId = `object.${string}`;
 
 export type Condition =
+  | { readonly type: "timeOfDay"; readonly period: DayPeriod }
+  | { readonly type: "npcAt"; readonly npc: string; readonly location: LocationId }
   | { readonly type: "questStage"; readonly quest: QuestId; readonly stage: string }
   | {
       readonly type: "questStatus";
       readonly quest: QuestId;
       readonly status: QuestStatus | "unstarted";
     }
-  | { readonly type: "reputation"; readonly faction: FactionId; readonly atLeast: number }
+  | { readonly type: "reputation"; readonly faction?: FactionId; readonly atLeast: number }
   | { readonly type: "flag"; readonly key: string; readonly equals: FlagValue }
   | { readonly type: "hasItem"; readonly item: ItemTemplateId; readonly count?: number }
   | { readonly type: "stat"; readonly stat: Attribute; readonly atLeast: number }
@@ -26,7 +31,11 @@ export type Condition =
   | { readonly type: "not"; readonly of: Condition };
 
 export type Effect =
+  | { readonly type: "joinParty" | "leaveParty"; readonly tag?: string }
+  | { readonly type: "openTransfer" }
   | QuestEffect
+  | ({ readonly type: "scheduleAppointment"; readonly npc: string } & Appointment)
+  | { readonly type: "searchSurrendered"; readonly found: string; readonly empty: string }
   | { readonly type: "openTrade" }
   | { readonly type: "changeReputation"; readonly faction: FactionId; readonly delta: number }
   | { readonly type: "setFlag"; readonly key: string; readonly value: FlagValue }
@@ -45,6 +54,9 @@ export type Effect =
   | { readonly type: "applyEffect"; readonly effect: EffectId; readonly duration: number }
   | { readonly type: "spawn"; readonly creature: TemplateId; readonly at: string }
   | { readonly type: "message"; readonly textKey: string; readonly important?: true }
+  | { readonly type: "emitNoise"; readonly kind: NoiseKind; readonly loudness?: number }
+  | { readonly type: "toggleLighting" }
+  | { readonly type: "explode"; readonly blast: BlastProfile; readonly position?: Point }
   | { readonly type: "learnWeakness"; readonly creature: TemplateId; readonly zone: ZoneId };
 
 export interface Script {
@@ -76,6 +88,8 @@ export interface ObjectTemplate extends Script {
   readonly glyph?: Glyph;
   readonly deniedKey?: string;
   readonly cost?: number;
+  readonly bed?: true;
+  readonly explosive?: { readonly hp: number; readonly blast: BlastProfile };
 }
 
 export interface ScriptZone extends Point {

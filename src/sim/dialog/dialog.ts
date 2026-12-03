@@ -10,6 +10,15 @@ import { creatureTemplate } from "../templates";
 import type { DialogInteraction } from "./types";
 
 export function talkerFor(content: ContentRegistry, npc: DeepReadonly<Entity>) {
+  if (npc.companion && content.party) {
+    return content.party.dialog;
+  }
+  if (npc.combat?.morale === "surrender" && content.surrenderDialog) {
+    return content.surrenderDialog;
+  }
+  if (npc.combat?.parley?.spared && content.sparedDialog) {
+    return content.sparedDialog;
+  }
   return npc.talker ?? creatureTemplate(content, npc.templateId)?.talker;
 }
 
@@ -27,7 +36,7 @@ export function talkTarget(
     target.id !== actor.id &&
     chebyshevDistance(actor.position, target.position) === 1 &&
     talkerFor(content, target) &&
-    !areHostile(content, actor, target, state.core)
+    !areHostile(content, actor, target, state.core, state.location.entities)
   ) {
     return target;
   }
@@ -38,9 +47,10 @@ export function dialogNode(content: ContentRegistry, interaction: DialogInteract
 }
 
 export function availableChoices(interaction: DialogInteraction, context: ConditionContext) {
+  const speaker = context.state.location.entities[interaction.npcId];
   return (
     dialogNode(context.content, interaction)?.choices.filter((choice) =>
-      evaluateCondition(choice.if, context),
+      evaluateCondition(choice.if, { ...context, speaker }),
     ) ?? []
   );
 }

@@ -4,19 +4,26 @@ import type { GridSize } from "../core/grid";
 import type { EntityId, LocationId, TemplateId } from "../core/ids";
 import type { GameStart } from "../state/create-state";
 import type { ItemStack } from "../state/items";
-import type { Entity, LocationState } from "../state/state";
+import type { Activity, Entity, LocationState } from "../state/state";
 import type { Door } from "./world";
 import type { ObjectId, ScriptZone, Trigger } from "../script/types";
+import type { TerminalId } from "../terminal/types";
+import type { ScheduleId } from "./schedule";
+import type { Lighting, LightSource } from "../rules/light";
 
 interface Spawn {
   readonly id: EntityId;
   readonly templateId: TemplateId;
   readonly position: Point;
   readonly tag?: string;
+  readonly schedule?: ScheduleId;
+  readonly lightSource?: LightSource;
+  readonly activity?: Activity;
 }
 
 export interface LocationMap extends GridSize {
   readonly id: LocationId;
+  readonly lighting?: Lighting;
   readonly background: number;
   readonly outline?: { readonly tile: number; readonly around: readonly number[] };
   readonly areas: readonly (Point & GridSize & { readonly tile: number })[];
@@ -29,6 +36,7 @@ export interface LocationMap extends GridSize {
     readonly templateId: ObjectId;
     readonly tag?: string;
   }[];
+  readonly terminals?: readonly { readonly position: Point; readonly templateId: TerminalId }[];
   readonly zones?: Readonly<Record<string, ScriptZone>>;
   readonly triggers?: readonly Trigger[];
 }
@@ -102,8 +110,14 @@ export function buildLocation(blueprint: LocationMap): LocationState {
     nextId += 1;
   }
 
+  for (const { position, templateId } of blueprint.terminals ?? []) {
+    entities[nextId] = { id: nextId, position: { ...position }, terminal: templateId };
+    nextId += 1;
+  }
+
   const location: LocationState = {
     id,
+    ...(blueprint.lighting ? { lighting: blueprint.lighting } : {}),
     width,
     height,
     tiles,

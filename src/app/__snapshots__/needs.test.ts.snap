@@ -1,0 +1,16 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`shows needs only when relevant in the HUD and keeps both gauges on the character sheet > both needs alongside poison 1`] = `
+"│  ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках кулаки           Груз 0/15 кг  │
+│  20 июля, 03:28 · ночь  Голод Недосып Отравление 4 с           F1 — справка  │"
+`;
+
+exports[`shows needs only when relevant in the HUD and keeps both gauges on the character sheet > hunger 1`] = `
+"│  ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках кулаки           Груз 0/15 кг  │
+│  20 июля, 03:28 · ночь  Голод                                  F1 — справка  │"
+`;
+
+exports[`shows needs only when relevant in the HUD and keeps both gauges on the character sheet > normal 1`] = `
+"│  ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках кулаки           Груз 0/15 кг  │
+│  20 июля, 03:28 · ночь                                         F1 — справка  │"
+`;

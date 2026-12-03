@@ -1,13 +1,14 @@
 import type { Translator } from "../../i18n";
 import type { DialogCommand } from "../../sim/commands/command";
 import { availableChoices, dialogNode } from "../../sim/dialog/dialog";
-import type { DialogLine } from "../../sim/dialog/types";
 import type { Game } from "../../sim/game";
 import type { ContentRegistry } from "../../sim/templates";
 import { creatureTemplate } from "../../sim/templates";
+import { scriptText } from "../script-text";
 import type { Terminal } from "../terminal";
 import type { Rect } from "../widgets/box";
 import { contains, highlightRow, titledFrame } from "../widgets/box";
+import { drawScrollbar } from "../widgets/scrollbar";
 import { print, printRight, wrapText } from "../widgets/text";
 import type { Screen } from "./screen-stack";
 
@@ -27,6 +28,8 @@ export function createDialogScreen(
   let optionsArea: Rect | undefined;
   let closeArea: Rect | undefined;
   let rejection: string | undefined;
+  let textScrollClick: ReturnType<typeof drawScrollbar>;
+  let optionsScrollClick: ReturnType<typeof drawScrollbar>;
 
   function data() {
     const { core, location } = game.state;
@@ -43,36 +46,13 @@ export function createDialogScreen(
         content,
         subject: player,
       });
-      return { actor: core.playerId, interaction, node, player, npc, choices };
+      return { actor: core.playerId, interaction, node, npc, choices };
     }
   }
 
   function act(command: DialogCommand): void {
     const result = execute(command);
     rejection = result.ok ? undefined : (result.messageKey ?? result.reason);
-  }
-
-  function localize(line: DialogLine, player: Parameters<typeof creatureTemplate>[1]): string {
-    const params = Object.fromEntries(
-      Object.entries(line.params ?? {}).map(([key, param]) => {
-        switch (param.kind) {
-          case "hero": {
-            return [key, creatureTemplate(content, player)?.nameKey ?? "creature.unknown.name"];
-          }
-          case "item": {
-            return [
-              key,
-              { kind: "nounKey" as const, key: content.items?.[param.id]?.nameKey ?? param.id },
-            ];
-          }
-          case "location": {
-            const name = game.state.core.world?.locations[param.id]?.nameKey ?? `${param.id}.name`;
-            return [key, name];
-          }
-        }
-      }),
-    );
-    return text.t(line.textKey, params);
   }
 
   function scroll(delta: number): void {
@@ -116,6 +96,26 @@ export function createDialogScreen(
       } else if (action.type === "scrollText") {
         scroll(action.delta * pageSize);
       } else if (action.type === "pointer" && action.kind !== "leave") {
+        const dragFrom = action.kind === "move" ? action.dragFrom : undefined;
+        if (action.kind === "click" || dragFrom) {
+          const lineDelta = textScrollClick?.(action.cell, dragFrom);
+          const optionsDelta = optionsScrollClick?.(action.cell, dragFrom);
+          if (lineDelta !== undefined) {
+            scroll(lineDelta);
+            return;
+          }
+          if (optionsDelta !== undefined) {
+            firstChoice = Math.max(
+              0,
+              Math.min(choices.length - optionRows, firstChoice + optionsDelta),
+            );
+            select(
+              Math.max(firstChoice, Math.min(firstChoice + optionRows - 1, selection)),
+              choices.length,
+            );
+            return;
+          }
+        }
         const option =
           optionsArea && contains(optionsArea, action.cell)
             ? firstChoice + action.cell.y - optionsArea.y
@@ -140,13 +140,14 @@ export function createDialogScreen(
       }
     },
     render(term: Terminal) {
+      textScrollClick = optionsScrollClick = undefined;
       const dialog = data();
       if (!dialog || term.cols < 12 || term.rows < 8) {
         optionsArea = undefined;
         closeArea = undefined;
         return;
       }
-      const { interaction, node, npc, player, choices } = dialog;
+      const { interaction, node, npc, choices } = dialog;
       if (lastNode !== interaction.nodeId) {
         lastNode = interaction.nodeId;
         selection = firstChoice = lineOffset = 0;
@@ -156,7 +157,7 @@ export function createDialogScreen(
       const footer = term.rows - 2;
       const name = creatureTemplate(content, npc?.templateId)?.nameKey ?? "creature.unknown.name";
       titledFrame(term, { x: 0, y: 0, width: term.cols, height: term.rows }, text.t(name));
-      const lines = wrapText(localize(node, player?.templateId), width);
+      const lines = wrapText(scriptText(text, content, game.state, node), width - 1);
       optionRows = Math.min(
         Math.max(1, choices.length),
         Math.max(1, Math.floor((term.rows - 5) / 2)),
@@ -166,9 +167,19 @@ export function createDialogScreen(
       scroll(0);
       select(selection, choices.length);
       lines.slice(lineOffset, lineOffset + pageSize).forEach((line, row) => {
-        print(term, x, 1 + row, line, "text", undefined, width);
+        print(term, x, 1 + row, line, "text", undefined, width - 1);
       });
       const separator = pageSize + 1;
+      textScrollClick = drawScrollbar(
+        term,
+        { x: x + width - 1, y: 1 },
+        pageSize,
+        lines.length,
+        lineOffset,
+        "text",
+        "faint",
+        "background",
+      );
       if (maxOffset > 0) {
         printRight(
           term,
@@ -194,12 +205,22 @@ export function createDialogScreen(
           term,
           x + 2,
           y,
-          `${index + 1}. ${localize(choice, player?.templateId)}`,
+          `${index + 1}. ${scriptText(text, content, game.state, choice)}`,
           active ? "text" : "dim",
           active ? "selection" : undefined,
-          width - 2,
+          width - 3,
         );
       });
+      optionsScrollClick = drawScrollbar(
+        term,
+        { x: x + width - 1, y: optionsArea.y },
+        optionRows,
+        choices.length,
+        firstChoice,
+        "text",
+        "faint",
+        "background",
+      );
       const close = text.t("ui.dialog.close");
       const closeX = Math.max(x, term.cols - 3 - [...close].length);
       print(term, closeX, footer, close, "text", undefined, term.cols - 1 - closeX);

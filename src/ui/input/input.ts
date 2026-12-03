@@ -13,7 +13,10 @@ export type InputAction =
   | { readonly type: "cancel" }
   | { readonly type: "wait"; readonly repeat?: boolean }
   | { readonly type: "rest" }
+  | { readonly type: "openRest" }
+  | { readonly type: "toggleLight" }
   | { readonly type: "openLog" }
+  | { readonly type: "switchPanel" }
   | { readonly type: "openHelp" }
   | { readonly type: "aimAttack" }
   | { readonly type: "aimDoor" }
@@ -35,6 +38,7 @@ export type InputAction =
   | { readonly type: "importSave" }
   | { readonly type: "pickUp" }
   | { readonly type: "dropItem" }
+  | { readonly type: "throwItem" }
   | { readonly type: "splitStack" }
   | { readonly type: "changeFontSize"; readonly delta: -1 | 1 }
   | { readonly type: "text"; readonly text: string }
@@ -44,8 +48,14 @@ export type InputAction =
       readonly type: "editText";
       readonly key: "backspace" | "delete" | "home" | "end" | "complete";
     }
-  | { readonly type: "scrollText"; readonly delta: -1 | 1 }
-  | { readonly type: "pointer"; readonly kind: "move" | "click"; readonly cell: CellPosition }
+  | { readonly type: "scrollText"; readonly delta: -1 | 1; readonly line?: true }
+  | {
+      readonly type: "pointer";
+      readonly kind: "move";
+      readonly cell: CellPosition;
+      readonly dragFrom?: CellPosition;
+    }
+  | { readonly type: "pointer"; readonly kind: "click"; readonly cell: CellPosition }
   | {
       readonly type: "pointer";
       readonly kind: "wheel";

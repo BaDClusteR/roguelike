@@ -9,6 +9,8 @@ import type { Replay } from "../sim/replay";
 import { isEffectId, isPsiAbilityId } from "../sim/state/effects";
 import { isEquipSlot, isItemTemplateId } from "../sim/state/items";
 import { isAttribute } from "../sim/state/progression";
+import { MAX_NOISE } from "../sim/rules/noise";
+import { MAX_BLAST_RADIUS } from "../sim/rules/blast";
 
 type JsonObject = Record<string, unknown>;
 
@@ -65,7 +67,8 @@ function readCommand(value: unknown): Command | undefined {
       }
       break;
     }
-    case "tradeCommit": {
+    case "tradeCommit":
+    case "transferItems": {
       const readLines = (input: unknown) => {
         if (!Array.isArray(input)) {
           return;
@@ -87,7 +90,11 @@ function readCommand(value: unknown): Command | undefined {
       };
       const buy = readLines(value.buy);
       const sell = readLines(value.sell);
-      if (buy && sell) {
+      const target = value.target;
+      if (buy && sell && type === "transferItems" && isInt(target) && target > 0) {
+        return { type, actor, target, buy, sell };
+      }
+      if (buy && sell && type === "tradeCommit") {
         return { type, actor, buy, sell };
       }
       break;
@@ -98,6 +105,13 @@ function readCommand(value: unknown): Command | undefined {
       }
       break;
     }
+    case "dev.party": {
+      if (isInt(value.target) && value.target > 0 && typeof value.join === "boolean") {
+        return { type, actor, target: value.target, join: value.join };
+      }
+      break;
+    }
+    case "swap":
     case "dev.restock":
     case "talk": {
       if (isInt(value.target) && value.target > 0) {
@@ -324,6 +338,32 @@ function readCommand(value: unknown): Command | undefined {
         if (typeof value.zone === "string" && value.zone.length > 0) {
           return { type, actor, target: value.target, zone: value.zone };
         }
+      }
+      break;
+    }
+    case "shout": {
+      if (value.alarm === undefined || value.alarm === true) {
+        return value.alarm ? { type, actor, alarm: true } : { type, actor };
+      }
+      break;
+    }
+    case "dev.noise": {
+      if (isInt(value.loudness) && value.loudness >= 1 && value.loudness <= MAX_NOISE) {
+        return { type, actor, loudness: value.loudness };
+      }
+      break;
+    }
+    case "dev.boom": {
+      const position = readPoint(value.position);
+      if (
+        position &&
+        isInt(value.radius) &&
+        value.radius >= 0 &&
+        value.radius <= MAX_BLAST_RADIUS &&
+        isInt(value.damage) &&
+        value.damage >= 1
+      ) {
+        return { type, actor, position, radius: value.radius, damage: value.damage };
       }
       break;
     }

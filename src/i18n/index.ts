@@ -20,7 +20,7 @@ type Param =
   | { readonly kind: "nounKey"; readonly key: string };
 type Params = Readonly<Record<string, Param>>;
 
-export type Tone = "hostile" | "danger" | "item" | "psi" | "tech";
+export type Tone = "hostile" | "danger" | "item" | "psi" | "tech" | "warn";
 
 export interface TextPart {
   readonly text: string;
@@ -31,7 +31,8 @@ type Pattern =
   | string
   | {
       readonly text: string;
-      readonly tones: Readonly<Partial<Record<string, Tone>>>;
+      readonly tone?: Tone;
+      readonly tones?: Readonly<Partial<Record<string, Tone>>>;
     };
 
 export type Message =
@@ -161,22 +162,23 @@ export function createTranslator(
       return [{ text: nounAt(key)?.forms.nom ?? key }];
     }
     const pattern = select(message, params);
-    const { text, tones } =
-      typeof pattern === "string" ? { text: pattern, tones: undefined } : pattern;
+    const { text, tone, tones } = typeof pattern === "string" ? { text: pattern } : pattern;
     const segments: TextPart[] = [];
+    function append(value: string, color = tone): void {
+      segments.push(color ? { text: value, tone: color } : { text: value });
+    }
     let offset = 0;
     for (const match of text.matchAll(/\{([\w]+)(?::([^{}]+))?\}/g)) {
       const { 0: token, 1: name = "", 2: format = "", index } = match;
       if (index > offset) {
-        segments.push({ text: text.slice(offset, index) });
+        append(text.slice(offset, index));
       }
       const value = interpolate(token, name, format, params);
-      const tone = tones?.[name];
-      segments.push(tone ? { text: value, tone } : { text: value });
+      append(value, tones?.[name]);
       offset = index + token.length;
     }
     if (offset < text.length) {
-      segments.push({ text: text.slice(offset) });
+      append(text.slice(offset));
     }
     return segments;
   }

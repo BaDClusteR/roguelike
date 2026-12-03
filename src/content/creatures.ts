@@ -1,42 +1,142 @@
 import type { BrainProfileId, FactionId } from "../sim/core/ids";
-import type { BrainProfile, ContentRegistry } from "../sim/templates";
+import type { BrainProfile, ContentRegistry, CreatureTemplate } from "../sim/templates";
+import { TICKS_PER_SECOND } from "../sim/core/time";
 
-const chase = ["meleeAttack", "chase", "investigate", "wander", "idle"] as const;
+const chase = [
+  "meleeAttack",
+  "chase",
+  "investigate",
+  "investigateNoise",
+  "followSchedule",
+  "wander",
+  "idle",
+] as const;
 const shooter = ["useItem", "keepDistance", "rangedAttack", ...chase] as const;
+const investigate = {
+  decoy: "investigate",
+  shot: "investigate",
+  blast: "investigate",
+  alarm: "investigate",
+  shout: "investigate",
+} as const;
+const fleeFromNoise = { shot: "flee", blast: "flee", alarm: "flee" } as const;
 
 export const brains = {
-  "brain.rat": { behaviors: chase, fleeBelow: 0, morale: { outcome: "flee", below: 0.45 } },
+  "brain.companionFighter": {
+    behaviors: ["useItem", "flee", "rangedAttack", "meleeAttack", "followLeader", "chase", "idle"],
+    fleeBelow: 0.25,
+    companion: {
+      lines: {
+        enemy: ["speech.party.enemy"],
+        flee: ["speech.party.flee"],
+        hurt: ["speech.party.hurt"],
+        empty: ["speech.party.empty"],
+        victory: ["speech.party.victory"],
+      },
+    },
+  },
+  "brain.companionTechnician": {
+    behaviors: ["flee", "rangedAttack", "meleeAttack", "followLeader", "chase", "idle"],
+    fleeBelow: 0.4,
+    companion: {
+      keepClose: true,
+      lines: {
+        enemy: ["speech.party.enemy"],
+        flee: ["speech.party.techFlee"],
+        hurt: ["speech.party.hurt"],
+        empty: ["speech.party.empty"],
+        victory: ["speech.party.victory"],
+      },
+    },
+  },
+  "brain.tradeGuard": {
+    behaviors: [
+      "useItem",
+      "rangedAttack",
+      "keepDistance",
+      "meleeAttack",
+      "chase",
+      "investigateNoise",
+      "followSchedule",
+      "idle",
+    ],
+    fleeBelow: 0,
+    preferredRange: 3,
+    opensDoors: true,
+    protectsFaction: true,
+    noise: investigate,
+  },
+  "brain.rat": {
+    noise: fleeFromNoise,
+    behaviors: ["fearLight", ...chase],
+    fleeBelow: 0,
+    morale: { outcome: "flee", below: 0.45 },
+    tactics: { pack: { rally: 6, engage: 3, minimum: 2 } },
+  },
   "brain.cat": {
-    behaviors: chase,
+    noise: fleeFromNoise,
+    behaviors: ["fearLight", ...chase],
     fleeBelow: 0,
     morale: { outcome: "flee", below: 0.4, returnAfter: 1200 },
+    tactics: {
+      breakLineOfFire: { reach: 3, search: 3 },
+      ambush: { search: 4, ticks: 8 * TICKS_PER_SECOND },
+      stalk: true,
+      hitAndRun: { ticks: 3 * TICKS_PER_SECOND },
+    },
   },
-  "brain.mutant": { behaviors: chase, fleeBelow: 0, morale: { outcome: "enrage", below: 0.55 } },
+  "brain.mutant": {
+    behaviors: chase,
+    noise: { default: "investigate" },
+    fleeBelow: 0,
+    morale: { outcome: "enrage", below: 0.55 },
+  },
   "brain.bandit": {
+    noise: investigate,
     behaviors: chase,
     fleeBelow: 0,
     opensDoors: true,
     morale: { outcome: "surrender", below: 0.5 },
+    tactics: { breakLineOfFire: { reach: 3, search: 3 }, callForHelp: { range: 8 } },
   },
-  "brain.labGuard": { behaviors: ["meleeAttack", "chase", "idle"], fleeBelow: 0, opensDoors: true },
-  "brain.townsfolk": {
-    behaviors: ["meleeAttack", "chase", "idle"],
+  "brain.grenadier": {
+    behaviors: ["throwExplosive", ...chase],
+    noise: investigate,
     fleeBelow: 0,
     opensDoors: true,
+    morale: { outcome: "surrender", below: 0.4 },
   },
-  "brain.settler": { behaviors: chase, fleeBelow: 0, opensDoors: true },
+  "brain.labGuard": {
+    behaviors: ["meleeAttack", "chase", "investigateNoise", "idle"],
+    noise: investigate,
+    fleeBelow: 0,
+    opensDoors: true,
+    tactics: { guardTerritory: { radius: 7, warningKey: "log.habit.guardWarning" } },
+  },
+  "brain.townsfolk": {
+    behaviors: ["flee", "meleeAttack", "chase", "investigateNoise", "followSchedule", "idle"],
+    noise: fleeFromNoise,
+    fleeBelow: 1,
+    opensDoors: true,
+    tactics: { callForHelp: { range: 10 } },
+  },
+  "brain.settler": { behaviors: chase, noise: fleeFromNoise, fleeBelow: 0, opensDoors: true },
   "brain.shooter": {
+    noise: investigate,
     behaviors: shooter,
     fleeBelow: 0,
     preferredRange: 4,
     opensDoors: true,
     morale: { outcome: "surrender", below: 0.45 },
+    tactics: { holdPosition: { search: 3 }, callForHelp: { range: 8 } },
   },
   "brain.cyborg": {
+    noise: { ...investigate, shot: "alarm", blast: "alarm" },
     behaviors: ["rangedAttack", ...chase],
     fleeBelow: 0,
     opensDoors: true,
     morale: { outcome: "hold", below: 0.3 },
+    tactics: { patrol: { radius: 3 } },
   },
 } satisfies Record<BrainProfileId, BrainProfile>;
 
@@ -44,6 +144,7 @@ const hero = "faction.courier" satisfies FactionId;
 const animals = "faction.animals" satisfies FactionId;
 const bandits = "faction.bandits" satisfies FactionId;
 const mutants = "faction.mutants" satisfies FactionId;
+const scrappers = "faction.scrappers" satisfies FactionId;
 const settlers = "faction.settlers" satisfies FactionId;
 const machines = "faction.machines" satisfies FactionId;
 const humanBlood = { color: "blood.red" } as const;
@@ -59,6 +160,7 @@ export const relations = {
   [bandits]: { [hero]: "hostile" },
   [mutants]: { [hero]: "hostile" },
   [settlers]: { [hero]: "neutral" },
+  [scrappers]: { [hero]: "neutral" },
   [machines]: { [hero]: "hostile" },
 } satisfies NonNullable<ContentRegistry["relations"]>;
 
@@ -75,11 +177,13 @@ const baseCreatures = {
     blood: humanBlood,
     stats: { strength: 6, dexterity: 7, intelligence: 5, armor: 0 },
     naturalWeapon: { dice: [1, 4], verbKey: "verb.hit", attackCost: 90, aimCost: 80, critical: 3 },
-    psiAbilities: ["psi.push", "psi.focus"],
+    psiAbilities: ["psi.push", "psi.focus", "psi.divert"],
     glyph: { ch: "@" },
   },
   "creature.rat": {
     id: "creature.rat",
+    nightSight: 6,
+    hearing: 2,
     body: "body.small",
     nameKey: "creature.rat.name",
     faction: animals,
@@ -103,6 +207,8 @@ const baseCreatures = {
   },
   "creature.cat": {
     id: "creature.cat",
+    nightSight: 7,
+    hearing: 3,
     body: "body.beast",
     nameKey: "creature.cat.name",
     faction: animals,
@@ -151,6 +257,7 @@ const baseCreatures = {
     id: "creature.mutant",
     body: "body.mutant",
     nameKey: "creature.mutant.name",
+    hearing: 2,
     faction: mutants,
     brain: "brain.mutant",
     speed: 60,
@@ -211,6 +318,7 @@ const baseCreatures = {
   },
   "creature.cyborg": {
     id: "creature.cyborg",
+    nightSight: 9,
     body: "body.machine",
     nameKey: "creature.cyborg.name",
     faction: machines,
@@ -219,6 +327,7 @@ const baseCreatures = {
     sightRadius: 10,
     maxHp: 24,
     mass: 110_000,
+    debris: { hit: "item.metalScrap", blast: "item.warpedMetal" },
     xp: 65,
     stats: { strength: 8, dexterity: 6, intelligence: 4, armor: 1 },
     naturalWeapon: { dice: [1, 4], verbKey: "verb.hit" },
@@ -239,8 +348,76 @@ const baseCreatures = {
   },
 } as const satisfies ContentRegistry["creatures"];
 
+const tradeGuard = {
+  body: "body.human",
+  nameKey: "creature.tradeGuard.name",
+  brain: "brain.tradeGuard",
+  talker: "dialog.tradeGuard",
+  speed: 120,
+  sightRadius: 12,
+  maxHp: 150,
+  xp: 85,
+  blood: humanBlood,
+  stats: { strength: 10, dexterity: 10, intelligence: 6, armor: 6 },
+  naturalWeapon: { dice: [2, 5], verbKey: "verb.hit" },
+  startingItems: [
+    { templateId: "item.sawnOff", count: 1, loaded: 2 },
+    { templateId: "item.shell", count: 6 },
+    { templateId: "item.medkit", count: 1 },
+  ],
+  glyph: { ch: "g" },
+} as const satisfies Omit<CreatureTemplate, "id" | "faction">;
+
 export const creatures = {
+  "creature.companionFighter": {
+    ...baseCreatures["creature.settler"],
+    id: "creature.companionFighter",
+    nameKey: "creature.companionFighter.name",
+    talker: "dialog.companionFighter",
+    brain: "brain.companionFighter",
+    maxHp: 30,
+    startingItems: [
+      { templateId: "item.pistol", count: 1, loaded: 6 },
+      { templateId: "item.ammo", count: 12 },
+    ],
+    glyph: { ch: "В" },
+  },
+  "creature.companionTechnician": {
+    ...baseCreatures["creature.settler"],
+    id: "creature.companionTechnician",
+    nameKey: "creature.companionTechnician.name",
+    talker: "dialog.companionTechnician",
+    brain: "brain.companionTechnician",
+    maxHp: 23,
+    glyph: { ch: "И" },
+  },
   ...baseCreatures,
+  "creature.grenadier": {
+    ...baseCreatures["creature.bandit"],
+    id: "creature.grenadier",
+    nameKey: "creature.grenadier.name",
+    brain: "brain.grenadier",
+    glyph: { ch: "G" },
+    xp: 45,
+    startingItems: [
+      { templateId: "item.fragGrenade", count: 2 },
+      { templateId: "item.knife", count: 1 },
+    ],
+  },
+  "creature.witness": {
+    ...baseCreatures["creature.settler"],
+    id: "creature.witness",
+    nameKey: "creature.witness.name",
+    brain: "brain.townsfolk",
+    glyph: { ch: "w" },
+  },
+  "creature.lodger": {
+    ...baseCreatures["creature.settler"],
+    id: "creature.lodger",
+    nameKey: "creature.lodger.name",
+    brain: "brain.townsfolk",
+    glyph: { ch: "l" },
+  },
   "creature.merchant": {
     ...baseCreatures["creature.settler"],
     id: "creature.merchant",
@@ -250,10 +427,21 @@ export const creatures = {
     brain: "brain.townsfolk",
     glyph: { ch: "t" },
   },
+  "creature.settlementGuard": {
+    ...tradeGuard,
+    id: "creature.settlementGuard",
+    faction: settlers,
+  },
+  "creature.scrapGuard": {
+    ...tradeGuard,
+    id: "creature.scrapGuard",
+    faction: scrappers,
+  },
   "creature.scrapBuyer": {
     ...baseCreatures["creature.settler"],
     id: "creature.scrapBuyer",
     nameKey: "creature.scrapBuyer.name",
+    faction: scrappers,
     talker: "dialog.merchant",
     merchant: "merchant.scrap",
     brain: "brain.townsfolk",

@@ -21,6 +21,7 @@ const keyNames: Readonly<Partial<Record<string, string>>> = {
   "Shift+Digit7": "?",
   "Shift+KeyT": "Shift+T",
   "Shift+KeyR": "Shift+R",
+  "Shift+KeyJ": "Shift+J",
 };
 
 function helpGroups(text: Translator, source: typeof bindings) {

@@ -3,6 +3,7 @@ import { cellIndex } from "../core/grid";
 import type { EntityId } from "../core/ids";
 import type { GameEvent } from "../events/event";
 import { tileAt } from "../rules/terrain";
+import { bloodFacing } from "../state/blood";
 import type { GameView } from "../state/state";
 import type { ContentRegistry } from "../templates";
 
@@ -14,7 +15,8 @@ export function damageTerrain(
   amount: number,
 ): GameEvent | undefined {
   const { location } = state;
-  const destructible = tileAt(content, location, position)?.destructible;
+  const tile = tileAt(content, location, position);
+  const destructible = tile?.destructible;
   if (!destructible || amount <= 0) {
     return;
   }
@@ -29,6 +31,16 @@ export function damageTerrain(
     return;
   }
   location.tiles[index] = replacement;
+  const blood = location.blood;
+  const stain = blood?.[index];
+  if (blood && stain && content.tiles[replacement]?.stainSurface !== "wall") {
+    const residue = bloodFacing(stain, position);
+    if (residue && content.tiles[replacement]?.stainSurface === "floor") {
+      blood[index] = { ...residue };
+    } else {
+      delete blood[index];
+    }
+  }
   if (location.doors?.[index]) {
     delete location.doors[index];
   }

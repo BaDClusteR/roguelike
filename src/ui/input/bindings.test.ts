@@ -61,6 +61,7 @@ it("recognizes font shortcuts and leaves unrelated and browser shortcuts availab
     delta: -1,
   });
   expect(resolveKey(stroke("Tab", "Tab"), false)).toBeUndefined();
+  expect(resolveKey(stroke("Tab", "Tab"), false, true)).toEqual({ type: "switchPanel" });
   expect(resolveKey(stroke("Equal", "=", { ctrlKey: true }), false)).toBeUndefined();
   expect(resolveKey(stroke("Minus", "-", { metaKey: true }), false)).toBeUndefined();
   expect(resolveKey(stroke("Enter", "Enter", { isComposing: true }), true)).toBeUndefined();

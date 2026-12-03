@@ -10,6 +10,7 @@ import { reputationEvents } from "./reputation";
 import { progressionEvents } from "./progression";
 
 interface ReactorContext extends EventContext {
+  readonly reputationHandled?: (event: GameEvent) => boolean;
   readonly script?: {
     spatial: () => SpatialIndex;
     trace?: Trace;
@@ -27,7 +28,8 @@ type Reactor = (
 const reactors: readonly Reactor[] = [
   logEvent,
   progressionEvents,
-  reputationEvents,
+  (state, event, context) =>
+    !context.reputationHandled?.(event) ? reputationEvents(state, event, context) : [],
   merchantEvents,
   (state, event, { content, script }, permit) => {
     if (script) {

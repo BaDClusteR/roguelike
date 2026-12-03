@@ -22,3 +22,16 @@ it("recovers the same amount across split intervals and stops at capacity", () =
   recoverPsi(full, 5, 100_000);
   expect(full).toEqual({ points: 20, recovery: 0 });
 });
+
+it("carries fractional recovery across ticks even at the lowest Intelligence", () => {
+  const split = { points: 0, recovery: 0 };
+  const full = { ...split };
+  for (let tick = 0; tick < 1001; tick += 1) {
+    recoverPsi(split, 1, 1, 75);
+  }
+  recoverPsi(full, 1, 1001, 75);
+  expect(split).toEqual(full);
+  expect(full).toEqual({ points: 0, recovery: 750, recoveryFraction: 75 });
+  recoverPsi(full, 1, 333, 75);
+  expect(full).toEqual({ points: 1, recovery: 0, recoveryFraction: 50 });
+});

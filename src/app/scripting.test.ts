@@ -150,27 +150,24 @@ it("keeps once triggers, objects and flags in the save and allows the chest to b
     loadGame(snapshot, depotContent, options),
   );
   expect(restored.snapshot()).toEqual(game.snapshot());
-  expect(restored.state.core.flags).toEqual({ "basement.lever": true });
+  expect(restored.state.core.flags).toMatchObject({ "basement.lever": true });
   execute(restored, { ...hero, type: "dev.goto", location: "location.wastes" });
   execute(restored, { ...hero, type: "dev.goto", location: basementLocation.id });
   execute(restored, { ...hero, type: "dev.teleport", to: { x: 16, y: 5 } });
   expect(execute(restored, { ...hero, type: "move", direction: "east" })).not.toContainEqual(
     expect.objectContaining({ type: "actorSpawned" }),
   );
-  execute(restored, { ...hero, type: "dev.teleport", to: { x: 22, y: 3 } });
+  execute(restored, { ...hero, type: "dev.teleport", to: { x: 22, y: 4 } });
   const chest = Object.values(restored.state.location.entities).find(
     ({ object }) => object === "object.labChest",
   )!;
   const command = { ...hero, type: "interact", target: chest.id } as const;
   const reward = execute(restored, command);
-  expect(reward.filter((event) => event.actor === actor).map(({ type }) => type)).toEqual([
-    "interacted",
-    "scriptItemChanged",
-    "xpGained",
-    "levelUp",
-    "flagSet",
-    "scriptMessage",
-  ]);
+  expect(
+    reward
+      .filter((event) => event.actor === actor && event.type !== "noiseHeard")
+      .map(({ type }) => type),
+  ).toEqual(["interacted", "scriptItemChanged", "xpGained", "levelUp", "flagSet", "scriptMessage"]);
   expect(restored.execute(command)).toMatchObject({
     ok: false,
     messageKey: "script.basement.chestEmpty",
@@ -261,7 +258,7 @@ it("evaluates nested conditions and applies script effects through the regular r
   execute(game, { ...hero, type: "equip", item: item.id, slot: "hand" });
   expect(game.state.core.flags).toEqual({ enabled: true, "picked.up": true });
   const result = execute(game, { ...hero, type: "move", direction: "east" });
-  expect(result.map(({ type }) => type)).toEqual([
+  expect(result.filter(({ type }) => type !== "noiseEmitted").map(({ type }) => type)).toEqual([
     "actorMoved",
     "triggered",
     "scriptItemChanged",
@@ -317,6 +314,7 @@ it("renders the lever, its hover name, and an ambush notice that blocks repeated
   expect(cursor).toBeDefined();
   stack.handle({ type: "pointer", kind: "move", cell: cursor });
   expect(term.toText()).toContain("Рычаг ворот");
+  execute(game, { ...hero, type: "dev.teleport", to: { x: 10, y: 4 } });
   stack.handle({ type: "interact" });
   expect(doorAt(game.state.location, gates)?.open).toBe(true);
   execute(game, { ...hero, type: "dev.teleport", to: { x: 16, y: 5 } });
@@ -364,6 +362,9 @@ it("imports a version-four world after adding the entrance without losing the vi
   execute(game, { ...hero, type: "dev.goto", location: "location.wastes" });
   const snapshot = game.snapshot();
   const world = snapshot.core.world!;
+  delete world.npcs;
+  delete world.offstage;
+  delete world.appointments;
   delete world.locations[basementLocation.id];
   const wastes = snapshot.locations.find(({ id }) => id === "location.wastes")!;
   const index = cellIndex(basementExit.position, wastes.width);

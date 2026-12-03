@@ -1,7 +1,7 @@
 export type ItemId = number;
 export type ItemTemplateId = `item.${string}`;
 
-export const EQUIP_SLOTS = ["hand", "body"] as const;
+export const EQUIP_SLOTS = ["hand", "body", "light"] as const;
 export type EquipSlot = (typeof EQUIP_SLOTS)[number];
 
 export interface ItemInstance {
@@ -9,6 +9,7 @@ export interface ItemInstance {
   readonly templateId: ItemTemplateId;
   count: number;
   loaded?: number;
+  lit?: true;
 }
 
 export interface ItemStack {

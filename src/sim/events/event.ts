@@ -1,6 +1,6 @@
 import type { DialogId } from "../dialog/types";
 import type { QuestId } from "../quests/types";
-import type { Point } from "../core/geometry";
+import type { Direction, Point } from "../core/geometry";
 import type { EntityId, FactionId, LocationId, TemplateId } from "../core/ids";
 import type { ItemTemplateId } from "../state/items";
 import type { EffectId, PsiAbilityId } from "../state/effects";
@@ -9,6 +9,16 @@ import type { Attribute } from "../state/progression";
 import type { HitQuality, Morale } from "../state/combat";
 import type { Treatment, WoundSeverity, ZoneId } from "../state/wounds";
 import type { FlagValue, ObjectId } from "../script/types";
+import type { TerminalId } from "../terminal/types";
+import type { NeedGauge } from "../rules/needs";
+import type { NoiseKind, NoiseSource } from "../rules/noise";
+import type { BlastProfile } from "../templates";
+
+interface TerminalEvent {
+  readonly actor: EntityId;
+  readonly at: number;
+  readonly terminal: TerminalId;
+}
 
 export interface Combatant {
   readonly id: EntityId;
@@ -25,6 +35,101 @@ interface AttackEvent {
 }
 
 export type GameEvent =
+  | {
+      readonly type: "itemsTransferred";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly target: EntityId;
+    }
+  | {
+      readonly type: "partyJoined" | "partyLeft" | "partyDied" | "partyBetrayed" | "partySpeech";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly subject: Combatant;
+      readonly textKey?: string;
+    }
+  | {
+      readonly type: "territoryWarned";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly subject: Combatant;
+      readonly textKey: string;
+    }
+  | { readonly type: "lightingChanged"; readonly actor: EntityId; readonly at: number }
+  | {
+      readonly type: "blastTriggered";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly position: Point;
+      readonly blast: BlastProfile;
+    }
+  | {
+      readonly type: "objectDamaged";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly object: ObjectId;
+      readonly position: Point;
+      readonly destroyed: boolean;
+    }
+  | ({
+      readonly type: "noiseEmitted";
+      readonly actor: EntityId;
+      readonly at: number;
+    } & NoiseSource)
+  | {
+      readonly type: "noiseHeard";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly kind: NoiseKind;
+      readonly loudness: number;
+      readonly direction: Direction;
+      readonly marker?: Point;
+    }
+  | { readonly type: "noiseAnswered"; readonly actor: EntityId; readonly at: number }
+  | {
+      readonly type: "lightToggled";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly enabled: boolean;
+    }
+  | {
+      readonly type: "needChanged";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly gauge: NeedGauge;
+      readonly effectId?: EffectId;
+    }
+  | {
+      readonly type: "actorLeft" | "actorArrived";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly traveler: Combatant;
+      readonly location: LocationId;
+    }
+  | {
+      readonly type: "timePassed";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly elapsed: number;
+      readonly activity: "sleep" | "rest";
+      readonly interrupted?: "threat" | "damage" | "noise";
+    }
+  | {
+      readonly type:
+        "keypadOpened" | "keypadRejected" | "hackStarted" | "hackAttempted" | "hackProgramUsed";
+      readonly actor: EntityId;
+      readonly at: number;
+    }
+  | (TerminalEvent &
+      (
+        | { readonly type: "terminalOpened" | "terminalClosed" }
+        | { readonly type: "terminalMailRead"; readonly mail: string }
+        | {
+            readonly type: "terminalActionCompleted";
+            readonly action: string;
+            readonly resultKey: string;
+          }
+      ))
   | {
       readonly type: "questEntryAdded";
       readonly actor: EntityId;
@@ -207,6 +312,17 @@ export type GameEvent =
       readonly count: number;
     }
   | {
+      readonly type: "itemThrown";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly owner: Combatant;
+      readonly item: ItemTemplateId;
+      readonly count: number;
+      readonly trajectory: readonly Point[];
+      readonly device?: EntityId;
+      readonly fuseAt?: number;
+    }
+  | {
       readonly type: "actorMoved";
       readonly actor: EntityId;
       readonly at: number;
@@ -215,7 +331,7 @@ export type GameEvent =
     }
   | { readonly type: "actorWaited"; readonly actor: EntityId; readonly at: number }
   | {
-      readonly type: "actorRested" | "actorStaggered";
+      readonly type: "actorRested" | "actorStaggered" | "actorFellAsleep";
       readonly actor: EntityId;
       readonly at: number;
     }
@@ -282,6 +398,8 @@ export type GameEvent =
       readonly at: number;
       readonly fallen: Combatant;
       readonly killer?: EntityId;
+      readonly creditedTo?: EntityId;
+      readonly partyLeader?: EntityId;
       readonly awardedXp?: number;
       readonly faction?: import("../core/ids").FactionId;
     }
@@ -311,6 +429,7 @@ export type GameEvent =
       readonly actor: EntityId;
       readonly at: number;
       readonly threat: Combatant;
+      readonly interrupting?: "sleep" | "rest";
     }
   | {
       readonly type: "actorFled";

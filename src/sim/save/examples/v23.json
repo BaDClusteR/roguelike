@@ -1,0 +1,43 @@
+{
+  "saveVersion": 23,
+  "name": "party at camp",
+  "snapshot": {
+    "core": {
+      "meta": { "worldSeed": "party-fixture" },
+      "time": 100,
+      "rng": [1, 2, 3, 4],
+      "nextId": 3,
+      "playerId": 1,
+      "activeLocationId": "test",
+      "interaction": { "kind": "transfer", "npcId": 2 },
+      "log": []
+    },
+    "locations": [
+      {
+        "id": "test",
+        "width": 2,
+        "height": 1,
+        "tiles": { "$array": "u16", "data": "AAAAAA==" },
+        "explored": { "$array": "u8", "data": "AQE=" },
+        "entities": {
+          "1": {
+            "id": 1,
+            "actor": { "nextActAt": 100 },
+            "position": { "x": 0, "y": 0 },
+            "templateId": "creature.courier",
+            "health": { "hp": 32 }
+          },
+          "2": {
+            "id": 2,
+            "actor": { "nextActAt": 100 },
+            "position": { "x": 1, "y": 0 },
+            "templateId": "creature.companionTechnician",
+            "health": { "hp": 23 },
+            "brain": { "profileId": "brain.companionTechnician", "memory": {} },
+            "companion": { "leaderId": 1, "friendlyHits": 1, "lastSpeech": { "flee": 100 } }
+          }
+        }
+      }
+    ]
+  }
+}

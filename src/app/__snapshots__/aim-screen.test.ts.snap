@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`cycles visible targets and predicts the actual hit chance without advancing the world > first 1`] = `
+exports[`cycles only hostiles and predicts the actual hit chance without advancing the world > first 1`] = `
 "┌─ СТАРЫЙ СКЛАД ───────────────────────────────────────────────────────────────┐
 │  Прицел · клетка (3, 1) · Y — зоны                                           │
 │  Крыса · чисто 92% · задел 8% · промах 0%                                    │
@@ -13,7 +13,7 @@ exports[`cycles visible targets and predicts the actual hit chance without advan
 │                                                                              │
 │                                .............                                 │
 │                                ..·⌖....                                      │
-│                                .@..#                                         │
+│                                .@..■                                         │
 │                                ....s...                                      │
 │                                .............                                 │
 │                                                                              │
@@ -24,11 +24,11 @@ exports[`cycles visible targets and predicts the actual hit chance without advan
 │                                                                              │
 │                                                                              │
 │  ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках Пистолет 3/6  Груз 1,07/15 кг  │
-│  00:00                                                         F1 — справка  │
+│  20 июля, 03:28 · ночь                                         F1 — справка  │
 └──────────────────────────────────────────────────────────────────────────────┘"
 `;
 
-exports[`cycles visible targets and predicts the actual hit chance without advancing the world > next 1`] = `
+exports[`cycles only hostiles and predicts the actual hit chance without advancing the world > manual neutral target 1`] = `
 "┌─ СТАРЫЙ СКЛАД ───────────────────────────────────────────────────────────────┐
 │  Прицел · клетка (4, 3) · Y — зоны                                           │
 │  Поселенец · чисто 95% · задел 5% · промах 0%                                │
@@ -41,7 +41,7 @@ exports[`cycles visible targets and predicts the actual hit chance without advan
 │                                                                              │
 │                                .............                                 │
 │                                ...r....                                      │
-│                                .@·.#                                         │
+│                                .@·.■                                         │
 │                                ...·⌖...                                      │
 │                                .............                                 │
 │                                                                              │
@@ -52,7 +52,7 @@ exports[`cycles visible targets and predicts the actual hit chance without advan
 │                                                                              │
 │                                                                              │
 │  ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках Пистолет 3/6  Груз 1,07/15 кг  │
-│  00:00                                                         F1 — справка  │
+│  20 июля, 03:28 · ночь                                         F1 — справка  │
 └──────────────────────────────────────────────────────────────────────────────┘"
 `;
 
@@ -80,7 +80,7 @@ faint/background 78*. faint/background
 faint/background 78*. faint/background
 faint/background 78*. faint/background
 faint/background . text/panel 3*dim/panel text/panel 7*ok/panel 8*text/panel 3*dim/panel text/panel 7*psi/panel 7*text/panel 7*dim/panel 15*text/panel 4*dim/panel 12*text/panel . faint/background
-faint/background . text/panel 5*dim/panel 59*text/panel 10*dim/panel text/panel . faint/background
+faint/background . text/panel 21*dim/panel 43*text/panel 10*dim/panel text/panel . faint/background
 80*faint/background"
 `;
 
@@ -97,7 +97,7 @@ exports[`marks the effective range on a long, open trajectory 1`] = `
 │                                                                              │
 │                                .......·⌖....                                 │
 │                                ...··|·.                                      │
-│                                .@·.#                                         │
+│                                .@·.■                                         │
 │                                ........                                      │
 │                                .............                                 │
 │                                                                              │
@@ -108,7 +108,7 @@ exports[`marks the effective range on a long, open trajectory 1`] = `
 │                                                                              │
 │                                                                              │
 │  ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках Пистолет 3/6  Груз 1,07/15 кг  │
-│  00:00                                                         F1 — справка  │
+│  20 июля, 03:28 · ночь                                         F1 — справка  │
 └──────────────────────────────────────────────────────────────────────────────┘"
 `;
 
@@ -136,7 +136,7 @@ exports[`selects with the mouse, stops the preview at a wall, then clicks to fir
 │                                                                              │
 │                                                                              │
 │  ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках Пистолет 3/6  Груз 1,07/15 кг  │
-│  00:00                                                         F1 — справка  │
+│  20 июля, 03:28 · ночь                                         F1 — справка  │
 └──────────────────────────────────────────────────────────────────────────────┘"
 `;
 
@@ -164,6 +164,6 @@ faint/background 78*. faint/background
 faint/background 78*. faint/background
 faint/background 78*. faint/background
 faint/background . text/panel 3*dim/panel text/panel 7*ok/panel 8*text/panel 3*dim/panel text/panel 7*psi/panel 7*text/panel 7*dim/panel 15*text/panel 4*dim/panel 12*text/panel . faint/background
-faint/background . text/panel 5*dim/panel 59*text/panel 10*dim/panel text/panel . faint/background
+faint/background . text/panel 21*dim/panel 43*text/panel 10*dim/panel text/panel . faint/background
 80*faint/background"
 `;

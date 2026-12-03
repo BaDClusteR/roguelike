@@ -261,12 +261,16 @@ it("uses Heavy Hand only on a clean hit and never applies weapon effects on a gr
     return { game, events };
   }
   const graze = scenario(81, 95);
-  expect(graze.events[0]).toMatchObject({ quality: "graze" });
+  expect(graze.events.find(({ type }) => type === "damageTaken")).toMatchObject({
+    quality: "graze",
+  });
   expect(graze.game.state.location.entities[2]?.position).toEqual({ x: 1, y: 0 });
   expect(graze.game.state.location.blood).toBeUndefined();
   expect(graze.game.state.location.entities[2]?.effects).toBeUndefined();
   const clean = scenario(10, 60);
-  expect(clean.events[0]).toMatchObject({ quality: "clean" });
+  expect(clean.events.find(({ type }) => type === "damageTaken")).toMatchObject({
+    quality: "clean",
+  });
   expect(clean.game.state.location.entities[2]?.position).toEqual({ x: 2, y: 0 });
   expect(clean.game.state.location.entities[2]?.effects).toContainEqual(
     expect.objectContaining({ effectId: "effect.poison" }),
@@ -332,6 +336,15 @@ it("surrenders, drops the equipped weapon, pays XP exactly once and records a la
   const recording = recordGame(factory(seed));
   const game = recording.game;
   run(game, { type: "dev.setHealth", actor: 1, target: 2, hp: 8 });
+  const term = new MemoryTerminal(80, 25);
+  const stack = new ScreenStack(term, (draw) => draw());
+  const screen = createWorldScreen(
+    stack,
+    game,
+    depotContent,
+    createTranslator("ru", ruMessages, ruLexicon),
+  );
+  stack.push(screen);
   const attack = { type: "attack", actor: 1, target: 2 } as const;
   const result = run(game, attack);
   expect(result).toContainEqual(
@@ -341,6 +354,21 @@ it("surrenders, drops the equipped weapon, pays XP exactly once and records a la
   expect(areHostile(depotContent, entities[1]!, entities[2]!)).toBe(false);
   expect(itemsOnFloor(game.state.location, { x: 1, y: 0 })[0]?.templateId).toBe("item.knife");
   expect(result.some((event) => event.type === "damageTaken" && event.actor === 2)).toBe(false);
+  stack.requestRender();
+  expect(term.toText()).toContain("умоляет пощадить");
+  const lines = term.toText().split("\n");
+  const y = lines.findIndex((line) => line.includes("умоляет пощадить"));
+  const x = lines[y]!.indexOf("умоляет пощадить");
+  expect(term.cellAt(x, y)?.fg).toBe("warn");
+  expect(term.cellAt(x, y)?.opacity).toBeUndefined();
+  expect(term.toText()).toContain("Пробел — продолжить");
+  const at = game.state.core.time;
+  stack.handle({ type: "move", direction: "east", repeat: true });
+  expect(game.state.core.time).toBe(at);
+  expect(screen.isAwaitingNotice()).toBe(true);
+  stack.handle({ type: "wait" });
+  expect(screen.isAwaitingNotice()).toBe(false);
+  expect(game.state.core.time).toBe(at);
   run(game, { type: "dev.setHealth", actor: 1, target: 2, hp: 1 });
   for (let i = 0; i < 10 && game.state.location.entities[2]; i += 1) {
     run(game, attack);

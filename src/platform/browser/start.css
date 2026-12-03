@@ -13,3 +13,16 @@ canvas:focus-visible {
   outline: 1px solid currentColor;
   outline-offset: -1px;
 }
+
+@media (prefers-contrast: no-preference) {
+  body:has(canvas[data-crt])::after {
+    position: fixed;
+    z-index: 1;
+    inset: 0;
+    pointer-events: none;
+    content: "" / "";
+    background:
+      repeating-linear-gradient(transparent 0 2px, rgb(0 0 0 / 10%) 2px 3px),
+      radial-gradient(ellipse at center, transparent 62%, rgb(0 0 0 / 18%) 100%);
+  }
+}

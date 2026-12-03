@@ -34,6 +34,7 @@ export class BrowserInput implements InputSource {
         if (
           event.repeat &&
           (action.type === "openJournal" ||
+            action.type === "switchPanel" ||
             action.type === "quickSave" ||
             action.type === "quickLoad" ||
             action.type === "selectNumber" ||
@@ -52,6 +53,8 @@ export class BrowserInput implements InputSource {
     );
 
     let lastCell: CellPosition | undefined;
+    let pressed: { id: number; cell: CellPosition } | undefined;
+    let dragged = false;
     const leave = () => {
       if (!lastCell) {
         return;
@@ -60,6 +63,26 @@ export class BrowserInput implements InputSource {
       receive({ type: "pointer", kind: "leave" });
     };
 
+    canvas.addEventListener(
+      "pointerdown",
+      (event) => {
+        const cell = this.cellAt(event.clientX, event.clientY);
+        if (event.button === 0 && event.isPrimary && cell) {
+          pressed = { id: event.pointerId, cell };
+          dragged = false;
+          canvas.setPointerCapture(event.pointerId);
+        }
+      },
+      { signal },
+    );
+    const release = (event: PointerEvent) => {
+      if (pressed?.id === event.pointerId) {
+        pressed = undefined;
+      }
+    };
+    canvas.addEventListener("pointerup", release, { signal });
+    canvas.addEventListener("lostpointercapture", release, { signal });
+    canvas.addEventListener("pointercancel", release, { signal });
     canvas.addEventListener(
       "pointermove",
       (event) => {
@@ -72,7 +95,16 @@ export class BrowserInput implements InputSource {
           return;
         }
         lastCell = cell;
-        receive({ type: "pointer", kind: "move", cell });
+        const from = pressed && pressed.id === event.pointerId ? pressed.cell : undefined;
+        if (from && (from.x !== cell.x || from.y !== cell.y)) {
+          dragged = true;
+        }
+        receive({
+          type: "pointer",
+          kind: "move",
+          cell,
+          ...(dragged && from ? { dragFrom: from } : {}),
+        });
       },
       { signal },
     );
@@ -81,6 +113,10 @@ export class BrowserInput implements InputSource {
     canvas.addEventListener(
       "click",
       (event) => {
+        if (dragged) {
+          dragged = false;
+          return;
+        }
         const cell = this.cellAt(event.clientX, event.clientY);
         if (cell) {
           receive({ type: "pointer", kind: "click", cell });

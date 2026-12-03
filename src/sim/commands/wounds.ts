@@ -2,6 +2,7 @@ import { TICKS_PER_SECOND } from "../core/time";
 import type { EntityId } from "../core/ids";
 import type { GameEvent } from "../events/event";
 import { maximumHealth } from "../rules/combat";
+import { recoveryPercent } from "../rules/needs";
 import { slotItem } from "../rules/items";
 import { woundsOf } from "../rules/wounds";
 import type { Actor, Entity, GameView } from "../state/state";
@@ -143,9 +144,16 @@ export function recoverHealth(
     return;
   }
   const rules = content.recovery;
+  const percent = recoveryPercent(content, entity, "healthRecovery");
+  if (percent === 0) {
+    return;
+  }
   const interval = Math.max(
     1,
-    Math.ceil((rules?.interval ?? 10 * TICKS_PER_SECOND) / (resting ? (rules?.restRate ?? 1) : 1)),
+    Math.ceil(
+      ((rules?.interval ?? 10 * TICKS_PER_SECOND) * 100) /
+        ((resting ? (rules?.restRate ?? 1) : 1) * percent),
+    ),
   );
   const healing = rules
     ? Math.floor(at / interval) - Math.floor(from / interval)

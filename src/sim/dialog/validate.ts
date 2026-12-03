@@ -1,13 +1,29 @@
+import type { DialogChoice } from "./types";
 import { isScriptKey } from "../script/types";
-import { scriptValidator } from "../script/validate";
+import { scriptValidator, validateScriptLine } from "../script/validate";
 import type { ContentRegistry } from "../templates";
 import type { DialogLine } from "./types";
+
+function destinations(choice: DialogChoice): string[] {
+  const result = choice.next ? [choice.next] : [];
+  for (const effect of choice.do ?? []) {
+    if (effect.type === "searchSurrendered") {
+      result.push(effect.found, effect.empty);
+    }
+  }
+  return result;
+}
 
 export function validateDialogs(
   content: ContentRegistry,
   keyExists?: (key: string) => boolean,
 ): string[] {
   const warnings: string[] = [];
+  for (const id of [content.surrenderDialog, content.sparedDialog]) {
+    if (id && !content.dialogs?.[id]) {
+      throw new Error(`Unknown dialogue ${id}.`);
+    }
+  }
   for (const creature of Object.values(content.creatures)) {
     if (creature?.talker && !content.dialogs?.[creature.talker]) {
       throw new Error(`Unknown dialogue ${creature.talker} for ${creature.id}.`);
@@ -22,35 +38,16 @@ export function validateDialogs(
     require(dialog && isScriptKey(id) && id.startsWith("dialog."), "invalid template");
     const validate = scriptValidator(content, id, keyExists);
     function line(line: DialogLine) {
-      validate.message(line.textKey, "dialogue");
-      for (const [name, param] of Object.entries(line.params ?? {})) {
-        require(isScriptKey(name), `invalid parameter ${name}`);
-        switch (param.kind) {
-          case "hero": {
-            break;
-          }
-          case "item": {
-            const item = content.items?.[param.id];
-            require(item, `unknown item ${param.id}`);
-            validate.message(item.nameKey, "item name");
-            break;
-          }
-          case "location": {
-            validate.message(`${param.id}.name`, "location");
-            break;
-          }
-          default: {
-            throw new Error(`Invalid parameter ${name} in dialogue ${id}.`);
-          }
-        }
-      }
+      validateScriptLine(content, id, line, keyExists);
     }
     const nodes = Object.keys(dialog.nodes);
     require(dialog.starts.length &&
       dialog.starts.some((start) => !start.if), "missing unconditional start");
     for (const [index, start] of dialog.starts.entries()) {
       require(Object.hasOwn(dialog.nodes, start.node), `unknown start node ${start.node}`);
-      require(start.if || index === dialog.starts.length - 1, "start appears after its fallback");
+      require(dialog.randomStart ||
+        start.if ||
+        index === dialog.starts.length - 1, "start appears after its fallback");
       if (start.if) {
         validate.condition(start.if);
       }
@@ -64,8 +61,9 @@ export function validateDialogs(
           !ids.has(choice.id), `invalid or duplicate choice ${choice.id}`);
         ids.add(choice.id);
         line(choice);
-        require(choice.next === undefined ||
-          Object.hasOwn(dialog.nodes, choice.next), `unknown node ${choice.next}`);
+        for (const destination of destinations(choice)) {
+          require(Object.hasOwn(dialog.nodes, destination), `unknown node ${destination}`);
+        }
         validate.script({ if: choice.if, do: choice.do ?? [] });
       }
     }
@@ -75,10 +73,8 @@ export function validateDialogs(
       const node = pending.pop()!;
       if (!reachable.has(node)) {
         reachable.add(node);
-        for (const { next } of dialog.nodes[node]!.choices) {
-          if (next) {
-            pending.push(next);
-          }
+        for (const choice of dialog.nodes[node]!.choices) {
+          pending.push(...destinations(choice));
         }
       }
     }
@@ -90,7 +86,7 @@ export function validateDialogs(
         if (
           !exits.has(name) &&
           dialog.nodes[name]!.choices.some(
-            ({ if: condition, next }) => !condition && (!next || exits.has(next)),
+            (choice) => !choice.if && destinations(choice).every((next) => exits.has(next)),
           )
         ) {
           exits.add(name);

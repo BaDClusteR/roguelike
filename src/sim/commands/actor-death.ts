@@ -1,4 +1,5 @@
 import type { Point } from "../core/geometry";
+import { DIRECTIONS, step } from "../core/geometry";
 import { cellIndex, neighbors } from "../core/grid";
 import type { EntityId } from "../core/ids";
 import type { Rng } from "../core/rng";
@@ -10,6 +11,7 @@ import type { Entity, GameView } from "../state/state";
 import type { ContentRegistry } from "../templates";
 import { recordCorpse } from "./blood";
 import { victoryShare } from "../rules/combat";
+import { applyImpulse } from "./impulse";
 
 export function combatant(entity: Entity, position: Point): Combatant {
   const identity = {
@@ -27,15 +29,28 @@ export function removeActor(
   fallen: Combatant,
   rng: Rng,
   killer?: EntityId,
+  {
+    leaveCorpse = true,
+    impulse,
+  }: {
+    leaveCorpse?: boolean;
+    impulse?: { origin: Point; force: number };
+  } = {},
 ): GameEvent[] {
   const actor = fallen.id;
   const at = state.core.time;
   const entity = state.location.entities[actor];
+  const creditedTo =
+    killer === undefined ? undefined : state.location.entities[killer]?.companion?.leaderId;
   const items = entity?.inventory?.items ?? [];
-  if (entity) {
+  if (entity && leaveCorpse) {
     recordCorpse(state, content, entity, fallen.position);
   }
   delete state.location.entities[actor];
+  const named = entity?.tag && state.core.world?.npcs?.[entity.tag];
+  if (named && named.id === actor) {
+    named.dead = true;
+  }
   spatial.remove(fallen.position);
   const { location } = state;
   if (items.length > 0) {
@@ -55,8 +70,33 @@ export function removeActor(
         !blocked.has(cellIndex(point, location.width)),
     );
     for (const item of items) {
-      const point = free.length > 1 ? free.splice(rng.int(0, free.length - 1), 1)[0] : free.pop();
-      placeItem(content, location, point ?? fallen.position, item);
+      let landing: Point | undefined;
+      if (impulse) {
+        const { position: from } = fallen;
+        const origin =
+          from.x === impulse.origin.x && from.y === impulse.origin.y
+            ? step(from, rng.pick(DIRECTIONS))
+            : impulse.origin;
+        const dropped = { id: item.id, position: from, item };
+        applyImpulse(state, content, spatial, dropped, origin, impulse.force, rng);
+        if (dropped.position !== from) {
+          const index = free.findIndex(
+            ({ x, y }) => x === dropped.position.x && y === dropped.position.y,
+          );
+          if (index >= 0) {
+            free.splice(index, 1);
+          }
+          landing = dropped.position;
+        }
+      }
+      landing ??= free.length > 1 ? free.splice(rng.int(0, free.length - 1), 1)[0] : free.pop();
+      landing ??= fallen.position;
+      if (impulse) {
+        // Keep this drop independent of floor stacks still being processed by the same wave.
+        location.entities[item.id] = { id: item.id, position: { ...landing }, item };
+      } else {
+        placeItem(content, location, landing, item);
+      }
     }
   }
   const death = {
@@ -64,6 +104,7 @@ export function removeActor(
     actor,
     at,
     fallen,
+    ...(entity?.companion ? { partyLeader: entity.companion.leaderId } : {}),
     ...(entity?.faction ? { faction: entity.faction } : {}),
     ...(entity?.combat?.victoryAwarded
       ? {
@@ -71,8 +112,25 @@ export function removeActor(
         }
       : {}),
   } as const;
-  const events: GameEvent[] = [killer === undefined ? death : { ...death, killer }];
+  const events: GameEvent[] = [
+    killer === undefined
+      ? death
+      : {
+          ...death,
+          killer,
+          ...(creditedTo === undefined ? {} : { creditedTo }),
+        },
+  ];
+  if (entity?.companion) {
+    events.push({ type: "partyDied", actor: entity.companion.leaderId, at, subject: fallen });
+  }
+  for (const companion of Object.values(location.entities)) {
+    if (companion.companion?.leaderId === actor) {
+      delete companion.companion;
+    }
+  }
   if (actor === state.core.playerId) {
+    delete state.core.interaction;
     events.push({ type: "playerDied", actor, at });
   }
   return events;

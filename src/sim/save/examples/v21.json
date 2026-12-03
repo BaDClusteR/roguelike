@@ -1,0 +1,42 @@
+{
+  "saveVersion": 21,
+  "name": "depleted courier",
+  "snapshot": {
+    "core": {
+      "meta": { "worldSeed": "depletion-fixture" },
+      "time": 100,
+      "rng": [1, 2, 3, 4],
+      "nextId": 2,
+      "playerId": 1,
+      "activeLocationId": "test",
+      "log": []
+    },
+    "locations": [
+      {
+        "id": "test",
+        "width": 2,
+        "height": 1,
+        "tiles": { "$array": "u16", "data": "AAAAAA==" },
+        "explored": { "$array": "u8", "data": "AQE=" },
+        "entities": {
+          "1": {
+            "id": 1,
+            "actor": { "nextActAt": 100 },
+            "position": { "x": 0, "y": 0 },
+            "templateId": "creature.courier",
+            "needs": { "satiety": 17280000, "rest": 0 },
+            "effects": [
+              { "effectId": "effect.emaciated", "expiresAt": 9007199254740991, "stacks": 1 },
+              {
+                "effectId": "effect.exhausted",
+                "expiresAt": 9007199254740991,
+                "stacks": 1,
+                "nextTickAt": 720100
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

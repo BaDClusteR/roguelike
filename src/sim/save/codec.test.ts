@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { loadGame } from "../game";
 import { testContent } from "../testing/scenario";
 import { decodeSave, encodeSave } from "./codec";
+import { SAVE_VERSION } from "./types";
 import example from "./examples/v1.json?raw";
 import withSmoke from "./examples/v2.json?raw";
 import withCombat from "./examples/v3.json?raw";
@@ -30,7 +31,7 @@ it.each([
   example.replace('"actor":', '"bleeding": { "until": 100 }, "actor":'),
   example.replace('"actor":', '"equipment": { "hand": 42 }, "actor":'),
   withSmoke.replace('"density": 78', '"density": 101'),
-  withSmoke.replace('"until": 2400', '"until": 2401'),
+  withSmoke.replace('"until": 2400', '"until": 6001'),
   withSmoke.replace(/("smoke":\s*\{\s*)"1"/u, '$1"2"'),
   withCombat.replace('"stacks": 2', '"stacks": 3'),
   withScript.replace('"enterZone"', '"unknown"'),
@@ -41,7 +42,12 @@ it.each([
 });
 
 it("reports a newer version independently of its internal schema", () => {
-  expect(decodeSave('{"saveVersion":9,"name":"future","snapshot":false}', testContent)).toEqual({
+  expect(
+    decodeSave(
+      JSON.stringify({ saveVersion: SAVE_VERSION + 1, name: "future", snapshot: false }),
+      testContent,
+    ),
+  ).toEqual({
     ok: false,
     reason: "save.newerVersion",
   });

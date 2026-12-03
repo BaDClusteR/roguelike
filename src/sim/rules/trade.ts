@@ -40,12 +40,15 @@ export function merchantPrices(
 export function offeredItems(
   content: ContentRegistry,
   owner: DeepReadonly<Entity>,
-  shop: MerchantTemplate,
+  shop: MerchantTemplate | undefined,
   side: keyof Baskets,
 ) {
   const equipped = Object.values(owner.equipment ?? {});
   return (owner.inventory?.items ?? []).filter((item) => {
     const template = content.items?.[item.templateId];
+    if (!shop) {
+      return !!template;
+    }
     return (
       template?.value &&
       item.templateId !== content.trade?.currency &&
@@ -78,10 +81,11 @@ export function prepareTrade(
   player: DeepReadonly<Entity>,
   npc: DeepReadonly<Entity>,
   baskets: Baskets,
+  exchange = false,
 ): TradePreview {
   const settings = content.trade;
-  const shop = merchantTemplate(content, npc);
-  const currency = settings?.currency;
+  const shop = exchange ? undefined : merchantTemplate(content, npc);
+  const currency = exchange ? undefined : settings?.currency;
   const summary = {
     cost: 0,
     income: 0,
@@ -91,14 +95,14 @@ export function prepareTrade(
   function failed(reason: RejectReason): TradePreview {
     return { ok: false, reason, summary };
   }
-  if (!shop || !currency) {
+  if (!exchange && (!shop || !currency)) {
     return failed("command.noTrade");
   }
   if (baskets.buy.length + baskets.sell.length === 0) {
     return failed("command.tradeEmpty");
   }
   function read(lines: readonly TradeLine[], owner: DeepReadonly<Entity>, side: keyof Baskets) {
-    const available = offeredItems(content, owner, shop!, side);
+    const available = offeredItems(content, owner, shop, side);
     const entries = new Map<number, { item: DeepReadonly<ItemInstance>; count: number }>();
     for (const { item, count } of lines) {
       const stack = available.find(({ id }) => id === item);
@@ -120,11 +124,13 @@ export function prepareTrade(
   if (!purchase || !sale) {
     return failed("command.tradeItem");
   }
-  for (const { item, count } of purchase.values()) {
-    summary.cost += merchantPrices(content, core, npc, item.templateId)!.buy * count;
-  }
-  for (const { item, count } of sale.values()) {
-    summary.income += merchantPrices(content, core, npc, item.templateId)!.sell * count;
+  if (shop) {
+    for (const { item, count } of purchase.values()) {
+      summary.cost += merchantPrices(content, core, npc, item.templateId)!.buy * count;
+    }
+    for (const { item, count } of sale.values()) {
+      summary.income += merchantPrices(content, core, npc, item.templateId)!.sell * count;
+    }
   }
   const net = summary.cost - summary.income;
   if (![summary.cost, summary.income].every(Number.isSafeInteger)) {
@@ -189,7 +195,10 @@ export function prepareTrade(
   }
   if (
     inventoryWeight(content, { inventory: { items: playerItems } }) >
-    carryingCapacity(content, player)
+      carryingCapacity(content, player) ||
+    (exchange &&
+      inventoryWeight(content, { inventory: { items: merchantItems } }) >
+        carryingCapacity(content, npc))
   ) {
     return failed("command.tooHeavy");
   }

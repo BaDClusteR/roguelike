@@ -1,0 +1,36 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`records a witnessed habit once and shows it on the journal's habits tab 1`] = `
+"┌─ ПОВАДКИ ────────────────────────────────────────────────────────────────────┐
+│                                                                              │
+│  Дикая кошка                                                                 │
+│  Кошки отходят от яркого света фальшфейера.                                  │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                               Tab — задания  │
+│                                                               Esc — закрыть  │
+└──────────────────────────────────────────────────────────────────────────────┘"
+`;
+
+exports[`shows an illuminated sleeper under the cursor and wakes it from sound 1`] = `
+[
+  "│  Под курсором: Мутант — угроза · здоров                                      │",
+  "│  спит                                                                        │",
+]
+`;

@@ -1,3 +1,5 @@
+import { searchSurrendered } from "../commands/parley";
+import { changeParty } from "../commands/party-turn";
 import { changeQuest } from "../quests/progress";
 import { merchantTemplate } from "../rules/trade";
 import { restock } from "../trade/stock";
@@ -5,7 +7,7 @@ import { reputation, setReputation } from "../rules/reputation";
 import { applyEffect } from "../commands/effects";
 import { giveXp } from "../commands/progression";
 import { spawnActor } from "../commands/spawn";
-import { cellPoint } from "../core/grid";
+import { cellPoint, isInBounds } from "../core/grid";
 import type { Rng } from "../core/rng";
 import type { Trace } from "../core/diagnostics";
 import type { GameEvent } from "../events/event";
@@ -16,13 +18,16 @@ import { EQUIP_SLOTS } from "../state/items";
 import type { Entity, GameView } from "../state/state";
 import type { SpatialIndex } from "../state/spatial-index";
 import type { ContentRegistry } from "../templates";
+import type { ConditionContext } from "./conditions";
 import { evaluateCondition } from "./conditions";
 import type { Condition, Effect } from "./types";
+import { appointmentAllowed } from "../world/npc-travel";
 
 export interface ScriptContext {
   readonly state: GameView;
   readonly content: ContentRegistry;
   readonly subject: Entity | undefined;
+  readonly emitter?: Entity;
   readonly spatial: SpatialIndex;
   readonly rng: Rng;
   readonly trace?: Trace;
@@ -33,6 +38,23 @@ type Apply<K extends Effect["type"]> = (
   context: ScriptContext,
 ) => GameEvent[];
 
+function partyEffect(
+  effect: { readonly type: "joinParty" | "leaveParty"; readonly tag?: string },
+  context: ScriptContext,
+): GameEvent[] {
+  const { state, content, subject } = context;
+  const { core, location } = state;
+  const follower = effect.tag
+    ? Object.values(location.entities).find(({ tag }) => tag === effect.tag)
+    : core.interaction?.kind === "dialog"
+      ? location.entities[core.interaction.npcId]
+      : undefined;
+  const result = changeParty(state, content, subject, follower, effect.type === "joinParty");
+  return result.ok
+    ? result.events
+    : [{ type: "scriptMessage", ...origin(context), textKey: result.reason }];
+}
+
 function origin({ state, subject }: ScriptContext) {
   return { actor: subject?.id ?? state.core.playerId, at: state.core.time };
 }
@@ -41,19 +63,56 @@ function failure(context: ScriptContext, effect: Effect["type"]): GameEvent[] {
   return [{ type: "scriptError", ...origin(context), reason: "effect", detail: effect }];
 }
 
-export function checkCondition(condition: Condition | undefined, context: ScriptContext): boolean {
+export function checkCondition(
+  condition: Condition | undefined,
+  context: ConditionContext & Pick<ScriptContext, "trace">,
+): boolean {
   const result = evaluateCondition(condition, context);
   if (condition) {
     context.trace?.("script", () => ({
       key: "dev.trace.script.condition",
-      params: { actor: origin(context).actor, type: condition.type, result: Number(result) },
+      params: {
+        actor: context.subject?.id ?? context.state.core.playerId,
+        type: condition.type,
+        result: Number(result),
+      },
     }));
   }
   return result;
 }
 
 export const effectHandlers = {
+  scheduleAppointment({ npc, from, to, location, place }, context) {
+    const { core } = context.state;
+    const world = core.world;
+    const appointment = { from, to, location, place };
+    if (!world || !appointmentAllowed(world, npc, appointment)) {
+      return failure(context, "scheduleAppointment");
+    }
+    const entries = ((world.appointments ??= {})[npc] ??= []);
+    const duplicate = entries.findIndex((entry) => entry.from === from && entry.to === to);
+    if (duplicate >= 0) {
+      entries.splice(duplicate, 1);
+    }
+    entries.push(appointment);
+    return [];
+  },
+  searchSurrendered({ found, empty }, context) {
+    return searchSurrendered(context, found, empty);
+  },
   startQuest: changeQuest,
+  joinParty: partyEffect,
+  leaveParty: partyEffect,
+  openTransfer(_effect, context) {
+    const { core, location } = context.state;
+    const target =
+      core.interaction?.kind === "dialog" ? location.entities[core.interaction.npcId] : undefined;
+    if (!target || !context.subject || target.companion?.leaderId !== context.subject.id) {
+      return failure(context, "openTransfer");
+    }
+    core.interaction = { kind: "transfer", npcId: target.id };
+    return [];
+  },
   setQuestStage: changeQuest,
   finishQuest: changeQuest,
   journalEntry: changeQuest,
@@ -201,6 +260,33 @@ export const effectHandlers = {
     return [
       { type: "scriptMessage", ...origin(context), textKey, ...(important ? { important } : {}) },
     ];
+  },
+  emitNoise({ kind, loudness }, context) {
+    const emitter = context.emitter ?? context.subject;
+    const position = emitter?.position;
+    return position
+      ? [
+          {
+            ...origin(context),
+            type: "noiseEmitted",
+            actor: emitter.id,
+            position: { ...position },
+            kind,
+            loudness,
+          },
+        ]
+      : failure(context, "emitNoise");
+  },
+  toggleLighting(_effect, context) {
+    const { location } = context.state;
+    location.lighting = location.lighting === "dark" ? "lit" : "dark";
+    return [{ ...origin(context), type: "lightingChanged" }];
+  },
+  explode({ blast, position }, context) {
+    const point = position ?? (context.emitter ?? context.subject)?.position;
+    return point && isInBounds(context.state.location, point)
+      ? [{ type: "blastTriggered", ...origin(context), position: { ...point }, blast }]
+      : failure(context, "explode");
   },
   learnWeakness({ creature, zone }, context) {
     learnZone(context.state.core, creature, zone);

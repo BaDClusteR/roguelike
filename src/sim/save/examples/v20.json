@@ -1,0 +1,49 @@
+{
+  "saveVersion": 20,
+  "name": "armed grenade",
+  "snapshot": {
+    "core": {
+      "meta": { "worldSeed": "grenade-fixture" },
+      "time": 100,
+      "rng": [1, 2, 3, 4],
+      "nextId": 3,
+      "playerId": 1,
+      "activeLocationId": "test",
+      "log": []
+    },
+    "locations": [
+      {
+        "id": "test",
+        "width": 4,
+        "height": 1,
+        "tiles": { "$array": "u16", "data": "AAAAAAAAAAA=" },
+        "explored": { "$array": "u8", "data": "AQEBAQ==" },
+        "entities": {
+          "1": {
+            "id": 1,
+            "actor": { "nextActAt": 100 },
+            "position": { "x": 0, "y": 0 },
+            "templateId": "creature.courier",
+            "needs": { "satiety": 241920000, "rest": 34560000 }
+          }
+        },
+        "scheduled": {
+          "2": {
+            "type": "explode",
+            "at": 400,
+            "source": 1,
+            "position": { "x": 3, "y": 0 },
+            "blast": {
+              "radius": 3,
+              "damage": 21,
+              "force": 20,
+              "edgePercent": 70,
+              "terrainDamage": 14,
+              "stagger": true
+            }
+          }
+        }
+      }
+    ]
+  }
+}

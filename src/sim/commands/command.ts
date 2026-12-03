@@ -8,8 +8,10 @@ import type { EffectId, PsiAbilityId } from "../state/effects";
 import type { EquipSlot, ItemId, ItemTemplateId } from "../state/items";
 import type { Attribute } from "../state/progression";
 import type { WoundSeverity, ZoneId } from "../state/wounds";
+import type { TerminalId } from "../terminal/types";
 
 export type BodyCommand =
+  | { readonly type: "swap"; readonly actor: EntityId; readonly target: EntityId }
   | {
       readonly type: "move";
       readonly actor: EntityId;
@@ -17,7 +19,20 @@ export type BodyCommand =
       readonly intent?: "flee";
     }
   | { readonly type: "wait"; readonly actor: EntityId }
-  | { readonly type: "rest"; readonly actor: EntityId }
+  | {
+      readonly type: "shout";
+      readonly actor: EntityId;
+      readonly alarm?: true;
+      readonly warning?: string;
+    }
+  | {
+      readonly type: "rest";
+      readonly actor: EntityId;
+      readonly minutes?: number;
+      readonly untilRecovered?: true;
+    }
+  | { readonly type: "sleep"; readonly actor: EntityId }
+  | { readonly type: "toggleLight"; readonly actor: EntityId }
   | {
       readonly type: "attack";
       readonly actor: EntityId;
@@ -63,6 +78,12 @@ export type UsePsiCommand = {
   readonly ability: PsiAbilityId;
   readonly target?: EntityId | Point;
 };
+export type ThrowCommand = {
+  readonly type: "throw";
+  readonly actor: EntityId;
+  readonly item: ItemId;
+  readonly target: Point;
+};
 export type SpendSkillPointCommand = {
   readonly type: "spendSkillPoint";
   readonly actor: EntityId;
@@ -87,6 +108,7 @@ export type TurnCommand =
   | InventoryCommand
   | UseItemCommand
   | UsePsiCommand
+  | ThrowCommand
   | DoorCommand
   | SpendSkillPointCommand;
 
@@ -95,7 +117,45 @@ export type DevWorldCommand =
   | { readonly type: "dev.goto"; readonly actor: EntityId; readonly location: LocationId }
   | { readonly type: "dev.regen"; readonly actor: EntityId };
 
-export type TradeCommand = Baskets & { readonly type: "tradeCommit"; readonly actor: EntityId };
+export type TradeCommand = Baskets &
+  (
+    | { readonly type: "tradeCommit"; readonly actor: EntityId }
+    | { readonly type: "transferItems"; readonly actor: EntityId; readonly target: EntityId }
+  );
+
+export type TerminalCommand =
+  | { readonly type: "terminalReadMail"; readonly actor: EntityId; readonly mail: string }
+  | {
+      readonly type: "terminalAction";
+      readonly actor: EntityId;
+      readonly action: string;
+      readonly confirmed?: true;
+    };
+
+export type DevTerminalCommand = {
+  readonly type: "dev.terminal";
+  readonly actor: EntityId;
+  readonly terminal: TerminalId;
+};
+
+export type SecurityCommand =
+  | { readonly type: "keypadPress"; readonly actor: EntityId; readonly digit: number }
+  | { readonly type: "keypadClear"; readonly actor: EntityId; readonly backspace?: true }
+  | { readonly type: "keypadSubmit"; readonly actor: EntityId }
+  | { readonly type: "hackStart"; readonly actor: EntityId }
+  | { readonly type: "hackEdit"; readonly actor: EntityId; readonly symbol?: string }
+  | { readonly type: "hackGuess"; readonly actor: EntityId; readonly guess: string }
+  | { readonly type: "hackUseProgram"; readonly actor: EntityId; readonly program: string };
+
+export type DevHackCommand = { readonly type: "dev.hackWin"; readonly actor: EntityId };
+
+export function isSecurityCommand(command: Command): command is SecurityCommand | DevHackCommand {
+  return (
+    command.type.startsWith("keypad") ||
+    command.type.startsWith("hack") ||
+    command.type === "dev.hackWin"
+  );
+}
 
 export type DialogCommand =
   | { readonly type: "talk"; readonly actor: EntityId; readonly target: EntityId }
@@ -127,11 +187,19 @@ export type ReadQuestCommand = {
 
 export type DevCommand =
   | {
+      readonly type: "dev.party";
+      readonly actor: EntityId;
+      readonly target: EntityId;
+      readonly join: boolean;
+    }
+  | {
       readonly type: "dev.quest";
       readonly actor: EntityId;
       readonly effect: Exclude<QuestEffect, { type: "journalEntry" }>;
     }
   | DevDialogCommand
+  | DevTerminalCommand
+  | DevHackCommand
   | { readonly type: "dev.money"; readonly actor: EntityId; readonly count: number }
   | { readonly type: "dev.restock"; readonly actor: EntityId; readonly target: EntityId }
   | {
@@ -202,17 +270,45 @@ export type DevCommand =
       readonly scope: "all" | "hostile";
     }
   | { readonly type: "dev.advanceTime"; readonly actor: EntityId; readonly ticks: number }
+  | { readonly type: "dev.skipTime"; readonly actor: EntityId; readonly ticks: number }
+  | { readonly type: "dev.setTime"; readonly actor: EntityId; readonly minute: number }
+  | {
+      readonly type: "dev.setNeed";
+      readonly actor: EntityId;
+      readonly gauge: "satiety" | "rest";
+      readonly percent: number;
+    }
   | { readonly type: "dev.setInvulnerable"; readonly actor: EntityId; readonly enabled: boolean }
-  | { readonly type: "dev.reveal"; readonly actor: EntityId };
+  | { readonly type: "dev.reveal"; readonly actor: EntityId }
+  | { readonly type: "dev.noise"; readonly actor: EntityId; readonly loudness: number }
+  | {
+      readonly type: "dev.boom";
+      readonly actor: EntityId;
+      readonly position: Point;
+      readonly radius: number;
+      readonly damage: number;
+    }
+  | { readonly type: "dev.fullbright"; readonly actor: EntityId; readonly enabled: boolean };
 
 export type Command =
-  TurnCommand | TravelCommand | DialogCommand | TradeCommand | ReadQuestCommand | DevCommand;
+  | TurnCommand
+  | TravelCommand
+  | DialogCommand
+  | TradeCommand
+  | TerminalCommand
+  | SecurityCommand
+  | ReadQuestCommand
+  | DevCommand;
 
 export function isDevCommand(command: Command): command is DevCommand {
   return command.type.startsWith("dev.");
 }
 
 export type RejectReason =
+  | "command.noCompanion"
+  | "command.companionRefuses"
+  | "command.partyFull"
+  | "command.partyNoArrival"
   | "command.notPlayer"
   | "command.notYourTurn"
   | "command.inProgress"
@@ -221,12 +317,27 @@ export type RejectReason =
   | "command.blockedTile"
   | "command.occupied"
   | "command.noTarget"
+  | "command.noTerminal"
+  | "command.noKeypad"
+  | "command.keypadLocked"
+  | "command.keypadIncomplete"
+  | "command.noHack"
+  | "command.hackLocked"
+  | "command.hackGuess"
+  | "command.hackProgram"
+  | "command.terminalDenied"
+  | "command.terminalUnavailable"
+  | "command.terminalDone"
+  | "command.terminalConfirmation"
   | "command.invalidZone"
   | "command.cannotGrip"
   | "command.noTreatment"
   | "command.restThreat"
+  | "command.noBed"
   | "command.aimMax"
   | "command.invalidStat"
+  | "command.invalidNoise"
+  | "command.invalidBlast"
   | "command.notVisible"
   | "command.noSpecialAttack"
   | "command.attackPreparing"
@@ -242,6 +353,9 @@ export type RejectReason =
   | "command.magazineFull"
   | "command.noAmmo"
   | "command.noItem"
+  | "command.noLight"
+  | "command.notThrowable"
+  | "command.invalidThrowTarget"
   | "command.invalidCount"
   | "command.wrongSlot"
   | "command.alreadyEquipped"
@@ -256,6 +370,8 @@ export type RejectReason =
   | "command.unknownEffect"
   | "command.unknownAbility"
   | "command.noPsi"
+  | "command.noNeeds"
+  | "command.invalidNeed"
   | "command.invalidPsi"
   | "command.lowPsi"
   | "command.invalidPsiTarget"

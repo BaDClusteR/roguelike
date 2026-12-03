@@ -4,11 +4,13 @@ import type { DeepReadonly } from "../state/readonly";
 import type { Entity, GameView } from "../state/state";
 import type { ContentRegistry } from "../templates";
 import type { Condition } from "./types";
+import { dayPeriod } from "../world/schedule";
 
 export interface ConditionContext {
   readonly state: DeepReadonly<GameView>;
   readonly content: ContentRegistry;
   readonly subject: DeepReadonly<Entity> | undefined;
+  readonly speaker?: DeepReadonly<Entity>;
 }
 
 type Check<K extends Condition["type"]> = (
@@ -17,13 +19,24 @@ type Check<K extends Condition["type"]> = (
 ) => boolean;
 
 export const conditionHandlers = {
+  npcAt({ npc, location }, { state }) {
+    const world = state.core.world;
+    const named = Object.hasOwn(world?.npcs ?? {}, npc) && world?.npcs?.[npc];
+    return !!named && !named.dead && named.location === location && !world?.offstage?.[npc];
+  },
+  timeOfDay({ period }, { content, state }) {
+    return dayPeriod(content, state.core.time) === period;
+  },
   questStage: ({ quest, stage }, { state }) => {
     const progress = state.core.quests?.[quest];
     return progress?.status === "active" && progress.stage === stage;
   },
   questStatus: ({ quest, status }, { state }) =>
     (state.core.quests?.[quest]?.status ?? "unstarted") === status,
-  reputation: ({ faction, atLeast }, { state }) => reputation(state.core, faction) >= atLeast,
+  reputation: ({ faction, atLeast }, { state, speaker }) => {
+    const group = faction ?? speaker?.faction;
+    return group !== undefined && reputation(state.core, group) >= atLeast;
+  },
   flag: ({ key, equals }, { state }) =>
     Object.hasOwn(state.core.flags ?? {}, key) && state.core.flags?.[key] === equals,
   hasItem: ({ item, count = 1 }, { subject }) =>

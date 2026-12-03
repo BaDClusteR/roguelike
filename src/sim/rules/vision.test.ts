@@ -20,16 +20,16 @@ it("attenuates each ray by the accumulated density it crosses and recovers as th
     };
   }
   const dense = locationVision(testContent, location, eye, 8, 0);
-  expect(dense.distanceAt(east)).toBe(11);
+  expect(dense.distanceAt(east)).toBe(18.5);
   expect(dense.canSee(east)).toBe(false);
   expect(dense.canSee(west)).toBe(true);
   expect(dense.canSee(northEast)).toBe(true);
   const inside = locationVision(testContent, location, { x: 4, y: 4 }, 8, 0);
-  expect(inside.distanceAt(west)).toBe(4.5);
+  expect(inside.distanceAt(west)).toBe(5.25);
   expect(inside.canSee(east)).toBe(false);
   expect(inside.canSee(west)).toBe(true);
   expect(locationVision(testContent, location, eye, 8, SMOKE_DURATION / 2).distanceAt(east)).toBe(
-    8.5,
+    12.25,
   );
   const dissipated = locationVision(testContent, location, eye, 8, SMOKE_DURATION);
   expect(dissipated.canSee(east)).toBe(true);

@@ -21,6 +21,11 @@ import { creatureTemplate } from "../sim/templates";
 import type { TraceChannel } from "../sim/core/diagnostics";
 import { traceChannels } from "./diagnostics";
 import { isTemplateId } from "./replay";
+import { formatGameDate, gameDateLabel } from "../ui/game-time";
+import { dayPeriod, scheduledAtTime } from "../sim/world/schedule";
+import { nextNpcDuty } from "../sim/world/npc-travel";
+import { needGauges, needPercent, needStage } from "../sim/rules/needs";
+import { companionsOf } from "../sim/rules/party";
 
 export class ConsoleError extends Error {
   constructor(readonly key: string) {
@@ -78,13 +83,19 @@ function integer(value: string | undefined): number {
   return Number(value);
 }
 
-function duration(value: string | undefined): number {
-  const match = /^\+(\d+)([tsm]?)$/u.exec(value ?? "");
+function duration(value: string | undefined, skip = false): number {
+  const match = (skip ? /^(\d+)([tsmhd]?)$/u : /^\+(\d+)([tsm]?)$/u).exec(value ?? "");
   if (!match) {
     throw new ConsoleError("dev.error.duration");
   }
-  const multiplier =
-    match[2] === "m" ? 60 * TICKS_PER_SECOND : match[2] === "s" ? TICKS_PER_SECOND : 1;
+  const units = {
+    s: TICKS_PER_SECOND,
+    m: 60 * TICKS_PER_SECOND,
+    h: 3600 * TICKS_PER_SECOND,
+    d: 86400 * TICKS_PER_SECOND,
+  };
+  const unit = match[2];
+  const multiplier = unit && Object.hasOwn(units, unit) ? units[unit as keyof typeof units] : 1;
   const ticks = integer(match[1]) * multiplier;
   if (ticks < 1 || !Number.isSafeInteger(ticks)) {
     throw new ConsoleError("dev.error.duration");
@@ -97,10 +108,13 @@ interface CommandContext {
   readonly content: ContentRegistry;
   readonly activeGame: () => Game | undefined;
   readonly actorUnderPointer: () => EntityId | undefined;
+  readonly pointUnderPointer?: () => Point | undefined;
   readonly execute: (game: Game, command: DevCommand) => readonly GameEvent[];
   readonly output: (line: string) => void;
   readonly clear: () => void;
   readonly setChannel: (channel: TraceChannel, active: boolean) => void;
+  readonly setNoiseOverlay?: (visible: boolean) => void;
+  readonly setTacticsOverlay?: (id?: EntityId) => void;
   readonly replaySave: () => void;
   readonly replayLoad: () => Promise<boolean>;
   readonly saves?: {
@@ -125,6 +139,23 @@ export function createConsoleCommands(context: CommandContext) {
       throw new ConsoleError("dev.error.noGame");
     }
     return game;
+  }
+
+  function changeParty(tag: string | undefined, join: boolean): void {
+    const game = active();
+    const target = Object.values(game.state.location.entities).find(
+      (entity) => entity.tag === tag && !!tag,
+    );
+    if (!target) {
+      throw new ConsoleError("command.noCompanion");
+    }
+    context.execute(game, {
+      type: "dev.party",
+      actor: game.state.core.playerId,
+      target: target.id,
+      join,
+    });
+    context.output(text.t(join ? "dev.party.joined" : "dev.party.left", { tag: tag! }));
   }
 
   function defaultSpawn(game: Game): Point {
@@ -164,6 +195,32 @@ export function createConsoleCommands(context: CommandContext) {
   }
 
   const entries: Record<string, Entry> = {
+    party: {
+      usage: "party",
+      min: 0,
+      max: 0,
+      run() {
+        const { state } = active();
+        const members = companionsOf(state.location, state.core.playerId);
+        if (!members.length) {
+          context.output(text.t("dev.party.empty"));
+        }
+        for (const member of members) {
+          context.output(
+            text.t("dev.party.member", {
+              name:
+                creatureTemplate(context.content, member.templateId)?.nameKey ??
+                "creature.unknown.name",
+              id: member.id,
+              tag: member.tag ?? String(member.id),
+              hp: member.health!.hp,
+            }),
+          );
+        }
+      },
+    },
+    join: { usage: "join <tag>", min: 1, max: 1, run: ([tag]) => changeParty(tag, true) },
+    leave: { usage: "leave <tag>", min: 1, max: 1, run: ([tag]) => changeParty(tag, false) },
     ...(context.saves && {
       save: {
         usage: "save [name]",
@@ -505,15 +562,314 @@ export function createConsoleCommands(context: CommandContext) {
         context.output(text.t("dev.result.give", { name: template.nameKey, count }));
       },
     },
-    time: {
-      usage: "time +N[t|s|m]",
-      min: 1,
-      run(args) {
-        const ticks = duration(args[0]);
+    boom: {
+      usage: "boom [radius] [damage]",
+      min: 0,
+      max: 2,
+      run([radius, damage]) {
         const game = active();
+        const actor = game.state.core.playerId;
+        const position =
+          context.pointUnderPointer?.() ?? game.state.location.entities[actor]?.position;
+        if (!position) {
+          throw new ConsoleError("command.noPosition");
+        }
+        context.execute(game, {
+          type: "dev.boom",
+          actor,
+          position,
+          radius: radius === undefined ? 3 : integer(radius),
+          damage: damage === undefined ? 24 : integer(damage),
+        });
+        context.output(text.t("dev.result.boom", { ...position }));
+      },
+    },
+    brain: {
+      usage: "brain <id|off>",
+      min: 1,
+      max: 1,
+      run([identifier]) {
+        if (identifier === "off") {
+          context.setTacticsOverlay?.();
+          return;
+        }
+        const id = integer(identifier);
+        const game = active();
+        const brain = game.state.location.entities[id]?.brain;
+        if (!brain) {
+          throw new ConsoleError("dev.brain.missing");
+        }
+        const { awareness, noise, lastSeenAt } = brain.memory;
+        context.output(
+          text.t("dev.brain.summary", {
+            id,
+            profile: brain.profileId,
+            awareness: `dev.brain.${awareness?.level ?? "unaware"}`,
+          }),
+        );
+        if (noise) {
+          context.output(
+            text.t("dev.brain.heard", {
+              kind: `noise.kind.${noise.kind}`,
+              x: noise.position.x,
+              y: noise.position.y,
+            }),
+          );
+        }
+        if (lastSeenAt) {
+          context.output(text.t("dev.brain.seen", { ...lastSeenAt }));
+        }
+        const goal = game.tacticsOverlay(id)?.goal;
+        if (goal) {
+          context.output(text.t("dev.brain.goal", { ...goal }));
+        }
+        context.setTacticsOverlay?.(id);
+      },
+    },
+    noise: {
+      usage: "noise <volume|on|off>",
+      min: 1,
+      max: 1,
+      run([argument]) {
+        if (argument === "on" || argument === "off") {
+          context.setNoiseOverlay?.(argument === "on");
+          context.output(text.t(argument === "on" ? "dev.noise.on" : "dev.noise.off"));
+        } else {
+          const game = active();
+          const loudness = integer(argument);
+          context.execute(game, { type: "dev.noise", actor: game.state.core.playerId, loudness });
+          context.setNoiseOverlay?.(true);
+          context.output(text.t("dev.noise.emitted", { loudness }));
+        }
+      },
+    },
+    light: {
+      usage: "light",
+      min: 0,
+      max: 0,
+      run() {
+        const game = active();
+        const { location, core } = game.state;
+        const point = location.entities[core.playerId]?.position;
+        if (!point) {
+          throw new ConsoleError("command.noPosition");
+        }
+        context.output(text.t("dev.light.title", point));
+        for (
+          let y = Math.max(0, point.y - 3);
+          y <= Math.min(location.height - 1, point.y + 3);
+          y += 1
+        ) {
+          const row: string[] = [];
+          for (
+            let x = Math.max(0, point.x - 5);
+            x <= Math.min(location.width - 1, point.x + 5);
+            x += 1
+          ) {
+            row.push(String(game.lightLevel({ x, y })).padStart(3, " "));
+          }
+          context.output(row.join(" "));
+        }
+      },
+    },
+    fullbright: {
+      usage: "fullbright",
+      min: 0,
+      max: 0,
+      run() {
+        const game = active();
+        const { playerId, fullbright } = game.state.core;
+        const enabled = !fullbright;
+        context.execute(game, { type: "dev.fullbright", actor: playerId, enabled });
+        context.output(text.t(enabled ? "dev.light.fullbright.on" : "dev.light.fullbright.off"));
+      },
+    },
+    time: {
+      usage: "time | time +N[t|s|m] | time set HH:MM | time skip N[t|s|m|h|d]",
+      min: 0,
+      max: 2,
+      run(args) {
+        const game = active();
+        if (!args.length) {
+          const time = gameDateLabel(
+            text,
+            game.state.core.time,
+            context.content.calendar,
+            true,
+            true,
+          );
+          context.output(
+            text.t("dev.result.clock", {
+              time,
+              period: `ui.calendar.period.${dayPeriod(context.content, game.state.core.time)}`,
+            }),
+          );
+          return;
+        }
+        if (args[0] === "set") {
+          const match = /^(\d{1,2}):(\d{2})$/u.exec(args[1] ?? "");
+          const hour = Number(match?.[1]);
+          const minute = Number(match?.[2]);
+          if (!match || hour >= 24 || minute >= 60) {
+            throw new ConsoleError("command.invalidTime");
+          }
+          context.execute(game, {
+            type: "dev.setTime",
+            actor: game.state.core.playerId,
+            minute: hour * 60 + minute,
+          });
+          context.output(
+            text.t("dev.result.clockSet", {
+              time: formatGameDate(game.state.core.time, context.content.calendar).time,
+            }),
+          );
+          return;
+        }
+        if (args[0] === "skip") {
+          const ticks = duration(args[1], true);
+          const before = game.state.core.time;
+          context.execute(game, { type: "dev.skipTime", actor: game.state.core.playerId, ticks });
+          context.output(text.t("dev.result.time", { ticks: game.state.core.time - before }));
+          return;
+        }
+        if (args.length !== 1) {
+          throw new ConsoleError("dev.error.usage");
+        }
+        const ticks = duration(args[0]);
         const before = game.state.core.time;
         context.execute(game, { type: "dev.advanceTime", actor: game.state.core.playerId, ticks });
         context.output(text.t("dev.result.time", { ticks: game.state.core.time - before }));
+      },
+    },
+    needs: {
+      usage: "needs",
+      min: 0,
+      max: 0,
+      run() {
+        const game = active();
+        const { core, location } = game.state;
+        const needs = location.entities[core.playerId]?.needs;
+        const rules = context.content.needs;
+        if (!needs || !rules) {
+          throw new ConsoleError("command.noNeeds");
+        }
+        for (const gauge of needGauges) {
+          const stage = needStage(rules, needs, gauge);
+          context.output(
+            text.t("dev.need.value", {
+              gauge: `ui.needs.${gauge}`,
+              percent: needPercent(rules, needs, gauge),
+              state:
+                (stage && context.content.effects?.[stage.effect]?.nameKey) ??
+                `ui.needs.${gauge}.normal`,
+            }),
+          );
+        }
+      },
+    },
+    hunger: {
+      usage: "hunger 0..100",
+      min: 1,
+      max: 1,
+      run([value]) {
+        const game = active();
+        const percent = integer(value);
+        context.execute(game, {
+          type: "dev.setNeed",
+          actor: game.state.core.playerId,
+          gauge: "satiety",
+          percent: 100 - percent,
+        });
+        context.output(text.t("dev.need.hunger", { percent }));
+      },
+    },
+    rest: {
+      usage: "rest 0..100",
+      min: 1,
+      max: 1,
+      run([value]) {
+        const game = active();
+        const percent = integer(value);
+        context.execute(game, {
+          type: "dev.setNeed",
+          actor: game.state.core.playerId,
+          gauge: "rest",
+          percent,
+        });
+        context.output(text.t("dev.need.rest", { percent }));
+      },
+    },
+    where: {
+      usage: "where tag",
+      min: 1,
+      max: 1,
+      run([value]) {
+        const world = active().state.core.world;
+        const npc = value && Object.hasOwn(world?.npcs ?? {}, value) && world?.npcs?.[value];
+        if (!npc || !world) {
+          throw new ConsoleError("dev.error.npc");
+        }
+        const status = npc.dead ? "dead" : world.offstage?.[value!] ? "offstage" : "present";
+        context.output(
+          text.t(`dev.npc.${status}`, { tag: value!, id: npc.id, location: npc.location }),
+        );
+      },
+    },
+    npcs: {
+      usage: "npcs",
+      min: 0,
+      max: 0,
+      run() {
+        const game = active();
+        const { time, world } = game.state.core;
+        if (!world || !Object.keys(world.npcs ?? {}).length) {
+          context.output(text.t("dev.npc.empty"));
+          return;
+        }
+        for (const [tag, npc] of Object.entries(world.npcs ?? {})) {
+          const waiting = world.offstage?.[tag];
+          const status = npc.dead ? "dead" : waiting ? "offstage" : "present";
+          context.output(text.t(`dev.npc.${status}`, { tag, id: npc.id, location: npc.location }));
+          const entity = waiting?.entity ?? game.locations.get(npc.location)?.entities[npc.id];
+          const next = entity && nextNpcDuty(context.content, world, entity, time);
+          if (next) {
+            context.output(
+              text.t("dev.npc.next", {
+                location: next.location,
+                time: gameDateLabel(text, next.time, context.content.calendar),
+              }),
+            );
+          }
+        }
+      },
+    },
+    schedule: {
+      usage: "schedule id",
+      min: 1,
+      max: 1,
+      run([value]) {
+        const game = active();
+        const actor = game.state.location.entities[Number(value)];
+        const entries = actor?.schedule && context.content.schedules?.[actor.schedule];
+        if (!entries || !actor) {
+          throw new ConsoleError("dev.error.schedule");
+        }
+        const now = scheduledAtTime(context.content, actor, game.state.core.time);
+        const clock = (minute: number) =>
+          [Math.floor(minute / 60), minute % 60]
+            .map((part) => String(part).padStart(2, "0"))
+            .join(":");
+        for (const entry of entries) {
+          context.output(
+            text.t("dev.result.schedule", {
+              current: now === entry ? "›" : " ",
+              from: clock(entry.from),
+              to: clock(entry.to),
+              place: "zone" in entry.place ? entry.place.zone : entry.place.tag,
+              activity: `ui.schedule.activity.${entry.activity}`,
+            }),
+          );
+        }
       },
     },
     effect: {
@@ -746,6 +1102,61 @@ export function createConsoleCommands(context: CommandContext) {
         context.output(text.t("dev.result.dialog"));
       },
     },
+    code: {
+      usage: "code key",
+      min: 1,
+      max: 1,
+      run([key]) {
+        const value =
+          isScriptKey(key) &&
+          Object.hasOwn(context.content.doorCodes ?? {}, key) &&
+          active().state.core.flags?.[key];
+        if (typeof value !== "string") {
+          throw new ConsoleError("command.noKeypad");
+        }
+        context.output(text.t("dev.result.code", { code: value }));
+      },
+    },
+    hack: {
+      usage: "hack secret|win",
+      min: 1,
+      max: 1,
+      run([subcommand]) {
+        const game = active();
+        const session = game.state.core.interaction;
+        if (session?.kind !== "hack") {
+          throw new ConsoleError("command.noHack");
+        }
+        if (subcommand === "secret") {
+          context.output(text.t("dev.result.hack.secret", { secret: session.secret }));
+        } else if (subcommand === "win") {
+          context.execute(game, { type: "dev.hackWin", actor: game.state.core.playerId });
+          context.output(text.t("dev.result.hack.win"));
+        } else {
+          throw new ConsoleError("dev.error.usage");
+        }
+      },
+    },
+    terminal: {
+      usage: "terminal id",
+      min: 1,
+      max: 1,
+      run([name]) {
+        const game = active();
+        const id = (
+          name?.startsWith("terminal.") ? name : `terminal.${name}`
+        ) as `terminal.${string}`;
+        if (!isScriptKey(id) || !context.content.terminals?.[id]) {
+          throw new ConsoleError("command.noTerminal");
+        }
+        context.execute(game, {
+          type: "dev.terminal",
+          actor: game.state.core.playerId,
+          terminal: id,
+        });
+        context.output(text.t("dev.result.terminal"));
+      },
+    },
     flag: {
       usage: "flag key [value]",
       min: 1,
@@ -817,7 +1228,7 @@ export function createConsoleCommands(context: CommandContext) {
       },
     },
     log: {
-      usage: "log ai|combat|save|script|dialog on|off",
+      usage: `log ${traceChannels.join("|")} on|off`,
       min: 2,
       run(args) {
         const channel = traceChannels.find((value) => value === args[0]);

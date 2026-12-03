@@ -24,11 +24,18 @@ export const bindings: readonly Binding[] = [
   movement("southEast", "KeyC", "Numpad3"),
   { codes: ["Space", "Numpad5"], section: "world", label: "wait", action: { type: "wait" } },
   { codes: ["KeyJ"], section: "world", label: "rest", action: { type: "rest" } },
+  { codes: ["Shift+KeyJ"], section: "world", label: "restMenu", action: { type: "openRest" } },
   { codes: ["KeyA"], section: "world", label: "attack", action: { type: "aimAttack" } },
   { codes: ["KeyO"], section: "world", label: "door", action: { type: "aimDoor" } },
   { codes: ["KeyN"], section: "world", label: "talk", action: { type: "talk" } },
   { codes: ["KeyV"], section: "world", label: "interact", action: { type: "interact" } },
   { codes: ["KeyL"], section: "world", label: "log", action: { type: "openLog" } },
+  {
+    codes: ["Shift+KeyL"],
+    section: "world",
+    label: "toggleLight",
+    action: { type: "toggleLight" },
+  },
   { codes: ["KeyF"], section: "ranged", label: "aim", action: { type: "aimShot" } },
   { codes: ["KeyY"], section: "ranged", label: "aimZone", action: { type: "aimZone" } },
   { codes: ["KeyB"], section: "ranged", label: "focusAttack", action: { type: "focusAttack" } },
@@ -73,7 +80,19 @@ export const bindings: readonly Binding[] = [
     label: "confirm",
     action: { type: "confirm" },
   },
+  {
+    codes: ["Tab", "Shift+Tab"],
+    section: "interface",
+    label: "terminalPanel",
+    action: { type: "switchPanel" },
+  },
   { codes: ["KeyD"], section: "inventory", label: "drop", action: { type: "dropItem" } },
+  {
+    codes: ["Shift+KeyG"],
+    section: "inventory",
+    label: "throwItem",
+    action: { type: "throwItem" },
+  },
   { codes: ["KeyS"], section: "inventory", label: "split", action: { type: "splitStack" } },
   {
     codes: ["F1", "Shift+Slash", "Shift+Digit7"],
@@ -100,8 +119,18 @@ const byCode = new Map(
   bindings.flatMap(({ codes, action }) => codes.map((code) => [code, action] as const)),
 );
 
-export function resolveKey(event: Keystroke, wantsText: boolean): InputAction | undefined {
-  if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey) {
+export function resolveKey(
+  event: Keystroke,
+  wantsText: boolean,
+  wantsTab = false,
+): InputAction | undefined {
+  if (
+    event.isComposing ||
+    event.ctrlKey ||
+    event.altKey ||
+    event.metaKey ||
+    (event.code === "Tab" && !wantsTab)
+  ) {
     return;
   }
   if (wantsText && /^[^\p{C}]\p{M}*$/u.test(event.key)) {
@@ -109,6 +138,9 @@ export function resolveKey(event: Keystroke, wantsText: boolean): InputAction | 
   }
   if (wantsText && event.code === "Backspace") {
     return { type: "editText", key: "backspace" };
+  }
+  if (wantsText && event.shiftKey && (event.code === "ArrowUp" || event.code === "ArrowDown")) {
+    return { type: "scrollText", delta: event.code === "ArrowUp" ? -1 : 1, line: true };
   }
   if (event.code === "KeyX") {
     return { type: "exportSave" };

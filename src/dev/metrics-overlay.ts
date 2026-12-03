@@ -9,6 +9,8 @@ import { displayMicros } from "./diagnostics";
 const labels = [
   "game.execute",
   "game.fieldOfView",
+  "game.light",
+  "game.noise",
   "game.ai",
   "game.generateLocation",
   "ui.render",
@@ -24,7 +26,7 @@ export function renderMetrics(
   if (term.cols < 42 || term.rows < 13) {
     return;
   }
-  const box = { x: term.cols - 41, y: 1, width: 40, height: save ? 12 : 11 };
+  const box = { x: term.cols - 41, y: 1, width: 40, height: labels.length + (save ? 6 : 5) };
   fill(term, box, "panel");
   frame(term, box, "faint", "panel");
   const x = box.x + 2;
@@ -42,7 +44,7 @@ export function renderMetrics(
   print(
     term,
     x,
-    box.y + 7,
+    box.y + labels.length + 1,
     text.t("dev.metrics.grid", { cols: term.cols, rows: term.rows }),
     "dim",
     "panel",
@@ -53,7 +55,7 @@ export function renderMetrics(
     print(
       term,
       x,
-      box.y + 8,
+      box.y + labels.length + 2,
       text.t("dev.metrics.entities", {
         entities: entities.length,
         actors: entities.filter((entity) => entity.actor).length,
@@ -65,7 +67,7 @@ export function renderMetrics(
     print(
       term,
       x,
-      box.y + 9,
+      box.y + labels.length + 3,
       text.t("dev.metrics.time", { ticks: game.state.core.time }),
       "dim",
       "panel",
@@ -76,7 +78,7 @@ export function renderMetrics(
     print(
       term,
       x,
-      box.y + 10,
+      box.y + labels.length + 4,
       text.t("dev.metrics.save", { ...save, ms: Math.round(save.ms) }),
       "dim",
       "panel",

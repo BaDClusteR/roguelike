@@ -14,16 +14,20 @@ import type { Baskets } from "../../sim/trade/types";
 import type { Terminal } from "../terminal";
 import type { Rect } from "../widgets/box";
 import { contains, highlightRow, titledFrame } from "../widgets/box";
+import { createMarquee } from "../widgets/marquee";
+import type { MarqueeAnimation } from "../widgets/marquee";
 import { print, printRight } from "../widgets/text";
-import type { Screen } from "./screen-stack";
+import type { Screen, ScreenStack } from "./screen-stack";
 
 type Side = keyof Baskets;
 
 export function createTradeScreen(
+  stack: ScreenStack,
   game: Game,
   content: ContentRegistry,
   text: Translator,
   execute: (command: Command) => ReturnType<Game["execute"]>,
+  animateName?: MarqueeAnimation,
 ): Screen {
   const baskets = { sell: new Map<ItemId, number>(), buy: new Map<ItemId, number>() };
   const cursor = { sell: 0, buy: 0 };
@@ -33,21 +37,27 @@ export function createTradeScreen(
   let commit: Rect | undefined;
   let close: Rect | undefined;
   let status: string | undefined;
+  const marquee = createMarquee(
+    () => stack.requestRender(),
+    () => stack.isTop(screen),
+    animateName,
+  );
 
   function data() {
     const { core, location } = game.state;
+    const transfer = core.interaction?.kind === "transfer" ? core.interaction : undefined;
     const merchant =
       core.interaction?.kind === "trade"
         ? location.entities[core.interaction.merchantId]
-        : undefined;
+        : transfer && location.entities[transfer.npcId];
     const player = location.entities[core.playerId];
     const shop = merchant && merchantTemplate(content, merchant);
-    if (merchant && player && shop) {
+    if (merchant && player && (transfer || shop)) {
       const items = {
-        sell: offeredItems(content, player, shop, "sell"),
-        buy: offeredItems(content, merchant, shop, "buy"),
+        sell: offeredItems(content, player, transfer ? undefined : shop, "sell"),
+        buy: offeredItems(content, merchant, transfer ? undefined : shop, "buy"),
       };
-      return { core, player, merchant, items };
+      return { core, player, merchant, items, exchange: !!transfer };
     }
   }
 
@@ -58,7 +68,8 @@ export function createTradeScreen(
     offset[side] = Math.min(cursor[side], Math.max(0, offset[side], cursor[side] - height + 1));
   }
 
-  return {
+  const screen: Screen = {
+    onExit: marquee.stop,
     onAction(action) {
       const trade = data();
       if (!trade) {
@@ -82,12 +93,18 @@ export function createTradeScreen(
           contains(commit, action.cell))
       ) {
         const result = execute({
-          type: "tradeCommit",
+          ...(trade.exchange
+            ? { type: "transferItems" as const, target: trade.merchant.id }
+            : { type: "tradeCommit" as const }),
           actor: trade.player.id,
           buy: lines("buy"),
           sell: lines("sell"),
         });
-        status = result.ok ? "ui.trade.complete" : result.reason;
+        status = result.ok
+          ? trade.exchange
+            ? "ui.party.transferred"
+            : "ui.trade.complete"
+          : result.reason;
         if (result.ok) {
           baskets.buy.clear();
           baskets.sell.clear();
@@ -97,7 +114,7 @@ export function createTradeScreen(
       let change = 0;
       if (action.type === "move") {
         if (action.direction === "east" || action.direction === "west") {
-          side = action.direction === "east" ? "buy" : "sell";
+          side = action.direction === "west" ? "buy" : "sell";
         } else if (action.direction === "north" || action.direction === "south") {
           const delta = action.direction === "north" ? -1 : 1;
           select(side, cursor[side] + delta, trade.items[side].length, panels?.[side].height ?? 1);
@@ -145,7 +162,10 @@ export function createTradeScreen(
         close = commit = panels = undefined;
         return;
       }
-      const { core, player, merchant, items } = trade;
+      const { core, player, merchant, items, exchange } = trade;
+      if (items[side].length === 0) {
+        marquee.stop();
+      }
       const middle = Math.floor(term.cols / 2);
       const footer = term.rows - 2;
       const gutter = 3;
@@ -154,11 +174,11 @@ export function createTradeScreen(
       titledFrame(
         term,
         { x: 0, y: 0, width: term.cols, height: term.rows },
-        text.t("ui.trade.title", { name: title }),
+        text.t(exchange ? "ui.party.transferTitle" : "ui.trade.title", { name: title }),
       );
       panels = {
-        sell: { x: gutter, y: 4, width: middle - gutter - 1, height: footer - 8 },
-        buy: { x: middle + 1, y: 4, width: term.cols - middle - gutter - 1, height: footer - 8 },
+        buy: { x: gutter, y: 4, width: middle - gutter - 1, height: footer - 8 },
+        sell: { x: middle + 1, y: 4, width: term.cols - middle - gutter - 1, height: footer - 8 },
       };
       for (const lane of ["sell", "buy"] as const) {
         const panel = panels[lane];
@@ -168,13 +188,25 @@ export function createTradeScreen(
           term,
           panel.x,
           2,
-          text.t(`ui.trade.${lane}`),
+          text.t(exchange && lane === "buy" ? "ui.party.items" : `ui.trade.${lane}`),
           side === lane ? "text" : "dim",
           undefined,
           panel.width,
         );
-        const header = text.t("ui.trade.price");
-        printRight(term, panel.x + panel.width - 1, panel.y - 1, header, "dim");
+        const priceRight = panel.x + panel.width - 1;
+        const priceWidth = Math.max(
+          4,
+          ...visible.map(
+            (item) =>
+              String(merchantPrices(content, core, merchant, item.templateId)?.[lane] ?? "").length,
+          ),
+        );
+        const countRight = exchange ? priceRight : priceRight - priceWidth - 2;
+        const countWidth = Math.max(3, ...visible.map(({ count }) => String(count).length * 2 + 1));
+        if (!exchange) {
+          printRight(term, priceRight, panel.y - 1, text.t("ui.trade.price"), "dim");
+        }
+        printRight(term, countRight, panel.y - 1, text.t("ui.trade.count"), "dim");
         if (!visible.length) {
           print(
             term,
@@ -192,67 +224,78 @@ export function createTradeScreen(
           const selected = lane === side && offset[lane] + row === cursor[lane];
           const quantity = baskets[lane].get(item.id);
           const y = panel.y + row;
-          const summary = quantity
-            ? `${quantity}/${item.count}  ${price}`
-            : `${item.count}  ${price}`;
+          const count = quantity ? `${quantity}/${item.count}` : String(item.count);
           if (selected) {
             highlightRow(term, panel.x, y, panel.width);
           }
           const bg = selected ? "selection" : undefined;
+          const nameWidth = Math.max(0, countRight - countWidth - panel.x - 2);
           print(
             term,
             panel.x + 2,
             y,
-            text.t(name),
+            marquee.read(text.t(name), nameWidth, selected),
             quantity ? "item" : "text",
             bg,
-            panel.width - [...summary].length - 3,
+            nameWidth,
           );
-          printRight(term, panel.x + panel.width - 1, y, summary, quantity ? "item" : "dim", bg);
+          printRight(term, countRight, y, count, quantity ? "item" : "dim", bg);
+          if (!exchange) {
+            printRight(term, priceRight, y, String(price), quantity ? "item" : "dim", bg);
+          }
         });
       }
-      const preview = prepareTrade(content, core, player, merchant, {
-        buy: lines("buy"),
-        sell: lines("sell"),
-      });
+      const preview = prepareTrade(
+        content,
+        core,
+        player,
+        merchant,
+        {
+          buy: lines("buy"),
+          sell: lines("sell"),
+        },
+        exchange,
+      );
       const { cost, income, playerMoney, merchantMoney } = preview.summary;
       const net = cost - income;
-      print(
-        term,
-        gutter,
-        footer - 4,
-        text.t("ui.trade.balance", { count: playerMoney }),
-        "dim",
-        undefined,
-        panels.sell.width,
-      );
-      print(
-        term,
-        panels.buy.x,
-        footer - 4,
-        text.t("ui.trade.balance", { count: merchantMoney }),
-        "dim",
-        undefined,
-        panels.buy.width,
-      );
-      print(
-        term,
-        gutter,
-        footer - 3,
-        text.t("ui.trade.total", { cost, income }),
-        "text",
-        undefined,
-        term.cols - 2 * gutter,
-      );
-      print(
-        term,
-        gutter,
-        footer - 2,
-        text.t(net > 0 ? "ui.trade.pay" : net < 0 ? "ui.trade.receive" : "ui.trade.even", {
-          amount: Math.abs(net),
-        }),
-        "text",
-      );
+      if (!exchange) {
+        print(
+          term,
+          panels.sell.x,
+          footer - 4,
+          text.t("ui.trade.balance", { count: playerMoney }),
+          "dim",
+          undefined,
+          panels.sell.width,
+        );
+        print(
+          term,
+          panels.buy.x,
+          footer - 4,
+          text.t("ui.trade.balance", { count: merchantMoney }),
+          "dim",
+          undefined,
+          panels.buy.width,
+        );
+        print(
+          term,
+          gutter,
+          footer - 3,
+          text.t("ui.trade.total", { cost, income }),
+          "text",
+          undefined,
+          term.cols - 2 * gutter,
+        );
+        print(
+          term,
+          gutter,
+          footer - 2,
+          text.t(net > 0 ? "ui.trade.pay" : net < 0 ? "ui.trade.receive" : "ui.trade.even", {
+            amount: Math.abs(net),
+          }),
+          "text",
+        );
+      }
       const reason =
         status ??
         (!preview.ok && preview.reason !== "command.tradeEmpty" ? preview.reason : undefined);
@@ -262,12 +305,14 @@ export function createTradeScreen(
           gutter,
           footer - 1,
           text.t(reason),
-          preview.ok || reason === "ui.trade.complete" ? "text" : "warn",
+          preview.ok || reason === "ui.trade.complete" || reason === "ui.party.transferred"
+            ? "text"
+            : "warn",
           undefined,
           term.cols - 2 * gutter,
         );
       }
-      const action = text.t("ui.trade.commit");
+      const action = text.t(exchange ? "ui.party.transferCommit" : "ui.trade.commit");
       const exit = text.t("ui.trade.close");
       commit = { x: gutter, y: footer, width: [...action].length, height: 1 };
       close = {
@@ -290,4 +335,5 @@ export function createTradeScreen(
       );
     },
   };
+  return screen;
 }
