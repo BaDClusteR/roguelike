@@ -50,6 +50,15 @@ export function hackAccessFlag(id: TerminalId): string {
   return `${id}.access`;
 }
 
+export function terminalPassword(
+  profile: HackDifficulty,
+  seed: string,
+  terminal: TerminalId,
+): string {
+  const rng = new Rng(createRngState(deriveSeed(seed, "terminal-password", terminal)));
+  return Array.from({ length: profile.length }, () => rng.pick([...profile.alphabet])).join("");
+}
+
 export function hackLockFlag(id: TerminalId): string {
   return `${id}.lockedUntil`;
 }

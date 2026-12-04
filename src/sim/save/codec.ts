@@ -13,8 +13,9 @@ import {
   validateLocationScripts,
   validateMapScripts,
 } from "../script/validate";
-import { activities, partySituations } from "../state/state";
+import { activities, partySituations, THREAT_NOTICE_COOLDOWN_TURNS } from "../state/state";
 import type { LocationState } from "../state/state";
+import { isSiteId, siteKinds } from "../world/overworld";
 import type { LocationMap } from "../world/build-location";
 import type { ContentRegistry } from "../templates";
 import { SMOKE_DURATION, SMOKE_MAX_DENSITY } from "../rules/smoke";
@@ -146,8 +147,14 @@ function tacticalMemory(
   height: number,
   nextId: number,
 ): boolean {
-  const { tactics, diversion } = memory;
+  const { tactics, diversion, attackedBy, post } = memory;
   return (
+    (post === undefined || point(post, width, height)) &&
+    (attackedBy === undefined ||
+      (record(attackedBy) &&
+        integer(attackedBy.id, 1) &&
+        attackedBy.id < nextId &&
+        integer(attackedBy.until))) &&
     (tactics === undefined ||
       (record(tactics) &&
         (tactics.post === undefined || point(tactics.post, width, height)) &&
@@ -197,6 +204,378 @@ function cellBlood(value: unknown): boolean {
   return bloodStain(value);
 }
 
+function powerRef(value: unknown): value is { circuit: string } {
+  return record(value) && isScriptKey(value.circuit);
+}
+
+function facilityMap(
+  map: Record<string, unknown>,
+  world: unknown,
+  content: ContentRegistry,
+  length: number,
+): boolean {
+  if (map.facility === undefined) {
+    return map.power === undefined;
+  }
+  const layout = map.facility;
+  if (
+    !record(layout) ||
+    !isScriptKey(layout.id) ||
+    !record(world) ||
+    !record(world.facilities) ||
+    !record(world.facilities[layout.id]) ||
+    !(layout.byCell instanceof Uint16Array) ||
+    layout.byCell.length !== length ||
+    !Array.isArray(layout.rooms) ||
+    !record(map.power)
+  ) {
+    return false;
+  }
+  const level = content.facilities
+    ?.find(({ id }) => id === layout.id)
+    ?.levels.find(({ id }) => id === map.id);
+  if (!level) {
+    return false;
+  }
+  const zones = new Set(level.zones.map(({ id }) => id));
+  if (
+    !Object.entries(map.power).every(([zone, on]) => zones.has(zone) && typeof on === "boolean")
+  ) {
+    return false;
+  }
+  const occupied = new Set<number>();
+  const byCell = layout.byCell;
+  const index = (cell: unknown): cell is number => integer(cell) && cell < length;
+  return (
+    validTraceLevel(layout.traces, layout.rooms.length, length, content) &&
+    layout.rooms.every(
+      (room, id) =>
+        record(room) &&
+        room.id === id &&
+        typeof room.zone === "string" &&
+        zones.has(room.zone) &&
+        isScriptKey(room.role) &&
+        Object.hasOwn(content.roomRoles ?? {}, room.role) &&
+        Number.isSafeInteger(room.score) &&
+        (room.visited === undefined || room.visited === true) &&
+        (room.remark === undefined || isScriptKey(room.remark)) &&
+        (room.relaxed === undefined ||
+          (Array.isArray(room.relaxed) && room.relaxed.every(isScriptKey))) &&
+        Array.isArray(room.doors) &&
+        room.doors.every(index) &&
+        Array.isArray(room.cells) &&
+        room.cells.every((cell: unknown) => {
+          if (!index(cell) || byCell[cell] !== id + 1 || occupied.has(cell)) {
+            return false;
+          }
+          occupied.add(cell);
+          return true;
+        }),
+    ) &&
+    byCell.every((id, cell) => id === 0 || occupied.has(cell)) &&
+    record(layout.signs) &&
+    cells(layout.signs, length, (id) => integer(id) && !!(layout.rooms as unknown[])[id]) &&
+    record(layout.lamps) &&
+    cells(
+      layout.lamps,
+      length,
+      (ref) => powerRef(ref) && Object.hasOwn(map.power as object, ref.circuit),
+    ) &&
+    record(layout.revealed) &&
+    Object.entries(layout.revealed).every(([zone, known]) => zones.has(zone) && known === true) &&
+    record(layout.spoken) &&
+    Object.entries(layout.spoken).every(([key, heard]) => isScriptKey(key) && heard === true)
+  );
+}
+
+function validWorldTraces(value: unknown, content: ContentRegistry): boolean {
+  if (value === undefined) {
+    return true;
+  }
+  if (!record(value) || !record(value.scenes) || !record(value.stories)) {
+    return false;
+  }
+  return (
+    [value.scenes, value.stories].every((catalog, kind) =>
+      Object.entries(catalog).every(([key, assignment]) => {
+        const count =
+          kind === 0
+            ? Number(Object.hasOwn(content.traces?.scenes ?? {}, key))
+            : (content.traces?.stories[key]?.fragments.length ?? 0);
+        const site =
+          record(assignment) && content.facilities?.find(({ id }) => id === assignment.facility);
+        return (
+          count > 0 &&
+          !!site &&
+          record(assignment) &&
+          Array.isArray(assignment.levels) &&
+          assignment.levels.length === count &&
+          assignment.levels.every((id) => site.levels.some((level) => level.id === id))
+        );
+      }),
+    ) &&
+    (value.endings === undefined ||
+      (record(value.endings) &&
+        Object.entries(value.endings).every(
+          ([id, ending]) =>
+            content.facilities?.some((site) => site.id === id) &&
+            (ending === "lift" || ending === "exit" || ending === "none"),
+        )))
+  );
+}
+
+function validTracePlan(value: unknown, facility: string, content: ContentRegistry): boolean {
+  if (value === undefined) {
+    return true;
+  }
+  if (
+    !record(value) ||
+    typeof value.seed !== "string" ||
+    !record(value.scenes) ||
+    !record(value.stories) ||
+    !Array.isArray(value.staff) ||
+    (value.ending !== undefined &&
+      value.ending !== "lift" &&
+      value.ending !== "exit" &&
+      value.ending !== "none")
+  ) {
+    return false;
+  }
+  const template = content.facilities?.find(({ id }) => id === facility);
+  const trace = template?.traces;
+  const level = (id: unknown) => template?.levels.some((floor) => floor.id === id) === true;
+  const room = (value: unknown) => record(value) && level(value.level) && integer(value.room);
+  const ids = new Set<string>();
+  return (
+    !!trace &&
+    value.staff.every((member) => {
+      if (
+        !record(member) ||
+        !isScriptKey(member.id) ||
+        ids.has(member.id) ||
+        typeof member.job !== "string" ||
+        !/^[0-9]+$/u.test(member.job) ||
+        typeof member.name !== "string" ||
+        typeof member.surname !== "string"
+      ) {
+        return false;
+      }
+      const job = trace.staff?.[Number(member.job)];
+      ids.add(member.id);
+      return (
+        !!job &&
+        member.clearance === job.clearance &&
+        job.fates.some((fate) => fate === member.fate) &&
+        room(member.cabin) &&
+        room(member.work) &&
+        content.traces?.names.some(
+          ({ first, last }) =>
+            first.some((key) => key === member.name) && last.some((key) => key === member.surname),
+        )
+      );
+    }) &&
+    Object.entries(value.scenes).every(
+      ([id, scenes]) =>
+        level(id) &&
+        Array.isArray(scenes) &&
+        scenes.length <= trace.sceneLimit &&
+        scenes.every(
+          (scene) =>
+            record(scene) &&
+            isScriptKey(scene.id) &&
+            record(scene.target) &&
+            scene.target.facility === facility &&
+            Object.hasOwn(content.traces?.scenes ?? {}, scene.id),
+        ),
+    ) &&
+    Object.entries(value.stories).every(
+      ([id, levels]) =>
+        Object.hasOwn(content.traces?.stories ?? {}, id) &&
+        Array.isArray(levels) &&
+        levels.length === content.traces?.stories[id]?.fragments.length &&
+        levels.every(level),
+    )
+  );
+}
+
+function staffRef(value: unknown, world: unknown): boolean {
+  if (
+    !record(value) ||
+    !isScriptKey(value.facility) ||
+    !isScriptKey(value.id) ||
+    !record(world) ||
+    !record(world.facilities)
+  ) {
+    return false;
+  }
+  const plan = world.facilities[value.facility];
+  return (
+    record(plan) &&
+    record(plan.traces) &&
+    Array.isArray(plan.traces.staff) &&
+    plan.traces.staff.some((member) => record(member) && member.id === value.id)
+  );
+}
+
+function readable(value: unknown, world: unknown, content: ContentRegistry): boolean {
+  if (!record(value) || !isScriptKey(value.id) || !isScriptKey(value.template)) {
+    return false;
+  }
+  const template = content.traces?.documents[value.template];
+  if (!template || (value.params !== undefined && !record(value.params))) {
+    return false;
+  }
+  const params = value.params ?? {};
+  if (
+    Object.keys(params).length !== Object.keys(template.params ?? {}).length ||
+    !Object.entries(template.params ?? {}).every(([key, source]) => {
+      const param = params[key];
+      if (!record(param)) {
+        return false;
+      }
+      switch (source) {
+        case "staff":
+        case "job":
+          return (
+            (param.kind === "staff" &&
+              param.field === (source === "staff" ? "name" : "job") &&
+              staffRef(param.staff, world)) ||
+            (param.kind === "literal" && param.value === "—")
+          );
+        case "room":
+          return (
+            param.kind === "room" &&
+            isScriptKey(param.role) &&
+            Object.hasOwn(content.roomRoles ?? {}, param.role)
+          );
+        case "holder":
+          return param.kind === "label" && isScriptKey(param.key);
+        case "code":
+          return param.kind === "code" && isScriptKey(param.key);
+        case "oldCode":
+          return param.kind === "literal" && typeof param.value === "string";
+      }
+    })
+  ) {
+    return false;
+  }
+  const fragment = value.fragment;
+  return (
+    fragment === undefined ||
+    (record(fragment) &&
+      isScriptKey(fragment.story) &&
+      !!content.traces?.stories[fragment.story]?.fragments.some(
+        ({ id, document }) => id === fragment.id && document === value.template,
+      ))
+  );
+}
+
+function validTraceLevel(
+  value: unknown,
+  rooms: number,
+  size: number,
+  content: ContentRegistry,
+): boolean {
+  if (value === undefined) {
+    return true;
+  }
+  const room = (room: unknown) => integer(room) && room < rooms;
+  const cell = (cell: unknown) => integer(cell) && cell < size;
+  const kinds = ["breach", "fire", "barricade", "looting", "nest", "blackout"];
+  return (
+    record(value) &&
+    (value.departure === undefined || cell(value.departure)) &&
+    Array.isArray(value.scenes) &&
+    value.scenes.every(
+      (scene) =>
+        record(scene) &&
+        room(scene.room) &&
+        isScriptKey(scene.id) &&
+        Object.hasOwn(content.traces?.scenes ?? {}, scene.id),
+    ) &&
+    Array.isArray(value.events) &&
+    value.events.every(
+      (event) =>
+        record(event) &&
+        room(event.room) &&
+        typeof event.kind === "string" &&
+        kinds.includes(event.kind) &&
+        (event.cell === undefined || cell(event.cell)),
+    ) &&
+    Array.isArray(value.fragments) &&
+    value.fragments.every(
+      (fragment) =>
+        record(fragment) &&
+        room(fragment.room) &&
+        cell(fragment.cell) &&
+        isScriptKey(fragment.story) &&
+        !!content.traces?.stories[fragment.story]?.fragments.some(({ id }) => id === fragment.id),
+    ) &&
+    Array.isArray(value.patterns) &&
+    value.patterns.every((pattern) => {
+      if (
+        !record(pattern) ||
+        !isScriptKey(pattern.id) ||
+        !isScriptKey(pattern.variant) ||
+        !content.traces?.patterns[pattern.id]?.texts.some((text) => text === pattern.text)
+      ) {
+        return false;
+      }
+      const dep = pattern.dependency;
+      return (
+        dep === undefined ||
+        (record(dep) &&
+          isScriptKey(dep.id) &&
+          cell(dep.barrier) &&
+          cell(dep.holder) &&
+          cell(dep.clue) &&
+          (dep.method === "power" ||
+            dep.method === "key" ||
+            (dep.method === "code" &&
+              isScriptKey(dep.codeKey) &&
+              typeof dep.code === "string" &&
+              /^[0-9]{4}$/u.test(dep.code))))
+      );
+    })
+  );
+}
+
+function plans(value: unknown, index: Record<string, unknown>, content: ContentRegistry): boolean {
+  return (
+    value === undefined ||
+    (record(value) &&
+      Object.entries(value).every(([id, plan]) => {
+        const template = content.facilities?.find((template) => template.id === id);
+        if (
+          !template ||
+          !record(plan) ||
+          id !== plan.id ||
+          typeof plan.mainOn !== "boolean" ||
+          !Array.isArray(plan.legacy) ||
+          !plan.legacy.every((id) => template.levels.some((level) => level.id === id)) ||
+          !record(plan.levels) ||
+          !validTracePlan(plan.traces, id, content)
+        ) {
+          return false;
+        }
+        const levels = plan.levels;
+        return (
+          Object.keys(levels).length === template.levels.length &&
+          template.levels.every(({ id, zones }) => {
+            const level = levels[id];
+            return (
+              Object.hasOwn(index, id) &&
+              record(level) &&
+              typeof level.seed === "string" &&
+              Array.isArray(level.off) &&
+              level.off.every((zone) => zones.some(({ id }) => id === zone))
+            );
+          })
+        );
+      }))
+  );
+}
+
 function exit(
   value: unknown,
   width?: number,
@@ -207,7 +586,13 @@ function exit(
 } {
   return (
     record(value) &&
-    (value.kind === "exit" || value.kind === "up" || value.kind === "down") &&
+    (value.kind === "exit" ||
+      value.kind === "up" ||
+      value.kind === "down" ||
+      value.kind === "overworld" ||
+      value.kind === "site" ||
+      value.kind === "lift") &&
+    (value.powered === undefined || powerRef(value.powered)) &&
     typeof value.destination === "string" &&
     point(value.position, width, height) &&
     point(value.arrival)
@@ -241,15 +626,47 @@ function worldSource(value: unknown, id: string, content: ContentRegistry): bool
     validateMapScripts(content, map as unknown as LocationMap);
     return true;
   }
+  const generated = value.kind === "maze" || value.kind === "facility";
+  const theme =
+    generated &&
+    typeof value.theme === "string" &&
+    content.generationThemes &&
+    Object.hasOwn(content.generationThemes, value.theme) &&
+    content.generationThemes[value.theme];
   return (
-    (value.kind === "caves" || value.kind === "rooms") &&
+    (value.kind === "caves" || value.kind === "rooms" || generated) &&
+    (!generated || (!!theme && integer(value.depth, 1) && Number(value.depth) <= 20)) &&
+    (value.kind !== "maze" ||
+      (integer(value.passageWidth, 1) &&
+        value.passageWidth <= 4 &&
+        integer(value.deadEndRemoval) &&
+        value.deadEndRemoval <= 100 &&
+        integer(value.rooms) &&
+        value.rooms <= 100)) &&
+    (value.kind !== "facility" ||
+      ((value.layout === "laboratory" || value.layout === "ship") &&
+        integer(value.width, 35) &&
+        integer(value.height, value.layout === "ship" ? 24 : Number(value.depth) > 1 ? 54 : 40) &&
+        !!theme &&
+        !!theme.rooms?.length &&
+        value.door !== undefined &&
+        (value.code === undefined ||
+          (record(value.code) &&
+            typeof value.code.key === "string" &&
+            content.doorCodes?.[value.code.key]?.length === 4 &&
+            Array.isArray(value.code.terminals) &&
+            value.code.terminals.length > 0 &&
+            value.code.terminals.every(
+              (id) => typeof id === "string" && Object.hasOwn(content.terminals ?? {}, id),
+            ))))) &&
     integer(value.width, 24) &&
     integer(value.height, 24) &&
     tile(value.floor) &&
     tile(value.wall) &&
-    (value.bedrock === undefined || (value.kind === "rooms" && tile(value.bedrock))) &&
+    (value.bedrock === undefined ||
+      ((value.kind === "rooms" || value.kind === "facility") && tile(value.bedrock))) &&
     (value.lamp === undefined ||
-      (value.kind === "rooms" &&
+      ((value.kind === "rooms" || value.kind === "facility") &&
         typeof value.lamp === "number" &&
         tile(value.lamp) &&
         content.tiles[value.lamp]?.passable === true &&
@@ -366,6 +783,16 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
     !integer(time) ||
     !integer(playerId, 1) ||
     !integer(nextId, playerId + 1) ||
+    (core.recentThreats !== undefined &&
+      (!record(core.recentThreats) ||
+        !Object.entries(core.recentThreats).every(
+          ([id, turns]) =>
+            String(Number(id)) === id &&
+            integer(Number(id), 1) &&
+            Number(id) < nextId &&
+            integer(turns, 1) &&
+            turns <= THREAT_NOTICE_COOLDOWN_TURNS,
+        ))) ||
     typeof activeLocationId !== "string" ||
     !Array.isArray(rng) ||
     rng.length !== 4 ||
@@ -471,6 +898,10 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
     const template = content.items?.[data.templateId];
     return (
       !!template &&
+      (data.staff === undefined || staffRef(data.staff, world)) &&
+      (data.readable === undefined ||
+        (!template.stackable && readable(data.readable, world, content))) &&
+      (data.access === undefined || (!template.stackable && isScriptKey(data.access))) &&
       (data.lit === undefined || (data.lit === true && !!template.light)) &&
       (template.stackable || data.count === 1) &&
       (data.loaded === undefined ||
@@ -562,6 +993,34 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
       }
       const position = entity.position;
       const actor = entity.actor;
+      const group = entity.npcGroup;
+      if (
+        group !== undefined &&
+        (!actor ||
+          !record(group) ||
+          !isScriptKey(group.id) ||
+          !integer(group.rank) ||
+          !integer(group.postRadius) ||
+          (group.protects !== undefined && group.protects !== true) ||
+          (group.seeksProtection !== undefined && group.seeksProtection !== true))
+      ) {
+        return false;
+      }
+      const validCircuit = (ref: unknown) =>
+        powerRef(ref) &&
+        ((ref.circuit === "main" && record(map.facility)) ||
+          (record(map.power) && Object.hasOwn(map.power, ref.circuit)));
+      if (
+        (entity.powered !== undefined && !validCircuit(entity.powered)) ||
+        (entity.controls !== undefined && (!entity.object || !validCircuit(entity.controls))) ||
+        (entity.schematic !== undefined &&
+          (!entity.object || !record(map.facility) || !isScriptKey(entity.schematic)))
+      ) {
+        return false;
+      }
+      if (entity.soot !== undefined && (entity.soot !== true || !entity.object)) {
+        return false;
+      }
       const companion = entity.companion;
       if (companion !== undefined) {
         if (
@@ -593,7 +1052,8 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
           size > content.party.limit ||
           !record(entity.health) ||
           !record(entity.brain) ||
-          !point(position, width, height)
+          (!point(position, width, height) &&
+            !(position === undefined && record(world) && world.overworld === map.id))
         ) {
           return false;
         }
@@ -602,6 +1062,15 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
       if (
         entity.activity !== undefined &&
         (!actor || !activities.some((activity) => activity === entity.activity))
+      ) {
+        return false;
+      }
+      if (
+        (entity.staff !== undefined && !staffRef(entity.staff, world)) ||
+        (entity.readable !== undefined && !readable(entity.readable, world, content)) ||
+        (entity.container !== undefined &&
+          (entity.container !== true || !!actor || !entity.object || !record(entity.inventory))) ||
+        (entity.tetherZone !== undefined && (!actor || !isScriptKey(entity.tetherZone)))
       ) {
         return false;
       }
@@ -648,6 +1117,7 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
         combat !== undefined &&
         (!record(combat) ||
           (combat.busyUntil !== undefined && !integer(combat.busyUntil)) ||
+          (combat.reloadItem !== undefined && !integer(combat.reloadItem, 1)) ||
           (combat.aim !== undefined &&
             (!record(combat.aim) ||
               !integer(combat.aim.target, 1) ||
@@ -669,6 +1139,8 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
               combat.parley.since > time ||
               (combat.parley.searched !== undefined && combat.parley.searched !== true) ||
               (combat.parley.spared !== undefined && combat.parley.spared !== true) ||
+              (combat.parley.recovered !== undefined &&
+                (combat.parley.recovered !== true || combat.parley.spared !== true)) ||
               (combat.parley.spared
                 ? combat.morale !== undefined
                 : combat.morale !== "surrender"))) ||
@@ -746,6 +1218,30 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
           ))
       ) {
         return false;
+      }
+      if (record(combat) && combat.reloadItem !== undefined) {
+        if (
+          !record(entity.equipment) ||
+          entity.equipment.hand !== combat.reloadItem ||
+          !record(inventory) ||
+          !Array.isArray(inventory.items)
+        ) {
+          return false;
+        }
+        const gun = (inventory.items as unknown[]).find(
+          (entry) => record(entry) && entry.id === combat.reloadItem,
+        );
+        if (!record(gun) || !isItemTemplateId(gun.templateId)) {
+          return false;
+        }
+        const template = content.items?.[gun.templateId];
+        if (
+          template?.kind !== "ranged" ||
+          template.weapon.reloadMode !== "staged" ||
+          (typeof gun.loaded === "number" && gun.loaded >= template.weapon.capacity)
+        ) {
+          return false;
+        }
       }
       if (
         entity.bleeding !== undefined &&
@@ -871,6 +1367,9 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
       return false;
     }
     const { tiles } = map;
+    if (!facilityMap(map, world, content, tiles.length)) {
+      return false;
+    }
     if (
       !cells(map.blood, tiles.length, cellBlood) ||
       !cells(map.soot, tiles.length, (stain) => stain === true) ||
@@ -891,6 +1390,9 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
         (door, index) =>
           record(door) &&
           typeof door.open === "boolean" &&
+          (door.powered === undefined || powerRef(door.powered)) &&
+          (door.gate === undefined || door.gate === true) &&
+          (door.access === undefined || isScriptKey(door.access)) &&
           (door.locked === undefined || (door.locked === true && !door.open)) &&
           (door.duringHours === undefined ||
             (record(door.hours) && typeof door.duringHours === "boolean")) &&
@@ -928,12 +1430,24 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
       return false;
     }
     const index = world.locations;
+    if (!plans(world.facilities, index, content) || !validWorldTraces(world.traces, content)) {
+      return false;
+    }
     for (const [id, entry] of Object.entries(index)) {
       if (
         !record(entry) ||
         entry.id !== id ||
         !lighting(entry.lighting) ||
         typeof entry.nameKey !== "string" ||
+        (entry.kind !== "settlement" &&
+          entry.kind !== "outdoor" &&
+          entry.kind !== "dungeon" &&
+          entry.kind !== "overworld") ||
+        (entry.temporary !== undefined &&
+          (entry.temporary !== true ||
+            entry.kind !== "outdoor" ||
+            id !== activeLocationId ||
+            !entry.generated)) ||
         (entry.breachedWall !== undefined &&
           !content.tiles.some(({ id, passable }) => id === entry.breachedWall && passable)) ||
         !integer(entry.revision) ||
@@ -949,6 +1463,84 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
       }
     }
     if ([...locations].some((id) => !Object.hasOwn(index, id))) {
+      return false;
+    }
+    if (world.overworld !== undefined) {
+      if (
+        typeof world.overworld !== "string" ||
+        !Object.hasOwn(index, world.overworld) ||
+        !record(world.sites) ||
+        !Array.isArray(world.history)
+      ) {
+        return false;
+      }
+      const atlas = index[world.overworld];
+      if (
+        !record(atlas) ||
+        atlas.kind !== "overworld" ||
+        !record(atlas.source) ||
+        atlas.source.kind !== "map" ||
+        !record(atlas.source.map) ||
+        !Array.isArray(atlas.exits)
+      ) {
+        return false;
+      }
+      const { width, height } = atlas.source.map;
+      if (!integer(width, 1) || !integer(height, 1)) {
+        return false;
+      }
+      const cells = new Set<number>();
+      const destinations = new Set<string>();
+      for (const [key, site] of Object.entries(world.sites)) {
+        if (
+          !isSiteId(key) ||
+          !record(site) ||
+          site.id !== key ||
+          !siteKinds.some((kind) => kind === site.kind) ||
+          !point(site.position, width, height) ||
+          typeof site.location !== "string" ||
+          !Object.hasOwn(index, site.location) ||
+          destinations.has(site.location) ||
+          !integer(site.population) ||
+          (site.known !== undefined && site.known !== true) ||
+          (site.faction !== undefined && !isScriptKey(site.faction))
+        ) {
+          return false;
+        }
+        const { position, location } = site;
+        const cell = position.y * width + position.x;
+        if (
+          cells.has(cell) ||
+          !atlas.exits.some(
+            (entry: unknown) =>
+              record(entry) &&
+              entry.kind === "site" &&
+              entry.destination === location &&
+              point(entry.position) &&
+              entry.position.x === position.x &&
+              entry.position.y === position.y,
+          )
+        ) {
+          return false;
+        }
+        cells.add(cell);
+        destinations.add(location);
+      }
+      if (
+        !cells.size ||
+        atlas.exits.length !== cells.size ||
+        !(world.history as unknown[]).every(
+          (fact) =>
+            record(fact) &&
+            isSiteId(fact.site) &&
+            Object.hasOwn(world.sites as object, fact.site) &&
+            Number.isSafeInteger(fact.year) &&
+            isScriptKey(fact.key),
+        )
+      ) {
+        return false;
+      }
+    } else if (world.sites !== undefined || world.history !== undefined) {
       return false;
     }
     const npcs = world.npcs;
@@ -1017,6 +1609,42 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
       }
     }
   }
+  if (
+    core.readDocuments !== undefined &&
+    (!record(core.readDocuments) ||
+      !Object.entries(core.readDocuments).every(([id, read]) => isScriptKey(id) && read === true))
+  ) {
+    return false;
+  }
+  if (
+    core.findings !== undefined &&
+    (!record(core.findings) ||
+      !Object.entries(core.findings).every(([id, progress]) => {
+        const story = content.traces?.stories[id];
+        const seen = new Set<string>();
+        return (
+          !!story &&
+          record(progress) &&
+          Array.isArray(progress.entries) &&
+          progress.entries.every((entry) => {
+            if (
+              !record(entry) ||
+              !isScriptKey(entry.fragment) ||
+              seen.has(entry.fragment) ||
+              !integer(entry.at) ||
+              entry.at > time ||
+              !story.fragments.some(({ id }) => id === entry.fragment)
+            ) {
+              return false;
+            }
+            seen.add(entry.fragment);
+            return true;
+          })
+        );
+      }))
+  ) {
+    return false;
+  }
   if (core.interaction !== undefined) {
     const active = value.locations.find((map) => map.id === activeLocationId) as
       LocationState | undefined;
@@ -1025,7 +1653,18 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
       return false;
     }
     const hero = active?.entities[playerId];
-    if (interaction.kind === "terminal" || interaction.kind === "hack") {
+    if (interaction.kind === "readable") {
+      if (
+        !hero?.actor ||
+        !readable(interaction.document, world, content) ||
+        !record(interaction.document) ||
+        !isScriptKey(interaction.document.id) ||
+        !record(core.readDocuments) ||
+        core.readDocuments[interaction.document.id] !== true
+      ) {
+        return false;
+      }
+    } else if (interaction.kind === "terminal" || interaction.kind === "hack") {
       const device = integer(interaction.entityId, 1)
         ? active?.entities[interaction.entityId]
         : undefined;
@@ -1079,10 +1718,12 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
       const npc = integer(id, 1) ? active?.entities[id] : undefined;
       if (
         !hero?.position ||
-        !npc?.actor ||
+        !npc ||
+        (!npc.actor && !(interaction.kind === "transfer" && npc.container)) ||
         !npc.position ||
         npc.id === playerId ||
-        chebyshevDistance(hero.position, npc.position) !== 1
+        chebyshevDistance(hero.position, npc.position) > 1 ||
+        (!npc.container && chebyshevDistance(hero.position, npc.position) === 0)
       ) {
         return false;
       }
@@ -1098,7 +1739,7 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
         }
       } else if (
         interaction.kind === "transfer"
-          ? npc.companion?.leaderId !== playerId
+          ? !npc.container && npc.companion?.leaderId !== playerId
           : !merchantTemplate(content, npc)
       ) {
         return false;
@@ -1331,6 +1972,55 @@ const migrations: Readonly<Record<number, (value: unknown, content: ContentRegis
     21: (snapshot) => snapshot,
     // Older saves have no recruits or open exchanges.
     22: (snapshot) => snapshot,
+    23: (snapshot, content) => {
+      if (!record(snapshot) || !Array.isArray(snapshot.locations)) {
+        return snapshot;
+      }
+      const locations = snapshot.locations.map((map: unknown) => {
+        if (!record(map) || !(map.tiles instanceof Uint16Array) || !record(map.entities)) {
+          return map;
+        }
+        const tiles = map.tiles;
+        const entities = Object.fromEntries(
+          Object.entries(map.entities).map(([id, entity]) => [
+            id,
+            record(entity) &&
+            record(entity.combat) &&
+            record(entity.combat.parley) &&
+            entity.combat.parley.spared === true
+              ? {
+                  ...entity,
+                  combat: {
+                    ...entity.combat,
+                    parley: { ...entity.combat.parley, recovered: true },
+                  },
+                }
+              : entity,
+          ]),
+        );
+        const soot = record(map.soot)
+          ? Object.fromEntries(
+              Object.entries(map.soot).filter(
+                ([key]) => content.tiles[tiles[Number(key)]!]?.light?.kind !== "fire",
+              ),
+            )
+          : map.soot;
+        return { ...map, entities, ...(soot === undefined ? {} : { soot }) };
+      });
+      return { ...snapshot, locations };
+    },
+    // A saved reload in progress is optional. Earlier saves have no partial reload.
+    24: (snapshot) => snapshot,
+    // An atlas is optional for saved custom worlds. The authored world upgrade adds it by seed.
+    25: (snapshot) => snapshot,
+    // New generator sources live in the world index; existing map payloads are unchanged.
+    26: (snapshot) => snapshot,
+    // Earlier generated maps keep their existing layout and have no room or power state.
+    27: (snapshot) => snapshot,
+    // Older saves have no temporary memory of recently seen threats.
+    28: (snapshot) => snapshot,
+    // Existing worlds keep their generated maps and have no unique scene dispatch.
+    29: (snapshot) => snapshot,
   };
 
 export function checkSnapshot(

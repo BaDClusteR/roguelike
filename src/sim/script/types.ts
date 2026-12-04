@@ -10,12 +10,15 @@ import type { Attribute } from "../state/progression";
 import type { ZoneId } from "../state/wounds";
 import type { Glyph } from "../templates";
 import type { Appointment, DayPeriod } from "../world/schedule";
+import type { WeatherKind } from "../world/weather";
 
 export type FlagValue = boolean | number | string;
 export type ObjectId = `object.${string}`;
 
 export type Condition =
+  | { readonly type: "powered"; readonly circuit: string }
   | { readonly type: "timeOfDay"; readonly period: DayPeriod }
+  | { readonly type: "weather"; readonly kind: WeatherKind }
   | { readonly type: "npcAt"; readonly npc: string; readonly location: LocationId }
   | { readonly type: "questStage"; readonly quest: QuestId; readonly stage: string }
   | {
@@ -30,7 +33,12 @@ export type Condition =
   | { readonly type: "all" | "any"; readonly of: readonly Condition[] }
   | { readonly type: "not"; readonly of: Condition };
 
+import type { SiteId } from "../world/overworld";
+
 export type Effect =
+  | { readonly type: "setPower"; readonly circuit: string; readonly on: boolean }
+  | { readonly type: "revealSite"; readonly site: SiteId }
+  | { readonly type: "stepAside" }
   | { readonly type: "joinParty" | "leaveParty"; readonly tag?: string }
   | { readonly type: "openTransfer" }
   | QuestEffect
@@ -65,6 +73,7 @@ export interface Script {
 }
 
 export type EventPattern =
+  | { readonly type: "weatherChanged"; readonly kind?: WeatherKind }
   | { readonly type: "enterZone"; readonly zone: string; readonly playerOnly?: boolean }
   | { readonly type: "enterCell"; readonly position: Point; readonly playerOnly?: boolean }
   | { readonly type: "actorDied"; readonly tag: string }
@@ -89,6 +98,7 @@ export interface ObjectTemplate extends Script {
   readonly deniedKey?: string;
   readonly cost?: number;
   readonly bed?: true;
+  readonly pushStrength?: number;
   readonly explosive?: { readonly hp: number; readonly blast: BlastProfile };
 }
 

@@ -1,3 +1,4 @@
+import { staffName } from "../script-text";
 import type { Translator } from "../../i18n";
 import type { TerminalCommand } from "../../sim/commands/command";
 import type { Game } from "../../sim/game";
@@ -8,22 +9,39 @@ import {
   terminalActionState,
   terminalAccess,
   terminalAt,
+  terminalDoor,
   terminalFlag,
   visibleMail,
 } from "../../sim/terminal/terminal";
 import type { TerminalAction } from "../../sim/terminal/types";
 import { formatGameDate } from "../game-time";
 import { scriptText } from "../script-text";
-import type { ColorId } from "../terminal";
-import { contains, frame } from "../widgets/box";
+import type { ColorId, Terminal } from "../terminal";
+import { centered, contains, frame } from "../widgets/box";
 import type { Rect } from "../widgets/box";
+import { drawPopup } from "../widgets/popup";
 import { drawScrollbar } from "../widgets/scrollbar";
 import { print, printRight, wrapText } from "../widgets/text";
+import { drawTerminalKeys } from "../widgets/terminal-keys";
 import type { Screen } from "./screen-stack";
 
 type TerminalInput = TerminalCommand | { type: "endInteraction" | "hackStart"; actor: number };
+export type AnimateTerminalText = (
+  ms: number,
+  paint: (progress: number | undefined) => void,
+) => () => void;
+export type BlinkTerminalCursor = (
+  halfPeriod: number,
+  paint: (visible: boolean) => void,
+) => () => void;
 
-const digits = (value: number) => String(value).padStart(2, "0");
+const PASSWORD_CURSOR_HALF_PERIOD_MS = 500;
+const accessPopupStyle = {
+  background: "terminalDialog",
+  border: "terminalError",
+  foreground: "hero",
+} as const;
+
 function mailOrder(date: {
   year: number;
   month: number;
@@ -39,22 +57,64 @@ export function createTerminalScreen(
   content: ContentRegistry,
   text: Translator,
   execute: (command: TerminalInput) => ReturnType<Game["execute"]>,
+  animate?: AnimateTerminalText,
+  blinkCursor?: BlinkTerminalCursor,
 ): Screen {
   let panel: "mail" | "body" | "actions" = "mail";
   let mailIndex = 0;
   let actionIndex = 0;
+  let hovered: { panel: "mail" | "actions"; index: number } | undefined;
   let bodyOffset = 0;
   let bodyPage = 1;
   let bodyMax = 0;
   let scrollClick: ReturnType<typeof drawScrollbar>;
-  let status: string | undefined;
+  let mailScroll: ReturnType<typeof drawScrollbar>;
+  let visibleMailRows: (number | undefined)[] = [];
+  let mailOffset = 0;
+  let revealMail = false;
+  let status: { label: string; error: boolean } | undefined;
+  let statusCount = Infinity;
+  let cancelStatus: (() => void) | undefined;
   let confirmation: TerminalAction | undefined;
   let mailArea: Rect | undefined;
   let actionsArea: Rect | undefined;
   let bodyArea: Rect | undefined;
-  let mailStart = 0;
+  let passwordArea: Rect | undefined;
+  let acknowledgeArea: Rect | undefined;
   let actionStart = 0;
-  let hackArea: Rect | undefined;
+  let password = "";
+  let passwordNotice: string | undefined;
+  let explicitPasswordEntry = false;
+  let cursorVisible = true;
+  let cancelCursor: (() => void) | undefined;
+  let shortcuts: { area: Rect; act: () => void }[] = [];
+
+  function correspondent(senderKey: string, personal?: true) {
+    const { core, location } = game.state;
+    const interaction = core.interaction;
+    const owner =
+      interaction?.kind === "terminal" && location.entities[interaction.entityId]?.staff;
+    if (personal && owner) {
+      const plan = core.world?.facilities?.[owner.facility]?.traces;
+      const sender = plan?.staff.find(({ id }) => id !== owner.id) ?? plan?.staff[0];
+      const name =
+        sender && staffName(content, game.state, text, { facility: owner.facility, id: sender.id });
+      if (name && sender) {
+        return {
+          name: name.forms.nom,
+          params: {
+            sender: {
+              kind: "staff",
+              staff: { facility: owner.facility, id: sender.id },
+              field: "name",
+            },
+            recipient: { kind: "staff", staff: owner, field: "name" },
+          } as const,
+        };
+      }
+    }
+    return { name: text.t(senderKey) };
+  }
 
   function data() {
     const state = game.state;
@@ -63,109 +123,265 @@ export function createTerminalScreen(
     if (interaction?.kind !== "terminal") {
       return;
     }
-    const terminal = terminalAt(content, location.entities[interaction.entityId]);
-    if (terminal) {
-      const context = { content, state, subject: location.entities[core.playerId] };
-      const allowed = terminalAccess(interaction.terminalId, terminal, context);
-      return {
-        terminal,
-        id: interaction.terminalId,
-        actor: core.playerId,
-        context,
-        allowed,
-        canHack: !!terminal.protection && !hackGranted(interaction.terminalId, context),
-        lockTicks: Math.max(0, hackLockedUntil(interaction.terminalId, core) - core.time),
-        mail: allowed
-          ? [...visibleMail(interaction.terminalId, terminal, context)].sort(
-              (a, b) => mailOrder(b.date) - mailOrder(a.date),
-            )
-          : [],
-      };
+    const device = location.entities[interaction.entityId];
+    const terminal = terminalAt(content, device);
+    if (!terminal) {
+      return;
+    }
+    const context = { content, state, subject: location.entities[core.playerId] };
+    const id = interaction.terminalId;
+    const allowed = terminalAccess(id, terminal, context);
+    return {
+      terminal,
+      id,
+      actor: core.playerId,
+      context,
+      allowed,
+      passwordLocked: !allowed && terminal.protection?.password === true,
+      canHack: !!terminal.protection && !hackGranted(id, context),
+      lockTicks: Math.max(0, hackLockedUntil(id, core) - core.time),
+      mail: allowed
+        ? visibleMail(id, terminal, context)
+            .filter((mail) => !mail.personal || !!device?.staff)
+            .sort((a, b) => mailOrder(b.date) - mailOrder(a.date))
+        : [],
+      actions: allowed
+        ? terminal.actions.filter((action) => terminalActionState(id, action, context) !== "done")
+        : [],
+    };
+  }
+  type Current = NonNullable<ReturnType<typeof data>>;
+
+  function acceptsPassword(current: Current | undefined): boolean {
+    return !!current?.passwordLocked && current.lockTicks === 0 && !passwordNotice;
+  }
+
+  function stopCursor(): void {
+    cancelCursor?.();
+    cancelCursor = undefined;
+    cursorVisible = true;
+  }
+
+  function restartCursor(): void {
+    stopCursor();
+    if (acceptsPassword(data())) {
+      cancelCursor = blinkCursor?.(PASSWORD_CURSOR_HALF_PERIOD_MS, (visible) => {
+        cursorVisible = visible;
+      });
     }
   }
 
-  function send(command: TerminalCommand): boolean {
+  function setStatus(key: string | undefined, error = false) {
+    cancelStatus?.();
+    cancelStatus = undefined;
+    status = key ? { label: text.t(key), error } : undefined;
+    statusCount = Infinity;
+    if (status && animate) {
+      const length = [...status.label].length;
+      statusCount = 0;
+      cancelStatus = animate(Math.min(820, 17 * length), (progress) => {
+        statusCount = progress === undefined ? Infinity : Math.ceil(length * progress);
+      });
+    }
+  }
+
+  function send(command: TerminalInput): boolean {
     const result = execute(command);
-    status = result.ok
-      ? result.events.find((event) => event.type === "terminalActionCompleted")?.resultKey
-      : (result.messageKey ?? result.reason);
+    if (
+      !result.ok &&
+      (command.type === "terminalPassword" ||
+        (command.type === "hackStart" && data()?.passwordLocked))
+    ) {
+      passwordNotice = text.t(result.messageKey ?? result.reason);
+      stopCursor();
+      return false;
+    }
+    setStatus(
+      result.ok
+        ? result.events.find((entry) => entry.type === "terminalActionCompleted")?.resultKey
+        : (result.messageKey ?? result.reason),
+      !result.ok,
+    );
     return result.ok;
   }
 
-  function activate(current: NonNullable<ReturnType<typeof data>>): void {
-    const { actor, mail, terminal } = current;
-    if (panel === "body") {
-      return;
-    }
-    if (panel === "mail") {
-      const letter = mail[mailIndex];
-      if (letter && send({ type: "terminalReadMail", actor, mail: letter.id })) {
-        panel = "body";
-      }
-      return;
-    }
-    const action = terminal.actions[actionIndex];
-    if (!action) {
-      return;
-    }
-    if (
-      terminalActionState(current.id, action, current.context) === "ready" &&
-      action.confirm &&
-      confirmation?.id !== action.id
-    ) {
-      confirmation = action;
-      return;
-    }
-    const confirmed = confirmation?.id === action.id;
-    confirmation = undefined;
-    send({
-      type: "terminalAction",
-      actor,
-      action: action.id,
-      ...(confirmed ? { confirmed: true } : {}),
-    });
+  function submitPassword(current: Current): void {
+    const value = password;
+    password = "";
+    stopCursor();
+    send({ type: "terminalPassword", actor: current.actor, password: value });
   }
 
-  function scrollBody(lines: number): void {
+  function drawAccessNotice(
+    term: Terminal,
+    message: string,
+    button: boolean,
+    parent?: Rect,
+    title?: string,
+  ): void {
+    const width = Math.min(52, term.cols - 4);
+    const lines = wrapText(message, width - 8);
+    const center = centered(term, width, lines.length + (button ? 6 : 4));
+    const y = parent ? Math.max(center.y, parent.y + 2) : center.y;
+    const body = drawPopup(term, { ...center, y }, { ...accessPopupStyle, title });
+    lines.forEach((line, row) => {
+      const x = body.x + Math.floor((body.width - [...line].length) / 2);
+      print(term, x, body.y + row, line, "hero", accessPopupStyle.background);
+    });
+    if (button) {
+      const label = `[  ${text.t("ui.terminal.acknowledge")}  ]`;
+      const length = [...label].length;
+      acknowledgeArea = {
+        x: body.x + Math.floor((body.width - length) / 2),
+        y: body.y + lines.length + 1,
+        width: length,
+        height: 1,
+      };
+      print(term, acknowledgeArea.x, acknowledgeArea.y, label, "terminalDialog", "terminalError");
+    }
+  }
+
+  function selectMail(current: Current, index: number, focus: "mail" | "body") {
+    const letter = current.mail[index];
+    if (letter) {
+      if (mailIndex !== index) {
+        bodyOffset = 0;
+      }
+      mailIndex = index;
+      revealMail = true;
+      panel = focus;
+      send({ type: "terminalReadMail", actor: current.actor, mail: letter.id });
+    }
+  }
+
+  function activate(current: Current) {
+    if (panel === "mail") {
+      selectMail(current, mailIndex, "body");
+    } else if (panel === "actions") {
+      const action = current.actions[actionIndex];
+      if (!action) {
+        return;
+      }
+      if (
+        action.confirm &&
+        terminalActionState(current.id, action, current.context) === "ready" &&
+        confirmation?.id !== action.id
+      ) {
+        confirmation = action;
+        return;
+      }
+      const confirmed = confirmation?.id === action.id;
+      confirmation = undefined;
+      send({
+        type: "terminalAction",
+        actor: current.actor,
+        action: action.id,
+        ...(confirmed ? { confirmed: true } : {}),
+      });
+      if (data()?.actions.length === 0 && current.mail.length) {
+        panel = "mail";
+      }
+    }
+  }
+
+  function exit(current: Current) {
+    if (confirmation) {
+      confirmation = undefined;
+    } else if (panel === "body") {
+      panel = "mail";
+    } else {
+      execute({ type: "endInteraction", actor: current.actor });
+    }
+  }
+
+  function switchPanel(current: Current) {
+    if (panel === "body") {
+      panel = "mail";
+    } else if (current.mail.length && current.actions.length) {
+      panel = panel === "mail" ? "actions" : "mail";
+    }
+  }
+
+  function scrollBody(lines: number) {
     bodyOffset = Math.max(0, Math.min(bodyMax, bodyOffset + lines));
   }
 
   return {
     acceptsTab: true,
+    get acceptsText() {
+      return acceptsPassword(data());
+    },
     crt: true,
+    onEnter: restartCursor,
+    onCover: stopCursor,
+    onReveal: restartCursor,
+    onExit() {
+      stopCursor();
+      cancelStatus?.();
+    },
     onAction(action) {
       const current = data();
       if (!current) {
         return;
       }
-      if (
-        panel === "body" &&
-        (action.type === "cancel" ||
-          action.type === "switchPanel" ||
-          (action.type === "move" && action.direction === "west"))
-      ) {
-        panel = "mail";
+      if (!current.allowed && passwordNotice && current.lockTicks === 0) {
+        if (
+          action.type === "confirm" ||
+          action.type === "cancel" ||
+          (action.type === "pointer" &&
+            action.kind === "click" &&
+            acknowledgeArea &&
+            contains(acknowledgeArea, action.cell))
+        ) {
+          passwordNotice = undefined;
+          restartCursor();
+        }
         return;
       }
-      if (action.type === "cancel") {
-        if (confirmation) {
-          confirmation = undefined;
-        } else {
-          execute({ type: "endInteraction", actor: current.actor });
+      if (action.type === "pointer" && action.kind === "click") {
+        const shortcut = shortcuts.find(({ area }) => contains(area, action.cell));
+        if (shortcut) {
+          shortcut.act();
+          return;
         }
+      }
+      if (action.type === "cancel") {
+        exit(current);
+        return;
+      }
+      if (!current.allowed && current.lockTicks > 0) {
         return;
       }
       if (
         !confirmation &&
         current.canHack &&
         (action.type === "openCharacter" ||
+          (action.type === "text" &&
+            (action.code === "KeyH" || /^[hH]$/u.test(action.text)) &&
+            !password &&
+            !explicitPasswordEntry))
+      ) {
+        send({ type: "hackStart", actor: current.actor });
+        return;
+      }
+      if (acceptsPassword(current)) {
+        if (
+          action.type === "switchPanel" ||
           (action.type === "pointer" &&
             action.kind === "click" &&
-            hackArea &&
-            contains(hackArea, action.cell)))
-      ) {
-        const result = execute({ type: "hackStart", actor: current.actor });
-        status = result.ok ? undefined : (result.messageKey ?? result.reason);
+            passwordArea &&
+            contains(passwordArea, action.cell))
+        ) {
+          explicitPasswordEntry = true;
+        } else if (action.type === "text" && password.length < 256) {
+          password += action.text;
+          restartCursor();
+        } else if (action.type === "editText" && action.key === "backspace") {
+          password = [...password].slice(0, -1).join("");
+          restartCursor();
+        } else if (action.type === "confirm") {
+          submitPassword(current);
+        }
         return;
       }
       if (!current.allowed) {
@@ -175,61 +391,80 @@ export function createTerminalScreen(
         activate(current);
       } else if (confirmation) {
         return;
-      } else if (action.type === "switchPanel") {
-        panel = panel === "mail" ? "actions" : "mail";
+      } else if (
+        action.type === "switchPanel" ||
+        (panel === "body" && action.type === "move" && action.direction === "west")
+      ) {
+        switchPanel(current);
       } else if (
         action.type === "move" &&
         (action.direction === "north" || action.direction === "south")
       ) {
+        hovered = undefined;
         const delta = action.direction === "north" ? -1 : 1;
         if (panel === "mail") {
-          mailIndex = Math.max(0, Math.min(current.mail.length - 1, mailIndex + delta));
-          bodyOffset = 0;
+          if (delta > 0 && mailIndex + 1 >= current.mail.length && current.actions.length) {
+            panel = "actions";
+            actionIndex = 0;
+          } else if (current.mail[mailIndex + delta]) {
+            selectMail(current, mailIndex + delta, "mail");
+          }
         } else if (panel === "body") {
           scrollBody(delta);
+        } else if (delta < 0 && actionIndex === 0 && current.mail.length) {
+          selectMail(current, current.mail.length - 1, "mail");
         } else {
-          actionIndex = Math.max(
-            0,
-            Math.min(current.terminal.actions.length - 1, actionIndex + delta),
-          );
+          actionIndex = Math.max(0, Math.min(current.actions.length - 1, actionIndex + delta));
         }
-      } else if (action.type === "scrollText" && panel === "body") {
-        scrollBody(action.delta * bodyPage);
-      } else if (action.type === "pointer" && action.kind !== "leave") {
+      } else if (action.type === "scrollText") {
+        if (panel === "body") {
+          scrollBody(action.delta * bodyPage);
+        } else if (panel === "mail" && mailArea) {
+          mailOffset += action.delta * (action.line ? 1 : mailArea.height);
+        }
+      } else if (action.type === "pointer") {
+        hovered = undefined;
+        if (action.kind === "leave") {
+          return;
+        }
         const cell = action.cell;
-        if (action.kind === "move" && action.dragFrom && panel === "body") {
+        const mailScrollDelta =
+          action.kind === "click"
+            ? mailScroll?.(cell)
+            : action.kind === "move" && action.dragFrom
+              ? mailScroll?.(cell, action.dragFrom)
+              : undefined;
+        if (mailScrollDelta !== undefined) {
+          mailOffset += mailScrollDelta;
+        } else if (action.kind === "move" && action.dragFrom && panel === "body") {
           scrollBody(scrollClick?.(cell, action.dragFrom) ?? 0);
-        } else if (
-          action.kind === "wheel" &&
-          panel === "body" &&
-          bodyArea &&
-          contains(bodyArea, cell)
-        ) {
+        } else if (action.kind === "wheel" && bodyArea && contains(bodyArea, cell)) {
           scrollBody(action.delta * 3);
-        } else if (action.kind === "click") {
-          if (mailArea && contains(mailArea, cell)) {
-            const index = mailStart + cell.y - mailArea.y;
-            if (current.mail[index]) {
-              panel = "mail";
-              if (mailIndex !== index) {
-                bodyOffset = 0;
-              }
-              mailIndex = index;
+        } else if (mailArea && contains(mailArea, cell)) {
+          const index = visibleMailRows[cell.y - mailArea.y];
+          if (action.kind === "wheel") {
+            mailOffset += action.delta * 3;
+          } else if (index !== undefined) {
+            hovered = { panel: "mail", index };
+            if (action.kind === "click") {
+              selectMail(current, index, "mail");
             }
-          } else if (actionsArea && contains(actionsArea, cell)) {
-            const index = actionStart + cell.y - actionsArea.y;
-            if (current.terminal.actions[index]) {
+          }
+        } else if (actionsArea && contains(actionsArea, cell)) {
+          const index = actionStart + cell.y - actionsArea.y;
+          if (current.actions[index]) {
+            hovered = { panel: "actions", index };
+            if (action.kind === "click") {
               panel = "actions";
               actionIndex = index;
               activate(current);
             }
-          } else if (bodyArea && contains(bodyArea, cell)) {
-            if (panel !== "body") {
-              panel = "mail";
-              activate(current);
-            } else {
-              scrollBody(scrollClick?.(cell) ?? 0);
-            }
+          }
+        } else if (action.kind === "click" && bodyArea && contains(bodyArea, cell)) {
+          if (panel !== "body") {
+            selectMail(current, mailIndex, "body");
+          } else {
+            scrollBody(scrollClick?.(cell) ?? 0);
           }
         }
       }
@@ -239,8 +474,11 @@ export function createTerminalScreen(
       if (!current || term.cols < 44 || term.rows < 15) {
         return;
       }
-      const { terminal, id, context, mail } = current;
+      const { terminal, id, context, mail, actions } = current;
       const { cols, rows } = term;
+      const footer = rows - 4;
+      acknowledgeArea = undefined;
+      passwordArea = undefined;
       const put = (
         x: number,
         y: number,
@@ -258,113 +496,242 @@ export function createTerminalScreen(
       });
       put(2, 0, ` ${text.t(terminal.nameKey)} `, "tech", cols - service.length - 7);
       printRight(term, cols - 3, 0, ` ${service} `, "techDim", "techBg");
-      const footer = rows - 4;
-      hackArea = undefined;
       put(1, footer, "─".repeat(cols - 2), "techDim");
-      const selectedAction =
-        current.allowed && panel === "actions" ? terminal.actions[actionIndex] : undefined;
-      const blockedReason =
-        selectedAction && terminalActionState(id, selectedAction, context) === "unavailable"
-          ? (selectedAction.deniedKey ?? "command.terminalUnavailable")
-          : undefined;
-      const statusLine =
-        current.canHack && current.lockTicks > 0
-          ? text.t("ui.hack.locked", { seconds: Math.ceil(current.lockTicks / TICKS_PER_SECOND) })
-          : confirmation
-            ? text.t("ui.terminal.confirm", { action: confirmation.nameKey })
-            : text.t(
-                status ??
-                  (current.allowed
-                    ? (blockedReason ?? "ui.terminal.ready")
-                    : (terminal.deniedKey ?? "command.terminalDenied")),
-              );
-      put(2, footer + 1, `› ${statusLine}`);
-      put(
-        2,
-        footer + 2,
-        text.t(
-          current.allowed
-            ? panel === "body"
-              ? "ui.terminal.controlsBody"
-              : panel === "mail"
-                ? "ui.terminal.controls"
-                : "ui.terminal.controlsActions"
-            : "ui.terminal.controlsDenied",
-        ),
-        "techDim",
+      if (!mail.length && actions.length) {
+        panel = "actions";
+      }
+      const keys: { label: readonly [string, string]; act: () => void }[] = [];
+      const addKey = (key: string, label: string, act: () => void) =>
+        keys.push({ label: [key, text.t(label)], act });
+      if (current.allowed) {
+        if ((mail.length && actions.length) || panel === "body") {
+          addKey("Tab", "ui.terminal.keyPanel", () => switchPanel(current));
+        }
+        if (panel !== "body" && (actions.length || mail.length)) {
+          addKey("Enter", panel === "mail" ? "ui.terminal.keyRead" : "ui.terminal.keyRun", () =>
+            activate(current),
+          );
+        }
+      } else if (current.passwordLocked && current.lockTicks === 0) {
+        addKey("Enter", "ui.terminal.keyPassword", () => submitPassword(current));
+        addKey("Tab", "ui.terminal.keyField", () => {
+          explicitPasswordEntry = true;
+        });
+      }
+      if (current.canHack && current.lockTicks === 0) {
+        addKey("H", "ui.terminal.keyRootkit", () =>
+          send({ type: "hackStart", actor: current.actor }),
+        );
+      }
+      addKey("Esc", panel === "body" ? "ui.terminal.keyBack" : "ui.terminal.keyExit", () =>
+        exit(current),
       );
-      if (current.canHack) {
-        const button = text.t("ui.terminal.hack");
-        const x = cols - button.length - 3;
-        put(x, footer + 2, button);
-        hackArea = { x, y: footer + 2, width: button.length, height: 1 };
+      shortcuts = drawTerminalKeys(
+        term,
+        footer + 2,
+        keys.map(({ label }) => label),
+      ).map((area, index) => ({ area, act: keys[index]!.act }));
+      const statusLine = confirmation
+        ? text.t("ui.terminal.confirm", { action: confirmation.nameKey })
+        : status
+          ? [...status.label].slice(0, statusCount).join("")
+          : "";
+      if (statusLine && current.allowed) {
+        put(
+          2,
+          footer + 1,
+          `› ${statusLine}`,
+          status?.error && !confirmation ? "terminalError" : "tech",
+        );
       }
       if (!current.allowed) {
-        put(3, 3, text.t("command.terminalDenied").toUpperCase());
+        if (current.lockTicks > 0) {
+          drawAccessNotice(
+            term,
+            text.t("ui.hack.locked", {
+              seconds: Math.ceil(current.lockTicks / TICKS_PER_SECOND),
+            }),
+            false,
+            undefined,
+            text.t("ui.terminal.lockedTitle"),
+          );
+          return;
+        }
+        const center = centered(term, Math.min(52, cols - 4), 8);
+        const modal = current.passwordLocked ? { ...center, y: center.y + 1 } : undefined;
+        if (modal) {
+          const body = drawPopup(term, modal, {
+            ...accessPopupStyle,
+            title: text.t("ui.terminal.accessDenied"),
+          });
+          const prompt = text.t("ui.terminal.passwordPrompt");
+          const promptX = body.x + Math.max(0, Math.floor((body.width - [...prompt].length) / 2));
+          put(promptX, body.y + 1, prompt, "hero", body.width, "terminalDialog");
+          const fieldWidth = Math.min(30, body.width);
+          passwordArea = {
+            x: body.x + Math.floor((body.width - fieldWidth) / 2),
+            y: body.y + 2,
+            width: fieldWidth,
+            height: 1,
+          };
+          const stars = "•".repeat(Math.min(fieldWidth - 1, [...password].length));
+          const caret = cursorVisible && acceptsPassword(current) ? "█" : "";
+          put(
+            passwordArea.x,
+            passwordArea.y,
+            (stars + caret).padEnd(passwordArea.width),
+            "hero",
+            passwordArea.width,
+            "background",
+          );
+        }
+        if (passwordNotice) {
+          drawAccessNotice(term, passwordNotice, true, modal);
+        } else if (!current.passwordLocked) {
+          drawAccessNotice(term, text.t(terminal.deniedKey ?? "command.terminalDenied"), false);
+        }
         return;
       }
 
-      const left = Math.floor(cols * 0.43);
-      const split = Math.floor(footer * 0.59);
-      const leftWidth = left - 3;
-      for (let y = 1; y < footer; y += 1) {
-        put(left, y, y === split ? "┤" : "│", "techDim");
-      }
-      put(1, split, "─".repeat(left - 1), "techDim");
-      put(
-        2,
-        1,
-        text.t("ui.terminal.inbox", { count: mail.length }),
-        panel === "mail" ? "tech" : "techDim",
-      );
-      put(2, split + 1, text.t("ui.terminal.actions"), panel === "actions" ? "tech" : "techDim");
-
-      const mailRows = Math.max(1, split - 3);
-      const actionRows = Math.max(1, footer - split - 3);
       mailIndex = Math.max(0, Math.min(mailIndex, mail.length - 1));
-      actionIndex = Math.max(0, Math.min(actionIndex, terminal.actions.length - 1));
-      mailStart = Math.min(mailIndex, Math.max(mailStart, mailIndex - mailRows + 1));
-      actionStart = Math.min(actionIndex, Math.max(actionStart, actionIndex - actionRows + 1));
-      mailArea = { x: 2, y: 3, width: leftWidth, height: mailRows };
-      actionsArea = { x: 2, y: split + 3, width: leftWidth, height: actionRows };
-
-      if (!mail.length) {
-        put(2, 3, text.t("ui.terminal.noMail"), "techDim", leftWidth);
+      actionIndex = Math.max(0, Math.min(actionIndex, actions.length - 1));
+      if (!actions.length && panel === "actions") {
+        panel = "mail";
       }
-      mail.slice(mailStart, mailStart + mailRows).forEach((letter, row) => {
-        const y = 3 + row;
-        const selected = panel === "mail" && mailStart + row === mailIndex;
-        const background = selected ? "tech" : "techBg";
-        const foreground = selected
-          ? "techBg"
-          : panel === "body"
-            ? "techDim"
-            : (letter.tone ?? "tech");
-        const unread = game.state.core.flags?.[terminalFlag(id, "mail", letter.id)] !== true;
-        if (selected) {
-          put(2, y, " ".repeat(leftWidth), foreground, leftWidth, background);
+      const left = mail.length ? Math.floor(cols * 0.43) : cols - 1;
+      const split = mail.length && actions.length ? Math.floor(footer * 0.59) : footer;
+      const actionsY = mail.length ? split + 3 : 3;
+      const leftWidth = left - 3;
+      const mailRows = Math.max(1, split - 3);
+      const actionRows = Math.max(1, footer - actionsY);
+      actionStart = Math.min(actionIndex, Math.max(actionStart, actionIndex - actionRows + 1));
+      mailArea = mail.length ? { x: 1, y: 3, width: left - 1, height: mailRows } : undefined;
+      actionsArea = actions.length
+        ? { x: 2, y: actionsY, width: leftWidth, height: actionRows }
+        : undefined;
+      bodyArea = undefined;
+      scrollClick = undefined;
+      mailScroll = undefined;
+      visibleMailRows = [];
+
+      if (mailArea) {
+        for (let y = 1; y < footer; y += 1) {
+          put(left, y, y === split ? "┤" : "│", panel === "body" ? "tech" : "techDim");
+        }
+        if (actions.length) {
+          put(1, split, "─".repeat(left - 1), "techDim");
         }
         put(
           2,
-          y,
-          `${unread ? text.t("ui.terminal.unread") : " "} ${text.t(letter.subjectKey)}`,
-          foreground,
-          leftWidth,
-          background,
+          1,
+          text.t("ui.terminal.inbox", { count: mail.length }),
+          panel === "mail" ? "tech" : "techDim",
         );
-      });
-      if (!terminal.actions.length) {
-        put(2, split + 3, text.t("ui.terminal.noActions"), "techDim", leftWidth);
       }
-      terminal.actions.slice(actionStart, actionStart + actionRows).forEach((action, row) => {
+      if (actionsArea) {
+        put(
+          2,
+          actionsY - 2,
+          text.t("ui.terminal.actions"),
+          panel === "actions" ? "tech" : "techDim",
+        );
+      }
+      if (!mail.length && !actions.length) {
+        put(2, 3, text.t("ui.terminal.noActions"), "techDim");
+      }
+      if (mailArea) {
+        const area = mailArea;
+        const lines: ({ index: number; value: string; metadata: boolean } | undefined)[] = [];
+        let activeStart = 0;
+        let activeEnd = 0;
+        mail.forEach((letter, index) => {
+          if (index > 0) {
+            lines.push(undefined);
+          }
+          if (index === mailIndex) {
+            activeStart = lines.length;
+          }
+          const { day, month } = letter.date;
+          const date = `${String(day).padStart(2, "0")}.${String(month).padStart(2, "0")}`;
+          const header = [...`${date}  ${correspondent(letter.senderKey, letter.personal).name}`];
+          const value =
+            header.length > leftWidth
+              ? `${header.slice(0, leftWidth - 1).join("")}…`
+              : header.join("");
+          lines.push({ index, value, metadata: true });
+          const unread = game.state.core.flags?.[terminalFlag(id, "mail", letter.id)] !== true;
+          const subject = text.t(letter.subjectKey);
+          const title = unread ? `${text.t("ui.terminal.unread")} ${subject}` : subject;
+          for (const line of wrapText(title, leftWidth)) {
+            lines.push({ index, value: line, metadata: false });
+          }
+          if (index === mailIndex) {
+            activeEnd = lines.length;
+          }
+        });
+        if (revealMail) {
+          if (activeStart < mailOffset || activeEnd - activeStart > area.height) {
+            mailOffset = activeStart;
+          } else if (activeEnd > mailOffset + area.height) {
+            mailOffset = activeEnd - area.height;
+          }
+          revealMail = false;
+        }
+        mailOffset = Math.max(0, Math.min(lines.length - area.height, mailOffset));
+        const visible = lines.slice(mailOffset, mailOffset + area.height);
+        visibleMailRows = visible.map((line) => line?.index);
+        visible.forEach((line, row) => {
+          if (!line) {
+            return;
+          }
+          const y = area.y + row;
+          const selected = hovered
+            ? hovered.panel === "mail" && hovered.index === line.index
+            : panel === "mail" && line.index === mailIndex;
+          const tone = mail[line.index]?.tone;
+          const foreground = selected
+            ? "techBg"
+            : line.metadata
+              ? tone === "psi"
+                ? "psiDim"
+                : "techDim"
+              : (tone ?? "tech");
+          const background = selected ? "tech" : "techBg";
+          if (selected) {
+            put(area.x, y, " ".repeat(area.width), foreground, area.width, background);
+          }
+          put(area.x + 1, y, line.value, foreground, leftWidth, background);
+        });
+        mailScroll = drawScrollbar(
+          term,
+          { x: left, y: area.y },
+          area.height,
+          lines.length,
+          mailOffset,
+          "tech",
+          "techDim",
+          "techBg",
+        );
+      }
+      actions.slice(actionStart, actionStart + actionRows).forEach((entry, row) => {
         const index = actionStart + row;
-        const y = split + 3 + row;
-        const selected = panel === "actions" && index === actionIndex;
-        const progress = terminalActionState(id, action, context);
-        const label =
-          progress === "ready"
+        const y = actionsY + row;
+        const selected = hovered
+          ? hovered.panel === "actions" && hovered.index === index
+          : panel === "actions" && index === actionIndex;
+        const progress = terminalActionState(id, entry, context);
+        const door = terminalDoor(entry, context)?.[1];
+        const label = entry.doorSwitch
+          ? text.t(
+              door
+                ? door.open
+                  ? "ui.terminal.doorOpen"
+                  : "ui.terminal.doorClosed"
+                : "ui.terminal.missingDoor",
+            )
+          : progress === "ready"
             ? ""
-            : text.t(progress === "done" ? "ui.terminal.done" : "ui.terminal.restricted");
+            : text.t("ui.terminal.restricted");
         const fg = selected ? "techBg" : progress === "ready" ? "tech" : "techDim";
         const bg = selected ? "tech" : "techBg";
         if (selected) {
@@ -373,59 +740,84 @@ export function createTerminalScreen(
         put(
           2,
           y,
-          `${index + 1}  ${text.t(action.nameKey)}`,
+          `${selected ? "› " : "  "}${text.t(entry.nameKey)}`,
           fg,
           leftWidth - (label ? label.length + 1 : 0),
           bg,
         );
         if (label) {
-          printRight(term, left - 2, y, label, fg, bg);
+          printRight(
+            term,
+            left - 2,
+            y,
+            label,
+            entry.doorSwitch ? (door?.open ? "techDim" : "terminalError") : fg,
+            entry.doorSwitch ? "techBg" : bg,
+          );
         }
       });
 
       const reading = mail[mailIndex];
-      const right = left + 2;
-      const rightWidth = cols - right - 2;
-      bodyArea = { x: right, y: 5, width: rightWidth, height: footer - 6 };
-      bodyPage = Math.max(1, bodyArea.height - 1);
-      bodyMax = 0;
-      scrollClick = undefined;
       if (reading) {
-        const tone = panel === "body" ? (reading.tone ?? "tech") : "techDim";
+        const right = left + 2;
+        const width = cols - right - 2;
+        const date = formatGameDate(0, reading.date);
+        const tone = reading.tone ?? "tech";
         put(
           right,
           1,
-          `${digits(reading.date.day)}.${digits(reading.date.month)}.${reading.date.year} · ${digits(reading.date.hour)}:${digits(reading.date.minute)}`,
+          text.t("ui.terminal.date", {
+            ...date,
+            year: String(date.year),
+            month: `ui.calendar.month.${date.month}`,
+          }),
           "techDim",
-          rightWidth,
+          width,
         );
-        const from = `${text.t("ui.terminal.from").toUpperCase()}: `;
-        put(right, 2, from, "techDim", rightWidth);
-        put(right + from.length, 2, text.t(reading.senderKey), "hero", rightWidth - from.length);
-        const subject = `${text.t("ui.terminal.subject").toUpperCase()}: `;
-        put(right, 3, subject, "techDim", rightWidth);
-        put(
-          right + subject.length,
-          3,
-          text.t(reading.subjectKey),
-          "hero",
-          rightWidth - subject.length,
+        const from = text.t("ui.terminal.from").toUpperCase() + ": ";
+        const subject = text.t("ui.terminal.subject").toUpperCase() + ": ";
+        const senders = wrapText(
+          correspondent(reading.senderKey, reading.personal).name,
+          width - from.length,
+        ).slice(0, footer - 6);
+        const subjects = wrapText(text.t(reading.subjectKey), width - subject.length).slice(
+          0,
+          footer - 5 - senders.length,
         );
-        put(right, 4, "─".repeat(rightWidth), "techDim");
-        const lines = wrapText(scriptText(text, content, game.state, reading), rightWidth - 1);
-        const height = bodyArea.height;
-        bodyMax = Math.max(0, lines.length - height);
-        bodyOffset = Math.min(bodyMax, bodyOffset);
+        const subjectY = 2 + senders.length;
+        const divider = subjectY + subjects.length;
+        bodyArea = { x: right, y: divider + 1, width, height: footer - divider - 2 };
+        bodyPage = Math.max(1, bodyArea.height - 1);
+        put(right, 2, from, "techDim", width);
+        senders.forEach((line, row) =>
+          put(right + from.length, 2 + row, line, "hero", width - from.length),
+        );
+        put(right, subjectY, subject, "techDim", width);
+        subjects.forEach((line, row) =>
+          put(right + subject.length, subjectY + row, line, "hero", width - subject.length),
+        );
+        const caption = panel === "body" ? ` ${text.t("ui.terminal.reading")} ` : "";
+        put(right, divider, caption.padEnd(width, "─"), panel === "body" ? "tech" : "techDim");
+        const named = correspondent(reading.senderKey, reading.personal);
+        const lines = wrapText(
+          scriptText(text, content, game.state, {
+            ...reading,
+            params: { ...reading.params, ...named.params },
+          }),
+          width - 1,
+        );
+        bodyMax = Math.max(0, lines.length - bodyArea.height);
+        scrollBody(0);
         lines
-          .slice(bodyOffset, bodyOffset + height)
-          .forEach((line, row) => put(right, 5 + row, line, tone, rightWidth - 1));
+          .slice(bodyOffset, bodyOffset + bodyArea.height)
+          .forEach((line, row) => put(right, divider + 1 + row, line, tone, width - 1));
         scrollClick = drawScrollbar(
           term,
-          { x: right + rightWidth - 1, y: bodyArea.y },
-          height,
+          { x: right + width - 1, y: divider + 1 },
+          bodyArea.height,
           lines.length,
           bodyOffset,
-          tone,
+          panel === "body" ? "hero" : tone,
           "techDim",
           "techBg",
         );

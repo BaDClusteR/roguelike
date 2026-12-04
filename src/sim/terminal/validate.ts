@@ -13,6 +13,12 @@ export function validateTerminals(
     }
     const validate = scriptValidator(content, id, keyExists);
     validate.message(terminal.nameKey, "terminal name");
+    if (
+      terminal.durability !== undefined &&
+      (!Number.isSafeInteger(terminal.durability) || terminal.durability < 1)
+    ) {
+      throw new Error(`Invalid durability for ${id}.`);
+    }
     if (terminal.access) {
       validate.condition(terminal.access);
     }
@@ -24,6 +30,8 @@ export function validateTerminals(
       if (
         !content.hackLevels?.[protection.level] ||
         (protection.entrance !== undefined && protection.entrance !== true) ||
+        (protection.password !== undefined &&
+          (protection.password !== true || !protection.entrance)) ||
         !(protection.mail ?? []).every((key) => terminal.mail.some(({ id }) => key === id)) ||
         !(protection.actions ?? []).every((key) => terminal.actions.some(({ id }) => key === id))
       ) {
@@ -74,6 +82,13 @@ export function validateTerminals(
     for (const action of terminal.actions) {
       validate.message(action.nameKey, "action name");
       validate.message(action.resultKey, "action result");
+      if (action.doorSwitch) {
+        if (!isScriptKey(action.doorSwitch.tag) || action.do.length || action.once) {
+          throw new Error(`Invalid door switch ${action.id} in ${id}.`);
+        }
+        validate.message(action.doorSwitch.openedKey, "door opened");
+        validate.message(action.doorSwitch.closedKey, "door closed");
+      }
       if (action.deniedKey !== undefined) {
         validate.message(action.deniedKey, "action rejection");
       }

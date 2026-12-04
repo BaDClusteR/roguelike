@@ -16,6 +16,7 @@ function setup(
   withTargets = true,
   loaded = 3,
   animate?: NonNullable<Parameters<typeof createWorldScreen>[4]>["animateShot"],
+  animateTerminalText?: NonNullable<Parameters<typeof createWorldScreen>[4]>["animateTerminalText"],
 ) {
   const term = new MemoryTerminal(80, 25);
   const stack = new ScreenStack(term, (draw) => draw());
@@ -45,7 +46,12 @@ function setup(
   };
   player.equipment = { hand: 20 };
   const game = createGame({ content: depotContent, start, seed: "aim-screen" });
-  stack.push(createWorldScreen(stack, game, depotContent, text, { animateShot: animate }));
+  stack.push(
+    createWorldScreen(stack, game, depotContent, text, {
+      animateShot: animate,
+      animateTerminalText,
+    }),
+  );
   const rounds = () => heldGun(depotContent, game.state.location.entities[1]!)?.item.loaded;
   return { game, stack, term, rounds };
 }
@@ -107,18 +113,18 @@ it("marks the effective range on a long, open trajectory", () => {
   expect(term.toColorMap()).toMatchSnapshot("range colors");
 });
 
-it("reports an empty magazine and keeps aim open until a valid reload", () => {
+it("rejects aiming an empty gun and re-enables aiming after reload", () => {
   const { game, stack, term, rounds } = setup(false, 0);
   stack.handle({ type: "aimShot" });
-  stack.handle({ type: "move", direction: "east" });
-  stack.handle({ type: "confirm" });
   expect(term.toText()).toContain("Оружие разряжено.");
+  expect(term.toText()).not.toContain("Прицел");
   expect(game.state.core.time).toBe(0);
   stack.handle({ type: "reload" });
   expect(rounds()).toBe(3);
   expect(game.state.core.time).toBe(105);
   expect(term.toText()).toContain("Вы перезарядили пистолет (+3).");
-  expect(term.toText()).not.toContain("Прицел");
+  stack.handle({ type: "aimShot" });
+  expect(term.toText()).toContain("Прицел");
 });
 
 it("asks for a different aiming cell before consuming a round", () => {
@@ -147,4 +153,43 @@ it("shows the shot trajectory after the turn and accepts input during its animat
   expect(game.state.core.time).toBe(190);
   paint?.(undefined);
   expect(term.toText()).not.toContain("∙");
+});
+
+it("aims on Shift-hover without overriding keyboard aim while the mouse is still", () => {
+  const { game, stack, term } = setup(false);
+  const hero = find(term, "@");
+  stack.handle({ type: "aimShot" });
+  const cell = { x: hero.x + 2, y: hero.y };
+  stack.handle({ type: "pointer", kind: "move", cell });
+  expect(term.cellAt(hero.x, hero.y)?.ch).toBe("⌖");
+  stack.handle({ type: "shift", pressed: true });
+  expect(term.cellAt(hero.x, hero.y)?.ch).toBe("⌖");
+  stack.handle({ type: "pointer", kind: "move", cell, shift: true });
+  expect(term.cellAt(cell.x, cell.y)?.ch).toBe("⌖");
+  stack.handle({ type: "move", direction: "north" });
+  expect(term.cellAt(cell.x, cell.y - 1)?.ch).toBe("⌖");
+  stack.handle({ type: "shift", pressed: false });
+  stack.handle({ type: "pointer", kind: "move", cell });
+  expect(term.cellAt(cell.x, cell.y - 1)?.ch).toBe("⌖");
+  expect(game.state.core.time).toBe(0);
+});
+
+it("flashes the empty weapon without tinting the space before cargo", () => {
+  let paint: ((progress: number | undefined) => void) | undefined;
+  const { stack, term } = setup(false, 0, undefined, (_duration, next) => {
+    paint = next;
+    return () => {};
+  });
+  stack.handle({ type: "aimShot" });
+  paint?.(1 / 6);
+  stack.requestRender();
+  const held = find(term, "Пистолет 0/6");
+  const load = find(term, "Груз");
+  expect(term.cellAt(held.x, held.y)?.layers).toContainEqual({
+    color: "warn",
+    opacity: 0.6,
+    backgroundOnly: true,
+  });
+  expect(term.cellAt(held.x + "Пистолет 0/6".length, held.y)?.layers).toBeUndefined();
+  expect(term.cellAt(load.x, load.y)?.layers).toBeUndefined();
 });

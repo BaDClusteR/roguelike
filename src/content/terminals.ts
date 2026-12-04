@@ -10,6 +10,7 @@ export const terminalFlags = {
 
 export const terminals = {
   "terminal.lab": {
+    durability: 10,
     nameKey: "terminal.lab.name",
     access: {
       type: "any",
@@ -87,6 +88,7 @@ export const terminals = {
     ],
   },
   "terminal.settlement": {
+    durability: 10,
     nameKey: "terminal.settlement.name",
     mail: [
       {
@@ -108,11 +110,13 @@ export const terminals = {
     ],
   },
   "terminal.warehouse": {
+    durability: 10,
     nameKey: "terminal.warehouse.name",
     deniedKey: "terminal.warehouse.denied",
     protection: {
       level: 1,
       entrance: true,
+      password: true,
       onFailure: [
         { type: "message", textKey: "terminal.warehouse.alarm" },
         { type: "emitNoise", kind: "alarm" },
@@ -124,9 +128,12 @@ export const terminals = {
         id: "open",
         nameKey: "terminal.warehouse.open.name",
         resultKey: "terminal.warehouse.open.result",
-        once: true,
-        confirm: true,
-        do: [{ type: "setDoor", tag: warehouseGateTag, open: true }],
+        doorSwitch: {
+          tag: warehouseGateTag,
+          openedKey: "terminal.warehouse.open.result",
+          closedKey: "terminal.warehouse.closed.result",
+        },
+        do: [],
       },
     ],
   },

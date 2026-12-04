@@ -1,13 +1,17 @@
 import type { Direction } from "../../sim/core/geometry";
-import type { CellPosition } from "../terminal";
+import type { CellPosition, PointerCell } from "../terminal";
 
 export type { Direction };
 
 export type InputAction =
+  | { readonly type: "panCamera"; readonly direction: Direction }
   | { readonly type: "move"; readonly direction: Direction; readonly repeat?: boolean }
   | { readonly type: "selectNumber"; readonly number: number }
   | { readonly type: "commitTrade" }
   | { readonly type: "openJournal" }
+  | { readonly type: "openSites" }
+  | { readonly type: "openMinimap" }
+  | { readonly type: "inspect" }
   | { readonly type: "talk" }
   | { readonly type: "confirm" }
   | { readonly type: "cancel" }
@@ -41,7 +45,8 @@ export type InputAction =
   | { readonly type: "throwItem" }
   | { readonly type: "splitStack" }
   | { readonly type: "changeFontSize"; readonly delta: -1 | 1 }
-  | { readonly type: "text"; readonly text: string }
+  | { readonly type: "paste"; readonly text: string }
+  | { readonly type: "text"; readonly text: string; readonly code?: string }
   | { readonly type: "devConsole" }
   | { readonly type: "devMetrics" }
   | {
@@ -49,23 +54,34 @@ export type InputAction =
       readonly key: "backspace" | "delete" | "home" | "end" | "complete";
     }
   | { readonly type: "scrollText"; readonly delta: -1 | 1; readonly line?: true }
+  | { readonly type: "shift"; readonly pressed: boolean }
   | {
       readonly type: "pointer";
       readonly kind: "move";
-      readonly cell: CellPosition;
+      readonly cell: PointerCell;
+      readonly shift?: true;
       readonly dragFrom?: CellPosition;
     }
-  | { readonly type: "pointer"; readonly kind: "click"; readonly cell: CellPosition }
+  | {
+      readonly type: "pointer";
+      readonly kind: "click";
+      readonly cell: PointerCell;
+      readonly shift?: true;
+    }
   | {
       readonly type: "pointer";
       readonly kind: "wheel";
-      readonly cell: CellPosition;
+      readonly cell: PointerCell;
       readonly delta: -1 | 1;
     }
   | { readonly type: "pointer"; readonly kind: "leave" };
 
 export interface InputSource {
-  subscribe(receive: (action: InputAction) => void, wantsText: () => boolean): () => void;
+  subscribe(
+    receive: (action: InputAction) => void,
+    wantsText: () => boolean,
+    wantsPaste?: () => boolean,
+  ): () => void;
 }
 
 export interface Keystroke {

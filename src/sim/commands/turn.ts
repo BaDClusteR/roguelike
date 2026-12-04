@@ -13,7 +13,9 @@ import {
   hasPerk,
   meleeWeapon,
   rangePenalty,
+  reloadStepCost,
   rollAttack,
+  shotsPerAction,
   weaponCost,
   zoneArmor,
 } from "../rules/combat";
@@ -43,12 +45,15 @@ import { shedDebris } from "./debris";
 import { bloodFromHit, leaveBloodTrail } from "./blood";
 import { damageExplosive, detonate } from "./blast";
 import { damageTerrain } from "./terrain-damage";
+import { damageTerminal } from "./terminal-damage";
 import { explosiveAt, explosiveProfile } from "../rules/blast";
-import type { BlastObserver, ImpactReaction } from "./blast";
+import type { ActionObserver, ImpactReaction, ShotFired } from "./blast";
 import type { BodyCommand, RejectedCommand, TurnCommand } from "./command";
 import { executeInventory } from "./inventory-turn";
-import { applyEffect } from "./effects";
+import { applyEffect, updateNeedEffects } from "./effects";
+import { carriedLoad, walkingFatigue } from "../rules/carrying";
 import { prepareInteraction } from "./interact";
+import { enterFacilityRoom } from "./facility";
 import { changeDoor } from "./doors";
 import { spendSkillPoint } from "./progression";
 import { retaliate } from "./hostility";
@@ -57,7 +62,10 @@ import { prepareThrow } from "./throw";
 import { applyImpulse } from "./impulse";
 import { inflictWound } from "./wounds";
 import { bedAt, sleepDuration } from "../rules/rest";
+import { areHostile } from "../rules/relations";
 import { sameParty } from "../rules/party";
+import type { Weather } from "../world/weather";
+import { localWeather, weatherModifier } from "../world/weather";
 import { companionSpeech } from "./party-turn";
 import type { PartySituation } from "../state/state";
 
@@ -71,7 +79,7 @@ interface PreparedAttack {
 }
 
 type PreparedAction =
-  | { type: "move"; from: Point; to: Point; flee: boolean }
+  | { type: "move"; from: Point; to: Point; flee: boolean; push?: { object: Entity; to: Point } }
   | { type: "swap"; from: Point; to: Point; follower: Entity }
   | { type: "toggleLight"; item: ItemInstance }
   | { type: "wait" | "sleep" }
@@ -93,13 +101,20 @@ type PreparedAction =
     }
   | {
       type: "fire";
-      from: Point;
       gun: ItemInstance;
       weapon: RangedWeapon;
       line: LineOfFire;
+      target: Point;
       zone?: BodyZone;
     }
-  | { type: "reload"; from: Point; gun: ItemInstance; weapon: RangedWeapon; amount: number };
+  | {
+      type: "reload";
+      from: Point;
+      gun: ItemInstance;
+      weapon: RangedWeapon;
+      amount: number;
+      finishing: boolean;
+    };
 
 export interface NpcTurnPlan {
   readonly rng: RngState;
@@ -109,6 +124,7 @@ export interface NpcTurnPlan {
   readonly disturbed?: true;
   readonly habit?: string;
   readonly speech?: PartySituation;
+  readonly hostileTo?: number;
 }
 
 function calledZone(
@@ -128,9 +144,13 @@ function validate(
   command: BodyCommand,
   at: number,
   fullbright: boolean,
+  weather: Weather | undefined,
 ): { ok: true; action: PreparedAction } | RejectedCommand {
   switch (command.type) {
     case "swap": {
+      if (carriedLoad(content, actor).blocked) {
+        return { ok: false, reason: "command.overloaded" };
+      }
       const follower = location.entities[command.target];
       if (
         !actor.position ||
@@ -182,6 +202,9 @@ function validate(
       return { ok: true, action: { type: "sleep" } };
     }
     case "move": {
+      if (carriedLoad(content, actor).blocked) {
+        return { ok: false, reason: "command.overloaded" };
+      }
       const from = actor.position;
       if (!from) {
         return { ok: false, reason: "command.noPosition" };
@@ -193,10 +216,45 @@ function validate(
       if (!tileAt(content, location, to)?.passable) {
         return { ok: false, reason: "command.blockedTile" };
       }
-      if (spatial.actorAt(to) !== undefined || explosiveAt(content, location.entities, to)) {
+      const object = Object.values(location.entities).find(
+        (entity) =>
+          entity.object &&
+          entity.position?.x === to.x &&
+          entity.position.y === to.y &&
+          content.objects?.[entity.object]?.pushStrength !== undefined,
+      );
+      if (
+        spatial.actorAt(to) !== undefined ||
+        (!object && explosiveAt(content, location.entities, to))
+      ) {
         return { ok: false, reason: "command.occupied" };
       }
-      return { ok: true, action: { type: "move", from, to, flee: command.intent === "flee" } };
+      let push: { object: Entity; to: Point } | undefined;
+      if (object?.object) {
+        if (
+          effectiveStats(content, actor).strength < content.objects![object.object]!.pushStrength!
+        ) {
+          return { ok: false, reason: "command.pushHeavy" };
+        }
+        const destination = step(to, command.direction);
+        if (
+          !tileAt(content, location, destination)?.passable ||
+          spatial.actorAt(destination) !== undefined ||
+          Object.values(location.entities).some(
+            (entity) =>
+              (entity.object || entity.terminal) &&
+              entity.position?.x === destination.x &&
+              entity.position.y === destination.y,
+          )
+        ) {
+          return { ok: false, reason: "command.pushBlocked" };
+        }
+        push = { object, to: destination };
+      }
+      return {
+        ok: true,
+        action: { type: "move", from, to, push, flee: command.intent === "flee" },
+      };
     }
     case "aim":
     case "attack": {
@@ -218,10 +276,15 @@ function validate(
         if (!defender.actor) {
           return { ok: false, reason: "command.noTarget" };
         }
-        if (!seesCombatTarget(content, location, actor, defender.position, at, fullbright)) {
+        if (
+          !seesCombatTarget(content, location, actor, defender.position, at, fullbright, weather)
+        ) {
           return { ok: false, reason: "command.notVisible" };
         }
         const gun = heldGun(content, actor);
+        if (gun && !gun.item.loaded) {
+          return { ok: false, reason: "command.emptyMagazine" };
+        }
         if (distance > (gun?.template.weapon.range ?? 1)) {
           return { ok: false, reason: "command.outOfRange" };
         }
@@ -249,7 +312,8 @@ function validate(
         command.zone === undefined ? undefined : calledZone(content, defender, command.zone);
       if (
         command.zone !== undefined &&
-        (!zone || !seesCombatTarget(content, location, actor, defender.position, at, fullbright))
+        (!zone ||
+          !seesCombatTarget(content, location, actor, defender.position, at, fullbright, weather))
       ) {
         return { ok: false, reason: "command.invalidZone" };
       }
@@ -311,9 +375,14 @@ function validate(
         if (loaded >= weapon.capacity) {
           return { ok: false, reason: "command.magazineFull" };
         }
-        const amount = Math.min(weapon.capacity - loaded, ammoAvailable(actor, weapon.ammo));
+        const amount = Math.min(
+          weapon.capacity - loaded,
+          ammoAvailable(actor, weapon.ammo),
+          weapon.reloadMode === "single" ? 1 : weapon.capacity,
+        );
+        const finishing = actor.combat?.reloadItem === gun.id;
         return amount > 0
-          ? { ok: true, action: { type: "reload", from, gun, weapon, amount } }
+          ? { ok: true, action: { type: "reload", from, gun, weapon, amount, finishing } }
           : { ok: false, reason: "command.noAmmo" };
       }
       if (loaded === 0) {
@@ -343,12 +412,12 @@ function validate(
           line.impact.kind !== "actor" ||
           line.impact.target !== entity?.id ||
           content.items?.[weapon.ammo]?.explosion ||
-          !seesCombatTarget(content, location, actor, target, at, fullbright)
+          !seesCombatTarget(content, location, actor, target, at, fullbright, weather)
         ) {
           return { ok: false, reason: "command.invalidZone" };
         }
       }
-      return { ok: true, action: { type: "fire", from, gun, weapon, line, zone } };
+      return { ok: true, action: { type: "fire", gun, weapon, line, target, zone } };
     }
   }
 }
@@ -376,7 +445,14 @@ function applyAttack(
       !isLitFor(
         content,
         state.location,
-        lightField(content, state.location, at),
+        lightField(
+          content,
+          state.location,
+          at,
+          undefined,
+          undefined,
+          localWeather(content, state.core, state.location),
+        ),
         actor,
         to.position,
         actor.id === state.core.playerId && state.core.fullbright === true,
@@ -505,6 +581,153 @@ function applyAttack(
   return events;
 }
 
+function applyShot(
+  {
+    gun,
+    weapon,
+    line,
+    zone,
+  }: Pick<Extract<PreparedAction, { type: "fire" }>, "gun" | "weapon" | "line" | "zone">,
+  from: Point,
+  actor: Actor,
+  state: GameView,
+  content: ContentRegistry,
+  spatial: SpatialIndex,
+  rng: Rng,
+  trace: Trace | undefined,
+  present?: ActionObserver,
+  impact?: ImpactReaction,
+): GameEvent[] {
+  const at = state.core.time;
+  gun.loaded = (gun.loaded ?? 0) - 1;
+  const shooter = combatant(actor, from);
+  const distance = chebyshevDistance(from, line.impact.position);
+  trace?.("combat", () => ({
+    key: "dev.trace.combat.shot",
+    params: {
+      actor: actor.id,
+      path: line.trajectory.map(({ x, y }) => `(${x},${y})`).join(" › "),
+      distance,
+      penalty: rangePenalty(
+        distance,
+        effectiveRange(
+          effectiveStats(content, actor),
+          weapon,
+          line.impact.kind === "actor" && actor.combat?.aim?.target === line.impact.target
+            ? actor.combat.aim.stacks
+            : 0,
+        ),
+      ),
+      bonus: weapon.hitBonus ?? 0,
+      impact: `dev.trace.combat.impact.${line.impact.kind}`,
+    },
+  }));
+  const shot: ShotFired = { type: "shotFired", actor: actor.id, at, shooter, ...line };
+  const events: GameEvent[] = [shot];
+  if (
+    actor.combat?.aim &&
+    (line.impact.kind !== "actor" || actor.combat.aim.target !== line.impact.target)
+  ) {
+    delete actor.combat.aim;
+  }
+  const explosion = content.items?.[weapon.ammo]?.explosion;
+  if (explosion) {
+    events.push(
+      ...detonate(
+        state,
+        content,
+        spatial,
+        actor,
+        line.impact.position,
+        explosion,
+        rng,
+        present,
+        impact,
+        shot,
+      ),
+    );
+    return events;
+  }
+  present?.(state.location, { kind: "shot", shot });
+  if (content.noise && (line.impact.kind === "terrain" || line.impact.kind === "object")) {
+    events.push({
+      type: "noiseEmitted",
+      actor: actor.id,
+      at,
+      kind: "impact",
+      position: line.impact.position,
+      loudness: content.noise.loudness.impact,
+    });
+  }
+  if (line.impact.kind === "cell") {
+    const tile = tileAt(content, state.location, line.impact.position);
+    if (tile?.light && tile.destructible) {
+      const destroyed = damageTerrain(
+        state,
+        content,
+        actor.id,
+        line.impact.position,
+        rng.roll(...weapon.dice),
+      );
+      if (destroyed) {
+        events.push(destroyed);
+      }
+    }
+  }
+  if (line.impact.kind === "object") {
+    const target = state.location.entities[line.impact.target];
+    if (target?.terminal) {
+      const destroyed = damageTerminal(state, content, actor.id, target, rng.roll(...weapon.dice));
+      if (destroyed) {
+        events.push(destroyed);
+      }
+    }
+    const damage =
+      target?.object && damageExplosive(state, content, actor.id, target, rng.roll(...weapon.dice));
+    if (damage) {
+      events.push(damage.event);
+      if (damage.blast) {
+        events.push(
+          ...detonate(
+            state,
+            content,
+            spatial,
+            actor,
+            line.impact.position,
+            damage.blast,
+            rng,
+            present,
+            impact,
+          ),
+        );
+      }
+    }
+    return events;
+  }
+  const defender =
+    line.impact.kind === "actor" ? state.location.entities[line.impact.target] : undefined;
+  if (defender?.health && defender.position) {
+    const hit = applyAttack(
+      {
+        from: shooter,
+        to: combatant(defender, defender.position),
+        defender,
+        health: defender.health,
+        weapon,
+        zone,
+      },
+      actor,
+      state,
+      content,
+      spatial,
+      rng,
+      trace,
+    );
+    events.push(...(impact?.(hit) ?? hit));
+  }
+  return events;
+}
+
 function apply(
   action: PreparedAction,
   actor: Actor,
@@ -513,7 +736,7 @@ function apply(
   spatial: SpatialIndex,
   rng: Rng,
   trace: Trace | undefined,
-  present?: BlastObserver,
+  present?: ActionObserver,
   impact?: ImpactReaction,
 ): GameEvent[] {
   const at = state.core.time;
@@ -549,7 +772,7 @@ function apply(
       return [{ type: "actorFellAsleep", actor: actor.id, at }];
     }
     case "move": {
-      const { from, to } = action;
+      const { from, to, push } = action;
       leaveBloodTrail(state, content, actor, from, rng);
       actor.position = to;
       if (actor.combat) {
@@ -560,6 +783,11 @@ function apply(
       const events: GameEvent[] = [
         { type: "actorMoved", actor: actor.id, at, from: { ...from }, to: { ...to } },
       ];
+      events.push(...enterFacilityRoom(state, actor));
+      if (push) {
+        push.object.position = push.to;
+        events.push({ type: "objectPushed", actor: actor.id, at });
+      }
       if (action.flee && actor.combat?.morale !== "flee") {
         events.push({ type: "actorFled", actor: actor.id, at, runner: combatant(actor, to) });
       }
@@ -582,6 +810,7 @@ function apply(
       return [
         { type: "actorMoved", actor: actor.id, at, from, to },
         { type: "actorMoved", actor: follower.id, at, from: to, to: from },
+        ...enterFacilityRoom(state, actor),
       ];
     }
     case "attack": {
@@ -649,6 +878,7 @@ function apply(
         return [{ type: "attackPrepared", ...event }];
       }
       delete combat.preparation;
+      present?.(state.location, { kind: "special", shape: special.shape, subject: from, cells });
       const events: GameEvent[] = [{ type: "specialReleased", ...event }];
       const weapon = meleeWeapon(content, actor);
       for (const id of targets) {
@@ -705,119 +935,57 @@ function apply(
       return events;
     }
     case "fire": {
-      const { gun, weapon, from, line } = action;
-      gun.loaded = (gun.loaded ?? 0) - 1;
-      const shooter = combatant(actor, from);
-      const distance = chebyshevDistance(from, line.impact.position);
-      trace?.("combat", () => ({
-        key: "dev.trace.combat.shot",
-        params: {
-          actor: actor.id,
-          path: line.trajectory.map(({ x, y }) => `(${x},${y})`).join(" › "),
-          distance,
-          penalty: rangePenalty(
-            distance,
-            effectiveRange(
-              effectiveStats(content, actor),
-              weapon,
-              line.impact.kind === "actor" && actor.combat?.aim?.target === line.impact.target
-                ? actor.combat.aim.stacks
-                : 0,
-            ),
-          ),
-          bonus: weapon.hitBonus ?? 0,
-          impact: `dev.trace.combat.impact.${line.impact.kind}`,
-        },
-      }));
-      const events: GameEvent[] = [{ type: "shotFired", actor: actor.id, at, shooter, ...line }];
-      if (
-        actor.combat?.aim &&
-        (line.impact.kind !== "actor" || actor.combat.aim.target !== line.impact.target)
-      ) {
-        delete actor.combat.aim;
-      }
-      const explosion = content.items?.[weapon.ammo]?.explosion;
-      if (explosion) {
+      const { gun, weapon, target } = action;
+      const rounds = shotsPerAction(weapon, gun.loaded ?? 0);
+      const calledTarget =
+        action.line.impact.kind === "actor" ? action.line.impact.target : undefined;
+      const events: GameEvent[] = [];
+      for (let round = 0; round < rounds; round += 1) {
+        const from = actor.position;
+        if (!from || !state.location.entities[actor.id] || chebyshevDistance(from, target) === 0) {
+          break;
+        }
+        const line =
+          round === 0
+            ? action.line
+            : lineOfFire(content, state.location, (point) => spatial.actorAt(point), from, target);
+        const hit =
+          line.impact.kind === "actor" ? state.location.entities[line.impact.target] : undefined;
+        if (
+          round > 0 &&
+          actor.id !== state.core.playerId &&
+          hit &&
+          !areHostile(content, actor, hit, state.core, state.location.entities)
+        ) {
+          break;
+        }
+        const zone = hit?.id === calledTarget ? action.zone : undefined;
         events.push(
-          ...detonate(
+          ...applyShot(
+            { gun, weapon, line, zone },
+            from,
+            actor,
             state,
             content,
             spatial,
-            actor,
-            line.impact.position,
-            explosion,
             rng,
+            trace,
             present,
             impact,
           ),
         );
-        return events;
-      }
-      present?.(state.location);
-      if (line.impact.kind === "cell") {
-        const tile = tileAt(content, state.location, line.impact.position);
-        if (tile?.light && tile.destructible) {
-          const destroyed = damageTerrain(
-            state,
-            content,
-            actor.id,
-            line.impact.position,
-            rng.roll(...weapon.dice),
-          );
-          if (destroyed) {
-            events.push(destroyed);
-          }
-        }
-      }
-      if (line.impact.kind === "object") {
-        const target = state.location.entities[line.impact.target];
-        const damage =
-          target && damageExplosive(state, content, actor.id, target, rng.roll(...weapon.dice));
-        if (damage) {
-          events.push(damage.event);
-          if (damage.blast) {
-            events.push(
-              ...detonate(
-                state,
-                content,
-                spatial,
-                actor,
-                line.impact.position,
-                damage.blast,
-                rng,
-                present,
-                impact,
-              ),
-            );
-          }
-        }
-        return events;
-      }
-      const defender =
-        line.impact.kind === "actor" ? state.location.entities[line.impact.target] : undefined;
-      if (defender?.health && defender.position) {
-        const hit = applyAttack(
-          {
-            from: shooter,
-            to: combatant(defender, defender.position),
-            defender,
-            health: defender.health,
-            weapon,
-            zone: action.zone,
-          },
-          actor,
-          state,
-          content,
-          spatial,
-          rng,
-          trace,
-        );
-        events.push(...(impact?.(hit) ?? hit));
       }
       return events;
     }
     case "reload": {
-      const { from, gun, weapon, amount } = action;
+      const { from, gun, weapon, amount, finishing } = action;
+      if (weapon.reloadMode === "staged" && !finishing) {
+        (actor.combat ??= {}).reloadItem = gun.id;
+        return [{ type: "weaponReloadStarted", actor: actor.id, at }];
+      }
+      if (actor.combat) {
+        delete actor.combat.reloadItem;
+      }
       const inventory = actor.inventory!;
       let remaining = amount;
       for (const stack of inventory.items) {
@@ -852,7 +1020,7 @@ export function executeTurn(
   command: TurnCommand,
   plan?: NpcTurnPlan,
   trace?: Trace,
-  present?: BlastObserver,
+  present?: ActionObserver,
   impact?: ImpactReaction,
 ): { ok: true; events: GameEvent[] } | RejectedCommand {
   if (command.actor !== actor.id) {
@@ -872,6 +1040,7 @@ export function executeTurn(
   const previousActAt = actor.actor.nextActAt;
   if (actor.combat?.staggered) {
     delete actor.combat.staggered;
+    delete actor.combat.reloadItem;
     delete actor.combat.evaded;
     actor.actor.nextActAt = scheduledAt(100);
     return { ok: true, events: [{ type: "actorStaggered", actor: actor.id, at: state.core.time }] };
@@ -953,6 +1122,7 @@ export function executeTurn(
     case "releaseAttack":
     case "fire":
     case "reload": {
+      const weather = localWeather(content, state.core, state.location);
       const validation = validate(
         state.location,
         content,
@@ -961,31 +1131,43 @@ export function executeTurn(
         command,
         state.core.time,
         actor.id === state.core.playerId && state.core.fullbright === true,
+        weather,
       );
       if (!validation.ok) {
         return validation;
       }
       const { action } = validation;
       nextActAt = scheduledAt(
-        action.type === "fire" || action.type === "attack"
-          ? weaponCost(content, actor, action.weapon, "attack") +
+        action.type === "move" && state.location.id === state.core.world?.overworld
+          ? Math.round(
+              ((tileAt(content, state.location, action.to)?.travelMinutes ?? 25) *
+                TICKS_PER_MINUTE *
+                (100 + weatherModifier(content, weather, "travelExtra"))) /
+                100,
+            )
+          : action.type === "fire" || action.type === "attack"
+            ? weaponCost(content, actor, action.weapon, "attack") +
               (action.zone ? CALLED_ATTACK_COST : 0)
-          : action.type === "reload"
-            ? weaponCost(content, actor, action.weapon, "reload")
-            : action.type === "aim"
-              ? weaponCost(content, actor, action.weapon, "aim")
-              : action.type === "prepareAttack"
-                ? action.special.prepareCost
-                : action.type === "releaseAttack"
-                  ? action.special.recoverCost
-                  : action.type === "rest"
-                    ? action.minutes === undefined
-                      ? content.recovery?.rest
-                      : action.minutes * TICKS_PER_MINUTE
-                    : action.type === "sleep"
-                      ? sleepDuration(new Rng(random))
-                      : undefined,
-        action.type === "rest" || action.type === "sleep" ? 100 : undefined,
+            : action.type === "reload"
+              ? reloadStepCost(content, actor, action.weapon, action.finishing)
+              : action.type === "aim"
+                ? weaponCost(content, actor, action.weapon, "aim")
+                : action.type === "prepareAttack"
+                  ? action.special.prepareCost
+                  : action.type === "releaseAttack"
+                    ? action.special.recoverCost
+                    : action.type === "rest"
+                      ? action.minutes === undefined
+                        ? content.recovery?.rest
+                        : action.minutes * TICKS_PER_MINUTE
+                      : action.type === "sleep"
+                        ? sleepDuration(new Rng(random))
+                        : undefined,
+        action.type === "rest" ||
+          action.type === "sleep" ||
+          (action.type === "move" && state.location.id === state.core.world?.overworld)
+          ? 100
+          : undefined,
       );
       events = apply(
         action,
@@ -998,6 +1180,13 @@ export function executeTurn(
         present,
         impact,
       );
+      if (actor.needs && (action.type === "move" || action.type === "swap")) {
+        const fatigue = walkingFatigue(content, actor, nextActAt - state.core.time);
+        if (fatigue > 0) {
+          actor.needs.rest = Math.max(0, actor.needs.rest - fatigue);
+          events.push(...updateNeedEffects(state, content, actor));
+        }
+      }
       break;
     }
     case "pickUp":
@@ -1015,6 +1204,9 @@ export function executeTurn(
     }
   }
   actor.actor.nextActAt = nextActAt;
+  if (command.type !== "reload" && actor.combat) {
+    delete actor.combat.reloadItem;
+  }
   if (
     command.type === "attack" ||
     command.type === "fire" ||
@@ -1035,6 +1227,9 @@ export function executeTurn(
   state.core.rng = random;
   if (actor.brain && plan) {
     actor.brain.memory = plan.memory;
+    if (plan.hostileTo !== undefined && !actor.hostileTo?.includes(plan.hostileTo)) {
+      (actor.hostileTo ??= []).push(plan.hostileTo);
+    }
     if (plan.disturbed) {
       delete actor.activity;
     }

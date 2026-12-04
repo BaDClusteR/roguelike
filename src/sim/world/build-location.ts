@@ -1,7 +1,8 @@
+import type { NpcGroupMembership } from "../ai/groups";
 import type { Point } from "../core/geometry";
 import { cellIndex, cellPoint, isInBounds, neighbors } from "../core/grid";
 import type { GridSize } from "../core/grid";
-import type { EntityId, LocationId, TemplateId } from "../core/ids";
+import type { EntityId, FactionId, LocationId, TemplateId } from "../core/ids";
 import type { GameStart } from "../state/create-state";
 import type { ItemStack } from "../state/items";
 import type { Activity, Entity, LocationState } from "../state/state";
@@ -14,11 +15,13 @@ import type { Lighting, LightSource } from "../rules/light";
 interface Spawn {
   readonly id: EntityId;
   readonly templateId: TemplateId;
+  readonly npcGroup?: NpcGroupMembership;
   readonly position: Point;
   readonly tag?: string;
   readonly schedule?: ScheduleId;
   readonly lightSource?: LightSource;
   readonly activity?: Activity;
+  readonly faction?: FactionId;
 }
 
 export interface LocationMap extends GridSize {

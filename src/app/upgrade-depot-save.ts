@@ -1,9 +1,16 @@
 import { createRngState, deriveSeed, Rng } from "../sim/core/rng";
 import { generateLocation } from "../sim/world/generate-location";
-import { depot, depotContent, depotTools } from "../content/depot";
+import {
+  appendOverworldSites,
+  installOverworld,
+  installOverworldExit,
+} from "../sim/world/overworld";
+import { generatedDungeons } from "../content/dungeons";
+import { depot, depotContent, depotTools, depotWeapons } from "../content/depot";
 import { lightTiles } from "../content/lighting";
 import { basementExit, basementLocation, depotWorld } from "../content/world";
 import { warehouseGateTag } from "../content/security";
+import { basementTags } from "../content/objects";
 import { cellIndex, cellPoint, neighbors } from "../sim/core/grid";
 import { chebyshevDistance } from "../sim/core/geometry";
 import { initializeInventory, itemsNeeded } from "../sim/rules/items";
@@ -160,7 +167,7 @@ function addDepotTools(snapshot: GameSnapshot): GameSnapshot {
     return snapshot;
   }
   const map = entry.source.map;
-  const missing = depotTools.filter(
+  const missing = [...depotTools, ...depotWeapons].filter(
     (tool) => !map.floorItems?.some(({ templateId }) => templateId === tool.templateId),
   );
   if (!missing.length || !Number.isSafeInteger(core.nextId + missing.length)) {
@@ -551,7 +558,105 @@ export function upgradeDepotSave(original: GameSnapshot): GameSnapshot {
       locations,
     };
   }
-  return updateHabitsContent(addLighting(addBlastContent(snapshot)));
+  return addOverworld(
+    updateBasementGuard(updateHabitsContent(addLighting(addBlastContent(snapshot)))),
+  );
+}
+
+function addOverworld(snapshot: GameSnapshot): GameSnapshot {
+  const oldWorld = snapshot.core.world;
+  const rules = depotContent.overworld;
+  if (
+    !oldWorld ||
+    rules.sites.some((site) => !("local" in site) && !oldWorld.locations[site.location])
+  ) {
+    return snapshot;
+  }
+  const world = { ...oldWorld, locations: { ...oldWorld.locations } };
+  const incoming = generatedDungeons.filter(({ id }) => !world.locations[id]);
+  for (const definition of incoming) {
+    world.locations[definition.id] = {
+      ...structuredClone(definition),
+      generated: false,
+      revision: 0,
+    };
+  }
+  if (oldWorld.overworld) {
+    const exits = appendOverworldSites(world, rules);
+    if (!incoming.length && !exits.length) {
+      return snapshot;
+    }
+    const locations = snapshot.locations.map((saved) =>
+      saved.id === world.overworld && exits.length
+        ? {
+            ...saved,
+            exits: {
+              ...saved.exits,
+              ...Object.fromEntries(
+                exits.map((exit) => [cellIndex(exit.position, saved.width), exit]),
+              ),
+            },
+          }
+        : saved,
+    );
+    return { ...snapshot, core: { ...snapshot.core, world }, locations };
+  }
+  installOverworld(world, rules, snapshot.core.meta.worldSeed, depot.id);
+  const locations = snapshot.locations.map((saved) => {
+    const location = { ...saved, exits: { ...saved.exits } };
+    installOverworldExit(world, location, depotContent);
+    return location;
+  });
+  return { ...snapshot, core: { ...snapshot.core, world }, locations };
+}
+
+function updateBasementGuard(snapshot: GameSnapshot): GameSnapshot {
+  const { world } = snapshot.core;
+  const entry = world?.locations[basementLocation.id];
+  if (
+    !world ||
+    !entry ||
+    entry.source.kind !== "map" ||
+    !entry.source.map.actors?.some(
+      (entity) => entity.tag === basementTags.guard && entity.faction === undefined,
+    )
+  ) {
+    return snapshot;
+  }
+  const faction = "faction.labSecurity" as const;
+  const map = {
+    ...entry.source.map,
+    actors: entry.source.map.actors.map((actor) =>
+      actor.tag === basementTags.guard ? { ...actor, faction } : actor,
+    ),
+  };
+  const locations = snapshot.locations.map((location) => {
+    if (location.id !== entry.id) {
+      return location;
+    }
+    const guard = Object.values(location.entities).find(({ tag }) => tag === basementTags.guard);
+    return guard
+      ? { ...location, entities: { ...location.entities, [guard.id]: { ...guard, faction } } }
+      : location;
+  });
+  const waiting = world.offstage?.[basementTags.guard];
+  return {
+    ...snapshot,
+    locations,
+    core: {
+      ...snapshot.core,
+      world: {
+        ...world,
+        locations: { ...world.locations, [entry.id]: { ...entry, source: { kind: "map", map } } },
+        ...(waiting && {
+          offstage: {
+            ...world.offstage,
+            [basementTags.guard]: { ...waiting, entity: { ...waiting.entity, faction } },
+          },
+        }),
+      },
+    },
+  };
 }
 
 function updateHabitsContent(snapshot: GameSnapshot): GameSnapshot {

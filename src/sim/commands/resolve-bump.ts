@@ -3,7 +3,8 @@ import { step } from "../core/geometry";
 import type { EntityId } from "../core/ids";
 import { talkTarget } from "../dialog/dialog";
 import { areHostile } from "../rules/relations";
-import { sameParty } from "../rules/party";
+import { roomForCompanion, sameParty } from "../rules/party";
+import { activityOf } from "../rules/activity";
 import { doorAt } from "../rules/terrain";
 import { terminalAt } from "../terminal/terminal";
 import type { DeepReadonly } from "../state/readonly";
@@ -32,12 +33,25 @@ export function resolveBump(
     const targetId = actorAt(point);
     const target = targetId === undefined ? undefined : state.location.entities[targetId];
     if (target && sameParty(source, target)) {
-      return { type: "swap", actor, target: target.id };
+      const room = roomForCompanion(content, state.location, point, actorAt);
+      const side = room.some(
+        (cell) =>
+          (cell.x - point.x) * (point.y - source.position!.y) !==
+          (cell.y - point.y) * (point.x - source.position!.x),
+      );
+      return {
+        type: side && talkTarget(state, content, source, target.id) ? "talk" : "swap",
+        actor,
+        target: target.id,
+      };
     }
     if (target && areHostile(content, source, target, state.core, state.location.entities)) {
       return { type: "attack", actor, target: target.id };
     }
     if (target && talkTarget(state, content, source, target.id)) {
+      return { type: "talk", actor, target: target.id };
+    }
+    if (target && activityOf(content, target, state.core.time, state.location) === "sleep") {
       return { type: "talk", actor, target: target.id };
     }
     const terminal = Object.values(state.location.entities).find(

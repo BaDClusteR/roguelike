@@ -3,7 +3,7 @@ import { cellIndex, cellPoint, isInBounds, neighbors } from "../../core/grid";
 import type { Rng } from "../../core/rng";
 import type { LocationState } from "../../state/state";
 import type { GeneratorParams } from "../world";
-import { carveLine } from "./layout";
+import { carveLine, doorwayCells } from "./layout";
 
 export function generateRooms(
   params: GeneratorParams,
@@ -52,30 +52,12 @@ export function generateRooms(
   if (!door) {
     return { tiles, centers };
   }
-  const isRoom = (point: Point) =>
-    isInBounds(params, point) && rooms[cellIndex(point, width)] === 1;
-  const candidates: number[] = [];
-  for (let y = 1; y < height - 1; y += 1) {
-    for (let x = 1; x < width - 1; x += 1) {
-      const point = { x, y };
-      if (!isFloor(point) || isRoom(point) || anchors.some((p) => p.x === x && p.y === y)) {
-        continue;
-      }
-      const sides = [
-        { x: x - 1, y },
-        { x: x + 1, y },
-        { x, y: y - 1 },
-        { x, y: y + 1 },
-      ];
-      const [left, right, up, down] = sides.map(isFloor);
-      if (
-        ((left && right && !up && !down) || (up && down && !left && !right)) &&
-        sides.filter(isRoom).length === 1
-      ) {
-        candidates.push(cellIndex(point, width));
-      }
-    }
-  }
+  const candidates = doorwayCells(
+    params,
+    (cell) => tiles[cell] === floor,
+    (cell) => rooms[cell] === 1,
+    anchors,
+  );
   const doors: NonNullable<LocationState["doors"]> = {};
   for (const index of rng.shuffle(candidates).slice(0, 8)) {
     doors[index] = { ...door, open: true };

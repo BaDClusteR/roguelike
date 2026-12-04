@@ -1,0 +1,448 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`prints an overlay of lab alpha floor 1 1`] = `
+"location.research.1 | 49x47 | 48 sections | seed alpha
+#################################################
+##X#################XXXXX########################
+#X?X###############XAAAAAX#######################
+#X@X#####XXXXXX####XA*AAAX#XXXXXX####XXXXXX######
+#X!X####XAXAAAAX###XAAAAAXXOAAAAAX##XAAAAAAX#####
+#X=%!###XAA*AAAX###XAXAAOXXAAAX*AX##XAAAXAAX#####
+#XAX####XAA!AAAX###XAAAAAXXATXAAAX##XAAAXAAX#####
+#XAX####XAOAAAXX###XAAAXAXXAAXAAAX##XO*XAAOX#####
+#XAX####XXAAAAAX###XAAA/AXXAAAAAAX##XAAAA!AX#####
+#XAXXXXXXXXXMXXXXXXXXXX+XXXXXXXHXXXXXXKXXXXXXXX##
+#XA!AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAX#
+#X?XXXXXXX+XXXXXXXXXXXOXXXXXXX+XXXXXXXXKXXXXXXX##
+#X!X##XXX!!AX#####XAAAAAX##XAAAAXX###XAAAXAAAX###
+#XOX##XO*AAXX#####XA*AAAX##XXTe*AX###XATAXA*AX###
+#XBX##XAXAAAX#####XAAXAAX##XAAXAAX###XAXAA!AAX###
+#XBX##XAAXXAX#####XAXXAOX##XAeAAXX###XAXAAAAAX###
+#XBX##XAATAAX#####XAAAXAX##XAAAAAX###XAAAXAAAX###
+#XBX##XAAAAAX#####XAAAXAX##XAeAeAX####XXXXXXX####
+#XBX###XXXXX######XAAAXAX###XXXXX################
+#XBX###############XXXXX#########################
+#XBX#############################################
+#XBX#############################################
+#XBX#############################################
+#XBX#############################################
+#XBX#############################################
+#XBX###################################XXXXX#####
+#XBX######XXXXX###XXXXX###############XDDDDDX####
+#XBX#####XOBBBBX#XBBBBBX####XXXXXX####XOXDTDX####
+#XBX#####XB/B*BX#XBBBBBX###XOCCCCCX###XDDDDDX####
+#XBX#####XBBXXXX#XBBBBBX###XCOCCTCX###XDDDXDX####
+#XBX#####XBOBBBX#XBBB*BX###XCCCCCCX###XDDDDDX####
+#XBX#####XBBBBXX#XBOBB!X###XCC*CCCX###XDDD*DX####
+#XBX#####XOOBBOX#XBO/BBX###XCCC/CCX###XOOD/DX####
+#XBXXXXXXXX+XXXXXXXX+XXXXXXXXXX+XXXXXXXXXX+XXXX##
+#XBBBBBBBBBBBBBBBBBBBB?CCCCCCCCCCC?DDDDDDDDDDDDX#
+#XBXXXXXXXXXXHXXXXXXX+XXXXXXXXXXXLXXXXXXXXHXXXX##
+#XBX#####XBBXBBX#XOXXXOX###XXCCCCCCXXDDDDDDOX####
+#XBX#####XB*BBXX#XXXXXXX###XCCCCCXCXXDDDXD*DX####
+#XBX#####XXXBBBX#XXXXXXX###XCCCCCCXXXDDDDDDDX####
+#XBX#####XBBBXBX#XXXX*XX###XX*CXCCOXXDXDDDDDX####
+#XBX#####XBBBBBX#XXOXXXX###XCCCCCCCXXDODDDDDX####
+#XBX#####XBBBBBX#XXXXXOX####XXXXXXX##XXXXXXX#####
+#XBX######XXXXX###XXXXX##########################
+#X>X#############################################
+#XBX#############################################
+##X##############################################
+#################################################
+
+G zone gate · H circuit door · M main circuit door · = lift · / switch · ? schematic
+A security · off
+B living · on
+C work · on
+D technical · on
+
+#0 security/empty · score 0
+#1 security/switchboard · score 0
+#2 security/armory · score -8
+#3 security/office · score 0
+#4 security/office · score 0
+#5 security/empty · score 0
+#6 security/empty · score 0
+#7 security/empty · score 0
+#8 security/empty · score 0
+#9 security/empty · score 0
+#10 security/empty · score 0
+#11 security/empty · score 0
+#12 security/empty · score 0
+#13 security/empty · score 0
+#14 security/empty · score 0
+#15 security/empty · score 0
+#16 security/empty · score 0
+#17 security/empty · score 0
+#18 security/empty · score 0
+#19 security/empty · score 0
+#20 living/empty · score 0
+#21 security/guard · score -18
+#22 security/guard · score -30
+#23 security/storage · score 0
+#24 security/storage · score 0
+#25 technical/generator · score 36
+#26 living/cabin · score 0
+#27 living/switchboard · score 0
+#28 work/switchboard · score 0
+#29 living/empty · score 0
+#30 living/empty · score 0
+#31 living/empty · score 0
+#32 living/empty · score 0
+#33 living/empty · score 0
+#34 living/empty · score 0
+#35 living/empty · score 0
+#36 work/empty · score 0
+#37 work/empty · score 0
+#38 work/empty · score 0
+#39 work/empty · score 0
+#40 technical/empty · score 0
+#41 technical/empty · score 0
+#42 technical/empty · score 0
+#43 living/empty · score 0
+#44 living/pantry · score 0
+#45 living/cabin · score 0
+#46 work/server · score 8
+#47 technical/ventilation · score 0
+staff 0-0 trace.name.pavel trace.surname.volkov · job 0 · clearance 2 · cabin location.research.1 #26 · work location.research.3 #92 · barricaded
+staff 1-0 trace.name.pavel trace.surname.savin · job 1 · clearance 3 · cabin location.research.2 #1 · work location.research.3 #33 · wanders
+staff 2-0 trace.name.vera trace.surname.rybina · job 2 · clearance 1 · cabin location.research.2 #4 · work location.research.2 #25 · wanders
+scene lastCall · location.research.2
+story outage · location.research.4, location.research.4, location.research.4
+pattern responsible · code.device.paper.changedCode · 198 → 1541 → 479
+pattern loop · lift
+pattern cache · cache
+pattern power · power · 639 → 415 → 472
+event fire · #45
+event breach · #23
+event barricade · #22
+event looting · #21
+event looting · #26
+event nest · #23
+event blackout · #23
+"
+`;
+
+exports[`prints an overlay of lab beta floor 4 1`] = `
+"location.research.4 | 67x71 | 89 sections | seed beta
+###################################################################
+##X################################################################
+#X?X###############################################################
+#X@X################XXXXX##########################################
+#X!X###############XAAAOOX###XXXXX###XXXXX#########################
+#XA%!##XXXXXXX#####XAAAXAX##XXAAAXX#XOXAAAX######XXXXXX############
+#XAX##XAAAAAAAX####XAAAAAX##XA*AAAX#XAAA*AX#####XOAAAAOX###########
+#XAX##XATAXA*AX####XAXAAAX##XAAXOAX#XAAXAXX#####XAA*AAAX###########
+#XAX##XAAAOAAAX####XAAAAAX##XAAAAXX#XAAAAAX#####XAAAAAAX###########
+#XAX##XAXAAAAAX####XA*AAAX##XAAAAAX#XAAAAXX#####XAOAOTAX###########
+#XAX##XAAA/AAAX####XAAAAAX##XAAAAAX#XAAAAAX#####XAAAAAAX###########
+#X!XXXXXXX+XXXXXXXXXXHXXXXXXXXXKXXXXXX+XXXXXXXXXXXXOXXXXXXXXXXXXX##
+#XA!AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAX#
+#XAXXXXXXXXX+XXXXXXXX+XXXXXXXX+XXXXXXXXXXX+XXXXXXXXXX+XXXXXXXXXXX##
+#XAX####XXXXXXX###XAOAAAAX#XAAAAAX####XAXAAAAX##XAAAAAAX###########
+#XAX####XXOXXXX###XAAAXAAX#XA*AAAX####XAAA*AAX##XOAAAAAX###########
+#XAX####XXXX*XX###XAAAAAAX#XAXAAAX####XAAAAAAX##XAA!AAAX###########
+#XAX####XXXXXXX###XA*XAAAX#XXAAXAX####XAAAAOXX##XAA*AAAX###########
+#XAX####XXTXXXX###XAAAAAAX#XAAAXXX####XAXAAAAX##XAAAAAAX###########
+#XAX####XXXXXXX####XXXXXX##XAAAAAX#####XXXXXX####XXXXXX############
+#XAX#####XXXXX##############XXXXX##################################
+#XAX###############################################################
+#XAX###############################################################
+#XAX###############################################################
+#XAX###############################################################
+#XAX###############################################################
+#XAX###############################################################
+#XAX###############################################################
+#XAX####XXXXX#######XXXXX############XXXXX########XXXXX############
+#XAX###XXAAXAX#####XAAAAXX##XXXXXX##XAXXAAX######XAAAAOX###########
+#XAX###XAAAAAX#####XAAAAAX#XAA!AAAX#XAOAAAX######XAAATAX###########
+#XAX###XAAAXAX#####XAAAAAX#XAAAAAAX#XAAA*AX######XAAAAAX###########
+#XAX###XAXAAAX#####XAAXAXX#XAAAAAAX#XXAAAAX######XA*AeOX###########
+#XAX###XA*AAAX#####XA*AAAX#XAAA*AAX#XATAAAX######XAAAAAX###########
+#XAX###XAAXAAX#####XAAAAXX#XAOAAAAX#XAAAAAX######XOA/AAX###########
+#XAXXXXXX+XXXXXXXXXXXX+XXXXXXX+XXXXXXX+XXXXXXXXXXXXX+XXXXXXXXXXXX##
+#XAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAX#
+#XAXXXXXXXXXX+XXXXXXKXXXXXXXXXX+XXXXXXXXXXXLXXXXX+XXXXXXXXXXXXXXX##
+#XAX#####XAAOAAX#XAAAAAAX####XAAAAAX##XAAAAAAXXOAAAAX##############
+#XAX#####XAAAAAX#XAAOAAAX####XAAAA!X##XXAAX*AXXATAAAX##############
+#XAX#####XAAAAAX#XAAXAAAX####XAAAAAX##XXAXAAAXXAAAAAX##############
+#XAX#####XAAXAAX#XA*AAAAX####XOAXAAX##XAAXAAAXXAAA*AX##############
+#XAX#####XA*AAAX#XAAAAAAX####XA*AAAX##XAAAAAAXXAAAAAX##############
+#XAX#####XAAAAAX##XXXXXX#####XAAAAAX###XXXXXX#XAAAAAX##############
+#XAX######XXXXX###############XXXXX############XXXXX###############
+#XAX###############################################################
+#XAX###############################################################
+#XAX###############################################################
+#XAX###############################################################
+#XAX###############################################################
+#XAX###############################################################
+#XAX###############################################################
+#XAX######XXXXX##XXXXX########XXXXX############XXXXX###############
+#XAX#####XAAAAAXXAAAAAX######XAAAAXX#XXXXXX###XAeAOAX##############
+#XAX#####XAOAAAXXOAA*AX######XXAA*AXXAAAAAAX##XAAAeAX##############
+#XAX#####XXAA*AXXAAXAAX######XAAAXAXXAOAAAAX##XAXAAAX##############
+#XAX#####XAAAAAXXAAAAAX######XAXXAAXXAAAAAXX##XeAAXAX##############
+#XAX#####XAAAAXXXAAAAAX######X!AAAAXXAA*AAAX##XAAe*eX##############
+#X=X#####XAAXAAXXAAAAAX######XAAAAAXXAAAXAXX##XAAAAAX##############
+#XAXXXXXXXX+XXXXXXXX+XXXXXXXXXXX+XXXXX+XXXXXXXXXX+XXXXXXXXXXXXXXX##
+#XAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAX#
+#XAXXXXXXXX+XXXXXXXX+XXXXXXXXXXX+XXXXXXXXX+XXXXXX+XXXXXXXXXXXXXXX##
+#XAX###XAAAAAX####XXAAAAAX###XXXAAAX##XOAAAAX#XAAAAAXX#############
+#XAX###XA*AAAX####XAXXXAAX###XAAA*AX##XAAAAAX#XAAA*AAX#############
+#XAX###XAXAXAX####XATAAAAX###XAAAAAX##XAAAAAX#XAAAAAAX#############
+#XAX###XAAXXAX####XAAAX*AX###XAAAXAX##XAAA*AX#XA/AAOAX#############
+#XAX###XXAAAAX####XAAAAAAX###XXAAAAX##XAAAAAX#XXAAAXAX#############
+#XAX###XAAAAAX#####XXXXXX####XAXOTAX##XAAAAAX##XXXXXX##############
+#XAX####XXXXX################XAAAAAX###XXXXX#######################
+##X###########################XXXXX################################
+###################################################################
+
+G zone gate · H circuit door · M main circuit door · = lift · / switch · ? schematic
+A technical · on
+
+#0 technical/empty · score 0
+#1 technical/ventilation · score 0
+#2 technical/empty · score 0
+#3 technical/empty · score 0
+#4 technical/storage · score 0
+#5 technical/storage · score 0
+#6 technical/empty · score 0
+#7 technical/switchboard · score 0
+#8 technical/ventilation · score 0
+#9 technical/empty · score 0
+#10 technical/empty · score 0
+#11 technical/empty · score 0
+#12 technical/empty · score 0
+#13 technical/empty · score 0
+#14 technical/empty · score 0
+#15 technical/empty · score 0
+#16 technical/empty · score 0
+#17 technical/empty · score 0
+#18 technical/empty · score 0
+#19 technical/empty · score 0
+#20 technical/empty · score 0
+#21 technical/empty · score 0
+#22 technical/empty · score 0
+#23 technical/empty · score 0
+#24 technical/empty · score 0
+#25 technical/empty · score 0
+#26 technical/empty · score 0
+#27 technical/empty · score 0
+#28 technical/storage · score 8
+#29 technical/switchboard · score 0
+#30 technical/storage · score 0
+#31 technical/storage · score 8
+#32 technical/switchboard · score 0
+#33 technical/storage · score 0
+#34 technical/storage · score 0
+#35 technical/storage · score 8
+#36 technical/generator · score 48
+#37 technical/switchboard · score 0
+#38 technical/empty · score 0
+#39 technical/empty · score 0
+#40 technical/empty · score 0
+#41 technical/empty · score 0
+#42 technical/empty · score 0
+#43 technical/empty · score 0
+#44 technical/empty · score 0
+#45 technical/empty · score 0
+#46 technical/empty · score 0
+#47 technical/empty · score 0
+#48 technical/empty · score 0
+#49 technical/empty · score 0
+#50 technical/empty · score 0
+#51 technical/empty · score 0
+#52 technical/empty · score 0
+#53 technical/empty · score 0
+#54 technical/empty · score 0
+#55 technical/empty · score 0
+#56 technical/empty · score 0
+#57 technical/empty · score 0
+#58 technical/empty · score 0
+#59 technical/switchboard · score 0
+#60 technical/switchboard · score 0
+#61 technical/switchboard · score 0
+#62 technical/storage · score 0
+#63 technical/switchboard · score 0
+#64 technical/storage · score 8
+#65 technical/switchboard · score 0
+#66 technical/storage · score 0
+#67 technical/switchboard · score 0
+#68 technical/storage · score 8
+#69 technical/empty · score 0
+#70 technical/empty · score 0
+#71 technical/empty · score 0
+#72 technical/empty · score 0
+#73 technical/empty · score 0
+#74 technical/empty · score 0
+#75 technical/empty · score 0
+#76 technical/empty · score 0
+#77 technical/empty · score 0
+#78 technical/empty · score 0
+#79 technical/empty · score 0
+#80 technical/empty · score 0
+#81 technical/empty · score 0
+#82 technical/empty · score 0
+#83 technical/empty · score 0
+#84 technical/storage · score 0
+#85 technical/storage · score 0
+#86 technical/storage · score 0
+#87 technical/switchboard · score 0
+#88 technical/storage · score 8
+staff 0-0 trace.name.vera trace.surname.volkova · job 0 · clearance 2 · cabin location.research.1 #29 · work location.research.2 #55 · died
+staff 1-0 trace.name.vera trace.surname.rybina · job 1 · clearance 3 · cabin location.research.1 #29 · work location.research.1 #31 · left
+staff 2-0 trace.name.nina trace.surname.rybina · job 2 · clearance 1 · cabin location.research.1 #29 · work location.research.2 #25 · died
+scene unfinished · location.research.1
+scene lastCall · location.research.2
+pattern responsible · code.remains.paper.movedHolder · 270 → 4521 → 768
+pattern cache · cache
+pattern power · power · 807 → 680 → 758
+event fire · #28
+event breach · #68
+event barricade · #8
+event looting · #4
+event looting · #5
+event nest · #67
+"
+`;
+
+exports[`prints an overlay of ship gamma floor 1 1`] = `
+"location.ship | 63x31 | 33 sections | seed gamma
+###############################################################
+##X############################################################
+#XAX###########################################################
+#XAX###########################################################
+#XAX###########################################################
+#XAX###########################################################
+#X!X#########################XXXXX#############################
+#XAX#############XXXXX######XBBBBBX#####XXXXX##################
+#XAX####XXXXXX##XAAA!AX#####XXT!BBX####XCCCCOX##XXXXXXX########
+#XAX###X!AAAAAX#XAOeAAX#####XBBBBBX####XCXCCCX#XOOCCCTOX#######
+#XAX###XAAAAAAX#XAXXTAX#####XXBBBBX####XeCCCCX#XCCCC*CCX#######
+#XAX###X!AX*AAX#XAA*AAX#####XBBB*BX####XCCXCCX#XCCCCCCCX#######
+#XAX###XAAAAAOX#XAAAAAX#####XBBBBBX####XCCC*CX#XCCCCCOCX#######
+#XAX###XA/AAAAX#XAAAOeX#####XBBBXBX####XOC!CCX#XC/CCCCeX#######
+#X?XXXXXX+XXXXXXXXXXHXXXXXXXXXXLXXXXXXXXXKXXXXXXX+XXXXXXXXXXX##
+#X@A+!OAAAAAAAAA+AAAA/?BBB+BBBBBBBBB+BBBB?CCCC+eCCCCCCCCCCC+CX#
+#XAXXXXXX+XXXXXXXXXXOXXXXXXXXXXHXXXXXXXXX+XXXXXXX+XXXXXXXXXXX##
+#XA%!##XOOXAAOX#XAAAOAX#####XOBBBBX####X!/CCCX#X!CCCCCOX#######
+#XAX###XOAOAAAX#XAAAAAX#####XBBBBBX####XCCC*CX#XCTCCCOCX#######
+#XAX###XAAX*OOX#XAA*XTX#####XBBB*BX####XCCXC!X#XCCCCCCCX#######
+#XAX###XA/AAAAX#XAAXAAX#####XBBBBBX####XCCCCCX#XCCCC*CCX#######
+#XAX###XOAXAXOX#XAOAOAX#####XBBBBBX####XCXCCCX#XOCCCCCCX#######
+#XAX####XXXXXX##XAAAAAX#####XB!BOXX####XOCCCCX##XXXXXXX########
+#XAX#############XXXXX######XBBBXXX#####XXXXX##################
+#XAX#########################XXXXX#############################
+#XAX###########################################################
+#XAX###########################################################
+#XAX###########################################################
+#XAX###########################################################
+##X############################################################
+###############################################################
+
+G zone gate · H circuit door · M main circuit door · = lift · / switch · ? schematic
+A deck · off
+B cargo · on
+C technical · on
+
+#0 deck/empty · score 0
+#1 cargo/storage · score 8
+#2 deck/bridge · score 0
+#3 technical/ventilation · score 0
+#4 deck/switchboard · score 0
+#5 technical/generator · score 32
+#6 deck/empty · score 0
+#7 deck/empty · score 0
+#8 deck/empty · score 0
+#9 deck/empty · score 0
+#10 deck/empty · score 0
+#11 deck/empty · score 0
+#12 deck/empty · score 0
+#13 cargo/switchboard · score 0 · relaxed minArea, room
+#14 cargo/empty · score 0
+#15 cargo/empty · score 0
+#16 cargo/empty · score 0
+#17 cargo/empty · score 0
+#18 technical/empty · score 0
+#19 technical/empty · score 0
+#20 technical/empty · score 0
+#21 technical/empty · score 0
+#22 technical/empty · score 0
+#23 technical/empty · score 0
+#24 deck/empty · score 0
+#25 deck/empty · score 0
+#26 deck/empty · score 0
+#27 deck/cabin · score 0
+#28 deck/bridge · score 0
+#29 cargo/hold · score 8
+#30 technical/switchboard · score 0
+#31 technical/ventilation · score 0
+#32 deck/empty · score 0
+staff 0-0 trace.name.pavel trace.surname.rybin · job 0 · clearance 2 · cabin location.ship #27 · work location.ship #28 · barricaded
+staff 1-0 trace.name.vera trace.surname.rybina · job 1 · clearance 3 · cabin location.ship #27 · work location.ship #2 · wanders
+staff 2-0 trace.name.lida trace.surname.volkova · job 2 · clearance 1 · cabin location.ship #27 · work location.ship #5 · wanders
+scene headcount · location.ship
+story outage · location.ship, location.ship, location.ship
+pattern loop · exit
+pattern power · power · 951 → 828 → 902
+event barricade · #28
+event looting · #27
+event looting · #27
+"
+`;
+
+exports[`reads only the selected schematic and inspects remembered terrain without issuing a turn > inspection 1`] = `
+"┌─ ИССЛЕДОВАТЕЛЬСКИЙ КОМПЛЕКС · УРОВЕНЬ 1 ─────────────────────────────────────┐
+│  Вы вошли в локацию «Старый склад».                                          │
+│  Вы вошли в локацию «Исследовательский комплекс · уровень 1».                │
+│  Схема добавлена на мини-карту · рабочий блок.                               │
+│  Стрелки — курсор · X / Esc — выйти                                          │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                               ══+═══ ■                                       │
+│                                 .@.                                          │
+│                                 ══+                                          │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                    Под курсором: Схема этажа │
+│  ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках кулаки           Груз 0/15 кг  │
+│  20 июля, 03:28 · ночь                               ━━━━━━━━  F1 — справка  │
+└──────────────────────────────────────────────────────────────────────────────┘"
+`;
+
+exports[`reads only the selected schematic and inspects remembered terrain without issuing a turn > schematic minimap 1`] = `
+"┌─ МИНИ-КАРТА · ИССЛЕДОВАТЕЛЬСКИЙ КОМПЛЕКС · УРОВЕНЬ 1 ────────────────── 1:2 ─┐
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                          ▀▀                                                  │
+│                          ▀▀                                                  │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                        ▀▀▀                                   │
+│                                  ▀▀▀▀▀▀▀▀▀                                   │
+│                                    ▀▀▀▀▀▀▀                                   │
+│                                    ▀▀▀▀▀▀▀                                   │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                           F8 / Esc — закрыть │
+└──────────────────────────────────────────────────────────────────────────────┘"
+`;

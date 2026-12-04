@@ -13,6 +13,7 @@ export interface LocationReader {
 export interface LocationStore extends LocationReader {
   get(id: LocationId): LocationState | undefined;
   put(location: LocationState): void;
+  remove(id: LocationId): void;
   markDirty(id: LocationId): void;
   clearDirty(id: LocationId): void;
 }
@@ -34,6 +35,11 @@ export function createLocationStore(): LocationStore {
     put(location) {
       locations.set(location.id, location);
       touch(location.id);
+    },
+    remove(id) {
+      locations.delete(id);
+      dirty.delete(id);
+      versions.delete(id);
     },
     markDirty(id) {
       if (locations.has(id)) {

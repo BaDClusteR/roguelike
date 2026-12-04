@@ -67,6 +67,14 @@ export function initializeActor(content: ContentRegistry, entity: Entity): void 
       tactics: { ...entity.brain.memory.tactics, post: { ...entity.position } },
     };
   }
+  if (
+    entity.brain &&
+    entity.position &&
+    !entity.brain.memory.post &&
+    (entity.npcGroup || template?.npcGroup || entity.activity === "guard")
+  ) {
+    entity.brain.memory = { ...entity.brain.memory, post: { ...entity.position } };
+  }
   if (template?.psiAbilities?.length) {
     entity.psi ??= {
       points: psiMaximum(effectiveStats(content, entity).intelligence),

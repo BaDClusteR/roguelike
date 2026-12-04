@@ -1,3 +1,4 @@
+import { memoryOfSound } from "../rules/noise";
 import { cellIndex, neighbors } from "../core/grid";
 import type { Point } from "../core/geometry";
 import type { LocationId } from "../core/ids";
@@ -68,6 +69,8 @@ export function initializeNamedNpcs(
         tag: spawn.tag,
         templateId: spawn.templateId,
         actor: { nextActAt: core.time },
+        ...(spawn.faction ? { faction: spawn.faction } : {}),
+        ...(spawn.activity ? { activity: spawn.activity } : {}),
         ...(spawn.schedule ? { schedule: spawn.schedule } : {}),
         ...(spawn.lightSource ? { lightSource: spawn.lightSource } : {}),
       };
@@ -191,7 +194,7 @@ export function exitRoute(
       return path;
     }
     for (const exit of world.locations[location]?.exits ?? []) {
-      if (!visited.has(exit.destination)) {
+      if (exit.kind !== "overworld" && exit.kind !== "site" && !visited.has(exit.destination)) {
         visited.add(exit.destination);
         steps.push({ location: exit.destination, path: [...path, exit] });
       }
@@ -235,13 +238,18 @@ export function npcMayTravel(
   const hero = location.entities[core.playerId];
   const targetId = actor.brain?.memory.targetId ?? actor.combat?.aim?.target;
   const target = targetId === undefined ? undefined : source?.entities[targetId];
+  const afraid =
+    actor.brain && memoryOfSound(actor.brain.memory, core.time).noise?.reaction === "flee";
   return !(
+    afraid ||
     actor.companion ||
-    (hero && areHostile(content, hero, actor, core, location.entities)) ||
+    (hero &&
+      source?.id === location.id &&
+      areHostile(content, hero, actor, core, location.entities)) ||
     (interaction && "npcId" in interaction && interaction.npcId === actor.id) ||
     actor.combat?.preparation ||
     actor.combat?.morale ||
-    (target && areHostile(content, actor, target, core, location.entities))
+    (target && areHostile(content, actor, target, core, source?.entities))
   );
 }
 

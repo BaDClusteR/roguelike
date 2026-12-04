@@ -10,6 +10,8 @@ import type { ContentRegistry } from "../templates";
 import { creatureTemplate } from "../templates";
 import { activityOf } from "./activity";
 import { doorAt, tileAt } from "./terrain";
+import type { Weather } from "../world/weather";
+import { localWeather, weatherModifier } from "../world/weather";
 
 export const noiseKinds = [
   "step",
@@ -17,9 +19,11 @@ export const noiseKinds = [
   "door",
   "shout",
   "shot",
+  "impact",
   "alarm",
   "blast",
   "decoy",
+  "generator",
 ] as const;
 export type NoiseKind = (typeof noiseKinds)[number];
 export type NoiseReaction = "ignore" | "investigate" | "flee" | "alarm";
@@ -27,7 +31,9 @@ export const MAX_NOISE = 100;
 export const WATCH_TICKS = 3 * TICKS_PER_SECOND;
 
 export interface NoiseRules {
-  readonly loudness: Readonly<Record<NoiseKind, number>>;
+  readonly loudness: Readonly<
+    Record<Exclude<NoiseKind, "generator">, number> & { generator?: number }
+  >;
   readonly doorLoss: number;
   readonly hearing: number;
   readonly wake: number;
@@ -62,6 +68,7 @@ export function noiseField(
   map: DeepReadonly<LocationState>,
   position: Point,
   loudness: number,
+  weather?: Weather,
 ): NoiseField {
   const peak = Math.max(0, Math.min(MAX_NOISE, Math.trunc(loudness)));
   const levels = new Uint8Array(map.tiles.length);
@@ -69,15 +76,19 @@ export function noiseField(
   if (!peak || !isInBounds(map, position)) {
     return field;
   }
-  // Each bucket contains cells reached at the same volume. A stronger route is processed first.
-  const buckets: number[][] = Array.from({ length: peak + 1 }, () => []);
+  // Quarter-volume units allow mild weather to absorb a fraction per cell.
+  const extra = weatherModifier(content, weather, "noiseLoss");
+  const unit = extra > 0 ? 4 : 1;
+  const reached = extra > 0 ? new Uint16Array(levels.length) : levels;
+  const maximum = peak * unit;
+  const buckets: number[][] = Array.from({ length: maximum + 1 }, () => []);
   const start = cellIndex(position, map.width);
-  levels[start] = peak;
-  buckets[peak]!.push(start);
-  const doorLoss = content.noise?.doorLoss ?? 12;
-  for (let volume = peak; volume > 1; volume -= 1) {
+  reached[start] = maximum;
+  buckets[maximum]!.push(start);
+  const doorLoss = (content.noise?.doorLoss ?? 12) * unit;
+  for (let volume = maximum; volume > unit; volume -= 1) {
     for (const index of buckets[volume]!) {
-      if (levels[index] !== volume) {
+      if (reached[index] !== volume) {
         continue;
       }
       const from = cellPoint(index, map.width);
@@ -88,13 +99,18 @@ export function noiseField(
         if (!closed && !tile?.transparent) {
           continue;
         }
-        const next = volume - 1 - (closed ? doorLoss : 0);
+        const next = volume - unit - extra - (closed ? doorLoss : 0);
         const target = cellIndex(point, map.width);
-        if (next > levels[target]!) {
-          levels[target] = next;
+        if (next > reached[target]!) {
+          reached[target] = next;
           buckets[next]!.push(target);
         }
       }
+    }
+  }
+  if (reached !== levels) {
+    for (let index = 0; index < levels.length; index += 1) {
+      levels[index] = Math.floor(reached[index]! / unit);
     }
   }
   return field;
@@ -171,8 +187,9 @@ export function emitNoise(
   }
   const { location, core } = state;
   const { position, kind } = sound;
-  const loudness = sound.loudness ?? rules.loudness[kind];
-  const field = spread(() => noiseField(content, location, position, loudness));
+  const loudness = sound.loudness ?? rules.loudness[kind] ?? 0;
+  const weather = localWeather(content, core, location);
+  const field = spread(() => noiseField(content, location, position, loudness, weather));
   let listeners = 0;
   let heardByPlayer: number | undefined;
   for (const entity of Object.values(location.entities)) {
@@ -192,7 +209,7 @@ export function emitNoise(
     if (!brain) {
       continue;
     }
-    const activity = activityOf(content, entity, core.time);
+    const activity = activityOf(content, entity, core.time, location);
     const asleep = activity === "sleep";
     if (asleep) {
       if (volume < rules.wake) {

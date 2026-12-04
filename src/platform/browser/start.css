@@ -14,15 +14,84 @@ canvas:focus-visible {
   outline-offset: -1px;
 }
 
-@media (prefers-contrast: no-preference) {
-  body:has(canvas[data-crt])::after {
-    position: fixed;
-    z-index: 1;
-    inset: 0;
-    pointer-events: none;
-    content: "" / "";
-    background:
-      repeating-linear-gradient(transparent 0 2px, rgb(0 0 0 / 10%) 2px 3px),
-      radial-gradient(ellipse at center, transparent 62%, rgb(0 0 0 / 18%) 100%);
+.loading-screen {
+  position: fixed;
+  z-index: 1;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1rem;
+  padding: 1rem;
+  color: #b6c5cf;
+  background: #080c0f;
+  font: 1rem/1.5 monospace;
+  text-align: center;
+}
+
+.loading-spinner {
+  appearance: none;
+  box-sizing: border-box;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border: 2px solid #45545e;
+  border-block-start-color: #b6c5cf;
+  border-radius: 50%;
+  background: transparent;
+  animation: loading-spin 1s linear infinite;
+}
+
+.loading-spinner::-webkit-progress-bar {
+  display: none;
+}
+
+.loading-spinner::-moz-progress-bar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-spinner {
+    animation: none;
   }
+}
+
+@keyframes loading-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.loading-message,
+.loading-error {
+  margin: 0;
+}
+
+.loading-error:empty {
+  position: absolute;
+}
+
+.crt-glass {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: #020806;
+}
+
+.crt-glass canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.crt-glass::after {
+  position: absolute;
+  inset: 0;
+  content: "" / "";
+  background:
+    repeating-linear-gradient(transparent 0 2px, rgb(0 0 0 / 23%) 2px 3px),
+    radial-gradient(ellipse at center, transparent 42%, rgb(0 0 0 / 48%) 100%);
+}
+
+canvas[data-crt]:focus-visible + .crt-glass {
+  outline: 1px solid currentColor;
+  outline-offset: -1px;
 }

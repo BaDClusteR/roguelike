@@ -1,20 +1,21 @@
 import type { Translator } from "../../i18n";
-import type { InventoryCommand, UseItemCommand } from "../../sim/commands/command";
+import type { InventoryCommand, UseItemCommand, ReadCommand } from "../../sim/commands/command";
 import type { CommandResult, Game } from "../../sim/game";
 import { blastDamage } from "../../sim/rules/blast";
 import { weaponNoise } from "../../sim/rules/noise";
 import {
-  carryingCapacity,
+  reloadTicks,
   effectiveStats,
   minimumWeaponStrength,
   weaponCost,
 } from "../../sim/rules/combat";
 import { actionCost, TICKS_PER_SECOND } from "../../sim/core/time";
-import { inventoryWeight, itemsOnFloor, itemSlot, itemWeight } from "../../sim/rules/items";
+import { ammoAvailable, itemsOnFloor, itemSlot, itemWeight } from "../../sim/rules/items";
 import type { EquipSlot, ItemId, ItemInstance } from "../../sim/state/items";
 import type { ContentRegistry, ItemTemplate } from "../../sim/templates";
 import type { Terminal } from "../terminal";
-import { drawBar } from "../widgets/bar";
+import { carriedLoad } from "../../sim/rules/carrying";
+import { drawBar, loadColor } from "../widgets/bar";
 import type { Rect } from "../widgets/box";
 import { centered, contains, highlightRow, titledFrame } from "../widgets/box";
 import type { MarqueeAnimation } from "../widgets/marquee";
@@ -34,7 +35,7 @@ interface ItemScreenOptions {
   readonly ground?: boolean;
   readonly dev?: boolean;
   readonly aimThrow?: (item: ItemId) => void;
-  readonly submit: (command: InventoryCommand | UseItemCommand) => CommandResult;
+  readonly submit: (command: InventoryCommand | UseItemCommand | ReadCommand) => CommandResult;
 }
 
 const LIST_DIVIDER = 47;
@@ -67,6 +68,7 @@ export function createInventoryScreen({
   const list = new SelectionList([]);
   let area: Rect = { x: 0, y: 0, width: 0, height: 1 };
   let selection: ItemId | undefined;
+  let hovered: ItemId | undefined;
   let count: number | undefined;
   let message = "";
   let descriptionItem: ItemId | undefined;
@@ -133,7 +135,7 @@ export function createInventoryScreen({
     return row && "item" in row ? row : undefined;
   }
 
-  function execute(command: InventoryCommand | UseItemCommand): void {
+  function execute(command: InventoryCommand | UseItemCommand | ReadCommand): void {
     const result = submit(command);
     count = undefined;
     message = result.ok ? "" : text.t(result.reason);
@@ -153,7 +155,10 @@ export function createInventoryScreen({
         print(term, x + 2, line, text.t(`ui.inventory.group.${row.group}`), "dim");
         return;
       }
-      const selected = list.firstVisible + index === list.selected;
+      const selected =
+        hovered === undefined
+          ? list.firstVisible + index === list.selected
+          : row.item.id === hovered;
       const bg = selected ? "selection" : "background";
       if (selected) {
         highlightRow(term, area.x, line, area.width);
@@ -236,6 +241,7 @@ export function createInventoryScreen({
       );
     }
     if (template.kind === "melee" || template.kind === "ranged") {
+      const actor = hero();
       const explosion =
         template.kind === "ranged" ? content.items?.[template.weapon.ammo]?.explosion : undefined;
       const loudness = explosion
@@ -268,13 +274,22 @@ export function createInventoryScreen({
         }
         property(
           "ui.inventory.magazine",
-          text.t("ui.world.magazine", { loaded: selected.item.loaded ?? 0, capacity }),
+          text.t("ui.inventory.loadedReserve", {
+            loaded: selected.item.loaded ?? 0,
+            capacity,
+            reserve: actor ? ammoAvailable(actor, ammo) : 0,
+          }),
         );
+        if ((template.weapon.burst ?? 1) > 1) {
+          property(
+            "ui.inventory.fireMode",
+            text.t("ui.weapon.burstSize", { count: template.weapon.burst ?? 1 }),
+          );
+        }
       }
-      const actor = hero();
       if (actor) {
         const speed = effectiveStats(content, actor).speed;
-        const time = (action: "attack" | "aim" | "reload") => {
+        const time = (action: "attack" | "aim") => {
           const ticks = actionCost(
             action,
             speed,
@@ -291,7 +306,17 @@ export function createInventoryScreen({
         time("attack");
         time("aim");
         if (template.kind === "ranged") {
-          time("reload");
+          const { weapon } = template;
+          const mode = weapon.reloadMode ?? "magazine";
+          const first = reloadTicks(content, actor, weapon) / TICKS_PER_SECOND;
+          const second = reloadTicks(content, actor, weapon, true) / TICKS_PER_SECOND;
+          property("ui.inventory.time.reload", text.t(`ui.weapon.reload.${mode}`));
+          property(
+            "ui.inventory.reloadTime",
+            mode === "staged"
+              ? text.t("ui.weapon.reloadSplitTime", { first, second })
+              : text.t("ui.weapon.reloadTime", { seconds: first }),
+          );
         }
         const strength = minimumWeaponStrength(content, actor, template.weapon);
         if (strength) {
@@ -342,16 +367,15 @@ export function createInventoryScreen({
     const { x, y, height } = panel;
     const player = hero();
     if (player) {
-      const weight = inventoryWeight(content, player);
-      const capacity = carryingCapacity(content, player);
+      const { weight, capacity, level } = carriedLoad(content, player);
       print(term, x + 2, y + height - 3, text.t("ui.world.load"), "dim");
-      drawBar(term, x + 7, y + height - 3, 20, weight, capacity, "ok");
+      drawBar(term, x + 7, y + height - 3, 20, weight, capacity, loadColor(level));
       print(
         term,
         x + 28,
         y + height - 3,
         text.t("ui.world.loadValue", { weight: weight / 1000, capacity: capacity / 1000 }),
-        "text",
+        level ? loadColor(level) : "text",
       );
     }
     if (selected && !ground && !selected.template.throwable && aimThrow && count === undefined) {
@@ -378,6 +402,8 @@ export function createInventoryScreen({
             ? "ui.inventory.unequip"
             : "ui.inventory.equip";
         controls.push(["Enter", key]);
+      } else if (selected.item.readable) {
+        controls.push(["Enter", "ui.readable.read"]);
       } else if (selected.template.throwable && aimThrow) {
         controls.push(["Enter", "ui.inventory.throw"]);
       } else if (selected.template.kind === "misc" && selected.template.use) {
@@ -416,6 +442,15 @@ export function createInventoryScreen({
       }
       const current = refreshList();
       const selected = selectedRow(current);
+      const hoverRow =
+        count === undefined &&
+        action.type === "pointer" &&
+        action.kind === "move" &&
+        !action.dragFrom &&
+        contains(area, action.cell)
+          ? current[list.firstVisible + action.cell.y - area.y]
+          : undefined;
+      hovered = hoverRow && "item" in hoverRow ? hoverRow.item.id : undefined;
       if (count !== undefined && selected) {
         if (action.type === "move") {
           const delta = action.direction === "east" ? 1 : action.direction === "west" ? -1 : 0;
@@ -466,6 +501,8 @@ export function createInventoryScreen({
             execute({ type: "unequip", actor, slot });
           } else if (slot) {
             execute({ type: "equip", actor, item: item.id, slot });
+          } else if (item.readable) {
+            execute({ type: "read", actor, target: item.id });
           } else if (selected.template.throwable && aimThrow) {
             aimThrow(item.id);
           } else if (selected.template.kind === "misc" && selected.template.use) {

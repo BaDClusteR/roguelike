@@ -87,6 +87,25 @@ it("captures a drag and suppresses the click generated on release", () => {
   });
 });
 
+it("reports a new hover when the pointer crosses into the lower half of a cell", () => {
+  const target = new EventTarget();
+  const receive = vi.fn();
+  const input = new BrowserInput(
+    target as HTMLCanvasElement,
+    () => undefined,
+    (_x, y) => (y < 5 ? { x: 0, y: 0 } : { x: 0, y: 0, lowerHalf: true }),
+  );
+  input.subscribe(receive, () => false);
+  for (const clientY of [1, 3, 5, 7, 2]) {
+    target.dispatchEvent(event("pointermove", { clientX: 4, clientY }));
+  }
+  expect(receive.mock.calls.flat()).toEqual([
+    { type: "pointer", kind: "move", cell: { x: 0, y: 0 } },
+    { type: "pointer", kind: "move", cell: { x: 0, y: 0, lowerHalf: true } },
+    { type: "pointer", kind: "move", cell: { x: 0, y: 0 } },
+  ]);
+});
+
 it("preserves browser auto-repeat on movement and wait for notice acknowledgement", () => {
   const target = new EventTarget();
   const receive = vi.fn();
@@ -104,4 +123,66 @@ it("preserves browser auto-repeat on movement and wait for notice acknowledgemen
     { type: "wait", repeat: true },
     { type: "wait" },
   ]);
+});
+
+it("turns each press of R into at most one reload action", () => {
+  const target = new EventTarget();
+  const receive = vi.fn();
+  const input = new BrowserInput(
+    target as HTMLCanvasElement,
+    () => ({ type: "reload" }),
+    () => undefined,
+  );
+  input.subscribe(receive, () => false);
+  target.dispatchEvent(event("keydown", { code: "KeyR", repeat: false }));
+  target.dispatchEvent(event("keydown", { code: "KeyR", repeat: true }));
+  target.dispatchEvent(event("keydown", { code: "KeyR", repeat: true }));
+  expect(receive).toHaveBeenCalledExactlyOnceWith({ type: "reload" });
+});
+
+it("reports Shift separately without claiming the key and includes it on pointer actions", () => {
+  const target = new EventTarget();
+  const receive = vi.fn();
+  const input = new BrowserInput(
+    target as HTMLCanvasElement,
+    () => undefined,
+    (clientX, clientY) => ({ x: clientX, y: clientY }),
+  );
+  input.subscribe(receive, () => false);
+  expect(target.dispatchEvent(event("keydown", { code: "ShiftLeft", shiftKey: true }))).toBe(true);
+  target.dispatchEvent(event("pointermove", { clientX: 4, clientY: 3, shiftKey: true }));
+  target.dispatchEvent(event("click", { clientX: 4, clientY: 3, shiftKey: true }));
+  target.dispatchEvent(event("keyup", { code: "ShiftLeft", shiftKey: false }));
+  expect(receive.mock.calls.map(([action]) => action)).toEqual([
+    { type: "shift", pressed: true },
+    { type: "pointer", kind: "move", cell: { x: 4, y: 3 }, shift: true },
+    { type: "pointer", kind: "click", cell: { x: 4, y: 3 }, shift: true },
+    { type: "shift", pressed: false },
+  ]);
+});
+
+it("routes native paste as plain text only while the active screen accepts it", () => {
+  const target = new EventTarget();
+  const receive = vi.fn();
+  const input = new BrowserInput(
+    target as HTMLCanvasElement,
+    () => undefined,
+    () => undefined,
+  );
+  let accepts = false;
+  const unsubscribe = input.subscribe(
+    receive,
+    () => true,
+    () => accepts,
+  );
+  const getData = vi.fn(() => "give item.ammo 5");
+  const paste = () => target.dispatchEvent(event("paste", { clipboardData: { getData } }));
+  expect(paste()).toBe(true);
+  expect(getData).not.toHaveBeenCalled();
+  accepts = true;
+  expect(paste()).toBe(false);
+  expect(getData).toHaveBeenCalledExactlyOnceWith("text/plain");
+  expect(receive).toHaveBeenCalledExactlyOnceWith({ type: "paste", text: "give item.ammo 5" });
+  unsubscribe();
+  expect(paste()).toBe(true);
 });

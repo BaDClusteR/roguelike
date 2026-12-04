@@ -13,6 +13,7 @@ export interface TerminalInteraction {
 }
 
 export interface TerminalMail extends DialogLine {
+  readonly personal?: true;
   readonly id: string;
   readonly senderKey: string;
   readonly subjectKey: string;
@@ -29,6 +30,11 @@ export interface TerminalAction extends Script {
   readonly deniedKey?: string;
   readonly once?: true;
   readonly confirm?: true;
+  readonly doorSwitch?: {
+    readonly tag: string;
+    readonly openedKey: string;
+    readonly closedKey: string;
+  };
 }
 
 export interface TerminalTemplate {
@@ -36,6 +42,7 @@ export interface TerminalTemplate {
   readonly protection?: TerminalProtection;
   readonly access?: Condition;
   readonly deniedKey?: string;
+  readonly durability?: number;
   readonly mail: readonly TerminalMail[];
   readonly actions: readonly TerminalAction[];
 }

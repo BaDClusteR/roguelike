@@ -10,6 +10,6 @@ it.each([1, 2])("renders digits and the three status messages at scale %s", (sca
   term.flush();
   expect(term.toText()).toMatchSnapshot();
   expect(term.toColorMap()).toMatchSnapshot();
-  expect(term.cellAt(1, 0)?.fg).toBe("tech");
-  expect(term.cellAt(stride + 1, 0)?.fg).toBe("techDim");
+  expect(term.cellAt(1, 0)?.fg).toBe("keypadSegment");
+  expect(term.cellAt(stride + 1, 0)?.fg).toBe("keypadGreenOff");
 });

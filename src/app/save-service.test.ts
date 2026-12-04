@@ -140,6 +140,7 @@ it("round-trips a smoky map and clears the same clouds after time passes off-map
   );
   apply(game, { type: "equip", actor: 1, slot: "hand", item: launcher!.id });
   apply(game, { type: "reload", actor: 1 });
+  apply(game, { type: "reload", actor: 1 });
   apply(game, { type: "dev.teleport", actor: 1, to: { x: 19, y: 9 } });
   apply(game, { type: "fire", actor: 1, target: { x: 26, y: 9 } });
   expect(game.state.location.smoke).toBeDefined();

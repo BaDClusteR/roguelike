@@ -30,7 +30,6 @@ exports[`records a witnessed habit once and shows it on the journal's habits tab
 
 exports[`shows an illuminated sleeper under the cursor and wakes it from sound 1`] = `
 [
-  "│  Под курсором: Мутант — угроза · здоров                                      │",
-  "│  спит                                                                        │",
+  "│                                Под курсором: Мутант — угроза · здоров · спит │",
 ]
 `;

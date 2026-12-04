@@ -1,0 +1,160 @@
+{
+  "saveVersion": 26,
+  "name": "World atlas",
+  "snapshot": {
+    "core": {
+      "meta": {
+        "worldSeed": "atlas-fixture"
+      },
+      "time": 0,
+      "rng": [1, 2, 3, 4],
+      "nextId": 2,
+      "playerId": 1,
+      "activeLocationId": "location.overworld",
+      "log": [],
+      "world": {
+        "overworld": "location.overworld",
+        "history": [],
+        "sites": {
+          "site.depot": {
+            "id": "site.depot",
+            "kind": "ruins",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "location": "location.depot",
+            "population": 1,
+            "known": true
+          }
+        },
+        "locations": {
+          "location.overworld": {
+            "id": "location.overworld",
+            "nameKey": "location.overworld.name",
+            "kind": "overworld",
+            "lighting": "outdoor",
+            "generated": true,
+            "revision": 0,
+            "source": {
+              "kind": "map",
+              "map": {
+                "id": "location.overworld",
+                "width": 3,
+                "height": 2,
+                "background": 14,
+                "areas": [],
+                "features": []
+              }
+            },
+            "entry": {
+              "x": 1,
+              "y": 0
+            },
+            "exits": [
+              {
+                "kind": "site",
+                "position": {
+                  "x": 0,
+                  "y": 0
+                },
+                "destination": "location.depot",
+                "arrival": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "location.depot": {
+            "id": "location.depot",
+            "nameKey": "location.depot.name",
+            "kind": "settlement",
+            "lighting": "outdoor",
+            "generated": false,
+            "revision": 0,
+            "source": {
+              "kind": "map",
+              "map": {
+                "id": "location.depot",
+                "width": 3,
+                "height": 2,
+                "background": 0,
+                "areas": [],
+                "features": []
+              }
+            },
+            "entry": {
+              "x": 0,
+              "y": 0
+            },
+            "exits": [
+              {
+                "kind": "overworld",
+                "position": {
+                  "x": 0,
+                  "y": 0
+                },
+                "destination": "location.overworld",
+                "arrival": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "locations": [
+      {
+        "id": "location.overworld",
+        "width": 3,
+        "height": 2,
+        "lighting": "outdoor",
+        "tiles": {
+          "$array": "u16",
+          "data": "DgAOAA4ADgAOAA4A"
+        },
+        "explored": {
+          "$array": "u8",
+          "data": "AQEAAAAA"
+        },
+        "exits": {
+          "0": {
+            "kind": "site",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "destination": "location.depot",
+            "arrival": {
+              "x": 0,
+              "y": 0
+            }
+          }
+        },
+        "entities": {
+          "1": {
+            "id": 1,
+            "actor": {
+              "nextActAt": 0
+            },
+            "health": {
+              "hp": 32
+            },
+            "position": {
+              "x": 1,
+              "y": 0
+            },
+            "templateId": "creature.courier",
+            "needs": {
+              "satiety": 51840000,
+              "rest": 23400000
+            }
+          }
+        }
+      }
+    ]
+  }
+}

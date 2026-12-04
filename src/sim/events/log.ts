@@ -12,7 +12,8 @@ export type LogParam =
   | number
   | boolean
   | { readonly kind: "player" }
-  | { readonly kind: "nounKey"; readonly key: string };
+  | { readonly kind: "nounKey"; readonly key: string }
+  | { readonly kind: "nounList"; readonly keys: readonly string[] };
 
 export interface LogEntry {
   readonly key: string;
@@ -57,6 +58,26 @@ export function logEvent(
         };
 
   switch (event.type) {
+    case "weatherChanged": {
+      appendLog(log, {
+        key: "log.weatherChanged",
+        at: event.at,
+        params: { weather: `weather.kind.${event.weather}` },
+      });
+      break;
+    }
+    case "terminalDestroyed": {
+      if (event.actor === playerId || isVisible(event.position)) {
+        appendLog(log, {
+          key: "log.terminalDestroyed",
+          at: event.at,
+          params: { device: event.nameKey },
+        });
+      }
+      break;
+    }
+    case "objectPushed":
+      break;
     case "partyJoined":
     case "partyLeft":
     case "partyDied":
@@ -73,6 +94,22 @@ export function logEvent(
               "creature.unknown.name",
           },
         },
+      });
+      break;
+    }
+    case "powerChanged": {
+      appendLog(log, {
+        key: event.on ? "log.powerOn" : "log.powerOff",
+        at: event.at,
+        params: { circuit: `facility.zone.${event.circuit}` },
+      });
+      break;
+    }
+    case "schematicRead": {
+      appendLog(log, {
+        key: "log.schematic",
+        at: event.at,
+        params: { zone: `facility.zone.${event.zone}` },
       });
       break;
     }
@@ -110,6 +147,12 @@ export function logEvent(
     }
     case "noiseAnswered": {
       appendLog(log, { key: "log.noiseAnswered", at: event.at, params: {} });
+      break;
+    }
+    case "documentRead":
+      break;
+    case "storyFragmentFound": {
+      appendLog(log, { key: "log.storyFragmentFound", at: event.at, params: {} });
       break;
     }
     case "questEntryAdded": {
@@ -284,9 +327,32 @@ export function logEvent(
       break;
     }
     case "threatSpotted": {
+      const group = event.otherThreats?.length ? [event.threat, ...event.otherThreats] : undefined;
+      const names = (threats: readonly Combatant[]): LogParam => ({
+        kind: "nounList",
+        keys: threats.map(
+          ({ templateId }) =>
+            creatureTemplate(content, templateId)?.nameKey ?? "creature.unknown.name",
+        ),
+      });
+      if (event.preparing?.length) {
+        appendLog(log, {
+          key: group ? "log.threatSpotted.groupPreparing" : "log.threatSpotted.preparing",
+          params: group
+            ? { threats: names(group), preparing: names(event.preparing) }
+            : { threat: name(event.threat) },
+          at: event.at,
+          priority: "important",
+        });
+        break;
+      }
       appendLog(log, {
-        key: event.interrupting ? `log.threatSpotted.${event.interrupting}` : "log.threatSpotted",
-        params: { threat: name(event.threat) },
+        key: group
+          ? "log.threatSpotted.group"
+          : event.interrupting
+            ? `log.threatSpotted.${event.interrupting}`
+            : "log.threatSpotted",
+        params: group ? { threats: names(group) } : { threat: name(event.threat) },
         at: event.at,
         priority: "important",
       });
@@ -295,9 +361,9 @@ export function logEvent(
     case "explosion": {
       if (event.actor === playerId || isVisible(event.center)) {
         appendLog(log, {
-          key: event.destroyed ? "log.explosionBreach" : "log.explosion",
+          key: "log.explosion",
           at: event.at,
-          params: { count: event.destroyed },
+          params: {},
         });
       }
       break;
@@ -309,6 +375,12 @@ export function logEvent(
           at: event.at,
           params: { target: name(event.subject), amount: event.amount },
         });
+      }
+      break;
+    }
+    case "weaponReloadStarted": {
+      if (event.actor === playerId) {
+        appendLog(log, { key: "log.weaponReloadStarted", at: event.at, params: {} });
       }
       break;
     }
@@ -332,6 +404,15 @@ export function logEvent(
           at: event.at,
         });
       }
+      break;
+    }
+    case "overworldEncounter": {
+      appendLog(log, {
+        key: "log.overworldEncounter",
+        at: event.at,
+        params: {},
+        priority: "important",
+      });
       break;
     }
     case "locationEntered": {
@@ -451,7 +532,12 @@ export function logEvent(
         appendLog(log, {
           key: event.type === "attackPrepared" ? event.cueKey : "log.specialReleased",
           at: event.at,
-          params: { actor: name(event.subject) },
+          params: {
+            actor: name(event.subject),
+            ...(event.type === "attackPrepared" && event.threatensPlayer
+              ? { attackerId: event.actor }
+              : {}),
+          },
           priority:
             event.type === "attackPrepared" && event.threatensPlayer ? "important" : undefined,
         });
@@ -507,6 +593,7 @@ export function logEvent(
       }
       break;
     }
+    case "parleyHandover":
     case "actorSpawned":
     case "terrainDestroyed":
     case "actorWaited": {

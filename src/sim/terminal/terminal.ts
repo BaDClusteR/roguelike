@@ -49,3 +49,10 @@ export function terminalActionState(
     ? "ready"
     : "unavailable";
 }
+
+export function terminalDoor(action: TerminalAction, context: ConditionContext) {
+  const tag = action.doorSwitch?.tag;
+  if (tag) {
+    return Object.entries(context.state.location.doors ?? {}).find(([, door]) => door.tag === tag);
+  }
+}

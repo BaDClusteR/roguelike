@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { depotContent } from "../content/depot";
-import { parseReplay } from "../dev/replay";
+import { parseReplay, recordGame } from "../dev/replay";
 import { createTranslator } from "../i18n";
 import { ruLexicon } from "../locale/ru/lexicon";
 import { ruMessages } from "../locale/ru/messages";
@@ -238,6 +238,85 @@ it("does not fire through the courier and gives the courier XP for the companion
   expect(free.state.location.entities[1]?.progression?.xp).toBeGreaterThan(0);
 });
 
+it.each(["item.ammo", "item.sawnOff"] as const)(
+  "takes nearby %s on demand in a fight and leaves other supplies for the courier",
+  (supply) => {
+    const make = (seed: string) => {
+      const start = asciiStart(["@v......m....", "............."], legend);
+      const hero = start.location.entities[1]!;
+      hero.invulnerable = true;
+      const vera = start.location.entities[2]!;
+      vera.inventory = { items: [{ id: 10, templateId: "item.pistol", count: 1, loaded: 0 }] };
+      vera.equipment = { hand: 10 };
+      vera.companion = { leaderId: 1 };
+      start.location.entities[3]!.actor!.nextActAt = 10_000;
+      start.location.entities[11] = {
+        id: 11,
+        position: { x: 1, y: 1 },
+        item:
+          supply === "item.ammo"
+            ? { id: 11, templateId: supply, count: 20 }
+            : { id: 11, templateId: supply, count: 1, loaded: 2 },
+      };
+      start.location.entities[12] = {
+        id: 12,
+        position: { x: 1, y: 0 },
+        item: { id: 12, templateId: "item.jacket", count: 1 },
+      };
+      return createGame({ start, seed, content: depotContent, allowDevCommands: true });
+    };
+    const record = recordGame(make("resupply"));
+    const events = Array.from({ length: 12 }, () => run(record.game, wait)).flat();
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "itemPickedUp",
+        actor: 2,
+        item: supply,
+        count: supply === "item.ammo" ? 6 : 1,
+      }),
+    );
+    expect(events).toContainEqual(expect.objectContaining({ type: "shotFired", actor: 2 }));
+    const { location } = record.game.state;
+    if (supply === "item.ammo") {
+      expect(location.entities[11]?.item?.count).toBe(14);
+    }
+    expect(location.entities[12]?.item?.templateId).toBe("item.jacket");
+    expect(replayScenario(make, record.replay()).hash).toBe(stateHash(record.game.state));
+    const save = decodeSave(encodeSave("resupply", record.game.snapshot()), depotContent);
+    expect(save.ok).toBe(true);
+    if (save.ok) {
+      expect(loadGame(save.value.snapshot, depotContent).snapshot()).toEqual(
+        record.game.snapshot(),
+      );
+    }
+  },
+);
+
+it("keeps floor gear untouched in peace and equips armor the courier hands over", () => {
+  const start = asciiStart(["@v......"], legend);
+  start.location.entities[2]!.companion = { leaderId: 1 };
+  start.location.entities[1]!.inventory = {
+    items: [{ id: 10, templateId: "item.jacket", count: 1 }],
+  };
+  start.location.entities[11] = {
+    id: 11,
+    position: { x: 1, y: 0 },
+    item: { id: 11, templateId: "item.sawnOff", count: 1, loaded: 2 },
+  };
+  const game = createGame({ start, seed: "shared-armor", content: depotContent });
+  expect(run(game, wait).some(({ type }) => type === "itemPickedUp")).toBe(false);
+  run(game, {
+    type: "transferItems",
+    actor: 1,
+    target: 2,
+    buy: [],
+    sell: [{ item: 10, count: 1 }],
+  });
+  run(game, wait);
+  expect(game.state.location.entities[2]?.equipment?.body).toBe(10);
+  expect(game.state.location.entities[11]?.item?.templateId).toBe("item.sawnOff");
+});
+
 it("counts damaging friendly fire and drops the companion on the third hit", () => {
   const game = fixtureGame(["@v........."], "party-friendly-fire", true);
   join(game, 2);
@@ -297,6 +376,11 @@ it("replays a long random walk with two followers and never takes away a passabl
     const command = resolveBump(game.state, depotContent, game.actorAt, 1, rng.pick(choices));
     run(game, command);
     commands.push(command);
+    if (command.type === "talk") {
+      const aside = { ...player, type: "dialogChoose", node: "main", choice: "aside" } as const;
+      run(game, aside);
+      commands.push(aside);
+    }
     const occupied = Object.values(game.state.location.entities).map(({ position }) =>
       JSON.stringify(position),
     );

@@ -10,6 +10,7 @@
     "dev": "vite",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
+    "gen:preview": "node scripts/gen-preview.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint .",

@@ -14,12 +14,18 @@ interface ResumeMenu {
   readonly load: () => void;
 }
 
+export interface WeatherAnimationSetting {
+  readonly enabled: boolean;
+  toggle(): void;
+}
+
 export function createMainMenu(
   stack: ScreenStack,
   text: Translator,
   font: FontSettings,
   newGame: (seed?: string) => Screen,
   resume?: ResumeMenu,
+  weather?: WeatherAnimationSetting,
 ): Screen {
   return createMenu(stack, text.t("ui.title"), [
     {
@@ -50,7 +56,7 @@ export function createMainMenu(
     { label: text.t("ui.menu.load"), disabled: !resume, activate: resume?.load },
     {
       label: text.t("ui.menu.settings"),
-      activate: () => stack.push(createSettings(stack, text, font)),
+      activate: () => stack.push(createSettings(stack, text, font, weather)),
     },
   ]);
 }
@@ -60,6 +66,7 @@ export function createPauseMenu(
   text: Translator,
   font: FontSettings,
   actions: { save: () => void; load: () => void; exit: () => void },
+  weather?: WeatherAnimationSetting,
 ): Screen {
   return createMenu(
     stack,
@@ -70,7 +77,7 @@ export function createPauseMenu(
       { label: text.t("ui.menu.load"), activate: actions.load },
       {
         label: text.t("ui.menu.settings"),
-        activate: () => stack.push(createSettings(stack, text, font)),
+        activate: () => stack.push(createSettings(stack, text, font, weather)),
       },
       { label: text.t("ui.death.back"), activate: actions.exit },
     ],
@@ -132,27 +139,45 @@ function createMenu(
   };
 }
 
-function createSettings(stack: ScreenStack, text: Translator, font: FontSettings): Screen {
-  let controls: { decrease: Rect; increase: Rect; back: Rect } | undefined;
+function createSettings(
+  stack: ScreenStack,
+  text: Translator,
+  font: FontSettings,
+  weather?: WeatherAnimationSetting,
+): Screen {
+  let controls: { decrease: Rect; increase: Rect; back: Rect; weather?: Rect } | undefined;
+  let weatherFocused = false;
 
   return {
     onAction(action) {
-      if (action.type === "cancel" || action.type === "confirm") {
+      if (action.type === "confirm" && weatherFocused) {
+        weather?.toggle();
+      } else if (action.type === "cancel" || action.type === "confirm") {
         stack.pop();
       }
       if (action.type === "move") {
-        if (action.direction === "west") {
-          font.change(-1);
+        if (action.direction === "south" || action.direction === "north") {
+          weatherFocused = action.direction === "south" && !!weather;
         }
-        if (action.direction === "east") {
-          font.change(1);
+        if (action.direction === "west" || action.direction === "east") {
+          const increasing = action.direction === "east";
+          if (weatherFocused && weather && weather.enabled !== increasing) {
+            weather.toggle();
+          } else if (!weatherFocused) {
+            font.change(increasing ? 1 : -1);
+          }
         }
       }
       if (action.type === "pointer" && action.kind === "click" && controls) {
         if (contains(controls.decrease, action.cell)) {
+          weatherFocused = false;
           font.change(-1);
         } else if (contains(controls.increase, action.cell)) {
+          weatherFocused = false;
           font.change(1);
+        } else if (controls.weather && contains(controls.weather, action.cell)) {
+          weatherFocused = true;
+          weather?.toggle();
         } else if (contains(controls.back, action.cell)) {
           stack.pop();
         }
@@ -163,7 +188,7 @@ function createSettings(stack: ScreenStack, text: Translator, font: FontSettings
         controls = undefined;
         return;
       }
-      const box = centered(term, 38, 8);
+      const box = centered(term, 38, weather ? 9 : 8);
       titledFrame(term, box, text.t("ui.menu.settings"));
       const { x, y } = box;
       const row = y + 3;
@@ -172,11 +197,24 @@ function createSettings(stack: ScreenStack, text: Translator, font: FontSettings
       print(term, x + 25, row, `${font.size} px`, "text");
       print(term, x + 31, row, "[+]", font.size < FONT_SIZE.max ? "text" : "dim");
       const back = `[ ${text.t("ui.back")} ]`;
-      print(term, x + 3, y + 5, back, "text");
+      const backY = y + (weather ? 6 : 5);
+      print(term, x + 3, backY, back, "text");
+      if (weather) {
+        print(term, x + 3, row + 1, text.t("ui.settings.weatherAnimation"), "text");
+        print(
+          term,
+          x + 21,
+          row + 1,
+          text.t(weather.enabled ? "ui.settings.weatherOn" : "ui.settings.weatherOff"),
+          "text",
+          weatherFocused ? "selection" : undefined,
+        );
+      }
       controls = {
         decrease: { x: x + 21, y: row, width: 3, height: 1 },
         increase: { x: x + 31, y: row, width: 3, height: 1 },
-        back: { x: x + 3, y: y + 5, width: [...back].length, height: 1 },
+        back: { x: x + 3, y: backY, width: [...back].length, height: 1 },
+        weather: weather ? { x: x + 3, y: row + 1, width: 30, height: 1 } : undefined,
       };
     },
   };

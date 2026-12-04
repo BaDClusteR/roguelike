@@ -19,11 +19,13 @@ export function executeTrade(
     const companion = location.entities[command.target];
     if (
       (interaction && (interaction.kind !== "transfer" || interaction.npcId !== command.target)) ||
-      !companion?.actor ||
-      companion.companion?.leaderId !== player.id ||
+      (!companion?.container &&
+        (!companion?.actor || companion.companion?.leaderId !== player.id)) ||
+      (companion?.container && interaction?.kind !== "transfer") ||
       !player.position ||
-      !companion.position ||
-      chebyshevDistance(player.position, companion.position) !== 1
+      !companion?.position ||
+      chebyshevDistance(player.position, companion.position) > 1 ||
+      (!companion.container && chebyshevDistance(player.position, companion.position) === 0)
     ) {
       return { ok: false, reason: "command.noCompanion" };
     }

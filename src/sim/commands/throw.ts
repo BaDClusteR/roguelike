@@ -9,14 +9,14 @@ import type { Actor, GameView, LocationState } from "../state/state";
 import type { ContentRegistry } from "../templates";
 import { combatant } from "./actor-death";
 import type { RejectedCommand, ThrowCommand } from "./command";
-import type { BlastObserver } from "./blast";
+import type { ActionObserver } from "./blast";
 
 export function prepareThrow(
   state: GameView,
   content: ContentRegistry,
   actor: Actor,
   command: ThrowCommand,
-  present?: BlastObserver,
+  present?: ActionObserver,
 ): { ok: true; cost: number; apply: () => GameEvent[] } | RejectedCommand {
   const { core, location } = state;
   const { inventory, position } = actor;

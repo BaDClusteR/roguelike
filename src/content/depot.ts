@@ -1,3 +1,5 @@
+import { traceContent, traceItems, traceObjects, staffTerminals } from "./traces";
+import { facilities, facilityObjects, furnitureTiles, roomRoles } from "./facilities";
 import type { ContentRegistry } from "../sim/templates";
 import type { LocationBlueprint } from "../sim/world/build-location";
 import { brains, creatures, relations } from "./creatures";
@@ -5,6 +7,7 @@ import { items } from "./items";
 import { effects, psiAbilities } from "./effects";
 import { needEffects, needs } from "./needs";
 import { fixtures, lighting, lightTiles } from "./lighting";
+import { weather } from "./weather";
 import { noise } from "./noise";
 import { progression } from "./progression";
 import { duels, perks } from "./combat-depth";
@@ -15,9 +18,12 @@ import { quests } from "./quests";
 import { trade } from "./trade";
 import { dialogs } from "./dialogs";
 import { objects } from "./objects";
+import { facilityCodes, facilityLever, facilityTerminals, generationThemes } from "./dungeons";
 import { terminals } from "./terminals";
 import { doorCodes, hackLevels, hackPrograms } from "./security";
 import { TICKS_PER_SECOND } from "../sim/core/time";
+
+import { overworld, overworldTiles } from "./overworld";
 
 const floor = 0;
 const wall = 1;
@@ -32,7 +38,18 @@ export const depotTools = [
   { templateId: "item.flashlight", count: 1, position: { x: 11, y: 9 } },
 ] as const;
 
+export const depotWeapons = [
+  { templateId: "item.machinePistol", count: 1, loaded: 8, position: { x: 38, y: 14 } },
+  { templateId: "item.revolver", count: 1, loaded: 2, position: { x: 39, y: 14 } },
+  { templateId: "item.shotgun", count: 1, loaded: 2, position: { x: 40, y: 14 } },
+] as const;
+
 export const depotContent = {
+  overworld,
+  generationThemes,
+  facilities,
+  traces: traceContent,
+  roomRoles,
   party: {
     limit: 2,
     distance: 2,
@@ -176,11 +193,18 @@ export const depotContent = {
       light: fixtures.whiteLamp,
       stainSurface: "floor",
     },
+    ...overworldTiles,
+    ...furnitureTiles,
   ],
   creatures,
-  objects,
-  terminals,
-  doorCodes,
+  objects: {
+    ...objects,
+    ...facilityObjects,
+    ...traceObjects,
+    "object.facilityLever": facilityLever,
+  },
+  terminals: { ...terminals, ...facilityTerminals, ...staffTerminals },
+  doorCodes: { ...doorCodes, ...facilityCodes },
   hackLevels,
   hackPrograms,
   dialogs,
@@ -193,9 +217,10 @@ export const depotContent = {
   trade,
   brains,
   relations,
-  items,
+  items: { ...items, ...traceItems },
   needs,
   lighting,
+  weather,
   noise,
   effects: { ...effects, ...woundEffects, ...needEffects },
   psiAbilities,
@@ -204,6 +229,7 @@ export const depotContent = {
     "faction.settlers": "faction.settlers.name",
     "faction.bandits": "faction.bandits.name",
     "faction.scrappers": "faction.scrappers.name",
+    "faction.labSecurity": "faction.labSecurity.name",
   },
 } as const satisfies ContentRegistry;
 
@@ -248,6 +274,7 @@ export const depot = {
     { templateId: "item.splint", count: 1, position: { x: 7, y: 5 } },
     { templateId: "item.analgesic", count: 1, position: { x: 8, y: 5 } },
     ...depotTools,
+    ...depotWeapons,
   ],
   areas: [
     { x: 3, y: 3, width: 23, height: 16, tile: floor },

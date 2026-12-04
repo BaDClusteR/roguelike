@@ -86,7 +86,7 @@ exports[`chooses among ground items, equips the knife and updates the HUD > sele
 
 exports[`renders Psi and the effects summary with zero, three and overflowing entries > empty 1`] = `
 "│  ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках кулаки           Груз 0/15 кг  │
-│  20 июля, 03:28 · ночь                                         F1 — справка  │"
+│  20 июля, 03:28 · ночь                               ━━━━━━━━  F1 — справка  │"
 `;
 
 exports[`renders Psi and the effects summary with zero, three and overflowing entries > overflow 1`] = `
@@ -96,7 +96,7 @@ exports[`renders Psi and the effects summary with zero, three and overflowing en
 
 exports[`renders Psi and the effects summary with zero, three and overflowing entries > three effects 1`] = `
 "│  ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках кулаки                               Груз 0/15 кг  │
-│  20 июля, 03:28 · ночь  Отравление 4 с Спешка 8 с Сосредоточение 6 с               F1 — справка  │"
+│  20 июля, 03:28 · ночь  Отравление 4 с Спешка 8 с Сосредоточение 6 с     ━━━━━━━━  F1 — справка  │"
 `;
 
 exports[`renders an empty inventory > colors 1`] = `
@@ -301,10 +301,12 @@ exports[`renders help from the binding table and closes it without taking a turn
 "2*faint/background 9*text/background 69*faint/background
 faint/background 78*. faint/background
 faint/background . 3*dim/background 74*. faint/background
+faint/background . 31*text/background 9*. 15*dim/background 22*. faint/background
 faint/background . 31*text/background 9*. 16*dim/background 21*. faint/background
 faint/background . 8*text/background 32*. 14*dim/background 23*. faint/background
 faint/background . text/background 39*. 19*dim/background 18*. faint/background
 faint/background . 7*text/background 33*. 22*dim/background 15*. faint/background
+faint/background . text/background 39*. 16*dim/background 21*. faint/background
 faint/background . text/background 39*. 25*dim/background 12*. faint/background
 faint/background . text/background 39*. 34*dim/background 3*. faint/background
 faint/background . text/background 39*. 20*dim/background 17*. faint/background
@@ -319,8 +321,6 @@ faint/background . text/background 39*. 33*dim/background 4*. faint/background
 faint/background . text/background 39*. 30*dim/background 7*. faint/background
 faint/background . text/background 39*. 19*dim/background 18*. faint/background
 faint/background . 9*text/background 31*. 16*dim/background 21*. faint/background
-faint/background . 9*text/background 31*. 22*dim/background 15*. faint/background
-faint/background . 9*dim/background 68*. faint/background
 faint/background . 3*text/background 10*dim/background 64*. faint/background
 80*faint/background"
 `;
@@ -329,10 +329,12 @@ exports[`renders help from the binding table and closes it without taking a turn
 "┌─ СПРАВКА ────────────────────────────────────────────────────────────────────┐
 │                                                                              │
 │ МИР                                                                          │
+│ Shift+↑ Shift+→ Shift+↓ Shift+←         Сдвинуть камеру                      │
 │ ↑ 8 → 6 ↓ 2 ← 4 Q 7 E 9 Z 1 C 3         Движение и выбор                     │
 │ Пробел 5                                Пропустить ход                       │
 │ J                                       Отдохнуть до минуты                  │
 │ Shift+J                                 меню отдыха и ожидания               │
+│ X                                       Осмотреть клетку                     │
 │ A                                       Указать направление удара            │
 │ O                                       Открыть или закрыть соседнюю дверь   │
 │ N                                       Поговорить с соседом                 │
@@ -347,8 +349,6 @@ exports[`renders help from the binding table and closes it without taking a turn
 │ B                                       Взять прицел или сделать замах       │
 │ R                                       Перезарядить оружие                  │
 │ U Shift+R                               Разрядить оружие                     │
-│ T Shift+T                               Перебрать видимые цели               │
-│ ИНТЕРФЕЙС                                                                    │
 │ Esc — закрыть                                                                │
 └──────────────────────────────────────────────────────────────────────────────┘"
 `;
@@ -371,13 +371,13 @@ exports[`renders the start and the next room at 80×25 > next room 1`] = `
 │   ║......~................║...........................                       │
 │   ║......~~...............╠═════════╗......■......■  .                       │
 │   ║.......................║         ║...............                         │
-│   ║........■....■.........║         ║.................                       │
+│   ║........■....■.........║         ║.))).............                       │
 │   ║.......................║         ║................                        │
 │   ║.......................║         ║................                        │
 │    .......................║         ║...............                         │
-│     ......................║         ║..............                          │
+│                                                                              │
 │  ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках кулаки           Груз 0/15 кг  │
-│  20 июля, 03:28 · ночь                                         F1 — справка  │
+│  20 июля, 03:28 · ночь                               ━━━━━━━━  F1 — справка  │
 └──────────────────────────────────────────────────────────────────────────────┘"
 `;
 
@@ -399,13 +399,13 @@ faint/background 3*. 28*memory/background 12*floor/background hero/background 12
 faint/background 3*. 29*memory/background 23*floor/background 23*. faint/background
 faint/background 3*. 29*memory/background 6*wall/background 6*floor/background wall/background 6*floor/background wall/background 2*. floor/background 23*. faint/background
 faint/background 3*. 25*memory/background 9*. wall/background 6*floor/background 2*memory/background 7*floor/background 25*. faint/background
-faint/background 3*. 25*memory/background 9*. wall/background 7*floor/background memory/background 9*floor/background 23*. faint/background
+faint/background 3*. 25*memory/background 9*. wall/background floor/background item/background 2*metal/background 3*floor/background memory/background 9*floor/background 23*. faint/background
 faint/background 3*. 25*memory/background 9*. wall/background 7*floor/background 2*memory/background 7*floor/background 24*. faint/background
 faint/background 3*. 25*memory/background 9*. wall/background 7*floor/background 3*memory/background 6*floor/background 24*. faint/background
 faint/background 4*. 24*memory/background 9*. wall/background 7*floor/background 4*memory/background 4*floor/background 25*. faint/background
-faint/background 5*. 23*memory/background 9*. wall/background 8*floor/background 3*memory/background 3*floor/background 26*. faint/background
+faint/background 78*. faint/background
 faint/background . text/panel 3*dim/panel text/panel 7*ok/panel 8*text/panel 3*dim/panel text/panel 7*psi/panel 7*text/panel 7*dim/panel 18*text/panel 4*dim/panel 9*text/panel . faint/background
-faint/background . text/panel 21*dim/panel 43*text/panel 10*dim/panel text/panel . faint/background
+faint/background . text/panel 21*dim/panel 31*text/panel 8*faint/panel 4*text/panel 10*dim/panel text/panel . faint/background
 80*faint/background"
 `;
 
@@ -431,9 +431,9 @@ exports[`renders the start and the next room at 80×25 > start 1`] = `
 │   ║........ ..... .....                                                      │
 │   ║.......  ...... ....                                                      │
 │    .......  ....... ..                                                       │
-│     ...... .........                                                         │
+│                                                                              │
 │  ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках кулаки           Груз 0/15 кг  │
-│  20 июля, 03:28 · ночь                                         F1 — справка  │
+│  20 июля, 03:28 · ночь                               ━━━━━━━━  F1 — справка  │
 └──────────────────────────────────────────────────────────────────────────────┘"
 `;
 
@@ -459,9 +459,9 @@ faint/background 3*. wall/background 8*floor/background wall/background 4*floor/
 faint/background 3*. wall/background 8*floor/background . 5*floor/background . 5*floor/background 54*. faint/background
 faint/background 3*. wall/background 7*floor/background 2*. 6*floor/background . 4*floor/background 54*. faint/background
 faint/background 4*. 7*floor/background 2*. 7*floor/background . 2*floor/background 55*. faint/background
-faint/background 5*. 6*floor/background . 9*floor/background 57*. faint/background
+faint/background 78*. faint/background
 faint/background . text/panel 3*dim/panel text/panel 7*ok/panel 8*text/panel 3*dim/panel text/panel 7*psi/panel 7*text/panel 7*dim/panel 18*text/panel 4*dim/panel 9*text/panel . faint/background
-faint/background . text/panel 21*dim/panel 43*text/panel 10*dim/panel text/panel . faint/background
+faint/background . text/panel 21*dim/panel 31*text/panel 8*faint/panel 4*text/panel 10*dim/panel text/panel . faint/background
 80*faint/background"
 `;
 
@@ -470,6 +470,7 @@ exports[`renders the start and the next room at 120×40 > next room 1`] = `
 │  Вы видите: Обломок трубы.                                                                                           │
 │  Вы видите: Дробовой патрон.                                                                                         │
 │  Вы видите: Обрез.                                                                                                   │
+│                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │     ══════════════════════╗         ╔══════════════                                                                  │
@@ -484,7 +485,7 @@ exports[`renders the start and the next room at 120×40 > next room 1`] = `
 │   ║......~................║...........................                                                               │
 │   ║......~~...............╠═════════╗......■......■  .                                                               │
 │   ║.......................║         ║...............                                                                 │
-│   ║........■....■.........║         ║.................                                                               │
+│   ║........■....■.........║         ║.))).............                                                               │
 │   ║.......................║         ║................                                                                │
 │   ║.......................║         ║................                                                                │
 │    .......................║         ║...............                                                                 │
@@ -502,9 +503,8 @@ exports[`renders the start and the next room at 120×40 > next room 1`] = `
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
-│                                                                                                                      │
 │  ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках кулаки                                                   Груз 0/15 кг  │
-│  20 июля, 03:28 · ночь                                                                                 F1 — справка  │
+│  20 июля, 03:28 · ночь                                                                       ━━━━━━━━  F1 — справка  │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘"
 `;
 
@@ -513,6 +513,7 @@ exports[`renders the start and the next room at 120×40 > next room colors 1`] =
 faint/background . text/panel 11*faint/panel 13*item/panel faint/panel 90*text/panel . faint/background
 faint/background . text/panel 11*faint/panel 15*item/panel faint/panel 88*text/panel . faint/background
 faint/background . text/panel 11*faint/panel 5*item/panel faint/panel 98*text/panel . faint/background
+faint/background 118*. faint/background
 faint/background 118*. faint/background
 faint/background 118*. faint/background
 faint/background 5*. 23*memory/background 9*. 9*wall/background 3*memory/background 3*wall/background 66*. faint/background
@@ -527,7 +528,7 @@ faint/background 3*. 28*memory/background 12*floor/background hero/background 12
 faint/background 3*. 29*memory/background 23*floor/background 63*. faint/background
 faint/background 3*. 29*memory/background 6*wall/background 6*floor/background wall/background 6*floor/background wall/background 2*. floor/background 63*. faint/background
 faint/background 3*. 25*memory/background 9*. wall/background 6*floor/background 2*memory/background 7*floor/background 65*. faint/background
-faint/background 3*. 25*memory/background 9*. wall/background 7*floor/background memory/background 9*floor/background 63*. faint/background
+faint/background 3*. 25*memory/background 9*. wall/background floor/background item/background 2*metal/background 3*floor/background memory/background 9*floor/background 63*. faint/background
 faint/background 3*. 25*memory/background 9*. wall/background 7*floor/background 2*memory/background 7*floor/background 64*. faint/background
 faint/background 3*. 25*memory/background 9*. wall/background 7*floor/background 3*memory/background 6*floor/background 64*. faint/background
 faint/background 4*. 24*memory/background 9*. wall/background 7*floor/background 4*memory/background 4*floor/background 65*. faint/background
@@ -545,15 +546,15 @@ faint/background 118*. faint/background
 faint/background 118*. faint/background
 faint/background 118*. faint/background
 faint/background 118*. faint/background
-faint/background 118*. faint/background
 faint/background . text/panel 3*dim/panel text/panel 7*ok/panel 8*text/panel 3*dim/panel text/panel 7*psi/panel 7*text/panel 7*dim/panel 58*text/panel 4*dim/panel 9*text/panel . faint/background
-faint/background . text/panel 21*dim/panel 83*text/panel 10*dim/panel text/panel . faint/background
+faint/background . text/panel 21*dim/panel 71*text/panel 8*faint/panel 4*text/panel 10*dim/panel text/panel . faint/background
 120*faint/background"
 `;
 
 exports[`renders the start and the next room at 120×40 > start 1`] = `
 "┌─ СТАРЫЙ СКЛАД ───────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │  Вы вошли в локацию «Старый склад».                                                                                  │
+│                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
@@ -588,9 +589,8 @@ exports[`renders the start and the next room at 120×40 > start 1`] = `
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
-│                                                                                                                      │
 │  ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках кулаки                                                   Груз 0/15 кг  │
-│  20 июля, 03:28 · ночь                                                                                 F1 — справка  │
+│  20 июля, 03:28 · ночь                                                                       ━━━━━━━━  F1 — справка  │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘"
 `;
 
@@ -599,6 +599,7 @@ exports[`renders the start and the next room at 120×40 > start colors 1`] = `
 faint/background . 116*text/panel . faint/background
 faint/background . 116*text/panel . faint/background
 faint/background . 116*text/panel . faint/background
+faint/background 118*. faint/background
 faint/background 118*. faint/background
 faint/background 118*. faint/background
 faint/background 5*. 5*wall/background 2*. 10*wall/background 96*. faint/background
@@ -631,9 +632,8 @@ faint/background 118*. faint/background
 faint/background 118*. faint/background
 faint/background 118*. faint/background
 faint/background 118*. faint/background
-faint/background 118*. faint/background
 faint/background . text/panel 3*dim/panel text/panel 7*ok/panel 8*text/panel 3*dim/panel text/panel 7*psi/panel 7*text/panel 7*dim/panel 58*text/panel 4*dim/panel 9*text/panel . faint/background
-faint/background . text/panel 21*dim/panel 83*text/panel 10*dim/panel text/panel . faint/background
+faint/background . text/panel 21*dim/panel 71*text/panel 8*faint/panel 4*text/panel 10*dim/panel text/panel . faint/background
 120*faint/background"
 `;
 

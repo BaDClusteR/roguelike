@@ -1,3 +1,5 @@
+import type { StaffRef, TraceDocument } from "../world/traces";
+
 export type ItemId = number;
 export type ItemTemplateId = `item.${string}`;
 
@@ -5,6 +7,9 @@ export const EQUIP_SLOTS = ["hand", "body", "light"] as const;
 export type EquipSlot = (typeof EQUIP_SLOTS)[number];
 
 export interface ItemInstance {
+  readonly readable?: TraceDocument;
+  readonly staff?: StaffRef;
+  readonly access?: string;
   readonly id: ItemId;
   readonly templateId: ItemTemplateId;
   count: number;

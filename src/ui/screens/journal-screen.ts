@@ -20,8 +20,9 @@ export function createJournalScreen(
   text: Translator,
 ): Screen {
   let all = false;
-  let habits = false;
+  let section: "quests" | "habits" | "findings" = "quests";
   let selected: QuestId | undefined;
+  let hovered: QuestId | undefined;
   let first = 0;
   let offset = 0;
   let availableRows = 1;
@@ -96,6 +97,31 @@ export function createJournalScreen(
     return lines.length ? lines : [{ line: text.t("ui.journal.empty"), tone: "dim" }];
   }
 
+  function findingNotes(width: number): { line: string; tone: ColorId }[] {
+    return Object.entries(game.state.core.findings ?? {}).flatMap(([id, progress]) => {
+      const story = content.traces?.stories[id];
+      if (!story) {
+        return [];
+      }
+      return [
+        { line: text.t(story.name), tone: "warn" as const },
+        ...progress.entries.flatMap(({ fragment, at }) => {
+          const entry = story.fragments.find(({ id }) => id === fragment);
+          return entry
+            ? [
+                { line: gameDateLabel(text, at, content.calendar), tone: "dim" as const },
+                ...wrapText(text.t(entry.entry), width).map((line) => ({
+                  line,
+                  tone: "text" as const,
+                })),
+              ]
+            : [];
+        }),
+        { line: "", tone: "dim" as const },
+      ];
+    });
+  }
+
   return {
     acceptsTab: true,
     onEnter() {
@@ -103,6 +129,15 @@ export function createJournalScreen(
     },
     onAction(action) {
       const items = quests();
+      hovered =
+        section === "quests" &&
+        action.type === "pointer" &&
+        action.kind === "move" &&
+        !action.dragFrom &&
+        list &&
+        contains(list, action.cell)
+          ? items[first + action.cell.y - list.y]?.id
+          : undefined;
       const current = items.findIndex(({ id }) => id === selected);
       const cell = action.type === "pointer" && action.kind === "click" ? action.cell : undefined;
       const scrollDelta =
@@ -116,9 +151,15 @@ export function createJournalScreen(
       ) {
         stack.pop();
       } else if (action.type === "switchPanel" || (cell && tab && contains(tab, cell))) {
-        habits = !habits;
+        const hasFindings = !!Object.keys(game.state.core.findings ?? {}).length;
+        section =
+          section === "quests"
+            ? "habits"
+            : section === "habits" && hasFindings
+              ? "findings"
+              : "quests";
         offset = 0;
-      } else if (habits) {
+      } else if (section !== "quests") {
         if (scrollDelta !== undefined) {
           scroll(scrollDelta);
         } else if (action.type === "move") {
@@ -169,9 +210,21 @@ export function createJournalScreen(
       titledFrame(
         term,
         { x: 0, y: 0, width: term.cols, height: term.rows },
-        text.t(habits ? "ui.journal.habits" : "ui.journal.title"),
+        text.t(
+          section === "habits"
+            ? "ui.journal.habits"
+            : section === "findings"
+              ? "ui.journal.findings"
+              : "ui.journal.title",
+        ),
       );
-      const tabLabel = text.t(habits ? "ui.journal.showQuests" : "ui.journal.showHabits");
+      const tabLabel = text.t(
+        section === "quests"
+          ? "ui.journal.showHabits"
+          : section === "habits" && Object.keys(game.state.core.findings ?? {}).length
+            ? "ui.journal.showFindings"
+            : "ui.journal.showQuests",
+      );
       tab = {
         x: term.cols - gutter - [...tabLabel].length,
         y: footer - 1,
@@ -179,10 +232,10 @@ export function createJournalScreen(
         height: 1,
       };
       print(term, tab.x, tab.y, tabLabel, "text");
-      if (habits) {
+      if (section !== "quests") {
         const page = term.cols - 2 * gutter;
         availableRows -= 1;
-        const notes = habitNotes(page - 1);
+        const notes = section === "habits" ? habitNotes(page - 1) : findingNotes(page - 1);
         lastOffset = Math.max(0, notes.length - availableRows);
         scroll(0);
         notes.slice(offset, offset + availableRows).forEach(({ line, tone }, index) => {
@@ -232,7 +285,7 @@ export function createJournalScreen(
       first = Math.max(0, Math.min(index, Math.max(first, index - availableRows + 1)));
       items.slice(first, first + availableRows).forEach(({ id, quest, template }, row) => {
         const y = row + list!.y;
-        const active = id === selected;
+        const active = id === (hovered ?? selected);
         const unread = quest.read < quest.entries.length;
         const status = quest.status === "done" ? "+" : quest.status === "failed" ? "×" : " ";
         const marker = `${unread ? "*" : " "}${status}`;

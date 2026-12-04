@@ -3,8 +3,8 @@ import type { Translator } from "../../i18n";
 import type { FactionId } from "../../sim/core/ids";
 import { TICKS_PER_SECOND } from "../../sim/core/time";
 import type { CommandResult, Game } from "../../sim/game";
-import { carryingCapacity, combatSummary, hasPerk, maximumHealth } from "../../sim/rules/combat";
-import { inventoryWeight, slotItem } from "../../sim/rules/items";
+import { combatSummary, hasPerk, maximumHealth } from "../../sim/rules/combat";
+import { slotItem } from "../../sim/rules/items";
 import { progressionSummary } from "../../sim/rules/progression";
 import { needGauges, needPercent, needStage } from "../../sim/rules/needs";
 import { psiMaximum } from "../../sim/rules/psi";
@@ -17,7 +17,8 @@ import type { ContentRegistry } from "../../sim/templates";
 import { creatureTemplate } from "../../sim/templates";
 import type { ColorId } from "../terminal";
 import { MIN_COLUMNS, MIN_ROWS } from "../terminal";
-import { drawBar, healthColor } from "../widgets/bar";
+import { carriedLoad } from "../../sim/rules/carrying";
+import { drawBar, healthColor, loadColor } from "../widgets/bar";
 import { highlightRow, titledFrame } from "../widgets/box";
 import { print, printRight, shortcut, wrapText } from "../widgets/text";
 import type { Screen, ScreenStack } from "./screen-stack";
@@ -127,10 +128,17 @@ export function createCharacterScreen({
       const maximum = maximumHealth(content, actor);
       const now = game.state.core.time;
 
-      const field = (x: number, y: number, label: string, value: string, offset = 20) => {
+      const field = (
+        x: number,
+        y: number,
+        label: string,
+        value: string,
+        offset = 20,
+        color: ColorId = "text",
+      ) => {
         const max = x < middle ? middle - 2 : end;
         print(term, x, y, text.t(label), "dim", undefined, offset - 1);
-        print(term, x + offset, y, value, "text", undefined, max - x - offset + 1);
+        print(term, x + offset, y, value, color, undefined, max - x - offset + 1);
       };
       const heading = (x: number, y: number, key: string) => print(term, x, y, text.t(key), "dim");
 
@@ -362,15 +370,16 @@ export function createCharacterScreen({
             }),
           );
         }
+        const { weight, capacity, level } = carriedLoad(content, actor);
         field(
           left,
           19,
           "ui.world.load",
-          text.t("ui.world.loadValue", {
-            weight: inventoryWeight(content, actor) / 1000,
-            capacity: carryingCapacity(content, actor) / 1000,
-          }),
+          text.t("ui.world.loadValue", { weight: weight / 1000, capacity: capacity / 1000 }),
+          20,
+          level ? loadColor(level) : "text",
         );
+        drawBar(term, left + 5, 19, 12, weight, capacity, loadColor(level));
       }
       const companions = companionsOf(game.state.location, actor.id);
       if (companions.length) {

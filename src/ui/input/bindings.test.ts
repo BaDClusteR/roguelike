@@ -29,8 +29,12 @@ it.each([
 });
 
 it("uses the typed character only in text mode and retains control keys", () => {
-  expect(resolveKey(stroke("KeyQ", "й"), true)).toEqual({ type: "text", text: "й" });
-  expect(resolveKey(stroke("Space", " "), true)).toEqual({ type: "text", text: " " });
+  expect(resolveKey(stroke("KeyQ", "й"), true)).toEqual({ type: "text", text: "й", code: "KeyQ" });
+  expect(resolveKey(stroke("Space", " "), true)).toEqual({
+    type: "text",
+    text: " ",
+    code: "Space",
+  });
   expect(resolveKey(stroke("Enter", "Enter"), true)).toEqual({ type: "confirm" });
   expect(resolveKey(stroke("Escape", "Escape"), true)).toEqual({ type: "cancel" });
 });
@@ -39,6 +43,7 @@ it("binds world actions by physical key independently of the keyboard layout", (
   expect(resolveKey(stroke("KeyL", "l"), false)).toEqual({ type: "openLog" });
   expect(resolveKey(stroke("KeyL", "д"), false)).toEqual({ type: "openLog" });
   expect(resolveKey(stroke("KeyA", "ф"), false)).toEqual({ type: "aimAttack" });
+  expect(resolveKey(stroke("F8", "F8"), false)).toEqual({ type: "openMinimap" });
   expect(resolveKey(stroke("Space", " "), false)).toEqual({ type: "wait" });
   expect(resolveKey(stroke("Numpad5", "Clear"), false)).toEqual({ type: "wait" });
 });

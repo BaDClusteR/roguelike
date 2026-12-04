@@ -10,6 +10,7 @@ export const objects = {
   "object.explosiveBarrel": {
     nameKey: "object.explosiveBarrel.name",
     glyph: { ch: "O", fg: "warn" },
+    pushStrength: 6,
     explosive: {
       hp: 6,
       blast: {

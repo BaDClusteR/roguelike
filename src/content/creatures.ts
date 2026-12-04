@@ -1,6 +1,7 @@
 import type { BrainProfileId, FactionId } from "../sim/core/ids";
 import type { BrainProfile, ContentRegistry, CreatureTemplate } from "../sim/templates";
 import { TICKS_PER_SECOND } from "../sim/core/time";
+import { basementTags } from "./objects";
 
 const chase = [
   "meleeAttack",
@@ -52,6 +53,7 @@ export const brains = {
   "brain.tradeGuard": {
     behaviors: [
       "useItem",
+      "flee",
       "rangedAttack",
       "keepDistance",
       "meleeAttack",
@@ -60,7 +62,7 @@ export const brains = {
       "followSchedule",
       "idle",
     ],
-    fleeBelow: 0,
+    fleeBelow: 0.24,
     preferredRange: 3,
     opensDoors: true,
     protectsFaction: true,
@@ -111,7 +113,13 @@ export const brains = {
     noise: investigate,
     fleeBelow: 0,
     opensDoors: true,
-    tactics: { guardTerritory: { radius: 7, warningKey: "log.habit.guardWarning" } },
+    tactics: {
+      guardTerritory: {
+        radius: 7,
+        warningKey: "log.habit.guardWarning",
+        gates: [basementTags.entrance, basementTags.gates, "lab.serviceDoor"],
+      },
+    },
   },
   "brain.townsfolk": {
     behaviors: ["flee", "meleeAttack", "chase", "investigateNoise", "followSchedule", "idle"],
@@ -147,7 +155,20 @@ const mutants = "faction.mutants" satisfies FactionId;
 const scrappers = "faction.scrappers" satisfies FactionId;
 const settlers = "faction.settlers" satisfies FactionId;
 const machines = "faction.machines" satisfies FactionId;
+const labSecurity = "faction.labSecurity" satisfies FactionId;
 const humanBlood = { color: "blood.red" } as const;
+const commonTargets = {
+  [hero]: "hostile",
+  [settlers]: "hostile",
+  [scrappers]: "hostile",
+  [labSecurity]: "hostile",
+  [mutants]: "hostile",
+} as const;
+const roamingThreats = {
+  [animals]: "hostile",
+  [bandits]: "hostile",
+  [machines]: "hostile",
+} as const;
 
 export const relations = {
   [hero]: {
@@ -156,12 +177,13 @@ export const relations = {
     [mutants]: "hostile",
     [machines]: "hostile",
   },
-  [animals]: { [hero]: "hostile" },
-  [bandits]: { [hero]: "hostile" },
-  [mutants]: { [hero]: "hostile" },
-  [settlers]: { [hero]: "neutral" },
-  [scrappers]: { [hero]: "neutral" },
-  [machines]: { [hero]: "hostile" },
+  [animals]: { ...commonTargets, [bandits]: "hostile", [machines]: "hostile" },
+  [bandits]: { ...commonTargets, [animals]: "hostile", [machines]: "hostile" },
+  [mutants]: { ...roamingThreats, [hero]: "hostile" },
+  [settlers]: { ...roamingThreats, [hero]: "neutral" },
+  [scrappers]: { ...roamingThreats, [hero]: "neutral" },
+  [labSecurity]: roamingThreats,
+  [machines]: { ...commonTargets, [animals]: "hostile", [bandits]: "hostile" },
 } satisfies NonNullable<ContentRegistry["relations"]>;
 
 const baseCreatures = {
@@ -255,6 +277,7 @@ const baseCreatures = {
   },
   "creature.mutant": {
     id: "creature.mutant",
+    formerStaff: true,
     body: "body.mutant",
     nameKey: "creature.mutant.name",
     hearing: 2,
@@ -369,6 +392,21 @@ const tradeGuard = {
 } as const satisfies Omit<CreatureTemplate, "id" | "faction">;
 
 export const creatures = {
+  "creature.facilityCyborg": {
+    ...baseCreatures["creature.cyborg"],
+    id: "creature.facilityCyborg",
+    startingItems: [],
+  },
+  "creature.heavyCyborg": {
+    ...baseCreatures["creature.cyborg"],
+    id: "creature.heavyCyborg",
+    nameKey: "creature.heavyCyborg.name",
+    startingItems: [],
+    mass: 145_000,
+    maxHp: 42,
+    stats: { strength: 10, dexterity: 3, intelligence: 6, armor: 4 },
+    xp: 100,
+  },
   "creature.companionFighter": {
     ...baseCreatures["creature.settler"],
     id: "creature.companionFighter",
@@ -424,17 +462,20 @@ export const creatures = {
     nameKey: "creature.merchant.name",
     talker: "dialog.merchant",
     merchant: "merchant.settlement",
+    npcGroup: { id: "settlement.shop", rank: 2, postRadius: 0, seeksProtection: true },
     brain: "brain.townsfolk",
     glyph: { ch: "t" },
   },
   "creature.settlementGuard": {
     ...tradeGuard,
     id: "creature.settlementGuard",
+    npcGroup: { id: "settlement.shop", rank: 1, postRadius: 1, protects: true },
     faction: settlers,
   },
   "creature.scrapGuard": {
     ...tradeGuard,
     id: "creature.scrapGuard",
+    npcGroup: { id: "wastes.shop", rank: 1, postRadius: 1, protects: true },
     faction: scrappers,
   },
   "creature.scrapBuyer": {
@@ -444,6 +485,7 @@ export const creatures = {
     faction: scrappers,
     talker: "dialog.merchant",
     merchant: "merchant.scrap",
+    npcGroup: { id: "wastes.shop", rank: 2, postRadius: 0, seeksProtection: true },
     brain: "brain.townsfolk",
     glyph: { ch: "t" },
   },

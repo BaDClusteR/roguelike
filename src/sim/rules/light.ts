@@ -5,6 +5,7 @@ import {
   chebyshevDistance,
   distanceSquared,
 } from "../core/geometry";
+import { powered } from "../world/facility";
 import type { Point } from "../core/geometry";
 import { cellIndex, cellPoint, isInBounds } from "../core/grid";
 import type { DeepReadonly } from "../state/readonly";
@@ -13,6 +14,8 @@ import type { ContentRegistry } from "../templates";
 import { creatureTemplate } from "../templates";
 import { dayPeriod } from "../world/schedule";
 import type { DayPeriod } from "../world/schedule";
+import type { Weather } from "../world/weather";
+import { weatherModifier } from "../world/weather";
 import { fieldOfView } from "./field-of-view";
 import { activeFlares } from "./flares";
 import { slotItem } from "./items";
@@ -194,7 +197,7 @@ function staticLights(
   if (content.tiles.some(({ light }) => !!light)) {
     for (let index = 0; index < map.tiles.length; index += 1) {
       const settings = content.tiles[map.tiles[index]!]?.light;
-      if (settings) {
+      if (settings && powered(map, map.facility?.lamps[index])) {
         statics.push(project(content, map, source(cellPoint(index, map.width), settings)));
       }
     }
@@ -211,15 +214,19 @@ export function lightField(
     readonly scale: number;
   },
   measure?: (calculate: () => LightField) => LightField,
+  weather?: Weather,
 ): LightField {
   const rules = content.lighting;
   const period = dayPeriod(content, at);
-  const ambient =
+  const baseAmbient =
     map.lighting === "dark"
       ? 0
       : map.lighting === "outdoor"
         ? (rules?.outdoor[period] ?? MAX_LIGHT)
         : MAX_LIGHT;
+  const ambient = Math.round(
+    (baseAmbient * (100 - weatherModifier(content, weather, "lightLoss"))) / 100,
+  );
   let byContent = caches.get(map);
   if (!byContent) {
     byContent = new WeakMap();
@@ -238,8 +245,10 @@ export function lightField(
   for (const entity of Object.values(map.entities)) {
     const { position } = entity;
     if (position) {
-      add(position, entity.lightSource);
-      if (entity.terminal) {
+      if (powered(map, entity.powered)) {
+        add(position, entity.lightSource);
+      }
+      if (entity.terminal && powered(map, entity.powered)) {
         add(position, rules?.terminal);
       }
       if (entity.actor) {

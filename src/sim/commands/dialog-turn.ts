@@ -1,4 +1,6 @@
 import { Rng } from "../core/rng";
+import { activityOf } from "../rules/activity";
+import { chebyshevDistance } from "../core/geometry";
 import { ACTION_COST } from "../core/time";
 import { dialogNode, talkerFor, talkTarget } from "../dialog/dialog";
 import type { GameEvent } from "../events/event";
@@ -26,6 +28,15 @@ export function executeDialog(
     if (interaction) {
       return { ok: false, reason: "command.interactionActive" };
     }
+    const target = command.type === "talk" ? location.entities[command.target] : undefined;
+    if (
+      target?.position &&
+      actor.position &&
+      chebyshevDistance(target.position, actor.position) === 1 &&
+      activityOf(content, target, at, location) === "sleep"
+    ) {
+      return { ok: false, reason: "command.npcAsleep" };
+    }
     const npc =
       command.type === "talk"
         ? talkTarget(state, content, actor, command.target)
@@ -46,6 +57,9 @@ export function executeDialog(
     const start = template?.randomStart && starts.length > 1 ? context.rng.pick(starts) : starts[0];
     if (!start) {
       return { ok: false, reason: "command.dialogUnavailable" };
+    }
+    if (actor.combat) {
+      delete actor.combat.reloadItem;
     }
     core.interaction = { kind: "dialog", npcId: npc.id, dialogId: dialog, nodeId: start.node };
     actor.actor.nextActAt = scheduled;

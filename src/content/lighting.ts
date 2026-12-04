@@ -10,7 +10,7 @@ export const lighting = {
 export const fixtures = {
   lamp: { radius: 7, intensity: 100, kind: "warm" },
   whiteLamp: { radius: 7, intensity: 100, kind: "white" },
-  fire: { radius: 6, intensity: 92, kind: "fire" },
+  fire: { radius: 7, intensity: 100, kind: "fire" },
   psi: { radius: 6, intensity: 86, kind: "psi" },
   carried: { radius: 5, intensity: 72, nightOnly: true },
   flashlight: { radius: 9, intensity: 100, kind: "flashlight" },

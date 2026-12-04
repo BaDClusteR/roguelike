@@ -1,3 +1,4 @@
+import type { TextPart } from "../../i18n";
 import type { ColorId, Terminal } from "../terminal";
 
 export function print(
@@ -35,6 +36,45 @@ export function wrapText(text: string, width: number): string[] {
       line += (line ? " " : "") + characters.join("");
     }
     return [...lines, line];
+  });
+}
+
+export function drawTextParts(
+  term: Terminal,
+  x: number,
+  y: number,
+  width: number,
+  segments: readonly TextPart[],
+  color: ColorId,
+  bg?: ColorId,
+): void {
+  const end = x + width;
+  for (const part of segments) {
+    print(term, x, y, part.text, part.tone ?? color, bg, end - x);
+    x += [...part.text].length;
+    if (x >= end) {
+      break;
+    }
+  }
+}
+
+export function wrapTextParts(parts: readonly TextPart[], width: number): TextPart[][] {
+  const value = parts.map(({ text }) => text).join("");
+  let partEnd = 0;
+  const spans = parts.map((part) => {
+    const start = partEnd;
+    partEnd += part.text.length;
+    return { part, start, end: partEnd };
+  });
+  let next = 0;
+  return wrapText(value, width).map((line) => {
+    const start = value.indexOf(line, next);
+    next = start + line.length;
+    return spans.flatMap(({ part, start: from, end }) => {
+      const left = Math.max(from, start);
+      const right = Math.min(end, next);
+      return left < right ? [{ ...part, text: part.text.slice(left - from, right - from) }] : [];
+    });
   });
 }
 

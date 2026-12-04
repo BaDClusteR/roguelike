@@ -162,6 +162,10 @@ it("takes time to aim at one target, caps the bonus and drops aim after movement
   const target = { type: "aim", actor: 1, target: 2 } as const;
   run(game, target);
   expect(game.state.core.time).toBe(70);
+  const entry = game.state.core.log.find(({ key }) => key === "log.attackAimed");
+  expect(entry).toBeDefined();
+  const text = createTranslator("ru", ruMessages, ruLexicon);
+  expect(text.t(entry!.key, entry!.params)).toMatch(/^Вы взяли на прицел [^{}]+\.$/u);
   run(game, target);
   expect(aim()?.stacks).toBe(2);
   expect(game.execute(target)).toEqual({ ok: false, reason: "command.aimMax" });
@@ -395,12 +399,13 @@ it("routes morale by ally death and by isolation against multiple enemies", () =
       faction: rat.faction,
     }),
   ).toContainEqual(expect.objectContaining({ actor: 2, outcome: "flee" }));
-  const mutant = state.location.entities[4]!;
-  const machine = state.location.entities[6]!;
-  const hero = state.location.entities[1]!;
+  const wounded = createState(depotContent, "morale-wounds", start(["@..M..X.."]));
+  const mutant = wounded.location.entities[2]!;
+  const machine = wounded.location.entities[3]!;
+  const hero = wounded.location.entities[1]!;
   for (const enemy of [mutant, machine]) {
     enemy.health!.hp = 1;
-    const result = reactToMorale(state, depotContent, {
+    const result = reactToMorale(wounded, depotContent, {
       type: "damageTaken",
       at: 0,
       actor: 1,
@@ -431,6 +436,80 @@ it("routes morale by ally death and by isolation against multiple enemies", () =
   expect(events).toContainEqual(expect.objectContaining({ actor: 2, outcome: "surrender" }));
 });
 
+it("lets a merchant guard fire at a wild cat without the courier taking sides", () => {
+  const fixture = asciiStart(["@.....g...c....."], {
+    "@": { tile: 0, player: true, creature: "creature.courier" },
+    ".": { tile: 0 },
+    g: { tile: 0, creature: "creature.settlementGuard" },
+    c: { tile: 0, creature: "creature.cat" },
+  });
+  fixture.location.entities[1]!.invulnerable = true;
+  const game = createGame({ start: fixture, content: depotContent, seed: "defend-the-camp" });
+  const events = Array.from({ length: 7 }, () => run(game, { type: "wait", actor: 1 })).flat();
+  expect(events).toContainEqual(
+    expect.objectContaining({
+      type: "shotFired",
+      actor: 2,
+      impact: expect.objectContaining({ kind: "actor", target: 3 }),
+    }),
+  );
+  expect(game.state.core.factions?.["faction.settlers"]).toBeUndefined();
+});
+
+it.each([
+  ["creature.cat", "c"],
+  ["creature.cyborg", "ϟ"],
+] as const)(
+  "animates the prepared attack of %s across its cells before accepting input",
+  (creature, effect) => {
+    const fixture = asciiStart(["@...X......"], {
+      "@": { tile: 0, player: true, creature: "creature.courier" },
+      ".": { tile: 0 },
+      X: { tile: 0, creature },
+    });
+    fixture.location.entities[1]!.invulnerable = true;
+    fixture.location.entities[2]!.combat = {
+      preparation: {
+        cells: [
+          { x: 3, y: 0 },
+          { x: 2, y: 0 },
+          { x: 1, y: 0 },
+        ],
+      },
+    };
+    const game = createGame({ start: fixture, content: depotContent, seed: "special-animation" });
+    const term = new MemoryTerminal(80, 25);
+    const stack = new ScreenStack(term, (draw) => draw());
+    const text = createTranslator("ru", ruMessages, ruLexicon);
+    let paint: ((progress: number | undefined) => void) | undefined;
+    stack.push(
+      createWorldScreen(stack, game, depotContent, text, {
+        animateSpecial(callback) {
+          paint = callback;
+        },
+      }),
+    );
+    const rows = term.toText().split("\n");
+    const y = rows.findIndex((row) => row.includes("@"));
+    const x = rows[y]!.indexOf("@");
+    stack.handle({ type: "wait" });
+    expect(paint).toBeDefined();
+    paint?.(0.5);
+    expect(term.cellAt(x + 2, y)?.ch).toBe(effect);
+    if (creature === "creature.cat") {
+      expect(term.cellAt(x + 4, y)?.ch).not.toBe("c");
+    } else {
+      expect(term.cellAt(x + 2, y)?.fg).toBe("neutral");
+    }
+    const time = game.state.core.time;
+    stack.handle({ type: "wait" });
+    expect(game.state.core.time).toBe(time);
+    paint?.(undefined);
+    stack.handle({ type: "wait" });
+    expect(game.state.core.time).toBeGreaterThan(time);
+  },
+);
+
 it("shows the predicted attack with Trained Eye, marks the leap, saves it, then misses the dodging hero", async () => {
   const map = [".........", ".........", "..@..C...", ".........", "........."];
   const factory = (seed: string) =>
@@ -455,7 +534,7 @@ it("shows the predicted attack with Trained Eye, marks the leap, saves it, then 
   }
   stack.handle({ type: "pointer", kind: "move", cell: glyph("c") });
   expect(term.toText()).toContain("ЗДР 14/14");
-  expect(term.toText()).toContain("может начать особую атаку");
+  expect(term.toText()).toContain("риск спецатаки");
   const wait = { type: "wait", actor: 1 } as const;
   expect(run(game, wait)).toContainEqual(
     expect.objectContaining({ type: "attackPrepared", actor: 2 }),

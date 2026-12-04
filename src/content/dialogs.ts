@@ -52,6 +52,7 @@ export const dialogs = {
         textKey: "dialog.party.ready",
         choices: [
           { id: "transfer", textKey: "dialog.party.transfer", do: [{ type: "openTransfer" }] },
+          { id: "aside", textKey: "dialog.party.aside", do: [{ type: "stepAside" }] },
           { id: "leave", textKey: "dialog.party.dismiss", next: "leave" },
           bye,
         ],
@@ -106,7 +107,10 @@ export const dialogs = {
             id: "directions",
             textKey: "dialog.settler.ask",
             next: "directions",
-            do: [{ type: "setFlag", key: "settlement.metGuide", value: true }],
+            do: [
+              { type: "setFlag", key: "settlement.metGuide", value: true },
+              { type: "revealSite", site: "site.wastes" },
+            ],
           },
           { id: "bye", textKey: "dialog.bye" },
         ],
@@ -114,7 +118,12 @@ export const dialogs = {
       again: {
         textKey: "dialog.settler.again",
         choices: [
-          { id: "directions", textKey: "dialog.settler.askAgain", next: "directions" },
+          {
+            id: "directions",
+            textKey: "dialog.settler.askAgain",
+            next: "directions",
+            do: [{ type: "revealSite", site: "site.wastes" }],
+          },
           { id: "bye", textKey: "dialog.bye" },
         ],
       },

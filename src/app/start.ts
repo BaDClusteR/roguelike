@@ -6,7 +6,11 @@ import { ruLexicon } from "../locale/ru/lexicon";
 import { ruMessages } from "../locale/ru/messages";
 import { BrowserInput } from "../platform/browser/browser-input";
 import { CanvasTerminal } from "../platform/browser/canvas-terminal";
-import { browserSettingStorage } from "../platform/browser/setting-storage";
+import {
+  browserSettingStorage,
+  readWeatherAnimation,
+  saveWeatherAnimation,
+} from "../platform/browser/setting-storage";
 import { createIndexedSaveStorage } from "../platform/browser/indexed-save-storage";
 import { downloadSave, selectSaveFile } from "../platform/browser/save-files";
 import type { Game } from "../sim/game";
@@ -51,6 +55,16 @@ export async function start(
     smallWindowMessage: text.t("ui.smallWindow"),
   });
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let animateWeather = readWeatherAnimation();
+  const weatherSetting = {
+    get enabled() {
+      return animateWeather;
+    },
+    toggle() {
+      animateWeather = !animateWeather;
+      saveWeatherAnimation(animateWeather);
+    },
+  };
   const transitionTo = createThemeTransition(
     theme,
     {
@@ -88,7 +102,7 @@ export async function start(
   const screens = new ScreenStack(terminal, (render) => requestAnimationFrame(render), {
     measure: () => dev?.profiler.start("ui.render"),
     drawOverlay(term) {
-      canvas.toggleAttribute("data-crt", screens.showsCrt);
+      terminal.setCrt(screens.showsCrt);
       if (feedback && term.cols > 6 && term.rows > 5) {
         if (
           (currentGame?.state.core.interaction?.kind === "terminal" ||
@@ -104,6 +118,7 @@ export async function start(
       dev?.renderOverlay(term);
     },
   });
+  reducedMotion.addEventListener("change", () => screens.requestRender());
   const errorKey = (error: unknown) => (error instanceof SaveFailure ? error.key : "save.storage");
   function status(key: string): void {
     feedback = key;
@@ -230,25 +245,55 @@ export async function start(
     const screen = createWorldScreen(screens, game, depotContent, text, {
       dev: !!devModule,
       animateName: (ms, update) => animate(ms, update, true),
-      animateShot: (paint) => animate(120, paint),
-      animateBlast: (paint) => animate(520, paint),
+      animateShot: (paint, clips) => animate(Math.min(1400, 155 * clips), paint),
+      animateBlast: (paint, clips) => animate(Math.min(1900, 610 + 320 * (clips - 1)), paint),
+      animateSpecial: (paint, clips) => animate(Math.min(1500, 315 * clips), paint),
       animateThrow: (milliseconds, paint) => animate(milliseconds, paint),
+      animateTerminalText: (milliseconds, paint) =>
+        animate(milliseconds, (progress) => {
+          paint(progress);
+          screens.requestRender();
+        }),
+      blinkTerminalCursor: (halfPeriod, paint) => {
+        let visible = true;
+        return animate(
+          halfPeriod * 2,
+          (progress) => {
+            const next = progress === undefined || progress < 0.5;
+            if (next !== visible) {
+              visible = next;
+              paint(visible);
+              screens.requestRender();
+            }
+          },
+          true,
+        );
+      },
       animateBreak: (paint) => animate(REST_ANIMATION_MS, paint),
       animateFire: (paint) => animate(8000, paint, true),
       scheduleKeypad: schedule,
       keypadBlinks: () => !reducedMotion.matches,
       scheduleSoundCue: schedule,
+      scheduleWalk: schedule,
+      scheduleWeather: schedule,
+      weatherAnimation: () => weatherSetting.enabled && !reducedMotion.matches,
       showNoise: () => dev?.showsNoise() ?? false,
       tacticsActor: () => dev?.tacticsActor(),
       animateNotice: (paint) => animate(1600, paint, true),
       animateCritical: (paint) => animate(2200, paint, true),
       onPause: () =>
         screens.push(
-          createPauseMenu(screens, text, font, {
-            save: () => showSaves("save"),
-            load: () => showSaves("load"),
-            exit: () => screens.reset(menu()),
-          }),
+          createPauseMenu(
+            screens,
+            text,
+            font,
+            {
+              save: () => showSaves("save"),
+              load: () => showSaves("load"),
+              exit: () => screens.reset(menu()),
+            },
+            weatherSetting,
+          ),
         ),
       onLoad: () => showSaves("load"),
     });
@@ -304,6 +349,7 @@ export async function start(
         },
         load: () => showSaves("load"),
       },
+      weatherSetting,
     );
   }
 
@@ -370,6 +416,7 @@ export async function start(
       }
     },
     () => screens.wantsText,
+    () => screens.wantsPaste,
   );
   screens.push(menu());
   void refreshLatest().catch((error: unknown) => status(errorKey(error)));

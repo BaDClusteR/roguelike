@@ -13,6 +13,7 @@ import {
   hackLockFlag,
   hackPrograms,
   scoreGuess,
+  terminalPassword,
 } from "../security/rules";
 import type { HackInteraction } from "../security/types";
 import type { Actor } from "../state/state";
@@ -58,13 +59,11 @@ function keypad(
     return { ok: false, reason: "command.keypadLocked" };
   }
   if (command.type === "keypadPress") {
-    if (
-      !Number.isInteger(command.digit) ||
-      command.digit < 0 ||
-      command.digit > 9 ||
-      interaction.entered.length >= profile.length
-    ) {
+    if (!Number.isInteger(command.digit) || command.digit < 0 || command.digit > 9) {
       return { ok: false, reason: "command.keypadIncomplete" };
+    }
+    if (interaction.entered.length >= profile.length) {
+      return { ok: true, events: [] };
     }
     core.interaction = {
       ...interaction,
@@ -143,10 +142,12 @@ function openHack(
   if (hackLockedUntil(interaction.terminalId, core) > at) {
     return { ok: false, reason: "command.hackLocked" };
   }
-  const secret = Array.from(
-    { length: profile.length },
-    () => profile.alphabet[rng.int(0, profile.alphabet.length - 1)],
-  ).join("");
+  const secret = settings.password
+    ? terminalPassword(profile, core.meta.worldSeed, interaction.terminalId)
+    : Array.from(
+        { length: profile.length },
+        () => profile.alphabet[rng.int(0, profile.alphabet.length - 1)],
+      ).join("");
   core.interaction = {
     ...interaction,
     kind: "hack",

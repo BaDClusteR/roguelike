@@ -1,3 +1,4 @@
+import { powered } from "../world/facility";
 import { reputation } from "../rules/reputation";
 import { effectiveStats } from "../rules/combat";
 import type { DeepReadonly } from "../state/readonly";
@@ -5,6 +6,7 @@ import type { Entity, GameView } from "../state/state";
 import type { ContentRegistry } from "../templates";
 import type { Condition } from "./types";
 import { dayPeriod } from "../world/schedule";
+import { localWeather } from "../world/weather";
 
 export interface ConditionContext {
   readonly state: DeepReadonly<GameView>;
@@ -19,6 +21,7 @@ type Check<K extends Condition["type"]> = (
 ) => boolean;
 
 export const conditionHandlers = {
+  powered: ({ circuit }, { state }) => powered(state.location, { circuit }, state.core.world),
   npcAt({ npc, location }, { state }) {
     const world = state.core.world;
     const named = Object.hasOwn(world?.npcs ?? {}, npc) && world?.npcs?.[npc];
@@ -26,6 +29,9 @@ export const conditionHandlers = {
   },
   timeOfDay({ period }, { content, state }) {
     return dayPeriod(content, state.core.time) === period;
+  },
+  weather({ kind }, { content, state }) {
+    return localWeather(content, state.core, state.location)?.kind === kind;
   },
   questStage: ({ quest, stage }, { state }) => {
     const progress = state.core.quests?.[quest];

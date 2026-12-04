@@ -1,5 +1,8 @@
+import { MAIN_CIRCUIT, powered } from "../world/facility";
+import { generatorNoise } from "../commands/facility";
 import { searchSurrendered } from "../commands/parley";
 import { changeParty } from "../commands/party-turn";
+import { roomForCompanion } from "../rules/party";
 import { changeQuest } from "../quests/progress";
 import { merchantTemplate } from "../rules/trade";
 import { restock } from "../trade/stock";
@@ -82,6 +85,43 @@ export function checkCondition(
 }
 
 export const effectHandlers = {
+  setPower({ circuit, on }, context) {
+    const { location, core } = context.state;
+    if (circuit === MAIN_CIRCUIT) {
+      const id = location.facility?.id;
+      const facility = id && core.world?.facilities?.[id];
+      if (!facility) {
+        return failure(context, "setPower");
+      }
+      if (facility.mainOn === on) {
+        return [];
+      }
+      facility.mainOn = on;
+    } else {
+      if (!location.power || !Object.hasOwn(location.power, circuit)) {
+        return failure(context, "setPower");
+      }
+      if (location.power[circuit] === on) {
+        return [];
+      }
+      location.power[circuit] = on;
+    }
+    const events: GameEvent[] = [{ type: "powerChanged", ...origin(context), circuit, on }];
+    const generator = Object.values(location.entities).find(
+      ({ controls, position }) => position && controls?.circuit === circuit,
+    );
+    if (on && generator) {
+      events.push(generatorNoise(generator, core.time));
+    }
+    return events;
+  },
+  revealSite({ site }, { state }) {
+    const entry = state.core.world?.sites?.[site];
+    if (entry) {
+      entry.known = true;
+    }
+    return [];
+  },
   scheduleAppointment({ npc, from, to, location, place }, context) {
     const { core } = context.state;
     const world = core.world;
@@ -102,6 +142,37 @@ export const effectHandlers = {
   },
   startQuest: changeQuest,
   joinParty: partyEffect,
+  stepAside(_effect, context) {
+    const {
+      state: { core, location },
+      subject,
+      content,
+      spatial,
+    } = context;
+    const ally =
+      core.interaction?.kind === "dialog" ? location.entities[core.interaction.npcId] : undefined;
+    if (!subject?.position || !ally?.position || ally.companion?.leaderId !== subject.id) {
+      return failure(context, "stepAside");
+    }
+    const from = ally.position;
+    const room = roomForCompanion(content, location, from, (point) => spatial.actorAt(point));
+    const leader = subject.position;
+    const to =
+      room.find(
+        (cell) =>
+          (cell.x - from.x) * (from.y - leader.y) !== (cell.y - from.y) * (from.x - leader.x),
+      ) ?? room[0];
+    if (!to) {
+      return [{ type: "scriptMessage", ...origin(context), textKey: "dialog.party.noRoom" }];
+    }
+    spatial.move(ally.id, from, to);
+    ally.position = to;
+    if (ally.combat) {
+      delete ally.combat.aim;
+      delete ally.combat.preparation;
+    }
+    return [{ type: "actorMoved", actor: ally.id, at: core.time, from, to }];
+  },
   leaveParty: partyEffect,
   openTransfer(_effect, context) {
     const { core, location } = context.state;
@@ -203,6 +274,9 @@ export const effectHandlers = {
       return [];
     }
     const [key, door] = match;
+    if (!powered(location, door.powered, context.state.core.world)) {
+      return failure(context, "setDoor");
+    }
     const index = Number(key);
     const position = cellPoint(index, location.width);
     const nextLocked = locked ?? (open === true ? false : !!door.locked);

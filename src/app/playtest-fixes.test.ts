@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import savedSoot from "../sim/save/examples/v24.json?raw";
 import { depotContent } from "../content/depot";
 import { basementLocation, depotWorld } from "../content/world";
 import { createTranslator } from "../i18n";
@@ -114,6 +115,7 @@ it("exposes solid ground at the edge of a laboratory blast while clearing the li
     throw new Error("Missing rocket launcher.");
   }
   run(game, { ...hero, type: "equip", item: gun.id, slot: "hand" });
+  run(game, { ...hero, type: "reload" });
   run(game, { ...hero, type: "reload" });
   const wall = { x: 2, y: 1 };
   // The lining on the left shelters this cell from the blast.
@@ -302,7 +304,17 @@ it("keeps surrendered NPCs still, prevents repeat pocket loot, and remembers mer
   const leave = { ...hero, type: "endInteraction" } as const;
   run(game, talk);
   expect(game.state.core.interaction).toMatchObject({ dialogId: "dialog.surrender" });
-  run(game, search);
+  const term = new MemoryTerminal(80, 25);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(createWorldScreen(stack, game, depotContent, text));
+  stack.handle({ type: "selectNumber", number: 1 });
+  const lines = term.toText().split("\n");
+  const index = lines.findIndex((line) => line.includes("отдал вам"));
+  expect(index).toBeGreaterThan(1);
+  const line = lines[index]!;
+  expect(term.cellAt(line.indexOf("Бандит"), index)?.fg).toBe("hostile");
+  expect(term.cellAt(line.indexOf("отдал вам"), index)?.fg).toBe("dim");
+  expect(term.cellAt(line.indexOf("патрон"), index)?.fg).toBe("warn");
   const remaining = game.state.location.entities[2]?.inventory?.items[0]?.count;
   expect(remaining).toBeGreaterThan(0);
   run(game, leave);
@@ -464,4 +476,40 @@ it("renders blood and soot on stairs while keeping their original symbols", () =
   const x = lines[y]!.indexOf("@");
   expect(term.cellAt(x + 1, y)).toMatchObject({ ch: ">", fg: "danger" });
   expect(term.cellAt(x + 2, y)).toMatchObject({ ch: "<", fg: "soot" });
+});
+
+it("ends surrender on departure, keeps the NPC neutral on return, and remembers it in saves", () => {
+  const game = createDepotGame("released-on-departure", { allowDevCommands: true });
+  run(game, { ...hero, type: "dev.spawn", templateId: "creature.bandit", at: { x: 5, y: 6 } });
+  const snapshot = game.snapshot();
+  const bandit = Object.values(snapshot.locations[0]!.entities).find(
+    ({ templateId, position }) =>
+      templateId === "creature.bandit" && position?.x === 5 && position.y === 6,
+  )!;
+  bandit.combat = { morale: "surrender", parley: { since: 0 } };
+  bandit.health = { hp: 3 };
+  const restored = loadGame(snapshot, depotContent, { allowDevCommands: true });
+  run(restored, { ...hero, type: "dev.goto", location: "location.settlement" });
+  run(restored, { ...hero, type: "dev.goto", location: snapshot.core.activeLocationId });
+  const released = restored.state.location.entities[bandit.id]!;
+  expect(released.combat?.morale).toBeUndefined();
+  expect(released.combat?.parley).toMatchObject({ spared: true });
+  expect(released.health?.hp).toBe(3);
+  expect(
+    areHostile(depotContent, restored.state.location.entities[1]!, released, restored.state.core),
+  ).toBe(false);
+  expect(decodeSave(encodeSave("released", restored.snapshot()), depotContent).ok).toBe(true);
+});
+
+it("loads the version 24 example with a soot-covered fixture and a recently spared NPC", () => {
+  const decoded = decodeSave(savedSoot, depotContent);
+  if (!decoded.ok) {
+    throw new Error(decoded.reason);
+  }
+  const game = loadGame(decoded.value.snapshot, depotContent);
+  expect(game.state.location.entities[2]?.combat?.parley).toEqual({ since: 0, spared: true });
+  expect(game.state.location.entities[3]).toMatchObject({ object: "object.bed", soot: true });
+  expect(decodeSave(encodeSave(decoded.value.name, game.snapshot()), depotContent)).toEqual(
+    decoded,
+  );
 });

@@ -1,6 +1,7 @@
 import type { DialogId, DialogLine } from "../dialog/types";
 import { dayPeriods } from "../world/schedule";
 import { validHours } from "../world/schedule-validation";
+import { isWeatherKind } from "../world/weather";
 import type { QuestId } from "../quests/types";
 import { isKnownFaction, MIN_REPUTATION, MAX_REPUTATION } from "../rules/reputation";
 import { isInBounds } from "../core/grid";
@@ -66,6 +67,14 @@ export function scriptValidator(content: ContentRegistry, source: string, keyExi
           source,
           "invalid period of the day",
         );
+        break;
+      }
+      case "powered": {
+        requireValid(isScriptKey(value.circuit), source, "invalid power circuit");
+        break;
+      }
+      case "weather": {
+        requireValid(isWeatherKind(value.kind), source, "invalid weather");
         break;
       }
       case "questStage": {
@@ -158,6 +167,14 @@ export function scriptValidator(content: ContentRegistry, source: string, keyExi
           );
           break;
         }
+        case "setPower": {
+          requireValid(
+            isScriptKey(effect.circuit) && typeof effect.on === "boolean",
+            source,
+            "invalid power effect",
+          );
+          break;
+        }
         case "toggleLighting": {
           break;
         }
@@ -226,6 +243,7 @@ export function scriptValidator(content: ContentRegistry, source: string, keyExi
           requireValid(content.trade, source, "trade settings are missing");
           break;
         }
+        case "stepAside":
         case "joinParty":
         case "leaveParty":
         case "openTransfer": {
@@ -241,6 +259,14 @@ export function scriptValidator(content: ContentRegistry, source: string, keyExi
             isKnownFaction(content, effect.faction) && Number.isSafeInteger(effect.delta),
             source,
             "invalid reputation effect",
+          );
+          break;
+        }
+        case "revealSite": {
+          requireValid(
+            content.overworld?.sites.some(({ id }) => id === effect.site),
+            source,
+            "unknown site",
           );
           break;
         }
@@ -373,6 +399,32 @@ export function validateScriptLine(
         );
         break;
       }
+      case "staff": {
+        requireValid(
+          isScriptKey(param.staff.facility) &&
+            isScriptKey(param.staff.id) &&
+            (param.field === "job" || param.field === "name"),
+          source,
+          `invalid staff parameter ${name}`,
+        );
+        break;
+      }
+      case "room": {
+        requireValid(
+          Object.hasOwn(content.roomRoles ?? {}, param.role),
+          source,
+          `unknown room role ${param.role}`,
+        );
+        break;
+      }
+      case "label": {
+        message(param.key, "label");
+        break;
+      }
+      case "literal": {
+        requireValid(typeof param.value === "string", source, `invalid literal parameter ${name}`);
+        break;
+      }
       default: {
         throw new Error(`Invalid parameter ${name} in ${source}.`);
       }
@@ -396,6 +448,11 @@ export function validateObjectScripts(content: ContentRegistry, keyExists?: KeyE
       object.cost === undefined || integer(object.cost, 1),
       id,
       "invalid interaction cost",
+    );
+    requireValid(
+      object.pushStrength === undefined || integer(object.pushStrength, 1),
+      id,
+      "invalid pushing strength",
     );
     script(object);
   }
@@ -508,8 +565,15 @@ export function validateLocationScripts(
       requireValid(
         record(lock) &&
           isScriptKey(lock.codeKey) &&
-          exists(content.doorCodes, lock.codeKey) &&
-          content.doorCodes?.[lock.codeKey]?.length === lock.length &&
+          ((exists(content.doorCodes, lock.codeKey) &&
+            content.doorCodes?.[lock.codeKey]?.length === lock.length) ||
+            (saved &&
+              lock.length === 4 &&
+              "facility" in location &&
+              (location as LocationState).facility?.traces?.patterns.some(
+                ({ dependency }) =>
+                  dependency?.method === "code" && dependency.codeKey === lock.codeKey,
+              ))) &&
           (lock.lockout === undefined ||
             (record(lock.lockout) &&
               integer(lock.lockout.failures, 1) &&
@@ -667,6 +731,10 @@ export function validateNamedEvent(
   locations?: ReadonlySet<string>,
 ): void {
   switch (on.type) {
+    case "weatherChanged": {
+      requireValid(on.kind === undefined || isWeatherKind(on.kind), source, "invalid weather");
+      break;
+    }
     case "actorDied": {
       requireValid(
         isScriptKey(on.tag) && (!actors || actors.has(on.tag)),

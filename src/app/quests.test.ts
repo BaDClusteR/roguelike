@@ -71,6 +71,9 @@ function scenario(game: Game) {
     return npc.id;
   }
   const talk = (target: TemplateId) => apply({ type: "talk", actor, target: approach(target) });
+  function wakeSettlers() {
+    apply({ type: "dev.setTime", actor, minute: 8 * 60 });
+  }
   function acceptDelivery() {
     talk("creature.settler");
     choose("hello", "directions");
@@ -99,6 +102,7 @@ function scenario(game: Game) {
     talk,
     acceptDelivery,
     acceptSearch,
+    wakeSettlers,
     completeDelivery,
   };
 }
@@ -108,6 +112,7 @@ it("completes a delivery across maps and reproduces its events and read state in
   const game = recording.game;
   const run = scenario(game);
   run.goto("location.settlement");
+  run.wakeSettlers();
   const startedAt = game.state.core.time;
   run.acceptDelivery();
   expect(game.state.core.quests?.[delivery]).toMatchObject({
@@ -197,6 +202,7 @@ it("keeps a failed quest closed after later world events and restores notes and 
   const game = factory("failed-quest");
   const run = scenario(game);
   run.goto("location.settlement");
+  run.wakeSettlers();
   run.acceptDelivery();
   run.acceptSearch();
   run.completeDelivery();
@@ -263,6 +269,7 @@ it("renders the empty journal, active quests ordered by start time and the archi
   stack.handle({ type: "cancel" });
 
   run.goto("location.settlement");
+  run.wakeSettlers();
   run.acceptDelivery();
   run.acceptSearch();
   stack.handle({ type: "openJournal" });

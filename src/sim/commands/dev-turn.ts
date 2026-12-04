@@ -72,7 +72,7 @@ export function executeDev(
     | DevDialogCommand
     | DevTerminalCommand
     | DevHackCommand
-    | { type: "dev.setTime" | "dev.skipTime" }
+    | { type: "dev.setTime" | "dev.skipTime" | "dev.revealSites" | "dev.encounter" }
   >,
   trace?: Trace,
 ): DevResult {
@@ -151,6 +151,27 @@ export function executeDev(
         return { ok: false, reason: "command.invalidReputation" };
       }
       return { ok: true, events: setReputation(state.core, command.faction, command.value) };
+    }
+    case "dev.power": {
+      const { location, core } = state;
+      const main =
+        command.circuit === "main" &&
+        location.facility &&
+        core.world?.facilities?.[location.facility.id];
+      if (!main && !Object.hasOwn(location.power ?? {}, command.circuit)) {
+        return { ok: false, reason: "command.noPower" };
+      }
+      return {
+        ok: true,
+        events: runEffects([{ type: "setPower", circuit: command.circuit, on: command.on }], {
+          state,
+          content,
+          spatial,
+          subject: player,
+          rng: new Rng(state.core.rng),
+          trace,
+        }),
+      };
     }
     case "dev.setFlag": {
       if (!isScriptKey(command.key) || !isFlagValue(command.value)) {

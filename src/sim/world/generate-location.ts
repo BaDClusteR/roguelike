@@ -1,3 +1,7 @@
+import { assignStaff } from "./generators/place-traces";
+import { planTraces } from "./traces";
+import type { WorldTraces } from "./traces";
+import type { FacilityTemplate } from "./facility";
 import { chebyshevDistance } from "../core/geometry";
 import { cellIndex, cellPoint, isInBounds } from "../core/grid";
 import { createRngState, deriveSeed, Rng } from "../core/rng";
@@ -9,9 +13,20 @@ import type { ContentRegistry } from "../templates";
 import { buildLocation } from "./build-location";
 import { generateCaves } from "./generators/caves";
 import { generateRooms } from "./generators/rooms";
+import { facilityLift, facilityTemplate, planFacility } from "./facility";
+import type { FacilityPlan } from "./facility";
+import { furnishFacility } from "./generators/room-content";
+import type { FacilityGeneration } from "./generators/room-content";
+import { sectionGraph } from "./generators/sections";
+import { generateDungeon, isDungeonDefinition } from "./generators/dungeon";
 import type { LocationDefinition } from "./world";
 
-export function generateLocation(definition: LocationDefinition, rng: Rng): LocationState {
+export function generateLocation(
+  definition: LocationDefinition,
+  rng: Rng,
+  content?: ContentRegistry,
+  furnishing?: FacilityGeneration,
+): LocationState {
   const { source, id, entry, exits } = definition;
   if (source.kind === "map") {
     return buildLocation(source.map);
@@ -23,6 +38,31 @@ export function generateLocation(definition: LocationDefinition, rng: Rng): Loca
   const anchors = [entry, ...exits.map(({ position }) => position)];
   if (anchors.some((point) => !isInBounds(source, point))) {
     throw new RangeError(`Invalid transition position in ${id}.`);
+  }
+  if (isDungeonDefinition(definition)) {
+    const theme = content?.generationThemes?.[definition.source.theme];
+    if (!theme) {
+      throw new Error(`Unknown generation theme for ${id}.`);
+    }
+    const { tiles, doors, entities, facility, power } = generateDungeon(
+      definition,
+      theme,
+      rng,
+      furnishing,
+    );
+    return {
+      id,
+      width,
+      height,
+      tiles,
+      doors,
+      entities,
+      explored: new Uint8Array(tiles.length),
+      ...(facility ? { facility, power } : {}),
+    };
+  }
+  if (source.kind !== "rooms" && source.kind !== "caves") {
+    throw new Error(`Unknown generator for ${id}.`);
   }
   const terrain =
     source.kind === "caves"
@@ -69,7 +109,35 @@ export function generateLocation(definition: LocationDefinition, rng: Rng): Loca
       }
     }
   }
+  const graph =
+    furnishing &&
+    sectionGraph(
+      source,
+      (cell) => tiles[cell] === floor,
+      new Set(),
+      new Int32Array(tiles.length).fill(-1),
+      [],
+      entry,
+      exits.find(({ kind }) => kind === "down")?.position,
+    );
+  const enriched =
+    graph &&
+    furnishFacility(
+      definition,
+      furnishing,
+      graph,
+      tiles,
+      {},
+      entities,
+      new Set(anchors.map((point) => cellIndex(point, width))),
+      (cell, entity) => {
+        const id = idSequence++;
+        entities[id] = { ...entity, id, position: cellPoint(cell, width) };
+      },
+      floor,
+    );
   return {
+    ...(enriched && { facility: enriched.facility, power: enriched.power }),
     id,
     width,
     height,
@@ -102,6 +170,47 @@ export function installExits(
   }
 }
 
+export function prepareFacilityPlan(
+  content: ContentRegistry,
+  template: FacilityTemplate,
+  seed: string,
+  definitions: readonly LocationDefinition[],
+  world: WorldTraces | undefined,
+  legacy: readonly string[] = [],
+  prior?: FacilityPlan,
+): FacilityPlan {
+  const base = prior ?? planFacility(template, seed, legacy);
+  if (base.traces) {
+    return base;
+  }
+  const traces = planTraces(content, template, seed, world);
+  if (!traces) {
+    return base;
+  }
+  const plan = { ...base, traces };
+  const previews =
+    world && template.traces?.staff?.length
+      ? template.levels.flatMap(({ id }) => {
+          const definition = definitions.find((item) => item.id === id);
+          if (!definition || !isDungeonDefinition(definition) || plan.legacy.includes(id)) {
+            return [];
+          }
+          const rng = new Rng(createRngState(deriveSeed(seed, "location", id, "0")));
+          const lift = facilityLift(template, plan, definition.id);
+          const effective = lift
+            ? { ...definition, exits: [...definition.exits, lift] }
+            : definition;
+          return [
+            generateLocation(effective, rng, content, { template, plan, content, planning: true }),
+          ];
+        })
+      : [];
+  return {
+    ...plan,
+    traces: { ...traces, staff: assignStaff(content, template, traces, previews) },
+  };
+}
+
 export function prepareLocation(
   definition: LocationDefinition,
   content: ContentRegistry,
@@ -109,12 +218,22 @@ export function prepareLocation(
   revision: number,
   firstId: number,
   registeredNpcs?: Readonly<Record<string, unknown>>,
+  savedPlan?: FacilityPlan,
 ): { location: LocationState; nextId: number } {
   const rng = new Rng(
     createRngState(deriveSeed(seed, "location", definition.id, String(revision))),
   );
-  const location = generateLocation(definition, rng);
-  installExits(location, definition, content);
+  const template = facilityTemplate(content, definition.id);
+  const plan = template && (savedPlan ?? planFacility(template, seed));
+  const lift = template && plan && facilityLift(template, plan, definition.id);
+  const effective = lift ? { ...definition, exits: [...definition.exits, lift] } : definition;
+  const location = generateLocation(
+    effective,
+    rng,
+    content,
+    template && plan ? { template, plan, content } : undefined,
+  );
+  installExits(location, effective, content);
   let nextId = firstId;
   const allocate = () => {
     if (!Number.isSafeInteger(nextId + 1)) {
@@ -138,6 +257,13 @@ export function prepareLocation(
     const entity = { ...original, id };
     if (entity.item) {
       entity.item = { ...entity.item, id };
+    }
+    if (entity.inventory?.items.some(({ id }) => id === 0)) {
+      entity.inventory = {
+        items: entity.inventory.items.map((item) =>
+          item.id === 0 ? { ...item, id: allocate() } : item,
+        ),
+      };
     }
     initializeActor(content, entity);
     initializeInventory(content, entity, allocate);

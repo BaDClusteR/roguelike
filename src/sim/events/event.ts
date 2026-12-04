@@ -13,6 +13,7 @@ import type { TerminalId } from "../terminal/types";
 import type { NeedGauge } from "../rules/needs";
 import type { NoiseKind, NoiseSource } from "../rules/noise";
 import type { BlastProfile } from "../templates";
+import type { WeatherKind } from "../world/weather";
 
 interface TerminalEvent {
   readonly actor: EntityId;
@@ -36,6 +37,34 @@ interface AttackEvent {
 
 export type GameEvent =
   | {
+      readonly type: "documentRead";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly document: string;
+    }
+  | {
+      readonly type: "storyFragmentFound";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly story: string;
+      readonly fragment: string;
+    }
+  | {
+      readonly type: "weatherChanged";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly weather: WeatherKind;
+    }
+  | { readonly type: "overworldEncounter"; readonly actor: EntityId; readonly at: number }
+  | {
+      readonly type: "terminalDestroyed";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly position: Point;
+      readonly nameKey: string;
+    }
+  | { readonly type: "objectPushed"; readonly actor: EntityId; readonly at: number }
+  | {
       readonly type: "itemsTransferred";
       readonly actor: EntityId;
       readonly at: number;
@@ -54,6 +83,26 @@ export type GameEvent =
       readonly at: number;
       readonly subject: Combatant;
       readonly textKey: string;
+    }
+  | {
+      readonly type: "powerChanged";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly circuit: string;
+      readonly on: boolean;
+    }
+  | {
+      readonly type: "schematicRead";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly zone: string;
+    }
+  | {
+      readonly type: "parleyHandover";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly giver: EntityId;
+      readonly items: readonly { readonly id: ItemTemplateId; readonly count: number }[];
     }
   | { readonly type: "lightingChanged"; readonly actor: EntityId; readonly at: number }
   | {
@@ -294,6 +343,11 @@ export type GameEvent =
       readonly position: Point;
     }
   | {
+      readonly type: "weaponReloadStarted";
+      readonly actor: EntityId;
+      readonly at: number;
+    }
+  | {
       readonly type: "weaponReloaded" | "weaponUnloaded";
       readonly actor: EntityId;
       readonly at: number;
@@ -429,6 +483,8 @@ export type GameEvent =
       readonly actor: EntityId;
       readonly at: number;
       readonly threat: Combatant;
+      readonly otherThreats?: readonly Combatant[];
+      readonly preparing?: readonly Combatant[];
       readonly interrupting?: "sleep" | "rest";
     }
   | {

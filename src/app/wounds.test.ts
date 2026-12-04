@@ -84,6 +84,23 @@ function screen(game: Game, dev = false) {
   return { term, stack };
 }
 
+it("shows correctly inflected wound messages for the hero and for NPCs", () => {
+  const game = make([".........", ".@.M.....", "........."]);
+  wound(game, "leg", "light");
+  wound(game, "arm", "heavy");
+  wound(game, "leg", "light", 2);
+  const entries = game.state.core.log.filter(({ key }) => key.startsWith("log.wound."));
+
+  expect(entries.map(({ key, params }) => text.t(key, params))).toEqual([
+    "У вас лёгкая травма · Нога.",
+    "У вас тяжёлая травма · Рука.",
+    "Мутант · лёгкая травма · Нога.",
+  ]);
+  const { term } = screen(game);
+  expect(term.toText()).toContain("У вас тяжёлая травма · Рука.");
+  expect(term.toText()).not.toContain("{actor:nom}");
+});
+
 it("rolls weighted zones across 20,000 hits and distinguishes grazing, threshold and critical injuries", () => {
   const rng = new Rng(createRngState("zones"));
   const zones = bodyZones(depotContent, { templateId: "creature.courier" });

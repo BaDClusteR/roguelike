@@ -1,6 +1,7 @@
 import type { Translator } from "../../i18n";
 import type { DialogCommand } from "../../sim/commands/command";
 import { availableChoices, dialogNode } from "../../sim/dialog/dialog";
+import type { GameEvent } from "../../sim/events/event";
 import type { Game } from "../../sim/game";
 import type { ContentRegistry } from "../../sim/templates";
 import { creatureTemplate } from "../../sim/templates";
@@ -9,7 +10,7 @@ import type { Terminal } from "../terminal";
 import type { Rect } from "../widgets/box";
 import { contains, highlightRow, titledFrame } from "../widgets/box";
 import { drawScrollbar } from "../widgets/scrollbar";
-import { print, printRight, wrapText } from "../widgets/text";
+import { drawTextParts, print, printRight, wrapText, wrapTextParts } from "../widgets/text";
 import type { Screen } from "./screen-stack";
 
 export function createDialogScreen(
@@ -27,6 +28,7 @@ export function createDialogScreen(
   let optionRows = 1;
   let optionsArea: Rect | undefined;
   let closeArea: Rect | undefined;
+  let handover: Extract<GameEvent, { type: "parleyHandover" }> | undefined;
   let rejection: string | undefined;
   let textScrollClick: ReturnType<typeof drawScrollbar>;
   let optionsScrollClick: ReturnType<typeof drawScrollbar>;
@@ -52,6 +54,9 @@ export function createDialogScreen(
 
   function act(command: DialogCommand): void {
     const result = execute(command);
+    if (result.ok) {
+      handover = result.events.find((event) => event.type === "parleyHandover");
+    }
     rejection = result.ok ? undefined : (result.messageKey ?? result.reason);
   }
 
@@ -157,24 +162,46 @@ export function createDialogScreen(
       const footer = term.rows - 2;
       const name = creatureTemplate(content, npc?.templateId)?.nameKey ?? "creature.unknown.name";
       titledFrame(term, { x: 0, y: 0, width: term.cols, height: term.rows }, text.t(name));
-      const lines = wrapText(scriptText(text, content, game.state, node), width - 1);
+      const spoken = wrapText(scriptText(text, content, game.state, node), width - 1);
+      const giver = handover && game.state.location.entities[handover.giver];
+      const giverName = creatureTemplate(content, giver?.templateId)?.nameKey ?? name;
+      const narration = handover
+        ? wrapTextParts(
+            text.parts("ui.dialog.handover", {
+              giver: { kind: "nounKey", key: giverName },
+              subject: { kind: "nounKey", key: giverName },
+              items: {
+                kind: "nounList",
+                keys: handover.items.map(({ id }) => content.items?.[id]?.nameKey ?? id),
+                counts: handover.items.map(({ count }) => count),
+              },
+            }),
+            width - 1,
+          )
+        : [];
+      const lineCount = spoken.length + narration.length;
       optionRows = Math.min(
         Math.max(1, choices.length),
         Math.max(1, Math.floor((term.rows - 5) / 2)),
       );
-      pageSize = Math.max(1, Math.min(lines.length, footer - 3 - optionRows));
-      maxOffset = Math.max(0, lines.length - pageSize);
+      pageSize = Math.max(1, Math.min(lineCount, footer - 3 - optionRows));
+      maxOffset = Math.max(0, lineCount - pageSize);
       scroll(0);
       select(selection, choices.length);
-      lines.slice(lineOffset, lineOffset + pageSize).forEach((line, row) => {
-        print(term, x, 1 + row, line, "text", undefined, width - 1);
-      });
+      for (let row = 0; row < pageSize; row += 1) {
+        const index = lineOffset + row;
+        if (index < spoken.length) {
+          print(term, x, 1 + row, spoken[index]!, "text", undefined, width - 1);
+        } else {
+          drawTextParts(term, x, 1 + row, width - 1, narration[index - spoken.length]!, "dim");
+        }
+      }
       const separator = pageSize + 1;
       textScrollClick = drawScrollbar(
         term,
         { x: x + width - 1, y: 1 },
         pageSize,
-        lines.length,
+        lineCount,
         lineOffset,
         "text",
         "faint",
@@ -188,7 +215,7 @@ export function createDialogScreen(
           text.t("ui.dialog.page", {
             from: lineOffset + 1,
             to: lineOffset + pageSize,
-            count: lines.length,
+            count: lineCount,
           }),
           "dim",
         );

@@ -1,0 +1,96 @@
+{
+  "saveVersion": 30,
+  "name": "paper open",
+  "snapshot": {
+    "core": {
+      "meta": {
+        "worldSeed": "facility-traces-save"
+      },
+      "time": 0,
+      "rng": [1083817765, 3410298821, 2773773411, 3452084695],
+      "nextId": 3,
+      "playerId": 1,
+      "activeLocationId": "test",
+      "log": [
+        {
+          "key": "log.locationEntered",
+          "params": {
+            "location": "test.name"
+          },
+          "at": 0
+        }
+      ],
+      "interaction": {
+        "kind": "readable",
+        "document": {
+          "id": "test.paper",
+          "template": "sceneDesk"
+        }
+      },
+      "readDocuments": {
+        "test.paper": true
+      }
+    },
+    "locations": [
+      {
+        "id": "test",
+        "width": 2,
+        "height": 1,
+        "tiles": {
+          "$array": "u16",
+          "data": "AAAAAA=="
+        },
+        "explored": {
+          "$array": "u8",
+          "data": "AQE="
+        },
+        "entities": {
+          "1": {
+            "id": 1,
+            "templateId": "creature.courier",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "actor": {
+              "nextActAt": 0
+            },
+            "health": {
+              "hp": 32
+            },
+            "faction": "faction.courier",
+            "psi": {
+              "points": 20,
+              "recovery": 0
+            },
+            "needs": {
+              "satiety": 51840000,
+              "rest": 23400000
+            },
+            "progression": {
+              "xp": 0,
+              "allocation": [],
+              "visited": ["test"]
+            }
+          },
+          "2": {
+            "id": 2,
+            "position": {
+              "x": 1,
+              "y": 0
+            },
+            "item": {
+              "id": 2,
+              "templateId": "item.fieldNote",
+              "count": 1,
+              "readable": {
+                "id": "test.paper",
+                "template": "sceneDesk"
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

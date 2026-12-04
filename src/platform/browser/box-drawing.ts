@@ -92,6 +92,9 @@ export function boxRectangles(
   if (ch === "█") {
     return [{ x: 0, y: 0, width, height }];
   }
+  if (ch === "▀") {
+    return [{ x: 0, y: 0, width, height: Math.ceil(height / 2) }];
+  }
   const doubled = Object.hasOwn(doubleBranches, ch) ? doubleBranches[ch] : undefined;
   const line = doubled ?? (Object.hasOwn(branches, ch) ? branches[ch] : undefined);
   if (!line) {

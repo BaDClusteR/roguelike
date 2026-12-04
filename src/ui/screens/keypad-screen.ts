@@ -20,7 +20,7 @@ export function createKeypadScreen(
   let indicator: "open" | "error" | undefined;
   let cancelIndicator: (() => void) | undefined;
   let buttons: { key: Key; rect: Rect }[] = [];
-  let hovered: Key | undefined;
+  let selected: Key = 1;
   const actor = game.state.core.playerId;
 
   function send(command: Command): void {
@@ -51,8 +51,9 @@ export function createKeypadScreen(
   }
 
   function press(key: Key): void {
+    selected = key;
     if (key === "clear") {
-      send({ type: "keypadClear", actor });
+      send({ type: "keypadClear", actor, backspace: true });
     } else if (key === "submit") {
       send({ type: "keypadSubmit", actor });
     } else {
@@ -78,18 +79,42 @@ export function createKeypadScreen(
       } else if (action.type === "confirm") {
         press("submit");
       } else if (action.type === "editText" && action.key === "backspace") {
-        send({ type: "keypadClear", actor, backspace: true });
+        press("clear");
       } else if (action.type === "text" && /^[0-9]$/u.test(action.text)) {
-        send({ type: "keypadPress", actor, digit: Number(action.text) });
+        press(Number(action.text) as Key);
       } else if (action.type === "selectNumber") {
-        send({ type: "keypadPress", actor, digit: action.number });
+        press(action.number as Key);
+      } else if (action.type === "wait" || (action.type === "text" && action.text === " ")) {
+        press(selected);
+      } else if (action.type === "move") {
+        const index = keys.indexOf(selected);
+        const column = Math.min(
+          2,
+          Math.max(
+            0,
+            (index % 3) + Number(action.direction === "east") - Number(action.direction === "west"),
+          ),
+        );
+        const row = Math.min(
+          3,
+          Math.max(
+            0,
+            Math.floor(index / 3) +
+              Number(action.direction === "south") -
+              Number(action.direction === "north"),
+          ),
+        );
+        selected = keys[row * 3 + column]!;
       } else if (action.type === "pointer") {
-        hovered =
+        const hovered =
           action.kind === "leave"
             ? undefined
             : buttons.find(({ rect }) => contains(rect, action.cell))?.key;
-        if (action.kind === "click" && hovered !== undefined) {
-          press(hovered);
+        if (hovered !== undefined) {
+          selected = hovered;
+          if (action.kind === "click") {
+            press(hovered);
+          }
         }
       }
     },
@@ -135,25 +160,36 @@ export function createKeypadScreen(
       }
       const line = box.y + digitHeight(scale) + 3;
       const center = box.x + Math.floor(box.width / 2);
-      term.put(
-        center - 4,
+      print(
+        term,
+        center - 5,
         line,
-        "●",
+        "██",
         indicator === "open" ? "terminalLight" : "keypadGreenOff",
         "techBg",
       );
-      term.put(center, line, "●", indicator === "error" ? "danger" : "keypadRedOff", "techBg");
-      term.put(center + 4, line, "●", duration > 0 ? "warn" : "keypadAmberOff", "techBg");
+      print(
+        term,
+        center + 3,
+        line,
+        "██",
+        indicator === "error" ? "danger" : "keypadRedOff",
+        "techBg",
+      );
+      const lockX = box.x + box.width - 4;
+      const lockY = box.y + box.height - 2;
+      const label = text.t("ui.keypad.lockIndicator");
+      print(term, lockX - [...label].length, lockY, label, "techDim", "techBg");
+      print(term, lockX, lockY, "██", duration > 0 ? "warn" : "keypadAmberOff", "techBg");
       keys.forEach((key, index) => {
         const x = center - 10 + (index % 3) * 8;
         const y = line + 1 + Math.floor(index / 3) * 3;
-        const label = key === "clear" ? "C" : key === "submit" ? "↵" : key;
+        const label = key === "clear" ? "⌫" : key === "submit" ? "↵" : key;
         const rect = { x, y, width: 5, height: 3 };
-        frame(term, rect, hovered === key ? "tech" : "techDim", "techBg");
-        term.put(x + 2, y + 1, String(label), "tech", "techBg");
+        frame(term, rect, selected === key ? "tech" : "techDim", "techBg");
+        term.put(x + 2, y + 1, String(label), selected === key ? "hero" : "tech", "techBg");
         buttons.push({ key, rect });
       });
-      put(box.x + 2, box.y + box.height - 2, text.t("ui.keypad.controls"));
     },
   };
 }

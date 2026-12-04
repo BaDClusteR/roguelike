@@ -1,5 +1,8 @@
+import { powered } from "../world/facility";
 import type { EntityId } from "../core/ids";
 import { Rng } from "../core/rng";
+import { cellPoint } from "../core/grid";
+import { hackAccessFlag, hackLockedUntil, terminalPassword } from "../security/rules";
 import type { GameEvent } from "../events/event";
 import { checkCondition, runEffects } from "../script/effects";
 import type { ScriptContext } from "../script/effects";
@@ -8,6 +11,7 @@ import {
   terminalAccess,
   terminalActionState,
   terminalAt,
+  terminalDoor,
   terminalFlag,
   visibleMail,
 } from "../terminal/terminal";
@@ -56,9 +60,30 @@ export function executeTerminal(
     delete core.interaction;
     return { ok: true, events: [{ type: "terminalClosed", ...base }] };
   }
-  const terminal = terminalAt(content, location.entities[interaction.entityId]);
+  const device = location.entities[interaction.entityId];
+  if (!powered(location, device?.powered, core.world)) {
+    return { ok: false, reason: "command.noPower" };
+  }
+  const terminal = terminalAt(content, device);
   if (!terminal) {
     return { ok: false, reason: "command.noTerminal" };
+  }
+  if (command.type === "terminalPassword") {
+    const protection = terminal.protection;
+    const profile = protection?.password && content.hackLevels?.[protection.level];
+    if (!profile) {
+      return { ok: false, reason: "command.terminalUnavailable" };
+    }
+    if (hackLockedUntil(interaction.terminalId, core) > at) {
+      return { ok: false, reason: "command.hackLocked" };
+    }
+    if (
+      command.password !== terminalPassword(profile, core.meta.worldSeed, interaction.terminalId)
+    ) {
+      return { ok: false, reason: "command.wrongPassword" };
+    }
+    (core.flags ??= {})[hackAccessFlag(interaction.terminalId)] = true;
+    return { ok: true, events: [] };
   }
   if (!terminalAccess(interaction.terminalId, terminal, context)) {
     return { ok: false, reason: "command.terminalDenied", messageKey: terminal.deniedKey };
@@ -102,6 +127,43 @@ export function executeTerminal(
   }
   if (action.confirm && command.confirmed !== true) {
     return { ok: false, reason: "command.terminalConfirmation" };
+  }
+  if (action.doorSwitch) {
+    const match = terminalDoor(action, context);
+    if (!match) {
+      return {
+        ok: false,
+        reason: "command.terminalUnavailable",
+        messageKey: "ui.terminal.missingDoor",
+      };
+    }
+    const [index, door] = match;
+    const position = cellPoint(Number(index), location.width);
+    const blocked = (point: { x: number; y: number } | undefined) =>
+      point?.x === position.x && point.y === position.y;
+    if (
+      door.open &&
+      (Object.values(location.entities).some(({ position }) => blocked(position)) ||
+        Object.values(location.corpses ?? {}).some(({ position }) => blocked(position)))
+    ) {
+      return { ok: false, reason: "command.occupied", messageKey: "ui.terminal.doorBlocked" };
+    }
+    const open = !door.open;
+    return {
+      ok: true,
+      events: [
+        ...runEffects(
+          [{ type: "setDoor", tag: action.doorSwitch.tag, open, locked: !open }],
+          context,
+        ),
+        {
+          type: "terminalActionCompleted",
+          ...base,
+          action: action.id,
+          resultKey: open ? action.doorSwitch.openedKey : action.doorSwitch.closedKey,
+        },
+      ],
+    };
   }
   if (
     action.do.some(

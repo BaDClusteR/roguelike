@@ -88,5 +88,6 @@ it("joins a horizontal stroke and right corner and uses bold strokes and solid b
   expect(horizontal?.width).toBe(11);
   expect(boxRectangles("━", 11, 19, 2)).toEqual([{ x: 0, y: 7, width: 11, height: 5 }]);
   expect(boxRectangles("█", 11, 19, 2)).toEqual([{ x: 0, y: 0, width: 11, height: 19 }]);
+  expect(boxRectangles("▀", 11, 19, 2)).toEqual([{ x: 0, y: 0, width: 11, height: 10 }]);
   expect(boxRectangles("?", 11, 19, 2)).toBeUndefined();
 });

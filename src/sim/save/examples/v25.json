@@ -1,0 +1,42 @@
+{
+  "saveVersion": 25,
+  "name": "Launcher half loaded",
+  "snapshot": {
+    "core": {
+      "meta": { "worldSeed": "staged-reload-fixture" },
+      "time": 60,
+      "rng": [1, 2, 3, 4],
+      "nextId": 22,
+      "playerId": 1,
+      "activeLocationId": "test",
+      "log": [{ "key": "log.weaponReloadStarted", "params": {}, "at": 0 }]
+    },
+    "locations": [
+      {
+        "id": "test",
+        "width": 3,
+        "height": 1,
+        "tiles": { "$array": "u16", "data": "AAAAAAAA" },
+        "explored": { "$array": "u8", "data": "AQEB" },
+        "entities": {
+          "1": {
+            "id": 1,
+            "actor": { "nextActAt": 60 },
+            "position": { "x": 0, "y": 0 },
+            "templateId": "creature.courier",
+            "health": { "hp": 32 },
+            "needs": { "satiety": 51840000, "rest": 23400000 },
+            "combat": { "reloadItem": 20, "busyUntil": 160 },
+            "equipment": { "hand": 20 },
+            "inventory": {
+              "items": [
+                { "id": 20, "templateId": "item.rocketLauncher", "count": 1, "loaded": 0 },
+                { "id": 21, "templateId": "item.rocket", "count": 2 }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  }
+}

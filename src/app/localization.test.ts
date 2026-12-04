@@ -1,8 +1,13 @@
 import { expect, it } from "vitest";
+import { depotContent } from "../content/depot";
+import { ConsoleError, createConsoleCommands } from "../dev/console-commands";
+import { createDebugSink } from "../dev/diagnostics";
 import type { Catalog, Noun } from "../i18n";
 import { createTranslator, PLAYER } from "../i18n";
 import { ruLexicon } from "../locale/ru/lexicon";
+import { ruDevMessages } from "../locale/ru/dev";
 import { ruMessages } from "../locale/ru/messages";
+import { createDepotGame } from "./new-game";
 
 const phrases = {
   ...ruMessages,
@@ -143,4 +148,97 @@ it("applies catalog tones to inflected parameters without changing the plain mes
     tone: "item",
     text: "куртку",
   });
+});
+
+it("has all six Russian cases for every item and creature named in the log", () => {
+  const names = [...Object.values(depotContent.creatures), ...Object.values(depotContent.items)];
+  const gameText = createTranslator("ru", phrases, ruLexicon);
+  for (const { nameKey } of names) {
+    expect(ruLexicon.nouns, nameKey).toHaveProperty([nameKey!]);
+    const summary = gameText.t("cases", { noun: { kind: "nounKey", key: nameKey! } });
+    expect(summary).not.toContain(nameKey);
+    expect(summary.split(", ")).toHaveLength(6);
+  }
+  expect(
+    gameText.t("log.itemUsed", {
+      actor: PLAYER,
+      item: { kind: "nounKey", key: "item.splint.name" },
+    }),
+  ).toBe("Вы применили шину.");
+});
+
+it("substitutes live command results, errors and diagnostics in the Russian console", async () => {
+  const gameText = createTranslator("ru", { ...ruMessages, ...ruDevMessages }, ruLexicon);
+  const lines: string[] = [];
+  const output = (line: string) => lines.push(line);
+  const debug = createDebugSink(gameText, output);
+  const game = createDepotGame("console-localization", {
+    allowDevCommands: true,
+    debug: debug.sink,
+  });
+  const commands = createConsoleCommands({
+    text: gameText,
+    content: depotContent,
+    activeGame: () => game,
+    actorUnderPointer: () => undefined,
+    execute(current, command) {
+      const result = current.execute(command);
+      if (!result.ok) {
+        throw new ConsoleError(result.reason);
+      }
+      return result.events;
+    },
+    output,
+    clear: () => {},
+    setChannel: debug.set,
+    replaySave: () => {},
+    replayLoad: async () => false,
+  });
+  for (const command of [
+    "help",
+    "locations",
+    "sites",
+    "schedule",
+    "time",
+    "needs",
+    "duels",
+    "perks",
+    "log noise on",
+    "noise 40",
+    "party",
+    "wound arm heavy",
+    "give bandage 2",
+    "hp 20",
+    "effect poison",
+    "heal",
+    "unknown",
+    "tp",
+  ]) {
+    await commands.run(command);
+  }
+  expect(lines).toContain("Формат команды: tp x y");
+  expect(lines.some((line) => line.startsWith("[noise] Шум "))).toBe(true);
+  expect(lines).toContain("Добавлено в инвентарь: Бинт ×2.");
+  expect(lines.join("\n")).not.toMatch(
+    /\{\w+(?::[^{}]+)?\}|\b(?:dev\.(?:result|help|trace|error)|command|log|item|creature)\.[\w.]+/,
+  );
+});
+
+it("joins hostile names with uncolored Russian list punctuation", () => {
+  const gameText = createTranslator("ru", ruMessages, ruLexicon);
+  const parts = gameText.parts("log.threatSpotted.group", {
+    threats: {
+      kind: "nounList",
+      keys: ["creature.bandit.name", "creature.rat.name", "creature.cyborg.name"],
+    },
+  });
+  expect(parts.map(({ text, tone }) => [text, tone])).toEqual([
+    ["Вы замечаете противников: ", undefined],
+    ["Бандит", "hostile"],
+    [", ", undefined],
+    ["Крыса", "hostile"],
+    [" и ", undefined],
+    ["Киборг", "hostile"],
+    [".", undefined],
+  ]);
 });

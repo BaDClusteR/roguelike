@@ -33,6 +33,9 @@ export function matchesTrigger(
   context: Pick<ScriptContext, "state">,
 ): boolean {
   switch (pattern.type) {
+    case "weatherChanged": {
+      return event.type === "weatherChanged" && (!pattern.kind || event.weather === pattern.kind);
+    }
     case "enterZone":
     case "enterCell": {
       if (pattern.playerOnly && event.actor !== context.state.core.playerId) {

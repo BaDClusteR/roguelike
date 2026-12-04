@@ -8,6 +8,12 @@
   </head>
   <body>
     <canvas tabindex="0"></canvas>
+    <div class="loading-screen" data-loading-screen>
+      <progress class="loading-spinner" aria-label="Загрузка игры"></progress>
+      <p class="loading-message" data-loading-message aria-hidden="true">Загрузка…</p>
+      <p class="loading-error" data-loading-error role="alert"></p>
+      <button type="button" data-loading-retry hidden></button>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -1,4 +1,5 @@
-import type { CellArea, CellPosition, ColorId, Terminal, Theme, Tint } from "../../ui/terminal";
+import type { CellArea, ColorId, PointerCell, Terminal, Theme, Tint } from "../../ui/terminal";
+import { CrtDisplay, crtSourcePoint } from "./crt-display";
 import { boxRectangles } from "./box-drawing";
 import { calculateGrid, gridCellAt } from "./grid-layout";
 import type { GridLayout } from "./grid-layout";
@@ -39,7 +40,9 @@ interface CanvasOptions {
 }
 
 export class CanvasTerminal implements Terminal {
+  readonly supportsHalfBlocks = true;
   private readonly context: CanvasRenderingContext2D;
+  private readonly crt: CrtDisplay;
   private readonly resizeCallbacks = new Set<() => void>();
   private layout: GridLayout | undefined;
   private current: (Cell | undefined)[] = [];
@@ -63,6 +66,7 @@ export class CanvasTerminal implements Terminal {
       throw new Error("Canvas 2D context is unavailable.");
     }
     this.context = context;
+    this.crt = new CrtDisplay(canvas);
     this.theme = options.theme;
     this.preferredFontSize = options.minFontSize;
 
@@ -76,6 +80,10 @@ export class CanvasTerminal implements Terminal {
 
   get rows(): number {
     return this.layout?.rows ?? 0;
+  }
+
+  setCrt(enabled: boolean): void {
+    this.crt.setEnabled(enabled);
   }
 
   setFontSize(size: number): void {
@@ -95,7 +103,7 @@ export class CanvasTerminal implements Terminal {
     return () => this.resizeCallbacks.delete(callback);
   }
 
-  cellAt(clientX: number, clientY: number): CellPosition | undefined {
+  cellAt(clientX: number, clientY: number): PointerCell | undefined {
     const layout = this.layout;
     if (!layout) {
       return;
@@ -105,11 +113,15 @@ export class CanvasTerminal implements Terminal {
     if (bounds.width === 0 || bounds.height === 0) {
       return;
     }
-    return gridCellAt(
-      layout,
-      ((clientX - bounds.left) * layout.width) / bounds.width,
-      ((clientY - bounds.top) * layout.height) / bounds.height,
-    );
+    const x = ((clientX - bounds.left) * layout.width) / bounds.width;
+    const y = ((clientY - bounds.top) * layout.height) / bounds.height;
+    const source = this.crt.active ? crtSourcePoint(layout.width, layout.height, x, y) : { x, y };
+    const cell = gridCellAt(layout, source.x, source.y);
+    if (!cell) {
+      return;
+    }
+    const top = layout.top + cell.y * layout.cellHeight;
+    return source.y - top >= Math.ceil(layout.cellHeight / 2) ? { ...cell, lowerHalf: true } : cell;
   }
 
   put(
@@ -153,7 +165,8 @@ export class CanvasTerminal implements Terminal {
 
   flush(): void {
     const { canvas, context, layout } = this;
-    if (this.bitmapDirty || this.paletteDirty) {
+    let changed = this.bitmapDirty || this.paletteDirty;
+    if (changed) {
       if (this.bitmapDirty) {
         canvas.width = Math.round(this.width * this.dpr);
         canvas.height = Math.round(this.height * this.dpr);
@@ -170,6 +183,7 @@ export class CanvasTerminal implements Terminal {
       }
     }
     if (!layout) {
+      this.crt.present(undefined, changed);
       return;
     }
 
@@ -193,7 +207,9 @@ export class CanvasTerminal implements Terminal {
       const y = layout.top + Math.floor(i / layout.cols) * layout.cellHeight;
       this.drawCell(x, y, layout.cellWidth, layout.cellHeight, next);
       this.shown[i] = next;
+      changed = true;
     }
+    this.crt.present(layout, changed);
   }
 
   private watchPixelRatio(): void {

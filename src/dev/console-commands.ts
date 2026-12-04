@@ -3,6 +3,7 @@ import type { DevCommand } from "../sim/commands/command";
 import { DIRECTIONS, step } from "../sim/core/geometry";
 import type { Point } from "../sim/core/geometry";
 import type { EntityId } from "../sim/core/ids";
+import { createRngState, deriveSeed, Rng } from "../sim/core/rng";
 import { TICKS_PER_SECOND } from "../sim/core/time";
 import type { GameEvent } from "../sim/events/event";
 import type { Game } from "../sim/game";
@@ -12,6 +13,13 @@ import { merchantPrices, merchantTemplate } from "../sim/rules/trade";
 import { isKnownFaction, reputation } from "../sim/rules/reputation";
 import { isScriptKey } from "../sim/script/types";
 import { tileAt } from "../sim/rules/terrain";
+import {
+  isWeatherKind,
+  localWeather,
+  WEATHER_OVERRIDE,
+  weatherAt,
+  weatherRegion,
+} from "../sim/world/weather";
 import { duelExpectations, hasPerk, maximumHealth } from "../sim/rules/combat";
 import { isAttribute } from "../sim/state/progression";
 import { isItemTemplateId } from "../sim/state/items";
@@ -26,6 +34,8 @@ import { dayPeriod, scheduledAtTime } from "../sim/world/schedule";
 import { nextNpcDuty } from "../sim/world/npc-travel";
 import { needGauges, needPercent, needStage } from "../sim/rules/needs";
 import { companionsOf } from "../sim/rules/party";
+import { generateMaze } from "../sim/world/generators/maze";
+import { dungeonPreviews, previewDungeon } from "../sim/world/generators/preview";
 
 export class ConsoleError extends Error {
   constructor(readonly key: string) {
@@ -294,6 +304,32 @@ export function createConsoleCommands(context: CommandContext) {
         }
       },
     },
+    sites: {
+      usage: "sites",
+      min: 0,
+      run() {
+        const { world } = active().state.core;
+        for (const { id, location, position, known } of Object.values(world?.sites ?? {})) {
+          const name = world?.locations[location]?.nameKey ?? `${location}.name`;
+          context.output(
+            text.t("dev.result.site", {
+              id,
+              name,
+              ...position,
+              status: known ? "dev.site.known" : "dev.site.hidden",
+            }),
+          );
+        }
+      },
+    },
+    encounter: {
+      usage: "encounter",
+      min: 0,
+      run() {
+        const game = active();
+        context.execute(game, { type: "dev.encounter", actor: game.state.core.playerId });
+      },
+    },
     regen: {
       usage: "regen",
       min: 0,
@@ -532,12 +568,19 @@ export function createConsoleCommands(context: CommandContext) {
       },
     },
     reveal: {
-      usage: "reveal",
+      usage: "reveal [sites]",
       min: 0,
-      run() {
+      max: 1,
+      run([target]) {
+        if (target && target !== "sites") {
+          throw new ConsoleError("dev.error.usage");
+        }
         const game = active();
-        context.execute(game, { type: "dev.reveal", actor: game.state.core.playerId });
-        context.output(text.t("dev.result.reveal"));
+        context.execute(game, {
+          type: target ? "dev.revealSites" : "dev.reveal",
+          actor: game.state.core.playerId,
+        });
+        context.output(text.t(target ? "dev.result.revealSites" : "dev.result.reveal"));
       },
     },
     give: {
@@ -1225,6 +1268,288 @@ export function createConsoleCommands(context: CommandContext) {
             { trigger: trigger ?? "" },
           ),
         );
+      },
+    },
+    rooms: {
+      usage: "rooms",
+      min: 0,
+      run() {
+        const { facility } = active().state.location;
+        if (!facility) {
+          context.output(text.t("dev.facility.none"));
+          return;
+        }
+        for (const room of facility.rooms) {
+          context.output(
+            text.t("dev.room", {
+              id: room.id,
+              zone: room.zone,
+              role: room.role,
+              score: room.score,
+            }),
+          );
+        }
+      },
+    },
+    staff: {
+      usage: "staff",
+      min: 0,
+      run() {
+        const { core, location } = active().state;
+        const plan = location.facility && core.world?.facilities?.[location.facility.id];
+        if (!plan?.traces?.staff.length) {
+          context.output(text.t("dev.traces.none"));
+          return;
+        }
+        const rules = context.content.facilities?.find(({ id }) => id === plan.id)?.traces;
+        for (const member of plan.traces.staff) {
+          context.output(
+            text.t("dev.traces.staff", {
+              id: member.id,
+              name: text.t("trace.name.full.nom", {
+                first: { kind: "nounKey", key: member.name },
+                last: { kind: "nounKey", key: member.surname },
+              }),
+              job: rules?.staff?.[Number(member.job)]?.title ?? "—",
+              cabin: `${member.cabin.level} #${member.cabin.room}`,
+              work: `${member.work.level} #${member.work.room}`,
+              fate: `dev.traces.fate.${member.fate}`,
+              clearance: member.clearance,
+            }),
+          );
+        }
+      },
+    },
+    scenes: {
+      usage: "scenes",
+      min: 0,
+      run() {
+        const { core } = active().state;
+        const entries = Object.entries(core.world?.traces?.scenes ?? {});
+        if (!entries.length) {
+          context.output(text.t("dev.traces.none"));
+        }
+        for (const [id, assignment] of entries) {
+          context.output(text.t("dev.traces.scene", { id, level: assignment.levels[0] ?? "—" }));
+        }
+      },
+    },
+    story: {
+      usage: "story <id>",
+      min: 1,
+      run([id]) {
+        const { core } = active().state;
+        const locations = id && core.world?.traces?.stories[id];
+        const story = id && context.content.traces?.stories[id];
+        if (!story || !locations) {
+          context.output(text.t("dev.traces.none"));
+          return;
+        }
+        for (const [i, fragment] of story.fragments.entries()) {
+          context.output(
+            text.t("dev.traces.scene", {
+              id: `${id}.${fragment.id}`,
+              level: locations.levels[i] ?? "—",
+            }),
+          );
+        }
+      },
+    },
+    facility: {
+      usage: "facility",
+      min: 0,
+      run() {
+        const { core, location } = active().state;
+        const plan = location.facility && core.world?.facilities?.[location.facility.id];
+        if (!plan) {
+          context.output(text.t("dev.facility.none"));
+          return;
+        }
+        context.output(
+          text.t("dev.facility.plan", { id: plan.id, status: plan.mainOn ? "on" : "off" }),
+        );
+        for (const [id, { seed, off }] of Object.entries(plan.levels)) {
+          context.output(text.t("dev.facility.level", { id, seed, off: off.join(", ") || "—" }));
+          for (const scene of plan.traces?.scenes[id] ?? []) {
+            context.output(text.t("dev.traces.scene", { id: scene.id, level: id }));
+          }
+        }
+        for (const [id, levels] of Object.entries(plan.traces?.stories ?? {})) {
+          context.output(text.t("dev.traces.scene", { id, level: levels.join(", ") }));
+        }
+        for (const pattern of location.facility?.traces?.patterns ?? []) {
+          context.output(
+            text.t("dev.traces.pattern", { id: pattern.id, variant: pattern.variant }),
+          );
+          if (pattern.dependency) {
+            const { barrier, holder, clue } = pattern.dependency;
+            context.output(text.t("dev.traces.chain", { barrier, holder, clue }));
+          }
+        }
+        if (plan.traces?.staff.length) {
+          entries.staff!.run([]);
+        }
+      },
+    },
+    power: {
+      usage: "power <circuit> on|off",
+      min: 2,
+      run([circuit, mode]) {
+        if (!circuit || (mode !== "on" && mode !== "off")) {
+          throw new ConsoleError("dev.error.usage");
+        }
+        const game = active();
+        context.execute(game, {
+          type: "dev.power",
+          actor: game.state.core.playerId,
+          circuit,
+          on: mode === "on",
+        });
+        context.output(text.t("dev.facility.power", { circuit, mode }));
+      },
+    },
+    gen: {
+      usage:
+        "gen maze [width [height [passage [loops%]]]] | gen sewer | gen lab [depth] [zones] | gen ship [zones]",
+      min: 1,
+      max: 5,
+      run(args) {
+        const [kind, columns, lines = "25", passage = "1", loops = "25"] = args;
+        const game = active();
+        const {
+          world,
+          meta: { worldSeed },
+        } = game.state.core;
+        if (kind !== "maze") {
+          const generator = dungeonPreviews.find((name) => name === kind);
+          const overlay = args.at(-1) === "zones";
+          const parameters = args.length - Number(overlay);
+          const result =
+            generator &&
+            previewDungeon(
+              context.content,
+              Object.values(world?.locations ?? {}),
+              generator,
+              worldSeed,
+              integer(columns === "zones" ? "1" : (columns ?? "1")),
+              overlay,
+            );
+          if (!result || parameters > (kind === "lab" ? 2 : 1)) {
+            throw new ConsoleError("dev.error.usage");
+          }
+          context.output(
+            text.t("dev.gen.dungeon", {
+              name: text.t(`${result.id}.name`),
+              width: result.width,
+              height: result.height,
+              sections: result.sections,
+            }),
+          );
+          result.lines.forEach((line) => context.output(line));
+          if (overlay) {
+            for (const { label, id, power } of result.zones) {
+              context.output(
+                text.t("dev.facility.zone", {
+                  label,
+                  id,
+                  mode: power === undefined ? "—" : power ? "on" : "off",
+                }),
+              );
+            }
+            for (const { id, zone, role, score, relaxed } of result.rooms) {
+              context.output(text.t("dev.room", { id, zone, role, score }));
+              if (relaxed?.length) {
+                context.output(
+                  text.t("dev.trace.gen.relaxed", { id, role, rules: relaxed.join(", ") }),
+                );
+              }
+            }
+          }
+          return;
+        }
+        const width = integer(columns ?? "43");
+        const height = integer(lines);
+        const passageWidth = integer(passage);
+        const deadEndRemoval = integer(loops);
+        if (
+          width < 12 ||
+          width > 66 ||
+          height < 12 ||
+          height > 60 ||
+          passageWidth < 1 ||
+          passageWidth > 4 ||
+          deadEndRemoval < 0 ||
+          deadEndRemoval > 100
+        ) {
+          throw new ConsoleError("dev.error.usage");
+        }
+        const rng = new Rng(createRngState(deriveSeed(worldSeed, "preview", kind)));
+        const tiles = generateMaze(
+          { width, height, floor: 0, wall: 1, passageWidth, deadEndRemoval },
+          [],
+          rng,
+        );
+        context.output(text.t("dev.gen.maze", { width, height, passageWidth, deadEndRemoval }));
+        for (let row = 0; row < height; row += 1) {
+          context.output(
+            Array.from(tiles.subarray(row * width, (row + 1) * width), (tile) =>
+              tile === 0 ? "." : "#",
+            ).join(""),
+          );
+        }
+      },
+    },
+    weather: {
+      usage: "weather | weather set clear|overcast|rain|fog|storm|auto | weather forecast",
+      min: 0,
+      max: 2,
+      run([verb, value]) {
+        const game = active();
+        const { core, location } = game.state;
+        const { content } = context;
+        const rules = content.weather;
+        if (!rules) {
+          context.output(text.t("dev.weather.unavailable"));
+          return;
+        }
+        const region = weatherRegion(rules, core, location);
+        const forecast = (at: number) => weatherAt(core.meta.worldSeed, at, region, rules);
+        if (verb === "set" && (isWeatherKind(value) || value === "auto")) {
+          context.execute(game, {
+            type: "dev.setFlag",
+            actor: core.playerId,
+            key: WEATHER_OVERRIDE,
+            value,
+          });
+          context.output(
+            text.t(value === "auto" ? "dev.weather.auto" : "dev.weather.override", {
+              weather: `weather.kind.${value}`,
+            }),
+          );
+        } else if (verb === "forecast" && value === undefined) {
+          const next = (Math.floor(core.time / rules.interval) + 1) * rules.interval;
+          for (let index = 0; index < 4; index += 1) {
+            const at = next + index * rules.interval;
+            context.output(
+              text.t("dev.weather.forecast", {
+                at: gameDateLabel(text, at, content.calendar, true),
+                weather: `weather.kind.${forecast(at).kind}`,
+              }),
+            );
+          }
+        } else if (verb === undefined) {
+          const current = localWeather(content, core, location);
+          context.output(
+            current
+              ? text.t("dev.weather.current", {
+                  weather: `weather.kind.${current.kind}`,
+                  strength: current.strength,
+                })
+              : text.t("dev.weather.indoors"),
+          );
+        } else {
+          throw new ConsoleError("dev.error.usage");
+        }
       },
     },
     log: {

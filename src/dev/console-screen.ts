@@ -31,11 +31,16 @@ export function createConsoleScreen(stack: ScreenStack, options: ConsoleOptions)
   return {
     transparent: true,
     acceptsText: true,
+    acceptsPaste: true,
     onExit: options.close,
     onAction(action) {
       switch (action.type) {
         case "cancel": {
           stack.pop();
+          break;
+        }
+        case "paste": {
+          editor.insert(action.text.replace(/[\r\n\t]+/gu, " ").replace(/\p{Cc}/gu, ""));
           break;
         }
         case "text": {
@@ -93,7 +98,12 @@ export function createConsoleScreen(stack: ScreenStack, options: ConsoleOptions)
           break;
         }
         case "openJournal":
+        case "openSites":
+        case "panCamera":
+        case "openMinimap":
+        case "inspect":
         case "switchPanel":
+        case "shift":
         case "commitTrade":
         case "selectNumber":
         case "talk":

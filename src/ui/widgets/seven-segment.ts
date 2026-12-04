@@ -31,7 +31,13 @@ export function drawDigit(term: Terminal, x: number, y: number, value: string, s
   const edge = digitWidth(scale) - 2;
   const middle = scale + 1;
   function put(dx: number, dy: number, ch: string, segment: string) {
-    term.put(x + dx, y + dy, ch, on.includes(segment) ? "tech" : "techDim", "techBg");
+    term.put(
+      x + dx,
+      y + dy,
+      ch,
+      on.includes(segment) ? "keypadSegment" : "keypadGreenOff",
+      "techBg",
+    );
   }
   for (let offset = 1; offset < edge; offset += 1) {
     put(offset, 0, "━", "a");

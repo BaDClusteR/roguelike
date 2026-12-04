@@ -1,3 +1,6 @@
+import type { StaffRef, StoryFinding, TraceDocument } from "../world/traces";
+import type { NpcGroupMembership } from "../ai/groups";
+import type { FacilityMap, Powered } from "../world/facility";
 import type { QuestId, QuestState } from "../quests/types";
 import type { MerchantState } from "../trade/types";
 import type { DialogId, Interaction } from "../dialog/types";
@@ -31,6 +34,8 @@ export type Stats = Readonly<Record<Attribute, number>> & {
   readonly armor: number;
 };
 
+export const THREAT_NOTICE_COOLDOWN_TURNS = 6;
+
 export const activities = ["sleep", "eat", "wander", "guard"] as const;
 export type Activity = (typeof activities)[number];
 export const partySituations = ["enemy", "flee", "hurt", "empty", "victory"] as const;
@@ -53,6 +58,8 @@ export interface TacticsMemory {
 }
 
 export interface BrainMemory {
+  readonly post?: Point;
+  readonly attackedBy?: { readonly id: EntityId; readonly until: number };
   readonly targetId?: EntityId;
   readonly lastSeenAt?: Point;
   readonly lostInSmokeAt?: number;
@@ -65,11 +72,20 @@ export interface BrainMemory {
 }
 
 export interface Entity {
+  readonly staff?: StaffRef;
+  readonly readable?: TraceDocument;
+  readonly container?: true;
+  readonly tetherZone?: string;
+  readonly npcGroup?: NpcGroupMembership;
+  powered?: Powered;
+  controls?: Powered;
+  schematic?: string;
   talker?: DialogId;
   merchant?: MerchantState;
   readonly id: EntityId;
   readonly tag?: string;
   readonly object?: ObjectId;
+  soot?: true;
   readonly terminal?: TerminalId;
   readonly schedule?: ScheduleId;
   readonly lightSource?: LightSource;
@@ -98,6 +114,9 @@ export interface Entity {
 export type Actor = Entity & { actor: ActorState };
 
 export interface CoreState {
+  findings?: Record<string, StoryFinding>;
+  readDocuments?: Record<string, true>;
+  recentThreats?: Record<EntityId, number>;
   quests?: Partial<Record<QuestId, QuestState>>;
   interaction?: Interaction;
   factions?: Partial<Record<FactionId, number>>;
@@ -117,6 +136,8 @@ export interface CoreState {
 }
 
 export interface LocationState extends GridSize {
+  facility?: FacilityMap;
+  power?: Record<string, boolean>;
   readonly id: LocationId;
   lighting?: Lighting;
   readonly zones?: Readonly<Record<string, ScriptZone>>;

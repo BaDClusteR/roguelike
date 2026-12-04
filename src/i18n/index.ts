@@ -17,7 +17,12 @@ type Param =
   | boolean
   | Noun
   | typeof PLAYER
-  | { readonly kind: "nounKey"; readonly key: string };
+  | { readonly kind: "nounKey"; readonly key: string }
+  | {
+      readonly kind: "nounList";
+      readonly keys: readonly string[];
+      readonly counts?: readonly number[];
+    };
 type Params = Readonly<Record<string, Param>>;
 
 export type Tone = "hostile" | "danger" | "item" | "psi" | "tech" | "warn";
@@ -83,6 +88,7 @@ export function createTranslator(
 ): Translator {
   const plurals = new Intl.PluralRules(locale);
   const numbers = new Intl.NumberFormat(locale);
+  const lists = new Intl.ListFormat(locale);
   const messageAt = (key: string) => (Object.hasOwn(catalog, key) ? catalog[key] : undefined);
   const nounAt = (key: string) => (Object.hasOwn(nouns, key) ? nouns[key] : undefined);
 
@@ -173,8 +179,22 @@ export function createTranslator(
       if (index > offset) {
         append(text.slice(offset, index));
       }
-      const value = interpolate(token, name, format, params);
-      append(value, tones?.[name]);
+      const param = Object.hasOwn(params, name) ? params[name] : undefined;
+      if (typeof param === "object" && param.kind === "nounList") {
+        const values = param.keys.map((key, index) => {
+          const fallback = messageAt(key);
+          const label =
+            nounAt(key)?.forms[isCase(format) ? format : "nom"] ??
+            (typeof fallback === "string" ? fallback : key);
+          const count = param.counts?.[index] ?? 1;
+          return count > 1 ? `${label} ×${numbers.format(count)}` : label;
+        });
+        for (const part of lists.formatToParts(values)) {
+          append(part.value, part.type === "element" ? tones?.[name] : tone);
+        }
+      } else {
+        append(interpolate(token, name, format, params), tones?.[name]);
+      }
       offset = index + token.length;
     }
     if (offset < text.length) {

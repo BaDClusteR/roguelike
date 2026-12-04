@@ -1,0 +1,780 @@
+{
+  "saveVersion": 28,
+  "name": "Powered ship",
+  "snapshot": {
+    "core": {
+      "meta": { "worldSeed": "atlas-fixture", "cheats": true },
+      "time": 0,
+      "rng": [1, 2, 3, 4],
+      "nextId": 34,
+      "playerId": 1,
+      "activeLocationId": "location.ship",
+      "log": [
+        { "key": "log.locationEntered", "params": { "location": "location.ship.name" }, "at": 0 }
+      ],
+      "world": {
+        "overworld": "location.overworld",
+        "history": [],
+        "sites": {
+          "site.depot": {
+            "id": "site.depot",
+            "kind": "ruins",
+            "position": { "x": 0, "y": 0 },
+            "location": "location.depot",
+            "population": 1,
+            "known": true
+          },
+          "site.sewer": {
+            "id": "site.sewer",
+            "kind": "cave",
+            "position": { "x": 1, "y": 1 },
+            "location": "location.sewer",
+            "population": 0,
+            "known": true
+          },
+          "site.ship": {
+            "id": "site.ship",
+            "kind": "ruins",
+            "position": { "x": 2, "y": 1 },
+            "location": "location.ship",
+            "population": 0,
+            "known": true
+          }
+        },
+        "locations": {
+          "location.overworld": {
+            "id": "location.overworld",
+            "nameKey": "location.overworld.name",
+            "kind": "overworld",
+            "lighting": "outdoor",
+            "generated": true,
+            "revision": 0,
+            "source": {
+              "kind": "map",
+              "map": {
+                "id": "location.overworld",
+                "width": 3,
+                "height": 2,
+                "background": 14,
+                "areas": [],
+                "features": []
+              }
+            },
+            "entry": { "x": 1, "y": 0 },
+            "exits": [
+              {
+                "kind": "site",
+                "position": { "x": 0, "y": 0 },
+                "destination": "location.depot",
+                "arrival": { "x": 0, "y": 0 }
+              },
+              {
+                "kind": "site",
+                "position": { "x": 1, "y": 1 },
+                "destination": "location.sewer",
+                "arrival": { "x": 1, "y": 1 }
+              },
+              {
+                "kind": "site",
+                "position": { "x": 2, "y": 1 },
+                "destination": "location.ship",
+                "arrival": { "x": 2, "y": 15 }
+              }
+            ]
+          },
+          "location.depot": {
+            "id": "location.depot",
+            "nameKey": "location.depot.name",
+            "kind": "settlement",
+            "lighting": "outdoor",
+            "generated": false,
+            "revision": 0,
+            "source": {
+              "kind": "map",
+              "map": {
+                "id": "location.depot",
+                "width": 3,
+                "height": 2,
+                "background": 0,
+                "areas": [],
+                "features": []
+              }
+            },
+            "entry": { "x": 0, "y": 0 },
+            "exits": [
+              {
+                "kind": "overworld",
+                "position": { "x": 0, "y": 0 },
+                "destination": "location.overworld",
+                "arrival": { "x": 0, "y": 0 }
+              }
+            ]
+          },
+          "location.sewer": {
+            "id": "location.sewer",
+            "nameKey": "location.sewer.name",
+            "kind": "dungeon",
+            "lighting": "dark",
+            "generated": false,
+            "revision": 0,
+            "entry": { "x": 1, "y": 1 },
+            "source": {
+              "kind": "maze",
+              "theme": "sewer",
+              "depth": 1,
+              "width": 49,
+              "height": 33,
+              "wall": 6,
+              "passageWidth": 1,
+              "deadEndRemoval": 32,
+              "rooms": 6,
+              "floor": 0,
+              "population": [],
+              "door": { "closedTile": 7, "openTile": 8 }
+            },
+            "exits": [
+              {
+                "kind": "overworld",
+                "position": { "x": 1, "y": 1 },
+                "destination": "location.overworld",
+                "arrival": { "x": 1, "y": 1 }
+              }
+            ]
+          },
+          "location.ship": {
+            "id": "location.ship",
+            "nameKey": "location.ship.name",
+            "kind": "dungeon",
+            "lighting": "dark",
+            "generated": true,
+            "revision": 0,
+            "entry": { "x": 2, "y": 15 },
+            "source": {
+              "kind": "facility",
+              "theme": "ship",
+              "layout": "ship",
+              "depth": 1,
+              "width": 63,
+              "height": 31,
+              "wall": 1,
+              "bedrock": 6,
+              "lamp": 13,
+              "code": {
+                "key": "facility.ship.code",
+                "terminals": [
+                  "terminal.facility.ship.access.records",
+                  "terminal.facility.ship.access.incident"
+                ]
+              },
+              "floor": 0,
+              "population": [],
+              "door": { "closedTile": 7, "openTile": 8 }
+            },
+            "exits": [
+              {
+                "kind": "overworld",
+                "position": { "x": 2, "y": 15 },
+                "destination": "location.overworld",
+                "arrival": { "x": 2, "y": 1 }
+              }
+            ]
+          }
+        },
+        "facilities": {
+          "ship": {
+            "id": "ship",
+            "legacy": [],
+            "mainOn": false,
+            "levels": {
+              "location.ship": { "seed": "d7828e4385fa5712c3394341611934d0", "off": ["cargo"] }
+            }
+          }
+        }
+      },
+      "flags": {
+        "basement.serverCode": "3217",
+        "facility.research.1.code": "0596",
+        "facility.research.2.code": "2475",
+        "facility.research.3.code": "1335",
+        "facility.research.4.code": "4365",
+        "facility.ship.code": "9720"
+      }
+    },
+    "locations": [
+      {
+        "id": "location.overworld",
+        "width": 3,
+        "height": 2,
+        "lighting": "outdoor",
+        "tiles": { "$array": "u16", "data": "DgAOAA4ADgAOAA4A" },
+        "explored": { "$array": "u8", "data": "AQEBAQEB" },
+        "exits": {
+          "0": {
+            "kind": "site",
+            "position": { "x": 0, "y": 0 },
+            "destination": "location.depot",
+            "arrival": { "x": 0, "y": 0 }
+          },
+          "4": {
+            "kind": "site",
+            "position": { "x": 1, "y": 1 },
+            "destination": "location.sewer",
+            "arrival": { "x": 1, "y": 1 }
+          },
+          "5": {
+            "kind": "site",
+            "position": { "x": 2, "y": 1 },
+            "destination": "location.ship",
+            "arrival": { "x": 2, "y": 15 }
+          }
+        },
+        "entities": {},
+        "rememberedTiles": { "$array": "u16", "data": "DgAOAA4ADgAOAA4A" },
+        "lastSimulatedAt": 0
+      },
+      {
+        "id": "location.ship",
+        "width": 63,
+        "height": 31,
+        "tiles": {
+          "$array": "u16",
+          "data": "BgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAEABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgABAAAAAQAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgABAAAAAQAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgABAAAAAQAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgABAAAAAQAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgABAAAAAQAGAAYABgAGAAYABgABAAEAAQABAAEABgAGAAEAAQABAAEAAQAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgABAAAAAQAGAAYABgAGAAYAAQAAAAAAAAAAAAAAAQABAAAAAAAAAAAAAAABAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgABAAAAAQAGAAYABgAGAAYAAQAAAAAAAAAAAAAAAQABAAAAAAAAAAAAAAABAAYABgAGAAYABgAGAAEAAQABAAEAAQABAAYABgABAAEAAQABAAEAAQABAAYABgAGAAEAAQABAAEAAQABAAEABgAGAAYABgAGAAYABgAGAAYABgABAAAAAQAGAAYABgAGAAYAAQAAAAAAAAANAAAAAQABAAAADQAAAAAAAAABAAYABgAGAAYABgABAAAAAAAAAAAAAAAAAAEAAQAAAAAAAAAAAAAAAAAAAAEABgABAAAAAAAAAAAAAAAAAAAAAQAGAAYABgAGAAYABgAGAAYABgABAAAAAQAGAAYABgAGAAYAAQAAAAAAFgAAAAAAAQABAAAAAAAAAAAAAAABAAYABgAGAAYABgABAAAAAAAAAAAAAQAAAAEAAQAVAAAAAAAAAAAAAAAAAAEABgABAAAAAAAAAAAADQAAAAAAAQAGAAYABgAGAAYABgAGAAYABgABAAAAAQAGAAYABgAGAAYAAQAAAAAAAAAAAAAAAQABAAAAAAAAAAAAAAABAAYABgAGAAYABgABAAAAAAABAAAAAAAAAAEAAQAAAAAAAAAAAAAAAAAAAAEABgABAAAAAAAAAAAAAAAAAAAAAQAGAAYABgAGAAYABgAGAAYABgABAAAAAQAGAAYABgAGAAYAAQAAAAAAAAAAAAAAAQABAAAAAAAAAAAAAAABAAYABgAGAAYABgABAAAADQAAAAAAAAAAAAEAAQAVAAAADQAAAAAAAAAVAAEABgABAAAAAAAAAAAAAAAAAAAAAQAGAAYABgAGAAYABgAGAAYABgABAAAAAQAGAAYABgAGAAYAAQAAAAAAAAAAAAAAAQABAAAAAAAAAAAAAAABAAYABgAGAAYABgABAAAAAAAAAAAAAAAAAAEAAQAAAAAAAAAAAAAAAAAAAAEABgABAAAAAAAAAAAAAAAAAAAAAQAGAAYABgAGAAYABgAGAAYABgABAAAAAQABAAEAAQABAAEAAQABAAEABwABAAEAAQABAAEAAQAHAAEAAQABAAEAAQABAAEAAQABAAEABwABAAEAAQABAAEAAQABAAEAAQABAAEABwABAAEAAQABAAEAAQABAAEAAQAHAAEAAQABAAEAAQABAAEAAQAGAAYABgABAAAAAAAHAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHAAAAAAAAAAAAAAAAAAAAAAAAAAcAAAAAAAAAAAAAAAAAAAAAAAAABwAAAAAAAAAAAAAAAAAAAAAAAAAHAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAcAAAABAAYABgABAAAAAQABAAEAAQABAAEAAQABAAEABwABAAEAAQABAAEAAQAHAAEAAQABAAEAAQABAAEAAQABAAEABwABAAEAAQABAAEAAQABAAEAAQABAAEABwABAAEAAQABAAEAAQABAAEAAQAHAAEAAQABAAEAAQABAAEAAQAGAAYABgABAAAABAAAAAYABgAGAAYAAQAAAAAAAAAAAAAAAQABAAAAAAAAABUAAAABAAYABgAGAAYABgABAAAAAAAAABUAAAAAAAEAAQAAAAAAAAAAAAAAAAAAAAEABgABAAAAAAAAABUAAAAAAAAAAQAGAAYABgAGAAYABgAGAAYABgABAAAAAQAGAAYABgAGAAYAAQAAAAAAAAAAAAAAAQABAAAAAAAAAAAAAAABAAYABgAGAAYABgABABUADQAAAAAAAAAAAAEAAQAAAAAADQAAAAAAAAAAAAEABgABAAAAAAAAAAAAAAAAAAAAAQAGAAYABgAGAAYABgAGAAYABgABAAAAAQAGAAYABgAGAAYAAQAAAAAAAAAAAAAAAQABAAAAAAAAAAAAAAABAAYABgAGAAYABgABAAAAAAABAAAAAAAAAAEAAQAAAAAAAAAAAAAAAAAAAAEABgABAAAAAAAAAAAAAAAAAAAAAQAGAAYABgAGAAYABgAGAAYABgABAAAAAQAGAAYABgAGAAYAAQAAAAAAFgAAAAAAAQABAAAAAAAWAAAAAAABAAYABgAGAAYABgABAAAAAAAAAAAAAQAAAAEAAQAAAAAAAAAAAAAAAAAAAAEABgABAAAAAAAAAAAADQAAABUAAQAGAAYABgAGAAYABgAGAAYABgABAAAAAQAGAAYABgAGAAYAAQAAAAAAAAANAAAAAQABAAAADQAAAAAAAAABAAYABgAGAAYABgABAAAAFQAAAAAAAAAAAAEAAQAAAAAAAAAAAAAAAAAAAAEABgABAAAAAAAAAAAAAAAAABUAAQAGAAYABgAGAAYABgAGAAYABgABAAAAAQAGAAYABgAGAAYAAQAAAAAAAAAAAAAAAQABAAAAAAAAAAAAAAABAAYABgAGAAYABgAGAAEAAQABAAEAAQABAAYABgABAAEAAQABAAEAAQABAAYABgAGAAEAAQABAAEAAQABAAEABgAGAAYABgAGAAYABgAGAAYABgABAAAAAQAGAAYABgAGAAYAAQAAAAAAAAAAAAAAAQABAAAAAAAAABUAFQABAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgABAAAAAQAGAAYABgAGAAYABgABAAEAAQABAAEABgAGAAEAAQABAAEAAQAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgABAAAAAQAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgABAAAAAQAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgABAAAAAQAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgABAAAAAQAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAEABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYABgAGAAYA"
+        },
+        "doors": {
+          "894": {
+            "closedTile": 7,
+            "openTile": 8,
+            "open": false,
+            "powered": { "circuit": "deck" }
+          },
+          "901": { "closedTile": 7, "openTile": 8, "open": false },
+          "912": { "closedTile": 7, "openTile": 8, "open": false },
+          "924": { "closedTile": 7, "openTile": 8, "open": false },
+          "934": { "closedTile": 7, "openTile": 8, "open": false },
+          "949": { "closedTile": 7, "openTile": 8, "open": false },
+          "961": { "closedTile": 7, "openTile": 8, "open": false },
+          "971": { "closedTile": 7, "openTile": 8, "open": false },
+          "981": { "closedTile": 7, "openTile": 8, "open": false },
+          "991": { "closedTile": 7, "openTile": 8, "open": false },
+          "1004": { "closedTile": 7, "openTile": 8, "open": false },
+          "1020": { "closedTile": 7, "openTile": 8, "open": false },
+          "1027": {
+            "closedTile": 7,
+            "openTile": 8,
+            "open": false,
+            "locked": true,
+            "codeLock": { "codeKey": "facility.ship.code", "length": 4 }
+          },
+          "1038": {
+            "closedTile": 7,
+            "openTile": 8,
+            "open": false,
+            "powered": { "circuit": "cargo" }
+          },
+          "1050": { "closedTile": 7, "openTile": 8, "open": false },
+          "1060": {
+            "closedTile": 7,
+            "openTile": 8,
+            "open": false,
+            "locked": true,
+            "tag": "facility.maintenance"
+          }
+        },
+        "entities": {
+          "1": {
+            "id": 1,
+            "actor": { "nextActAt": 0 },
+            "health": { "hp": 32 },
+            "position": { "x": 2, "y": 15 },
+            "templateId": "creature.courier",
+            "needs": { "satiety": 51840000, "rest": 23400000 }
+          },
+          "2": {
+            "terminal": "terminal.facility.ship.access.records",
+            "id": 2,
+            "position": { "x": 42, "y": 10 },
+            "powered": { "circuit": "technical" }
+          },
+          "3": { "object": "object.facilityLever", "id": 3, "position": { "x": 48, "y": 12 } },
+          "4": {
+            "object": "object.explosiveBarrel",
+            "id": 4,
+            "position": { "x": 20, "y": 22 },
+            "health": { "hp": 6 }
+          },
+          "5": {
+            "terminal": "terminal.facility.ship.records",
+            "id": 5,
+            "position": { "x": 33, "y": 18 },
+            "powered": { "circuit": "cargo" }
+          },
+          "6": {
+            "object": "object.explosiveBarrel",
+            "id": 6,
+            "position": { "x": 38, "y": 10 },
+            "health": { "hp": 6 }
+          },
+          "7": {
+            "object": "object.explosiveBarrel",
+            "id": 7,
+            "position": { "x": 38, "y": 20 },
+            "health": { "hp": 6 }
+          },
+          "8": {
+            "object": "object.explosiveBarrel",
+            "id": 8,
+            "position": { "x": 52, "y": 12 },
+            "health": { "hp": 6 }
+          },
+          "9": {
+            "item": { "id": 9, "templateId": "item.medkit", "count": 1 },
+            "id": 9,
+            "position": { "x": 4, "y": 17 }
+          },
+          "10": { "object": "object.facilityConsole", "id": 10, "position": { "x": 14, "y": 9 } },
+          "11": { "object": "object.facilityConsole", "id": 11, "position": { "x": 19, "y": 7 } },
+          "12": { "object": "object.facilityConsole", "id": 12, "position": { "x": 29, "y": 10 } },
+          "13": { "object": "object.facilityTank", "id": 13, "position": { "x": 47, "y": 13 } },
+          "14": { "object": "object.facilityTank", "id": 14, "position": { "x": 47, "y": 9 } },
+          "15": { "object": "object.facilityConsole", "id": 15, "position": { "x": 51, "y": 13 } },
+          "16": { "object": "object.facilityConsole", "id": 16, "position": { "x": 13, "y": 23 } },
+          "17": { "object": "object.facilityTank", "id": 17, "position": { "x": 34, "y": 17 } },
+          "18": { "object": "object.facilityTank", "id": 18, "position": { "x": 33, "y": 21 } },
+          "19": { "object": "object.facilityConsole", "id": 19, "position": { "x": 38, "y": 17 } },
+          "20": {
+            "object": "object.facilitySwitch",
+            "controls": { "circuit": "deck" },
+            "id": 20,
+            "position": { "x": 19, "y": 13 }
+          },
+          "21": {
+            "object": "object.facilitySwitch",
+            "controls": { "circuit": "cargo" },
+            "id": 21,
+            "position": { "x": 30, "y": 13 }
+          },
+          "22": {
+            "object": "object.facilitySwitch",
+            "controls": { "circuit": "technical" },
+            "id": 22,
+            "position": { "x": 42, "y": 17 }
+          },
+          "23": {
+            "object": "object.facilitySchematic",
+            "schematic": "deck",
+            "id": 23,
+            "position": { "x": 2, "y": 14 }
+          },
+          "24": {
+            "object": "object.facilitySchematic",
+            "schematic": "cargo",
+            "id": 24,
+            "position": { "x": 20, "y": 15 }
+          },
+          "25": {
+            "object": "object.facilitySchematic",
+            "schematic": "technical",
+            "id": 25,
+            "position": { "x": 42, "y": 15 }
+          },
+          "26": {
+            "templateId": "creature.facilityCyborg",
+            "actor": { "nextActAt": 0 },
+            "activity": "guard",
+            "id": 26,
+            "position": { "x": 52, "y": 13 },
+            "health": { "hp": 24 },
+            "faction": "faction.machines",
+            "brain": { "profileId": "brain.cyborg", "memory": {} },
+            "inventory": { "items": [] }
+          },
+          "27": {
+            "templateId": "creature.facilityCyborg",
+            "actor": { "nextActAt": 0 },
+            "activity": "guard",
+            "id": 27,
+            "position": { "x": 12, "y": 13 },
+            "health": { "hp": 24 },
+            "faction": "faction.machines",
+            "brain": { "profileId": "brain.cyborg", "memory": {} },
+            "inventory": { "items": [] }
+          },
+          "28": {
+            "item": { "id": 28, "templateId": "item.bandage", "count": 1 },
+            "id": 28,
+            "position": { "x": 14, "y": 22 }
+          },
+          "29": {
+            "item": { "id": 29, "templateId": "item.ammo", "count": 2 },
+            "id": 29,
+            "position": { "x": 32, "y": 9 }
+          },
+          "30": {
+            "item": { "id": 30, "templateId": "item.ammo", "count": 2 },
+            "id": 30,
+            "position": { "x": 32, "y": 21 }
+          },
+          "31": {
+            "item": { "id": 31, "templateId": "item.bandage", "count": 1 },
+            "id": 31,
+            "position": { "x": 13, "y": 7 }
+          },
+          "32": {
+            "item": { "id": 32, "templateId": "item.bandage", "count": 1 },
+            "id": 32,
+            "position": { "x": 39, "y": 17 }
+          },
+          "33": {
+            "item": { "id": 33, "templateId": "item.bandage", "count": 1 },
+            "id": 33,
+            "position": { "x": 42, "y": 12 }
+          }
+        },
+        "explored": {
+          "$array": "u8",
+          "data": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        },
+        "facility": {
+          "id": "ship",
+          "rooms": [
+            {
+              "id": 0,
+              "zone": "deck",
+              "role": "empty",
+              "cells": [128, 191, 254, 317, 380, 443, 506, 569, 632, 695, 758, 821, 884],
+              "doors": [],
+              "score": 0
+            },
+            {
+              "id": 1,
+              "zone": "deck",
+              "role": "bridge",
+              "cells": [
+                451, 452, 514, 453, 515, 577, 454, 516, 578, 640, 455, 517, 579, 641, 703, 518, 580,
+                642, 704, 766, 581, 643, 705, 767, 829, 644, 706, 768, 830, 707, 769, 831, 770, 832,
+                833, 894
+              ],
+              "doors": [894],
+              "score": 0
+            },
+            {
+              "id": 2,
+              "zone": "deck",
+              "role": "switchboard",
+              "cells": [
+                458, 459, 521, 460, 522, 584, 461, 523, 585, 647, 462, 524, 586, 648, 710, 525, 587,
+                649, 711, 773, 588, 650, 712, 774, 836, 651, 713, 775, 837, 714, 776, 838, 777, 839,
+                840, 901
+              ],
+              "doors": [901],
+              "score": 0
+            },
+            {
+              "id": 3,
+              "zone": "cargo",
+              "role": "switchboard",
+              "cells": [
+                596, 597, 659, 598, 660, 722, 599, 661, 723, 785, 600, 662, 786, 848, 601, 725, 787,
+                849, 664, 726, 788, 850, 727, 789, 851, 790, 852, 853, 912
+              ],
+              "doors": [912],
+              "score": 0
+            },
+            {
+              "id": 4,
+              "zone": "technical",
+              "role": "storage",
+              "cells": [
+                604, 605, 667, 606, 668, 730, 607, 669, 731, 793, 608, 670, 732, 794, 856, 609, 671,
+                733, 795, 857, 610, 672, 734, 796, 858, 673, 735, 797, 859, 736, 798, 860, 799, 861,
+                862, 924
+              ],
+              "doors": [924],
+              "score": 8
+            },
+            {
+              "id": 5,
+              "zone": "technical",
+              "role": "generator",
+              "cells": [
+                614, 615, 677, 616, 678, 740, 617, 679, 741, 803, 618, 680, 742, 804, 866, 619, 681,
+                743, 805, 867, 620, 682, 744, 806, 868, 683, 745, 807, 869, 746, 808, 870, 809, 871,
+                872, 934
+              ],
+              "doors": [934],
+              "score": 32,
+              "remark": "facility.remark.generator"
+            },
+            {
+              "id": 6,
+              "zone": "deck",
+              "role": "empty",
+              "cells": [947],
+              "doors": [],
+              "score": 0,
+              "visited": true
+            },
+            {
+              "id": 7,
+              "zone": "deck",
+              "role": "empty",
+              "cells": [948],
+              "doors": [949],
+              "score": 0
+            },
+            {
+              "id": 8,
+              "zone": "deck",
+              "role": "empty",
+              "cells": [950, 951, 952, 953, 954, 955, 956, 949],
+              "doors": [949],
+              "score": 0
+            },
+            {
+              "id": 9,
+              "zone": "deck",
+              "role": "empty",
+              "cells": [957, 1020],
+              "doors": [894, 1020],
+              "score": 0
+            },
+            {
+              "id": 10,
+              "zone": "deck",
+              "role": "empty",
+              "cells": [958, 959, 960],
+              "doors": [961],
+              "score": 0
+            },
+            {
+              "id": 11,
+              "zone": "deck",
+              "role": "empty",
+              "cells": [962, 963, 961],
+              "doors": [961],
+              "score": 0
+            },
+            {
+              "id": 12,
+              "zone": "deck",
+              "role": "empty",
+              "cells": [964, 1027],
+              "doors": [901, 1027],
+              "score": 0
+            },
+            {
+              "id": 13,
+              "zone": "cargo",
+              "role": "empty",
+              "cells": [965, 966, 967, 968, 969, 970],
+              "doors": [971],
+              "score": 0
+            },
+            {
+              "id": 14,
+              "zone": "cargo",
+              "role": "empty",
+              "cells": [972, 973, 974, 971],
+              "doors": [971],
+              "score": 0
+            },
+            {
+              "id": 15,
+              "zone": "cargo",
+              "role": "empty",
+              "cells": [975, 1038],
+              "doors": [912, 1038],
+              "score": 0
+            },
+            {
+              "id": 16,
+              "zone": "cargo",
+              "role": "empty",
+              "cells": [976, 977, 978, 979, 980],
+              "doors": [981],
+              "score": 0
+            },
+            {
+              "id": 17,
+              "zone": "cargo",
+              "role": "empty",
+              "cells": [982, 983, 984, 985, 986, 981],
+              "doors": [981],
+              "score": 0
+            },
+            {
+              "id": 18,
+              "zone": "technical",
+              "role": "empty",
+              "cells": [987, 1050],
+              "doors": [924, 1050],
+              "score": 0
+            },
+            {
+              "id": 19,
+              "zone": "technical",
+              "role": "empty",
+              "cells": [988, 989, 990],
+              "doors": [991],
+              "score": 0
+            },
+            {
+              "id": 20,
+              "zone": "technical",
+              "role": "empty",
+              "cells": [992, 993, 994, 995, 996, 991],
+              "doors": [991],
+              "score": 0
+            },
+            {
+              "id": 21,
+              "zone": "technical",
+              "role": "empty",
+              "cells": [997, 1060],
+              "doors": [934, 1060],
+              "score": 0
+            },
+            {
+              "id": 22,
+              "zone": "technical",
+              "role": "empty",
+              "cells": [998, 999, 1000, 1001, 1002, 1003],
+              "doors": [1004],
+              "score": 0
+            },
+            {
+              "id": 23,
+              "zone": "technical",
+              "role": "empty",
+              "cells": [1005, 1004],
+              "doors": [1004],
+              "score": 0
+            },
+            { "id": 24, "zone": "deck", "role": "empty", "cells": [1010], "doors": [], "score": 0 },
+            { "id": 25, "zone": "deck", "role": "empty", "cells": [1073], "doors": [], "score": 0 },
+            {
+              "id": 26,
+              "zone": "deck",
+              "role": "empty",
+              "cells": [1074, 1075],
+              "doors": [],
+              "score": 0
+            },
+            {
+              "id": 27,
+              "zone": "deck",
+              "role": "bridge",
+              "cells": [
+                1081, 1082, 1144, 1083, 1145, 1207, 1084, 1146, 1208, 1270, 1085, 1147, 1209, 1271,
+                1333, 1148, 1210, 1272, 1334, 1396, 1211, 1273, 1335, 1397, 1459, 1274, 1336, 1398,
+                1460, 1337, 1399, 1461, 1400, 1462, 1463
+              ],
+              "doors": [1020],
+              "score": 0
+            },
+            {
+              "id": 28,
+              "zone": "deck",
+              "role": "mess",
+              "cells": [
+                1088, 1089, 1151, 1090, 1152, 1214, 1091, 1153, 1215, 1277, 1092, 1154, 1216, 1278,
+                1340, 1155, 1217, 1279, 1341, 1403, 1218, 1280, 1342, 1404, 1466, 1281, 1343, 1405,
+                1467, 1344, 1406, 1468, 1407, 1469, 1470
+              ],
+              "doors": [1027],
+              "score": 0
+            },
+            {
+              "id": 29,
+              "zone": "cargo",
+              "role": "hold",
+              "cells": [
+                1100, 1101, 1163, 1102, 1164, 1226, 1103, 1165, 1227, 1289, 1104, 1166, 1290, 1352,
+                1105, 1167, 1229, 1291, 1353, 1168, 1230, 1292, 1354, 1231, 1355, 1294, 1356, 1357
+              ],
+              "doors": [1038],
+              "score": 0
+            },
+            {
+              "id": 30,
+              "zone": "technical",
+              "role": "switchboard",
+              "cells": [
+                1108, 1109, 1171, 1110, 1172, 1234, 1111, 1173, 1235, 1297, 1112, 1174, 1236, 1298,
+                1360, 1113, 1175, 1237, 1299, 1361, 1114, 1176, 1238, 1300, 1362, 1177, 1239, 1301,
+                1363, 1240, 1302, 1364, 1303, 1365, 1366
+              ],
+              "doors": [1050],
+              "score": 0
+            },
+            {
+              "id": 31,
+              "zone": "technical",
+              "role": "storage",
+              "cells": [
+                1118, 1119, 1181, 1120, 1182, 1244, 1121, 1183, 1245, 1307, 1122, 1184, 1246, 1308,
+                1370, 1123, 1185, 1247, 1309, 1371, 1124, 1186, 1248, 1310, 1372, 1187, 1249, 1311,
+                1373, 1250, 1312, 1374, 1313, 1375, 1376
+              ],
+              "doors": [1060],
+              "score": 8
+            },
+            {
+              "id": 32,
+              "zone": "deck",
+              "role": "empty",
+              "cells": [1136, 1199, 1262, 1325, 1388, 1451, 1514, 1577, 1640, 1703, 1766],
+              "doors": [],
+              "score": 0
+            }
+          ],
+          "byCell": {
+            "$array": "u16",
+            "data": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAACAAIAAgACAAIAAAAAAAMAAwADAAMAAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAACAAIAAgACAAIAAAAAAAMAAwADAAMAAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAACAAIAAgACAAIAAAAAAAMAAwADAAMAAwAAAAAAAAAAAAAAAAAAAAQABAAEAAQABAAEAAAAAAAFAAUABQAFAAUABQAFAAAAAAAAAAYABgAGAAYABgAGAAYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAACAAIAAgACAAIAAAAAAAMAAwADAAMAAwAAAAAAAAAAAAAAAAAAAAQABAAEAAQAAAAEAAAAAAAFAAUABQAFAAUABQAFAAAAAAAAAAYABgAGAAYABgAGAAYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAACAAIAAgACAAIAAAAAAAMAAwADAAMAAwAAAAAAAAAAAAAAAAAAAAQABAAAAAQABAAEAAAAAAAFAAUABQAFAAUABQAFAAAAAAAAAAYABgAGAAYABgAGAAYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAACAAIAAgACAAIAAAAAAAMAAwADAAMAAwAAAAAAAAAAAAAAAAAAAAQABAAEAAQABAAEAAAAAAAFAAUABQAFAAUABQAFAAAAAAAAAAYABgAGAAYABgAGAAYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAACAAIAAgACAAIAAAAAAAMAAwADAAMAAwAAAAAAAAAAAAAAAAAAAAQABAAEAAQABAAEAAAAAAAFAAUABQAFAAUABQAFAAAAAAAAAAYABgAGAAYABgAGAAYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQAAAAAAAAAAAAAAAAAAAAAAAAAGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAcACAAJAAkACQAJAAkACQAJAAkACgALAAsACwAMAAwADAANAA4ADgAOAA4ADgAOAA8ADwAPAA8AEAARABEAEQARABEAEgASABIAEgASABIAEwAUABQAFAAVABUAFQAVABUAFQAWABcAFwAXABcAFwAXABgAGAAAAAAAAAAAABkAAAAAAAAAAAAAAAAAAAAAAAAACgAAAAAAAAAAAAAAAAANAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEwAAAAAAAAAAAAAAAAAAAAAAAAAWAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABoAGwAbAAAAAAAAAAAAAAAcABwAHAAcABwAAAAAAB0AHQAdAB0AHQAAAAAAAAAAAAAAAAAAAB4AHgAeAB4AHgAeAAAAAAAfAB8AHwAfAB8AHwAfAAAAAAAAACAAIAAgACAAIAAgACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACEAAAAAAAAAAAAAAAAAAAAcABwAHAAcABwAAAAAAB0AHQAdAB0AHQAAAAAAAAAAAAAAAAAAAB4AHgAeAB4AHgAeAAAAAAAfAB8AHwAfAB8AHwAfAAAAAAAAACAAIAAgACAAIAAgACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACEAAAAAAAAAAAAAAAAAAAAcABwAHAAcABwAAAAAAB0AHQAdAB0AHQAAAAAAAAAAAAAAAAAAAB4AHgAAAB4AHgAeAAAAAAAfAB8AHwAfAB8AHwAfAAAAAAAAACAAIAAgACAAIAAgACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACEAAAAAAAAAAAAAAAAAAAAcABwAHAAcABwAAAAAAB0AHQAdAB0AHQAAAAAAAAAAAAAAAAAAAB4AHgAeAB4AAAAeAAAAAAAfAB8AHwAfAB8AHwAfAAAAAAAAACAAIAAgACAAIAAgACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACEAAAAAAAAAAAAAAAAAAAAcABwAHAAcABwAAAAAAB0AHQAdAB0AHQAAAAAAAAAAAAAAAAAAAB4AHgAeAB4AHgAeAAAAAAAfAB8AHwAfAB8AHwAfAAAAAAAAACAAIAAgACAAIAAgACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACEAAAAAAAAAAAAAAAAAAAAcABwAHAAcABwAAAAAAB0AHQAdAB0AHQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACEAAAAAAAAAAAAAAAAAAAAcABwAHAAcABwAAAAAAB0AHQAdAB0AHQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          },
+          "signs": {
+            "894": 1,
+            "901": 2,
+            "912": 3,
+            "924": 4,
+            "934": 5,
+            "1020": 27,
+            "1027": 28,
+            "1038": 29,
+            "1050": 30,
+            "1060": 31
+          },
+          "lamps": {
+            "580": { "circuit": "deck" },
+            "585": { "circuit": "deck" },
+            "681": { "circuit": "technical" },
+            "786": { "circuit": "cargo" },
+            "795": { "circuit": "technical" },
+            "1164": { "circuit": "cargo" },
+            "1173": { "circuit": "technical" },
+            "1311": { "circuit": "technical" },
+            "1336": { "circuit": "deck" },
+            "1341": { "circuit": "deck" }
+          },
+          "revealed": {},
+          "spoken": {}
+        },
+        "power": { "deck": true, "cargo": false, "technical": true },
+        "exits": {
+          "947": {
+            "kind": "overworld",
+            "position": { "x": 2, "y": 15 },
+            "destination": "location.overworld",
+            "arrival": { "x": 2, "y": 1 }
+          }
+        },
+        "lighting": "dark",
+        "lastSimulatedAt": 0,
+        "rememberedTiles": {
+          "$array": "u16",
+          "data": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      }
+    ]
+  }
+}

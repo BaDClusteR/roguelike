@@ -4,7 +4,6 @@ exports[`opens an access-denied screen and rejects actions and mail without the 
 "┌─ ЛАБОРАТОРИЯ № 3 · УЗЕЛ БЕЗОПАСНОСТИ ───────────────────────── сеть · 03:28 ─┐
 │                                                                              │
 │                                                                              │
-│  ДОСТУП ЗАПРЕЩЁН.                                                            │
 │                                                                              │
 │                                                                              │
 │                                                                              │
@@ -12,9 +11,10 @@ exports[`opens an access-denied screen and rejects actions and mail without the 
 │                                                                              │
 │                                                                              │
 │                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
+│               ╔══════════════════════════════════════════════╗               │
+│               ║ Доступ запрещён. Нужен пропуск или Интеллект ║               │
+│               ║                      5.                      ║               │
+│               ╚══════════════════════════════════════════════╝               │
 │                                                                              │
 │                                                                              │
 │                                                                              │
@@ -23,8 +23,8 @@ exports[`opens an access-denied screen and rejects actions and mail without the 
 │                                                                              │
 │                                                                              │
 │──────────────────────────────────────────────────────────────────────────────│
-│ › Доступ запрещён. Нужен пропуск или Интеллект 5.                            │
-│ Esc — выйти                                                                  │
+│                                                                              │
+│ Esc Выход                                                                    │
 └──────────────────────────────────────────────────────────────────────────────┘"
 `;
 
@@ -38,12 +38,12 @@ techDim/techBg 78*tech/techBg techDim/techBg
 techDim/techBg 78*tech/techBg techDim/techBg
 techDim/techBg 78*tech/techBg techDim/techBg
 techDim/techBg 78*tech/techBg techDim/techBg
-techDim/techBg 78*tech/techBg techDim/techBg
-techDim/techBg 78*tech/techBg techDim/techBg
-techDim/techBg 78*tech/techBg techDim/techBg
-techDim/techBg 78*tech/techBg techDim/techBg
-techDim/techBg 78*tech/techBg techDim/techBg
-techDim/techBg 78*tech/techBg techDim/techBg
+techDim/techBg 13*tech/techBg 52*text/terminalDialog 13*tech/techBg techDim/techBg
+techDim/techBg 13*tech/techBg 2*text/terminalDialog 48*terminalError/terminalDialog 2*text/terminalDialog 13*tech/techBg techDim/techBg
+techDim/techBg 13*tech/techBg 2*text/terminalDialog terminalError/terminalDialog text/terminalDialog 44*hero/terminalDialog text/terminalDialog terminalError/terminalDialog 2*text/terminalDialog 13*tech/techBg techDim/techBg
+techDim/techBg 13*tech/techBg 2*text/terminalDialog terminalError/terminalDialog 22*text/terminalDialog 2*hero/terminalDialog 22*text/terminalDialog terminalError/terminalDialog 2*text/terminalDialog 13*tech/techBg techDim/techBg
+techDim/techBg 13*tech/techBg 2*text/terminalDialog 48*terminalError/terminalDialog 2*text/terminalDialog 13*tech/techBg techDim/techBg
+techDim/techBg 13*tech/techBg 52*text/terminalDialog 13*tech/techBg techDim/techBg
 techDim/techBg 78*tech/techBg techDim/techBg
 techDim/techBg 78*tech/techBg techDim/techBg
 techDim/techBg 78*tech/techBg techDim/techBg
@@ -52,47 +52,47 @@ techDim/techBg 78*tech/techBg techDim/techBg
 techDim/techBg 78*tech/techBg techDim/techBg
 80*techDim/techBg
 techDim/techBg 78*tech/techBg techDim/techBg
-techDim/techBg tech/techBg 11*techDim/techBg 66*tech/techBg techDim/techBg
+techDim/techBg tech/techBg 3*techBg/tech 7*tech/selection 67*tech/techBg techDim/techBg
 80*techDim/techBg"
 `;
 
 exports[`shows readable mail, scrolling, action focus and confirmation with the device palette > action focus colors 1`] = `
 "2*techDim/techBg 37*tech/techBg 41*techDim/techBg
-techDim/techBg tech/techBg 12*techDim/techBg 20*tech/techBg techDim/techBg tech/techBg 18*techDim/techBg 25*tech/techBg techDim/techBg
+techDim/techBg tech/techBg 12*techDim/techBg 20*tech/techBg techDim/techBg tech/techBg 20*techDim/techBg 23*tech/techBg techDim/techBg
 techDim/techBg 33*tech/techBg techDim/techBg tech/techBg 4*techDim/techBg 8*hero/techBg 31*tech/techBg techDim/techBg
-techDim/techBg 33*tech/techBg techDim/techBg tech/techBg 6*techDim/techBg 14*hero/techBg 23*tech/techBg techDim/techBg
-techDim/techBg tech/techBg 16*psi/techBg 16*tech/techBg techDim/techBg tech/techBg 42*techDim/techBg tech/techBg techDim/techBg
-techDim/techBg 33*tech/techBg techDim/techBg tech/techBg 28*techDim/techBg 13*tech/techBg techDim/techBg tech/techBg techDim/techBg
-techDim/techBg 33*tech/techBg techDim/techBg 42*tech/techBg techDim/techBg tech/techBg techDim/techBg
-techDim/techBg 33*tech/techBg techDim/techBg tech/techBg 39*techDim/techBg 2*tech/techBg techDim/techBg tech/techBg techDim/techBg
-techDim/techBg 33*tech/techBg techDim/techBg tech/techBg 37*techDim/techBg 4*tech/techBg techDim/techBg tech/techBg techDim/techBg
-techDim/techBg 33*tech/techBg techDim/techBg tech/techBg 37*techDim/techBg 4*tech/techBg techDim/techBg tech/techBg techDim/techBg
+techDim/techBg tech/techBg 15*techDim/techBg 17*tech/techBg techDim/techBg tech/techBg 6*techDim/techBg 14*hero/techBg 23*tech/techBg techDim/techBg
 techDim/techBg 33*tech/techBg techDim/techBg tech/techBg 42*techDim/techBg tech/techBg techDim/techBg
-techDim/techBg 33*tech/techBg techDim/techBg tech/techBg 40*techDim/techBg tech/techBg techDim/techBg tech/techBg techDim/techBg
-35*techDim/techBg tech/techBg 21*techDim/techBg 20*tech/techBg techDim/techBg tech/techBg techDim/techBg
+techDim/techBg 33*tech/techBg techDim/techBg 44*tech/techBg techDim/techBg
+techDim/techBg tech/techBg 19*psiDim/techBg 13*tech/techBg techDim/techBg 42*tech/techBg techDim/techBg tech/techBg techDim/techBg
+techDim/techBg tech/techBg 16*psi/techBg 16*tech/techBg techDim/techBg 42*tech/techBg techDim/techBg tech/techBg techDim/techBg
 techDim/techBg 33*tech/techBg techDim/techBg 42*tech/techBg techDim/techBg tech/techBg techDim/techBg
-techDim/techBg 33*tech/techBg techDim/techBg tech/techBg 31*techDim/techBg 10*tech/techBg techDim/techBg tech/techBg techDim/techBg
-techDim/techBg tech/techBg 31*techBg/tech tech/techBg techDim/techBg tech/techBg 37*techDim/techBg 4*tech/techBg techDim/techBg tech/techBg techDim/techBg
-techDim/techBg tech/techBg 19*techDim/techBg tech/techBg 11*techDim/techBg tech/techBg techDim/techBg tech/techBg 39*techDim/techBg 2*tech/techBg techDim/techBg tech/techBg techDim/techBg
-techDim/techBg 33*tech/techBg techDim/techBg tech/techBg 40*techDim/techBg tech/techBg techDim/techBg tech/techBg techDim/techBg
-techDim/techBg 33*tech/techBg techDim/techBg tech/techBg 42*techDim/techBg tech/techBg techDim/techBg
 techDim/techBg 33*tech/techBg techDim/techBg 42*tech/techBg techDim/techBg tech/techBg techDim/techBg
+techDim/techBg 33*tech/techBg techDim/techBg 42*tech/techBg techDim/techBg tech/techBg techDim/techBg
+techDim/techBg 33*tech/techBg techDim/techBg 44*tech/techBg techDim/techBg
+35*techDim/techBg 44*tech/techBg techDim/techBg
+techDim/techBg 33*tech/techBg techDim/techBg 44*tech/techBg techDim/techBg
+techDim/techBg 33*tech/techBg techDim/techBg 44*tech/techBg techDim/techBg
+techDim/techBg tech/techBg 31*techBg/tech tech/techBg techDim/techBg 44*tech/techBg techDim/techBg
+techDim/techBg tech/techBg 18*techDim/techBg 2*tech/techBg 11*techDim/techBg tech/techBg techDim/techBg 42*tech/techBg techDim/techBg tech/techBg techDim/techBg
+techDim/techBg 33*tech/techBg techDim/techBg 42*tech/techBg techDim/techBg tech/techBg techDim/techBg
+techDim/techBg 33*tech/techBg techDim/techBg 42*tech/techBg techDim/techBg tech/techBg techDim/techBg
+techDim/techBg 33*tech/techBg techDim/techBg 44*tech/techBg techDim/techBg
 techDim/techBg 33*tech/techBg techDim/techBg 44*tech/techBg techDim/techBg
 80*techDim/techBg
 techDim/techBg 78*tech/techBg techDim/techBg
-techDim/techBg tech/techBg 59*techDim/techBg 18*tech/techBg techDim/techBg
+techDim/techBg tech/techBg 3*techBg/tech 8*tech/selection tech/techBg 5*techBg/tech 11*tech/selection tech/techBg 3*techBg/tech 7*tech/selection 38*tech/techBg techDim/techBg
 80*techDim/techBg"
 `;
 
 exports[`shows readable mail, scrolling, action focus and confirmation with the device palette > completed action 1`] = `
 "┌─ ЛАБОРАТОРИЯ № 3 · УЗЕЛ БЕЗОПАСНОСТИ ───────────────────────── сеть · 03:28 ─┐
-│ ВХОДЯЩИЕ · 2                    │ 19.07.2148 · 23:48                         │
+│ ВХОДЯЩИЕ · 2                    │ 19 июля 2148 · 23:48                       │
 │                                 │ ОТ: дежурный                               │
-│   Передача смены                │ ТЕМА: Передача смены                       │
-│ * Повтор сигнала                │ ────────────────────────────────────────── │
+│ 19.07  дежурный                 │ ТЕМА: Передача смены                       │
+│ Передача смены                  │ ────────────────────────────────────────── │
 │                                 │ которой давно нет в списках.             ↑ │
-│                                 │                                          │ │
-│                                 │ Техник остался у внутреннего поста. Его  │ │
+│ 19.07  оператор Пси             │                                          │ │
+│ * Повтор сигнала                │ Техник остался у внутреннего поста. Его  │ │
 │                                 │ просили проверить шлейф, который идёт    │ │
 │                                 │ через подсобку к северному углу. Если    │ │
 │                                 │ найдёте журнал выдачи пропусков, оставьте│ │
@@ -100,55 +100,55 @@ exports[`shows readable mail, scrolling, action focus and confirmation with the 
 │─────────────────────────────────┤ дверь дошла до упора.                    █ │
 │ ДЕЙСТВИЯ                        │                                          █ │
 │                                 │ Ориентир для медика — Поселение          █ │
-│ 1  Открыть гермодверь    готово │ «Перевал». Перед уходом передайте ему    █ │
-│ 2  Отключить охрану нет доступа │ последнее показание датчиков и скажите,  │ │
-│ 3  Переключить свет этажа       │ что генератор снова работает от резерва. │ │
+│ › Отключить охрану  нет доступа │ «Перевал». Перед уходом передайте ему    █ │
+│   Переключить свет этажа        │ последнее показание датчиков и скажите,  │ │
+│                                 │ что генератор снова работает от резерва. │ │
 │                                 │ Показания за вчера лежат под клавиатурой.│ │
 │                                 │                                          ↓ │
 │                                 │                                            │
 │──────────────────────────────────────────────────────────────────────────────│
 │ › Гермодверь открыта.                                                        │
-│ Tab — раздел · ↑↓ — выбор · Enter — выполнить · Esc — выйти                  │
+│ Tab Раздел  Enter Выполнить  Esc Выход                                       │
 └──────────────────────────────────────────────────────────────────────────────┘"
 `;
 
 exports[`shows readable mail, scrolling, action focus and confirmation with the device palette > mail focus colors 1`] = `
 "2*techDim/techBg 37*tech/techBg 41*techDim/techBg
-techDim/techBg 33*tech/techBg techDim/techBg tech/techBg 18*techDim/techBg 25*tech/techBg techDim/techBg
+techDim/techBg 33*tech/techBg techDim/techBg tech/techBg 20*techDim/techBg 23*tech/techBg techDim/techBg
 techDim/techBg 33*tech/techBg techDim/techBg tech/techBg 4*techDim/techBg 8*hero/techBg 31*tech/techBg techDim/techBg
-techDim/techBg tech/techBg 31*techBg/tech tech/techBg techDim/techBg tech/techBg 6*techDim/techBg 14*hero/techBg 23*tech/techBg techDim/techBg
-techDim/techBg tech/techBg 16*psi/techBg 16*tech/techBg techDim/techBg tech/techBg 42*techDim/techBg tech/techBg techDim/techBg
-techDim/techBg 33*tech/techBg techDim/techBg tech/techBg 33*techDim/techBg 8*tech/techBg techDim/techBg tech/techBg techDim/techBg
-techDim/techBg 33*tech/techBg techDim/techBg tech/techBg 37*techDim/techBg 4*tech/techBg techDim/techBg tech/techBg techDim/techBg
-techDim/techBg 33*tech/techBg techDim/techBg tech/techBg 35*techDim/techBg 6*tech/techBg techDim/techBg tech/techBg techDim/techBg
-techDim/techBg 33*tech/techBg techDim/techBg tech/techBg 40*techDim/techBg tech/techBg techDim/techBg tech/techBg techDim/techBg
-techDim/techBg 33*tech/techBg techDim/techBg tech/techBg 37*techDim/techBg 4*tech/techBg techDim/techBg tech/techBg techDim/techBg
+techDim/techBg 33*techBg/tech techDim/techBg tech/techBg 6*techDim/techBg 14*hero/techBg 23*tech/techBg techDim/techBg
+techDim/techBg 33*techBg/tech techDim/techBg tech/techBg 42*techDim/techBg tech/techBg techDim/techBg
 techDim/techBg 33*tech/techBg techDim/techBg 42*tech/techBg techDim/techBg tech/techBg techDim/techBg
-techDim/techBg 33*tech/techBg techDim/techBg tech/techBg 27*techDim/techBg 14*tech/techBg techDim/techBg tech/techBg techDim/techBg
+techDim/techBg tech/techBg 19*psiDim/techBg 13*tech/techBg techDim/techBg 44*tech/techBg techDim/techBg
+techDim/techBg tech/techBg 16*psi/techBg 16*tech/techBg techDim/techBg 44*tech/techBg techDim/techBg
+techDim/techBg 33*tech/techBg techDim/techBg 44*tech/techBg techDim/techBg
+techDim/techBg 33*tech/techBg techDim/techBg 44*tech/techBg techDim/techBg
+techDim/techBg 33*tech/techBg techDim/techBg 44*tech/techBg techDim/techBg
+techDim/techBg 33*tech/techBg techDim/techBg 42*tech/techBg techDim/techBg tech/techBg techDim/techBg
 35*techDim/techBg 42*tech/techBg techDim/techBg tech/techBg techDim/techBg
-techDim/techBg tech/techBg 8*techDim/techBg 24*tech/techBg techDim/techBg tech/techBg 37*techDim/techBg 4*tech/techBg techDim/techBg tech/techBg techDim/techBg
-techDim/techBg 33*tech/techBg techDim/techBg tech/techBg 32*techDim/techBg 9*tech/techBg techDim/techBg tech/techBg techDim/techBg
-techDim/techBg 33*tech/techBg techDim/techBg tech/techBg 31*techDim/techBg 10*tech/techBg techDim/techBg tech/techBg techDim/techBg
-techDim/techBg tech/techBg 19*techDim/techBg tech/techBg 11*techDim/techBg tech/techBg techDim/techBg tech/techBg 38*techDim/techBg 3*tech/techBg techDim/techBg tech/techBg techDim/techBg
-techDim/techBg 33*tech/techBg techDim/techBg tech/techBg 42*techDim/techBg tech/techBg techDim/techBg
-techDim/techBg 33*tech/techBg techDim/techBg tech/techBg 40*techDim/techBg tech/techBg techDim/techBg tech/techBg techDim/techBg
-techDim/techBg 33*tech/techBg techDim/techBg tech/techBg 28*techDim/techBg 13*tech/techBg techDim/techBg tech/techBg techDim/techBg
+techDim/techBg tech/techBg 8*techDim/techBg 24*tech/techBg techDim/techBg 42*tech/techBg techDim/techBg tech/techBg techDim/techBg
+techDim/techBg 33*tech/techBg techDim/techBg 42*tech/techBg techDim/techBg tech/techBg techDim/techBg
+techDim/techBg 33*tech/techBg techDim/techBg 42*tech/techBg techDim/techBg tech/techBg techDim/techBg
+techDim/techBg tech/techBg 18*techDim/techBg 2*tech/techBg 11*techDim/techBg tech/techBg techDim/techBg 42*tech/techBg techDim/techBg tech/techBg techDim/techBg
+techDim/techBg 33*tech/techBg techDim/techBg 42*tech/techBg techDim/techBg tech/techBg techDim/techBg
+techDim/techBg 33*tech/techBg techDim/techBg 42*tech/techBg techDim/techBg tech/techBg techDim/techBg
+techDim/techBg 33*tech/techBg techDim/techBg 44*tech/techBg techDim/techBg
 techDim/techBg 33*tech/techBg techDim/techBg 44*tech/techBg techDim/techBg
 80*techDim/techBg
 techDim/techBg 78*tech/techBg techDim/techBg
-techDim/techBg tech/techBg 57*techDim/techBg 20*tech/techBg techDim/techBg
+techDim/techBg tech/techBg 3*techBg/tech 8*tech/selection tech/techBg 5*techBg/tech 8*tech/selection tech/techBg 3*techBg/tech 7*tech/selection 41*tech/techBg techDim/techBg
 80*techDim/techBg"
 `;
 
 exports[`shows readable mail, scrolling, action focus and confirmation with the device palette > scrolled mail 1`] = `
 "┌─ ЛАБОРАТОРИЯ № 3 · УЗЕЛ БЕЗОПАСНОСТИ ───────────────────────── сеть · 03:28 ─┐
-│ ВХОДЯЩИЕ · 2                    │ 19.07.2148 · 23:48                         │
+│ ВХОДЯЩИЕ · 2                    │ 19 июля 2148 · 23:48                       │
 │                                 │ ОТ: дежурный                               │
-│   Передача смены                │ ТЕМА: Передача смены                       │
-│ * Повтор сигнала                │ ────────────────────────────────────────── │
+│ 19.07  дежурный                 │ ТЕМА: Передача смены                       │
+│ Передача смены                  │  ЧТЕНИЕ ────────────────────────────────── │
 │                                 │ которой давно нет в списках.             ↑ │
-│                                 │                                          │ │
-│                                 │ Техник остался у внутреннего поста. Его  │ │
+│ 19.07  оператор Пси             │                                          │ │
+│ * Повтор сигнала                │ Техник остался у внутреннего поста. Его  │ │
 │                                 │ просили проверить шлейф, который идёт    │ │
 │                                 │ через подсобку к северному углу. Если    │ │
 │                                 │ найдёте журнал выдачи пропусков, оставьте│ │
@@ -156,27 +156,27 @@ exports[`shows readable mail, scrolling, action focus and confirmation with the 
 │─────────────────────────────────┤ дверь дошла до упора.                    █ │
 │ ДЕЙСТВИЯ                        │                                          █ │
 │                                 │ Ориентир для медика — Поселение          █ │
-│ 1  Открыть гермодверь           │ «Перевал». Перед уходом передайте ему    █ │
-│ 2  Отключить охрану нет доступа │ последнее показание датчиков и скажите,  │ │
-│ 3  Переключить свет этажа       │ что генератор снова работает от резерва. │ │
+│   Открыть гермодверь            │ «Перевал». Перед уходом передайте ему    █ │
+│   Отключить охрану  нет доступа │ последнее показание датчиков и скажите,  │ │
+│   Переключить свет этажа        │ что генератор снова работает от резерва. │ │
 │                                 │ Показания за вчера лежат под клавиатурой.│ │
 │                                 │                                          ↓ │
 │                                 │                                            │
 │──────────────────────────────────────────────────────────────────────────────│
-│ › Выберите письмо или действие.                                              │
-│ ↑↓ — прокрутка · Esc / Tab / ← — к списку                                    │
+│                                                                              │
+│ Tab Раздел  Esc Назад                                                        │
 └──────────────────────────────────────────────────────────────────────────────┘"
 `;
 
 exports[`shows readable mail, scrolling, action focus and confirmation with the device palette > unread inbox 1`] = `
 "┌─ ЛАБОРАТОРИЯ № 3 · УЗЕЛ БЕЗОПАСНОСТИ ───────────────────────── сеть · 03:28 ─┐
-│ ВХОДЯЩИЕ · 2                    │ 19.07.2148 · 23:48                         │
+│ ВХОДЯЩИЕ · 2                    │ 19 июля 2148 · 23:48                       │
 │                                 │ ОТ: дежурный                               │
-│ * Передача смены                │ ТЕМА: Передача смены                       │
-│ * Повтор сигнала                │ ────────────────────────────────────────── │
+│ 19.07  дежурный                 │ ТЕМА: Передача смены                       │
+│ * Передача смены                │ ────────────────────────────────────────── │
 │                                 │ Смена с поста снята раньше срока.        ↑ │
-│                                 │ Запасные пропуска в сейфе, основной у    █ │
-│                                 │ охранника. При тревоге не запирайте      █ │
+│ 19.07  оператор Пси             │ Запасные пропуска в сейфе, основной у    █ │
+│ * Повтор сигнала                │ охранника. При тревоге не запирайте      █ │
 │                                 │ гермодверь вручную: привод перегревается █ │
 │                                 │ и может не принять следующую команду.    █ │
 │                                 │                                          █ │
@@ -184,14 +184,14 @@ exports[`shows readable mail, scrolling, action focus and confirmation with the 
 │─────────────────────────────────┤                                          │ │
 │ ДЕЙСТВИЯ                        │ Если опять пропадёт связь, отметьте в    │ │
 │                                 │ журнале время и номер шкафа, где         │ │
-│ 1  Открыть гермодверь           │ загорелся красный индикатор. Не          │ │
-│ 2  Отключить охрану нет доступа │ сбрасывайте питание. В прошлый раз при   │ │
-│ 3  Переключить свет этажа       │ перезапуске ожил только громкоговоритель,│ │
+│   Открыть гермодверь            │ загорелся красный индикатор. Не          │ │
+│   Отключить охрану  нет доступа │ сбрасывайте питание. В прошлый раз при   │ │
+│   Переключить свет этажа        │ перезапуске ожил только громкоговоритель,│ │
 │                                 │ и он до рассвета повторял вызов бригады, │ │
 │                                 │ которой давно нет в списках.             ↓ │
 │                                 │                                            │
 │──────────────────────────────────────────────────────────────────────────────│
-│ › Выберите письмо или действие.                                              │
-│ Tab — раздел · ↑↓ — выбор · Enter — открыть · Esc — выйти                    │
+│                                                                              │
+│ Tab Раздел  Enter Читать  Esc Выход                                          │
 └──────────────────────────────────────────────────────────────────────────────┘"
 `;

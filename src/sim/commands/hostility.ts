@@ -1,3 +1,4 @@
+import { npcGroupMember, PERSONAL_THREAT_TICKS } from "../ai/groups";
 import { chebyshevDistance } from "../core/geometry";
 import { sightRadius } from "../rules/wounds";
 import { isKnownFaction } from "../rules/reputation";
@@ -20,6 +21,15 @@ export function retaliate(
       state.core.attackedSurrendered = true;
     }
     return;
+  }
+  if (defender.brain && npcGroupMember(content, defender)) {
+    defender.brain.memory = {
+      ...defender.brain.memory,
+      attackedBy: {
+        id: actor.id,
+        until: Math.min(Number.MAX_SAFE_INTEGER, state.core.time + PERSONAL_THREAT_TICKS),
+      },
+    };
   }
   if (actor.id === state.core.playerId && defender.combat?.parley?.spared) {
     delete defender.combat.parley;

@@ -44,6 +44,8 @@ export function observeEnemies(
   actor: DeepReadonly<Actor>,
   canSee: (target: Target) => boolean,
   obscuredBySmoke?: (point: Point) => boolean,
+  trespasser?: EntityId,
+  priority?: (enemy: DeepReadonly<Entity>) => readonly [number, number],
 ): Observation {
   const { position, brain } = actor;
   if (!position || !brain) {
@@ -51,28 +53,36 @@ export function observeEnemies(
   }
   let target: Target | undefined;
   let distance = Infinity;
+  let tier = -1;
+  let defendedDistance = Infinity;
   const hostile = (entity: DeepReadonly<Entity>) =>
     actor.companion || entity.companion
       ? areHostile(content, actor, entity, state.core, state.location.entities)
       : attitude(content, actor, entity, state.core, state.location.entities) === "hostile";
   for (const entity of Object.values(state.location.entities)) {
-    if (
-      entity.id === actor.id ||
-      !entity.actor ||
-      !entity.position ||
-      !entity.health ||
-      !hostile(entity)
-    ) {
+    if (entity.id === actor.id || !entity.actor || !entity.position || !entity.health) {
       continue;
     }
     const range = chebyshevDistance(position, entity.position);
-    if (range > distance || (range === distance && target && entity.id >= target.id)) {
+    const [nextTier, nextDefendedDistance] = priority?.(entity) ?? [0, 0];
+    if (entity.id !== trespasser && nextTier === 0 && !hostile(entity)) {
+      continue;
+    }
+    if (
+      nextTier < tier ||
+      (nextTier === tier &&
+        (nextDefendedDistance > defendedDistance ||
+          (nextDefendedDistance === defendedDistance &&
+            (range > distance || (range === distance && target && entity.id >= target.id)))))
+    ) {
       continue;
     }
     const seen = { id: entity.id, position: entity.position };
     if (canSee(seen)) {
       target = seen;
       distance = range;
+      tier = nextTier;
+      defendedDistance = nextDefendedDistance;
     }
   }
   if (target) {
@@ -110,8 +120,14 @@ interface DecisionContext {
   readonly blastDanger?: (point: Point) => boolean;
   readonly throwExplosive?: (point: Point) => TurnCommand | undefined;
   readonly canPrepare?: (point: Point) => boolean;
+  readonly resupply?: (safe: (point: Point) => boolean) => TurnCommand | undefined;
   readonly playerPosition?: Point;
   readonly leader?: Point;
+  readonly cover?: Point;
+  readonly seeksCover?: boolean;
+  readonly guarded?: Point;
+  readonly post?: { readonly point: Point; readonly radius: number };
+  readonly challenge?: { readonly key: string; readonly warned: boolean };
   readonly followDistance?: number;
   readonly isDoor?: (point: Point) => boolean;
   readonly flareThreat?: Point;
@@ -371,11 +387,19 @@ const behaviors: Readonly<Record<Behavior, (context: BehaviorContext) => TurnCom
       }
     },
     investigate(context) {
-      const { target, memory } = context.observation;
-      if (!target && memory.lastSeenAt) {
-        const direction = approach(context, memory.lastSeenAt, false);
+      const { actor, content, observation, profile, seeksCover } = context;
+      const { lastSeenAt } = observation.memory;
+      if (
+        !observation.target &&
+        lastSeenAt &&
+        !seeksCover &&
+        (actor.health?.hp ?? 0) >=
+          (maximumHealth(content, actor) ?? 1) * Math.max(profile.fleeBelow, 0.25) &&
+        !woundPenalties(content, actor).some(({ noChase }) => noChase)
+      ) {
+        const direction = approach(context, lastSeenAt, false);
         if (direction) {
-          return { type: "move", actor: context.actor.id, direction };
+          return { type: "move", actor: actor.id, direction };
         }
       }
     },
@@ -486,11 +510,14 @@ export function decide(context: DecisionContext): TurnCommand {
     const canEnter = (point: Point) =>
       context.canEnter(point) && (!safeDirections.length || !context.danger?.(point));
     const battle = { ...context, canEnter, position: from, profile, gun: undefined };
-    if (
-      actor.combat?.morale === "surrender" ||
-      (actor.combat?.parley?.spared && !context.observation.target)
-    ) {
+    if (actor.combat?.morale === "surrender") {
       return { type: "wait", actor: actor.id };
+    }
+    if (context.challenge && !context.observation.target) {
+      reportBehavior(context, "guardTerritory");
+      return context.challenge.warned
+        ? { type: "wait", actor: actor.id }
+        : { type: "shout", actor: actor.id, warning: context.challenge.key };
     }
     const escapeLight = behaviors.fearLight(battle);
     if (escapeLight) {
@@ -509,6 +536,26 @@ export function decide(context: DecisionContext): TurnCommand {
       }
     }
     const target = context.observation.target;
+    if (target && context.seeksCover) {
+      const cover = context.cover;
+      const nearby = cover
+        ? DIRECTIONS.filter((direction) => {
+            const point = step(from, direction);
+            return (
+              canEnter(point) &&
+              chebyshevDistance(point, target.position) > chebyshevDistance(from, target.position)
+            );
+          }).sort(
+            (a, b) =>
+              chebyshevDistance(step(from, a), cover) - chebyshevDistance(step(from, b), cover),
+          )
+        : [];
+      const direction = nearby[0] ?? escapeDirection(battle, target.position);
+      if (direction) {
+        reportBehavior(context, "flee");
+        return openDoorIfNeeded(battle, { type: "move", actor: actor.id, direction });
+      }
+    }
     const diversion = context.observation.memory.diversion;
     if (!target && diversion) {
       const direction = approach(battle, diversion.point, false);
@@ -516,6 +563,30 @@ export function decide(context: DecisionContext): TurnCommand {
       return direction
         ? { type: "move", actor: actor.id, direction }
         : { type: "wait", actor: actor.id };
+    }
+    if (!target && !noise && !context.observation.memory.lastSeenAt && !context.leader) {
+      const duty = behaviors.followSchedule(battle);
+      if (duty) {
+        reportBehavior(context, "followSchedule");
+        return openDoorIfNeeded(battle, duty);
+      }
+      if (context.guarded && chebyshevDistance(from, context.guarded) > 2) {
+        const direction = approach(battle, context.guarded, true);
+        if (direction) {
+          reportBehavior(context, "followLeader");
+          return openDoorIfNeeded(battle, { type: "move", actor: actor.id, direction });
+        }
+      } else if (context.post && !context.guarded) {
+        const { point, radius } = context.post;
+        if (chebyshevDistance(from, point) > radius) {
+          const direction = approach(battle, point, radius > 0);
+          if (direction) {
+            reportBehavior(context, "followSchedule");
+            return openDoorIfNeeded(battle, { type: "move", actor: actor.id, direction });
+          }
+        }
+        return { type: "wait", actor: actor.id };
+      }
     }
     const held = heldGun(content, actor);
     const gun =
@@ -559,6 +630,13 @@ export function decide(context: DecisionContext): TurnCommand {
     ) {
       reportBehavior(context, "activity");
       return { type: "wait", actor: actor.id };
+    }
+    if (!target && profile.behaviors.includes("chase")) {
+      const pursuit = behaviors.investigate(battle);
+      if (pursuit) {
+        reportBehavior(context, "chase");
+        return openDoorIfNeeded(battle, pursuit);
+      }
     }
     if (target && !actor.combat?.exposed && context.canPrepare?.(target.position)) {
       return { type: "prepareAttack", actor: actor.id, target: target.position };
@@ -608,6 +686,29 @@ export function decide(context: DecisionContext): TurnCommand {
     if (choice !== undefined) {
       reportBehavior(context, "equip");
       return { type: "equip", actor: actor.id, item: choice, slot: "hand" };
+    }
+    if (!gun && target && context.leader) {
+      const supply = context.resupply?.(canEnter);
+      if (supply) {
+        return supply;
+      }
+    }
+    if (!target && context.leader) {
+      const worn = slotItem(actor, "body");
+      const current = worn && content.items?.[worn.templateId];
+      let protection = current?.kind === "armor" ? current.protection : -1;
+      let armor: number | undefined;
+      for (const item of actor.inventory?.items ?? []) {
+        const template = content.items?.[item.templateId];
+        if (template?.kind === "armor" && template.protection > protection) {
+          protection = template.protection;
+          armor = item.id;
+        }
+      }
+      if (armor !== undefined) {
+        reportBehavior(context, "equip");
+        return { type: "equip", actor: actor.id, item: armor, slot: "body" };
+      }
     }
     const territory = profile.tactics?.guardTerritory;
     const post = actor.brain?.memory.tactics?.post ?? from;

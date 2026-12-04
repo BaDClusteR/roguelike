@@ -324,9 +324,8 @@ it("renders the lever, its hover name, and an ambush notice that blocks repeated
   const time = game.state.core.time;
   stack.handle({ type: "move", direction: "east", repeat: true });
   expect(game.state.core.time).toBe(time);
-  for (let acknowledgments = 0; acknowledgments < 3; acknowledgments += 1) {
-    stack.handle({ type: "wait" });
-  }
+  stack.handle({ type: "wait" });
+  stack.handle({ type: "wait" });
   expect(term.toText()).not.toContain("Пробел — продолжить");
   expect(game.state.core.time).toBe(time);
 });

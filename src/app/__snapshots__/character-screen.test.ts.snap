@@ -48,7 +48,7 @@ faint/background 2*. 14*dim/background 6*. 3*text/background 14*. faint/backgrou
 faint/background 2*. 6*dim/background 14*. text/background 16*. faint/background 2*. 21*dim/background 15*. faint/background
 faint/background 2*. 8*dim/background 12*. 3*text/background 14*. faint/background 38*. faint/background
 faint/background 2*. 5*dim/background 15*. 2*text/background 15*. faint/background 38*. faint/background
-faint/background 2*. 4*dim/background 16*. 7*text/background 10*. faint/background 38*. faint/background
+faint/background 2*. 4*dim/background . 12*faint/background 3*. 7*text/background 10*. faint/background 38*. faint/background
 80*faint/background
 faint/background 2*. 22*neutral/background 18*. 19*hostile/background 17*. faint/background
 faint/background 42*. text/background 8*dim/background 2*. text/background 9*dim/background 15*. faint/background
@@ -76,7 +76,7 @@ exports[`opens the document with and without points and lets the player confirm 
 │  Защита              0                │  Нет активных эффектов               │
 │  Скорость            100              │                                      │
 │  Обзор               12               │                                      │
-│  Груз                0/15 кг          │                                      │
+│  Груз ━━━━━━━━━━━━   0/15 кг          │                                      │
 ├───────────────────────────────────────┴──────────────────────────────────────┤
 │  Поселенцы · нейтрально                  Бандиты · враждебно                 │
 │  ↑ ↓ — выбрать характеристику   Enter — вK — перкикоW — травмы               │
@@ -104,7 +104,7 @@ exports[`opens the document with and without points and lets the player confirm 
 │  Защита              0                │  Нет активных эффектов               │
 │  Скорость            100              │                                      │
 │  Обзор               12               │                                      │
-│  Груз                0/15 кг          │                                      │
+│  Груз ━━━━━━━━━━━━   0/15 кг          │                                      │
 ├───────────────────────────────────────┴──────────────────────────────────────┤
 │  Поселенцы · нейтрально                  Бандиты · враждебно                 │
 │                                          K — перки  W — травмы               │
@@ -132,7 +132,7 @@ exports[`shows equipped items and scrolls through effects with their duration an
 │  Защита              2                │  Усталость 4 с                       │
 │  Скорость            190              │    Замедляет действия.               │
 │  Обзор               12               │  Сосредоточение 6 с                  │
-│  Груз                1,1/15 кг        │    Повышает шанс попадания.          │
+│  Груз ━━━━━━━━━━━━   1,1/15 кг        │    Повышает шанс попадания.          │
 ├───────────────────────────────────────┴──────────────────────────────────────┤
 │  Поселенцы · нейтрально                  Бандиты · враждебно                 │
 │                                          K — перки  W — травмы               │
@@ -160,7 +160,7 @@ exports[`shows equipped items and scrolls through effects with their duration an
 │  Защита              2                │  Отравление 4 с                      │
 │  Скорость            190              │    Отнимает здоровье раз в секунду.  │
 │  Обзор               12               │  Спешка 8 с                          │
-│  Груз                1,1/15 кг        │    Ускоряет действия. Затем          │
+│  Груз ━━━━━━━━━━━━   1,1/15 кг        │    Ускоряет действия. Затем          │
 ├───────────────────────────────────────┴──────────────────────────────────────┤
 │  Поселенцы · нейтрально                  Бандиты · враждебно                 │
 │                                          K — перки  W — травмы               │

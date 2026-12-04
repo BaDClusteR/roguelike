@@ -8,7 +8,7 @@ import { ruLexicon } from "../locale/ru/lexicon";
 import { ruMessages } from "../locale/ru/messages";
 import type { Command } from "../sim/commands/command";
 import { cellIndex } from "../sim/core/grid";
-import { loadGame } from "../sim/game";
+import { createGame, loadGame } from "../sim/game";
 import type { Game } from "../sim/game";
 import { doorAt } from "../sim/rules/terrain";
 import { decodeSave, encodeSave } from "../sim/save/codec";
@@ -19,7 +19,7 @@ import { terminalFlag } from "../sim/terminal/terminal";
 import type { TerminalAction } from "../sim/terminal/types";
 import { validateTerminals } from "../sim/terminal/validate";
 import { replayScenario } from "../sim/testing/replay";
-import { stateHash } from "../sim/testing/scenario";
+import { asciiStart, stateHash } from "../sim/testing/scenario";
 import { MemoryTerminal } from "../ui/memory-terminal";
 import { ScreenStack } from "../ui/screens/screen-stack";
 import { createWorldScreen } from "../ui/screens/world-screen";
@@ -151,9 +151,9 @@ it("shows readable mail, scrolling, action focus and confirmation with the devic
     const y = rows.findIndex((row) => row.includes(preview));
     return term.cellAt(rows[y]?.indexOf(preview) ?? -1, y)?.fg;
   };
-  expect(bodyTone()).toBe("techDim");
+  expect(bodyTone()).toBe("tech");
   expect(stack.showsCrt).toBe(true);
-  expect(term.toText()).toContain("19.07.2148 · 23:48");
+  expect(term.toText()).toContain("19 июля 2148 · 23:48");
   expect(term.toText()).toContain("ОТ:");
   expect(term.toText()).toContain("ТЕМА:");
   expect(game.state.core.flags?.[terminalFlag("terminal.lab", "mail", "shift")]).toBeUndefined();
@@ -161,6 +161,7 @@ it("shows readable mail, scrolling, action focus and confirmation with the devic
   expect(term.toColorMap()).toMatchSnapshot("mail focus colors");
   stack.handle({ type: "confirm" });
   expect(bodyTone()).toBe("tech");
+  expect(term.toText()).toContain("ЧТЕНИЕ");
   expect(game.state.core.flags?.[terminalFlag("terminal.lab", "mail", "shift")]).toBe(true);
   stack.handle({ type: "move", direction: "south" });
   expect(bodyTone()).toBeUndefined();
@@ -199,7 +200,7 @@ it("opens the terminal on bump, sorts mail newest first and switches the ambient
   expect(screen.findIndex((line) => line.includes("* Пропуск техника"))).toBeLessThan(
     screen.findIndex((line) => line.includes("* Передача смены")),
   );
-  expect(term.toText()).toContain("20.07.2148 · 03:05");
+  expect(term.toText()).toContain("20 июля 2148 · 03:05");
   const point = { x: 1, y: 2 };
   expect(game.lightLevel(point)).toBe(100);
   run(game, { ...hero, type: "terminalAction", action: "lights" });
@@ -244,7 +245,7 @@ it("round-trips the open session and restores its screen, past reads and complet
   const { term, stack } = mount(game);
   expect(stack.wantsTab).toBe(true);
   expect(term.toText()).toContain("УЗЕЛ БЕЗОПАСНОСТИ");
-  expect(term.toText()).toContain("готово");
+  expect(term.toText()).not.toContain("готово");
   expect(term.toText()).not.toContain("* 19.07  дежурный");
   expect(decodeSave(encodeSave(name, game.snapshot()), depotContent)).toEqual(saved);
 });
@@ -360,3 +361,138 @@ it("upgrades an older explored basement without replacing the map or duplicating
   expect(active.triggers?.find(({ id }) => id === "basement.ambush")?.if).toBeDefined();
   expect(upgradeDepotSave(upgraded)).toBe(upgraded);
 });
+
+it("keeps mouse hover separate from the open email and links the keyboard lists", () => {
+  const game = factory("mail-hover");
+  visit(game, "lab");
+  const { term, stack } = mount(game);
+  const rows = term.toText().split("\n");
+  const first = rows.findIndex((row) => row.includes("* Передача смены"));
+  const second = rows.findIndex((row, index) => index > first && row.includes("* "));
+  const cell = { x: rows[second]!.indexOf("*") + 2, y: second };
+  const initial = "Смена с поста снята раньше срока";
+  expect(term.toText()).toContain(initial);
+  stack.handle({ type: "pointer", kind: "move", cell });
+  expect(term.cellAt(cell.x, cell.y)?.bg).toBe("tech");
+  expect(term.toText()).toContain(initial);
+  expect(game.state.core.flags?.[terminalFlag("terminal.lab", "mail", "shift")]).toBeUndefined();
+  stack.handle({ type: "pointer", kind: "leave" });
+  expect(term.cellAt(cell.x, cell.y)?.bg).toBe("techBg");
+  stack.handle({ type: "pointer", kind: "click", cell });
+  expect(term.toText()).not.toContain(initial);
+  stack.handle({ type: "move", direction: "south" });
+  stack.handle({ type: "confirm" });
+  expect(term.toText()).toContain("Enter — да");
+  stack.handle({ type: "cancel" });
+  stack.handle({ type: "move", direction: "north" });
+  stack.handle({ type: "confirm" });
+  expect(term.toText()).toContain("ЧТЕНИЕ");
+});
+
+it("clips only the sender in the inbox, wraps topics and highlights all rows of the hovered letter", () => {
+  const start = asciiStart(["@."], {
+    "@": { tile: 0, creature: "creature.courier", player: true },
+    ".": { tile: 0 },
+  });
+  start.location.entities[2] = { id: 2, position: { x: 1, y: 0 }, terminal: "terminal.fixture" };
+  const mailText = createTranslator("ru", {
+    ...ruMessages,
+    "fixture.sender": "Дежурный оператор северной станции",
+    "fixture.subject": "Проверка аварийного оборудования на северном посту",
+    "fixture.body": "Письмо с северного поста",
+    "fixture.short": "Запись",
+  });
+  const content = {
+    ...depotContent,
+    terminals: {
+      "terminal.fixture": {
+        nameKey: "fixture.short",
+        mail: Array.from({ length: 8 }, (_, index) => ({
+          id: `letter-${index}`,
+          date: { day: 20 - index, month: 1, year: 2148, hour: 9, minute: 30 },
+          subjectKey: index === 0 ? "fixture.subject" : "fixture.short",
+          senderKey: "fixture.sender",
+          textKey: "fixture.body",
+        })),
+        actions: [],
+      },
+    },
+  } satisfies ContentRegistry;
+  const game = createGame({ content, start, seed: "mail-layout" });
+  run(game, { type: "interact", actor: 1, target: 2 });
+  const term = new MemoryTerminal(80, 25);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(createWorldScreen(stack, game, content, mailText));
+  const list = () =>
+    term
+      .toText()
+      .split("\n")
+      .map((row) => row.slice(1, 34));
+  expect(list()[3]).toMatch(/^ 20\.01  Дежурный оператор .*… $/u);
+  expect(list()[4]).toContain("Проверка аварийного");
+  expect(list()[5]).toContain("на северном посту");
+  expect(term.cellAt(1, 3)?.bg).toBe("tech");
+  expect(term.cellAt(33, 5)?.bg).toBe("tech");
+  expect(term.cellAt(2, 6)?.bg).toBe("techBg");
+  expect(term.cellAt(2, 7)?.fg).toBe("techDim");
+  stack.handle({ type: "pointer", kind: "move", cell: { x: 1, y: 8 } });
+  expect(term.cellAt(2, 7)).toMatchObject({ fg: "techBg", bg: "tech" });
+  expect(term.cellAt(33, 8)?.bg).toBe("tech");
+  expect(term.toText()).toContain("Проверка аварийного оборудования");
+  stack.handle({ type: "pointer", kind: "wheel", cell: { x: 5, y: 8 }, delta: 1 });
+  expect(list().join("\n")).not.toContain("20.01");
+  for (let index = 0; index < 7; index += 1) {
+    stack.handle({ type: "move", direction: "south" });
+  }
+  expect(list().join("\n")).toContain("13.01");
+  expect(game.state.core.flags?.[terminalFlag("terminal.fixture", "mail", "letter-7")]).toBe(true);
+});
+
+it.each(["item.pistol", "item.rocketLauncher"] as const)(
+  "breaks a console with %s and saves the changed map",
+  (weapon) => {
+    const content = {
+      ...depotContent,
+      terminals: { "terminal.fixture": { ...terminals["terminal.lab"], mail: [], actions: [] } },
+    };
+    const build = (seed: string) => {
+      const start = asciiStart(["@..........."], {
+        "@": { tile: 0, player: true, creature: "creature.courier" },
+        ".": { tile: 0 },
+      });
+      start.location.entities[2] = {
+        id: 2,
+        position: { x: 5, y: 0 },
+        terminal: "terminal.fixture",
+      };
+      const player = start.location.entities[1]!;
+      player.inventory = {
+        items: [{ id: 20, count: 1, templateId: weapon, loaded: weapon === "item.pistol" ? 6 : 1 }],
+      };
+      player.equipment = { hand: 20 };
+      return createGame({ start, content, seed });
+    };
+    const recording = recordGame(build("terminal-damage"));
+    const game = recording.game;
+    const shot = { ...hero, type: "fire", target: { x: 5, y: 0 } } as const;
+    const events = [...run(game, shot)];
+    if (weapon === "item.pistol") {
+      const damaged = game.state.location.entities[2]?.health?.hp;
+      expect(damaged).toBeGreaterThan(0);
+      expect(damaged).toBeLessThan(terminals["terminal.lab"].durability);
+      expect(decodeSave(encodeSave("damaged", game.snapshot()), content)).toMatchObject({
+        ok: true,
+        value: { snapshot: { locations: [{ entities: { 2: { health: { hp: damaged } } } }] } },
+      });
+      while (game.state.location.entities[2]) {
+        events.push(...run(game, shot));
+      }
+    }
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: "terminalDestroyed", position: shot.target }),
+    );
+    expect(game.state.location.entities[2]).toBeUndefined();
+    expect(decodeSave(encodeSave("broken", game.snapshot()), content).ok).toBe(true);
+    expect(replayScenario(build, recording.replay()).hash).toBe(stateHash(game.state));
+  },
+);

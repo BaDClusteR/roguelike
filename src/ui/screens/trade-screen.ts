@@ -170,11 +170,20 @@ export function createTradeScreen(
       const footer = term.rows - 2;
       const gutter = 3;
       const title =
-        creatureTemplate(content, merchant.templateId)?.nameKey ?? "creature.unknown.name";
+        (merchant.object ? content.objects?.[merchant.object]?.nameKey : undefined) ??
+        creatureTemplate(content, merchant.templateId)?.nameKey ??
+        "creature.unknown.name";
       titledFrame(
         term,
         { x: 0, y: 0, width: term.cols, height: term.rows },
-        text.t(exchange ? "ui.party.transferTitle" : "ui.trade.title", { name: title }),
+        text.t(
+          merchant.container
+            ? "ui.readable.container"
+            : exchange
+              ? "ui.party.transferTitle"
+              : "ui.trade.title",
+          { name: title },
+        ),
       );
       panels = {
         buy: { x: gutter, y: 4, width: middle - gutter - 1, height: footer - 8 },

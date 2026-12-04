@@ -8,6 +8,14 @@ import { TICKS_PER_SECOND } from "../core/time";
 
 export const PARLEY_RECOVERY = 24 * 60 * 60 * TICKS_PER_SECOND;
 
+export function releaseSurrender(entity: Entity, at: number): void {
+  const combat = entity.combat;
+  if (combat?.morale === "surrender") {
+    combat.parley = { since: combat.parley?.since ?? at, ...combat.parley, spared: true };
+    delete combat.morale;
+  }
+}
+
 export function recoverSurrendered(
   content: ContentRegistry,
   entity: Entity,
@@ -16,7 +24,9 @@ export function recoverSurrendered(
 ): void {
   const combat = entity.combat;
   if (
-    combat?.morale !== "surrender" ||
+    !combat ||
+    combat.parley?.recovered ||
+    (combat.morale !== "surrender" && !combat.parley?.spared) ||
     now - Math.max(combat.parley?.since ?? departedAt, departedAt) < PARLEY_RECOVERY
   ) {
     return;
@@ -25,6 +35,7 @@ export function recoverSurrendered(
     since: combat.parley?.since ?? departedAt,
     ...(combat.parley?.searched ? { searched: true } : {}),
     spared: true,
+    recovered: true,
   };
   delete combat.morale;
   if (entity.effects) {
@@ -82,6 +93,13 @@ export function searchSurrendered(
         }
         stashItem(content, (subject.inventory ??= { items: [] }).items, taken);
         next = found;
+        events.push({
+          type: "parleyHandover",
+          actor: subject.id,
+          at: core.time,
+          giver: dialog.npcId,
+          items: [{ id: item.templateId, count }],
+        });
         events.push({
           type: "scriptItemChanged",
           actor: subject.id,

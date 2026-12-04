@@ -1,6 +1,7 @@
 import { chebyshevDistance } from "../core/geometry";
 import type { EntityId } from "../core/ids";
 import { areHostile } from "../rules/relations";
+import { activityOf } from "../rules/activity";
 import { evaluateCondition } from "../script/conditions";
 import type { ConditionContext } from "../script/conditions";
 import type { DeepReadonly } from "../state/readonly";
@@ -34,6 +35,7 @@ export function talkTarget(
     target?.actor &&
     target.position &&
     target.id !== actor.id &&
+    activityOf(content, target, state.core.time, state.location) !== "sleep" &&
     chebyshevDistance(actor.position, target.position) === 1 &&
     talkerFor(content, target) &&
     !areHostile(content, actor, target, state.core, state.location.entities)

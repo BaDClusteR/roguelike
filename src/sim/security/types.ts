@@ -33,6 +33,7 @@ export interface HackDifficulty {
 export interface TerminalProtection {
   readonly level: number;
   readonly entrance?: true;
+  readonly password?: true;
   readonly mail?: readonly string[];
   readonly actions?: readonly string[];
   readonly onFailure?: readonly Effect[];

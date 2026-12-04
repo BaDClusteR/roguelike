@@ -269,3 +269,66 @@ it("shows needs only when relevant in the HUD and keeps both gauges on the chara
   expect(terminal.toText()).toMatch(/Бодрость.*40%/u);
   expect(terminal.toText()).not.toMatch(/Голод.*\d+ с/u);
 });
+
+it.each([
+  [0, "text", 0],
+  [450, "warn", 15],
+  [600, "hostile", 30],
+  [700, "danger", 60],
+] as const)(
+  "shows the cargo weight and applies the walking effort at %i rounds",
+  (count, tone, extra) => {
+    const start = asciiStart(["@...."], {
+      "@": { player: true, creature: "creature.courier", tile: 0 },
+      ".": { tile: 0 },
+    });
+    if (count) {
+      start.location.entities[1]!.inventory = {
+        items: [{ id: 10, templateId: "item.ammo", count }],
+      };
+    }
+    const game = createGame({ content: depotContent, seed: "carry", start });
+    const term = new MemoryTerminal(80, 25);
+    const stack = new ScreenStack(term, (draw) => draw());
+    stack.push(createWorldScreen(stack, game, depotContent, text));
+    const label = `${count / 50}/15 кг`;
+    const hud = term.toText().split("\n");
+    const row = hud.findIndex((line) => line.includes(label));
+    expect(term.cellAt(hud[row]!.indexOf(label), row)?.fg).toBe(tone);
+    const before = hero(game).needs!.rest;
+    run(game, { ...player, type: "move", direction: "east" });
+    const tick = game.state.core.time;
+    expect(before - hero(game).needs!.rest).toBe(tick + Math.floor((tick * extra) / 100));
+    run(game, { ...player, type: "wait" });
+    expect(before - hero(game).needs!.rest).toBe(
+      game.state.core.time + Math.floor((tick * extra) / 100),
+    );
+  },
+);
+
+it("blocks movement without spending time when a strength loss makes the carried load excessive", () => {
+  const start = asciiStart(["@...."], {
+    "@": { player: true, creature: "creature.courier", tile: 0 },
+    ".": { tile: 0 },
+  });
+  start.location.entities[1]!.inventory = {
+    items: [{ id: 10, templateId: "item.ammo", count: 700 }],
+  };
+  const game = createGame({
+    content: depotContent,
+    seed: "carry-limit",
+    start,
+    allowDevCommands: true,
+  });
+  run(game, { ...player, type: "dev.setStat", attribute: "strength", value: 5 });
+  const before = game.state.core.time;
+  expect(game.execute({ ...player, type: "move", direction: "east" })).toMatchObject({
+    ok: false,
+    reason: "command.overloaded",
+  });
+  expect(game.state.core.time).toBe(before);
+  expect(hero(game).position).toEqual({ x: 0, y: 0 });
+  run(game, { ...player, type: "drop", item: 10, count: 100 });
+  run(game, { ...player, type: "move", direction: "east" });
+  expect(hero(game).position).toEqual({ x: 1, y: 0 });
+});

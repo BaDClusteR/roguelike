@@ -1,0 +1,321 @@
+{
+  "saveVersion": 27,
+  "name": "Atlas with procedural dungeons",
+  "snapshot": {
+    "core": {
+      "meta": {
+        "worldSeed": "atlas-fixture"
+      },
+      "time": 0,
+      "rng": [1, 2, 3, 4],
+      "nextId": 2,
+      "playerId": 1,
+      "activeLocationId": "location.overworld",
+      "log": [],
+      "world": {
+        "overworld": "location.overworld",
+        "history": [],
+        "sites": {
+          "site.depot": {
+            "id": "site.depot",
+            "kind": "ruins",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "location": "location.depot",
+            "population": 1,
+            "known": true
+          },
+          "site.sewer": {
+            "id": "site.sewer",
+            "kind": "cave",
+            "position": {
+              "x": 1,
+              "y": 1
+            },
+            "location": "location.sewer",
+            "population": 0
+          },
+          "site.ship": {
+            "id": "site.ship",
+            "kind": "ruins",
+            "position": {
+              "x": 2,
+              "y": 1
+            },
+            "location": "location.ship",
+            "population": 0
+          }
+        },
+        "locations": {
+          "location.overworld": {
+            "id": "location.overworld",
+            "nameKey": "location.overworld.name",
+            "kind": "overworld",
+            "lighting": "outdoor",
+            "generated": true,
+            "revision": 0,
+            "source": {
+              "kind": "map",
+              "map": {
+                "id": "location.overworld",
+                "width": 3,
+                "height": 2,
+                "background": 14,
+                "areas": [],
+                "features": []
+              }
+            },
+            "entry": {
+              "x": 1,
+              "y": 0
+            },
+            "exits": [
+              {
+                "kind": "site",
+                "position": {
+                  "x": 0,
+                  "y": 0
+                },
+                "destination": "location.depot",
+                "arrival": {
+                  "x": 0,
+                  "y": 0
+                }
+              },
+              {
+                "kind": "site",
+                "position": {
+                  "x": 1,
+                  "y": 1
+                },
+                "destination": "location.sewer",
+                "arrival": {
+                  "x": 1,
+                  "y": 1
+                }
+              },
+              {
+                "kind": "site",
+                "position": {
+                  "x": 2,
+                  "y": 1
+                },
+                "destination": "location.ship",
+                "arrival": {
+                  "x": 2,
+                  "y": 15
+                }
+              }
+            ]
+          },
+          "location.depot": {
+            "id": "location.depot",
+            "nameKey": "location.depot.name",
+            "kind": "settlement",
+            "lighting": "outdoor",
+            "generated": false,
+            "revision": 0,
+            "source": {
+              "kind": "map",
+              "map": {
+                "id": "location.depot",
+                "width": 3,
+                "height": 2,
+                "background": 0,
+                "areas": [],
+                "features": []
+              }
+            },
+            "entry": {
+              "x": 0,
+              "y": 0
+            },
+            "exits": [
+              {
+                "kind": "overworld",
+                "position": {
+                  "x": 0,
+                  "y": 0
+                },
+                "destination": "location.overworld",
+                "arrival": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "location.sewer": {
+            "id": "location.sewer",
+            "nameKey": "location.sewer.name",
+            "kind": "dungeon",
+            "lighting": "dark",
+            "generated": false,
+            "revision": 0,
+            "entry": {
+              "x": 1,
+              "y": 1
+            },
+            "source": {
+              "kind": "maze",
+              "theme": "sewer",
+              "depth": 1,
+              "width": 49,
+              "height": 33,
+              "wall": 6,
+              "passageWidth": 1,
+              "deadEndRemoval": 32,
+              "rooms": 6,
+              "floor": 0,
+              "population": [],
+              "door": {
+                "closedTile": 7,
+                "openTile": 8
+              }
+            },
+            "exits": [
+              {
+                "kind": "overworld",
+                "position": {
+                  "x": 1,
+                  "y": 1
+                },
+                "destination": "location.overworld",
+                "arrival": {
+                  "x": 1,
+                  "y": 1
+                }
+              }
+            ]
+          },
+          "location.ship": {
+            "id": "location.ship",
+            "nameKey": "location.ship.name",
+            "kind": "dungeon",
+            "lighting": "dark",
+            "generated": false,
+            "revision": 0,
+            "entry": {
+              "x": 2,
+              "y": 15
+            },
+            "source": {
+              "kind": "facility",
+              "theme": "ship",
+              "layout": "ship",
+              "depth": 1,
+              "width": 63,
+              "height": 31,
+              "wall": 1,
+              "bedrock": 6,
+              "lamp": 13,
+              "code": {
+                "key": "facility.ship.code",
+                "terminals": [
+                  "terminal.facility.ship.access.records",
+                  "terminal.facility.ship.access.incident"
+                ]
+              },
+              "floor": 0,
+              "population": [],
+              "door": {
+                "closedTile": 7,
+                "openTile": 8
+              }
+            },
+            "exits": [
+              {
+                "kind": "overworld",
+                "position": {
+                  "x": 2,
+                  "y": 15
+                },
+                "destination": "location.overworld",
+                "arrival": {
+                  "x": 2,
+                  "y": 1
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "locations": [
+      {
+        "id": "location.overworld",
+        "width": 3,
+        "height": 2,
+        "lighting": "outdoor",
+        "tiles": {
+          "$array": "u16",
+          "data": "DgAOAA4ADgAOAA4A"
+        },
+        "explored": {
+          "$array": "u8",
+          "data": "AQEAAAAA"
+        },
+        "exits": {
+          "0": {
+            "kind": "site",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "destination": "location.depot",
+            "arrival": {
+              "x": 0,
+              "y": 0
+            }
+          },
+          "4": {
+            "kind": "site",
+            "position": {
+              "x": 1,
+              "y": 1
+            },
+            "destination": "location.sewer",
+            "arrival": {
+              "x": 1,
+              "y": 1
+            }
+          },
+          "5": {
+            "kind": "site",
+            "position": {
+              "x": 2,
+              "y": 1
+            },
+            "destination": "location.ship",
+            "arrival": {
+              "x": 2,
+              "y": 15
+            }
+          }
+        },
+        "entities": {
+          "1": {
+            "id": 1,
+            "actor": {
+              "nextActAt": 0
+            },
+            "health": {
+              "hp": 32
+            },
+            "position": {
+              "x": 1,
+              "y": 0
+            },
+            "templateId": "creature.courier",
+            "needs": {
+              "satiety": 51840000,
+              "rest": 23400000
+            }
+          }
+        }
+      }
+    ]
+  }
+}

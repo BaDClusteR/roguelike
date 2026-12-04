@@ -1,3 +1,4 @@
+import type { StaffRef, TraceDocument } from "../world/traces";
 import type { TradeInteraction } from "../trade/types";
 import type { EntityId } from "../core/ids";
 import type { Condition, Effect } from "../script/types";
@@ -16,6 +17,7 @@ export interface DialogInteraction {
 
 export type Interaction =
   | DialogInteraction
+  | { readonly kind: "readable"; readonly document: TraceDocument }
   | TradeInteraction
   | TerminalInteraction
   | KeypadInteraction
@@ -26,7 +28,11 @@ export type DialogParam =
   | { readonly kind: "hero" }
   | { readonly kind: "item"; readonly id: ItemTemplateId }
   | { readonly kind: "location"; readonly id: string }
-  | { readonly kind: "code"; readonly key: string };
+  | { readonly kind: "code"; readonly key: string }
+  | { readonly kind: "staff"; readonly staff: StaffRef; readonly field: "name" | "job" }
+  | { readonly kind: "room"; readonly role: string }
+  | { readonly kind: "label"; readonly key: string }
+  | { readonly kind: "literal"; readonly value: string };
 
 export interface DialogLine {
   readonly textKey: string;

@@ -7,6 +7,7 @@ interface PathNode {
   readonly point: Point;
   readonly cost: number;
   readonly remaining: number;
+  readonly penalty: number;
   readonly via?: { readonly from: PathNode; readonly direction: Direction };
 }
 
@@ -16,6 +17,7 @@ export function findPath(
   goal: Point,
   canEnter: (point: Point) => boolean,
   maxVisited: number,
+  prefer?: (point: Point, direction: Direction) => number,
 ): Direction[] | undefined {
   if (!isInBounds(grid, start) || !isInBounds(grid, goal)) {
     return;
@@ -28,9 +30,9 @@ export function findPath(
     return;
   }
 
-  const first = { point: start, cost: 0, remaining: range };
+  const first = { point: start, cost: 0, remaining: range, penalty: 0 };
   const frontier: PathNode[] = [first];
-  const best = new Map([[cellIndex(start, grid.width), 0]]);
+  const best = new Map<number, PathNode>([[cellIndex(start, grid.width), first]]);
   let visited = 0;
 
   while (frontier.length > 0 && visited < maxVisited) {
@@ -42,12 +44,17 @@ export function findPath(
       }
       const score = node.cost + node.remaining;
       const bestScore = current.cost + current.remaining;
-      if (score < bestScore || (score === bestScore && node.remaining < current.remaining)) {
+      if (
+        score < bestScore ||
+        (score === bestScore &&
+          (node.penalty < current.penalty ||
+            (node.penalty === current.penalty && node.remaining < current.remaining)))
+      ) {
         selected = index;
       }
     }
     const [node] = frontier.splice(selected, 1);
-    if (!node || node.cost !== best.get(cellIndex(node.point, grid.width))) {
+    if (!node || node !== best.get(cellIndex(node.point, grid.width))) {
       continue;
     }
     visited += 1;
@@ -66,16 +73,23 @@ export function findPath(
         continue;
       }
       const index = cellIndex(point, grid.width);
-      if (cost >= (best.get(index) ?? Infinity)) {
+      const penalty = node.penalty + (prefer?.(point, direction) ?? 0);
+      const recorded = best.get(index);
+      if (
+        recorded &&
+        (cost > recorded.cost || (cost === recorded.cost && penalty >= recorded.penalty))
+      ) {
         continue;
       }
-      best.set(index, cost);
-      frontier.push({
+      const next = {
         point,
         cost,
         remaining: chebyshevDistance(point, goal),
+        penalty,
         via: { from: node, direction },
-      });
+      };
+      best.set(index, next);
+      frontier.push(next);
     }
   }
 }

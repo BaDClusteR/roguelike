@@ -8,11 +8,12 @@ function followAxis(
   map: number,
   view: number,
   target: number,
+  requested: number,
 ): number {
   if (map <= view) {
     return -Math.floor((view - map) / 2);
   }
-  const margin = Math.min(FOLLOW_MARGIN, Math.floor((view - 1) / 2));
+  const margin = Math.min(requested, Math.max(0, Math.floor((view - 2) / 2)));
   const current = previous ?? target - Math.floor(view / 2);
   const origin = Math.min(Math.max(current, target - view + margin + 1), target - margin);
   return Math.max(0, Math.min(origin, map - view));
@@ -23,9 +24,10 @@ export function followCamera(
   map: GridSize,
   view: GridSize,
   hero: Point,
+  margin = FOLLOW_MARGIN,
 ): Point {
   return {
-    x: followAxis(previous?.x, map.width, view.width, hero.x),
-    y: followAxis(previous?.y, map.height, view.height, hero.y),
+    x: followAxis(previous?.x, map.width, view.width, hero.x, margin),
+    y: followAxis(previous?.y, map.height, view.height, hero.y, margin),
   };
 }

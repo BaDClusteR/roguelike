@@ -14,6 +14,30 @@ function movement(direction: Direction, ...codes: string[]): Binding {
 }
 
 export const bindings: readonly Binding[] = [
+  {
+    codes: ["Shift+ArrowUp"],
+    section: "world",
+    label: "panCamera",
+    action: { type: "panCamera", direction: "north" },
+  },
+  {
+    codes: ["Shift+ArrowRight"],
+    section: "world",
+    label: "panCamera",
+    action: { type: "panCamera", direction: "east" },
+  },
+  {
+    codes: ["Shift+ArrowDown"],
+    section: "world",
+    label: "panCamera",
+    action: { type: "panCamera", direction: "south" },
+  },
+  {
+    codes: ["Shift+ArrowLeft"],
+    section: "world",
+    label: "panCamera",
+    action: { type: "panCamera", direction: "west" },
+  },
   movement("north", "ArrowUp", "Numpad8"),
   movement("east", "ArrowRight", "Numpad6"),
   movement("south", "ArrowDown", "Numpad2"),
@@ -25,6 +49,7 @@ export const bindings: readonly Binding[] = [
   { codes: ["Space", "Numpad5"], section: "world", label: "wait", action: { type: "wait" } },
   { codes: ["KeyJ"], section: "world", label: "rest", action: { type: "rest" } },
   { codes: ["Shift+KeyJ"], section: "world", label: "restMenu", action: { type: "openRest" } },
+  { codes: ["KeyX"], section: "world", label: "inspect", action: { type: "inspect" } },
   { codes: ["KeyA"], section: "world", label: "attack", action: { type: "aimAttack" } },
   { codes: ["KeyO"], section: "world", label: "door", action: { type: "aimDoor" } },
   { codes: ["KeyN"], section: "world", label: "talk", action: { type: "talk" } },
@@ -59,6 +84,8 @@ export const bindings: readonly Binding[] = [
   { codes: ["KeyP"], section: "world", label: "psi", action: { type: "openPsi" } },
   { codes: ["KeyH"], section: "world", label: "character", action: { type: "openCharacter" } },
   { codes: ["F3"], section: "interface", label: "journal", action: { type: "openJournal" } },
+  { codes: ["F7"], section: "interface", label: "sites", action: { type: "openSites" } },
+  { codes: ["F8"], section: "interface", label: "minimap", action: { type: "openMinimap" } },
   { codes: ["F5"], section: "interface", label: "quickSave", action: { type: "quickSave" } },
   { codes: ["F9"], section: "interface", label: "quickLoad", action: { type: "quickLoad" } },
   {
@@ -134,16 +161,13 @@ export function resolveKey(
     return;
   }
   if (wantsText && /^[^\p{C}]\p{M}*$/u.test(event.key)) {
-    return { type: "text", text: event.key };
+    return { type: "text", text: event.key, code: event.code };
   }
   if (wantsText && event.code === "Backspace") {
     return { type: "editText", key: "backspace" };
   }
   if (wantsText && event.shiftKey && (event.code === "ArrowUp" || event.code === "ArrowDown")) {
     return { type: "scrollText", delta: event.code === "ArrowUp" ? -1 : 1, line: true };
-  }
-  if (event.code === "KeyX") {
-    return { type: "exportSave" };
   }
   if (event.code === "KeyM") {
     return { type: "importSave" };

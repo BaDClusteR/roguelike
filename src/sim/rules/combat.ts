@@ -1,4 +1,5 @@
 import type { Rng } from "../core/rng";
+import { actionCost } from "../core/time";
 import type { Entity, Stats } from "../state/state";
 import type { HitQuality, PerkRule } from "../state/combat";
 import type { ContentRegistry, NaturalWeapon, RangedWeapon } from "../templates";
@@ -197,6 +198,37 @@ export function weaponCost(
       ? weapon.fireCost + (hasPerk(content, actor, "firmGrip") ? 0 : (weapon.recoilCost ?? 0))
       : (weapon.attackCost ?? 100);
   return base + strengthShortfall(content, actor, weapon) * 15;
+}
+
+export function reloadStepCost(
+  content: ContentRegistry,
+  actor: Fighter,
+  weapon: RangedWeapon,
+  finishing = false,
+): number {
+  const cost = weaponCost(content, actor, weapon, "reload");
+  if (weapon.reloadMode !== "staged") {
+    return cost;
+  }
+  const first = Math.ceil(cost / 2);
+  return finishing ? Math.max(1, cost - first) : first;
+}
+
+export function reloadTicks(
+  content: ContentRegistry,
+  actor: Fighter,
+  weapon: RangedWeapon,
+  finishing = false,
+): number {
+  return actionCost(
+    "reload",
+    effectiveStats(content, actor).speed,
+    reloadStepCost(content, actor, weapon, finishing),
+  );
+}
+
+export function shotsPerAction(weapon: RangedWeapon, loaded: number): number {
+  return Math.min(loaded, weapon.burst ?? 1);
 }
 
 export function effectiveRange(attacker: Stats, weapon: RangedWeapon, stacks = 0): number {

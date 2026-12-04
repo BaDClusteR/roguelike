@@ -9,6 +9,7 @@ export const traceChannels: readonly TraceChannel[] = [
   "dialog",
   "hack",
   "noise",
+  "gen",
 ];
 
 export function createDebugSink(text: Translator, output: (line: string) => void) {

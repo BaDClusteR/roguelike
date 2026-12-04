@@ -55,13 +55,37 @@ export function executeInventory(
       if (!template) {
         return { ok: false, reason: "command.unknownItem" };
       }
-      const weight = itemWeight(content, incoming);
+      const count = command.count ?? incoming.count;
+      if (
+        !Number.isSafeInteger(count) ||
+        count < 1 ||
+        count > incoming.count ||
+        (count < incoming.count && !template.stackable)
+      ) {
+        return { ok: false, reason: "command.invalidCount" };
+      }
+      const partial = count < incoming.count;
+      const picked = partial ? { ...incoming, count, id: state.core.nextId } : incoming;
+      const stack =
+        template.stackable && items.find((entry) => entry.templateId === incoming.templateId);
+      if (stack && !Number.isSafeInteger(stack.count + count)) {
+        return { ok: false, reason: "command.invalidCount" };
+      }
+      const weight = itemWeight(content, picked);
       if (inventoryWeight(content, actor) + weight > carryingCapacity(content, actor)) {
         return { ok: false, reason: "command.tooHeavy" };
       }
-      stashItem(content, (actor.inventory ??= { items }).items, incoming);
-      delete state.location.entities[command.item];
-      return finish("itemPickedUp", incoming);
+      if (partial) {
+        if (!Number.isSafeInteger(state.core.nextId + 1)) {
+          return { ok: false, reason: "command.idExhausted" };
+        }
+        state.core.nextId += 1;
+        incoming.count -= count;
+      } else {
+        delete state.location.entities[command.item];
+      }
+      stashItem(content, (actor.inventory ??= { items }).items, picked);
+      return finish("itemPickedUp", picked);
     }
     case "drop": {
       if (!item) {

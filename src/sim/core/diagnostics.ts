@@ -14,7 +14,7 @@ export interface DebugSink {
   trace?: Trace;
 }
 
-export type TraceChannel = "ai" | "combat" | "save" | "script" | "dialog" | "hack" | "noise";
+export type TraceChannel = "ai" | "combat" | "save" | "script" | "dialog" | "hack" | "noise" | "gen";
 export interface DebugMessage {
   readonly key: string;
   readonly params: Readonly<Record<string, string | number>>;

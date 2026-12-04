@@ -1,0 +1,82 @@
+import { objectAt } from "../../sim/commands/interact";
+import type { Point } from "../../sim/core/geometry";
+import { bresenhamLine, DIRECTIONS, distanceSquared, step } from "../../sim/core/geometry";
+import { cellIndex, isInBounds } from "../../sim/core/grid";
+import type { Game } from "../../sim/game";
+import { explosiveAt } from "../../sim/rules/blast";
+import { findPath } from "../../sim/rules/pathfinding";
+import { doorAt, tileAt } from "../../sim/rules/terrain";
+import { powered } from "../../sim/world/facility";
+import type { ContentRegistry } from "../../sim/templates";
+
+export function walkObstacle(game: Game, content: ContentRegistry, point: Point): boolean {
+  if (game.actorAt(point) !== undefined) {
+    return true;
+  }
+  const object = objectAt(game.state.location, point);
+  return (
+    !!object?.terminal ||
+    !!explosiveAt(content, game.state.location.entities, point) ||
+    (object?.object !== undefined && content.objects?.[object.object]?.pushStrength !== undefined)
+  );
+}
+
+export function walkRoute(
+  game: Game,
+  content: ContentRegistry,
+  from: Point,
+  to: Point,
+  blocked: ReadonlySet<number>,
+  origin = from,
+) {
+  const { location, core } = game.state;
+  if (!isInBounds(location, to)) {
+    return;
+  }
+  const canEnter = (point: Point) => {
+    const cell = cellIndex(point, location.width);
+    if (blocked.has(cell)) {
+      return false;
+    }
+    if (game.isVisible(point)) {
+      const door = doorAt(location, point);
+      return (
+        (tileAt(content, location, point)?.passable === true ||
+          (!!door && !door.locked && powered(location, door.powered, core.world))) &&
+        !walkObstacle(game, content, point)
+      );
+    }
+    if (!location.explored[cell]) {
+      return true;
+    }
+    const tile = content.tiles[(location.rememberedTiles ?? location.tiles)[cell]!];
+    return tile?.passable === true || tile?.glyph?.fg === "door";
+  };
+  const dx = to.x - origin.x;
+  const dy = to.y - origin.y;
+  const deviation = ({ x, y }: Point) => Math.abs(dx * (y - origin.y) - dy * (x - origin.x));
+  const line = bresenhamLine(origin, to);
+  const indexOnLine = line.findIndex((point) => distanceSquared(point, from) === 0);
+  if (indexOnLine >= 0) {
+    const remaining = line.slice(indexOnLine + 1);
+    if (remaining.every(canEnter)) {
+      return remaining.map((point, index) =>
+        DIRECTIONS.find(
+          (direction) => distanceSquared(step(line[indexOnLine + index]!, direction), point) === 0,
+        )!,
+      );
+    }
+  }
+  return findPath(
+    location,
+    from,
+    to,
+    canEnter,
+    location.width * location.height,
+    (point, direction) => {
+      const offset = step({ x: 0, y: 0 }, direction);
+      const diagonal = offset.x !== 0 && offset.y !== 0;
+      return 4 * deviation(point) + (diagonal ? Math.max(Math.abs(dx), Math.abs(dy)) : 0);
+    },
+  );
+}

@@ -1,9 +1,52 @@
+import { traceStaff } from "../sim/world/traces";
+import type { StaffRef } from "../sim/world/traces";
+import type { GramCase, Noun } from "../i18n";
 import type { Translator } from "../i18n";
 import type { DialogLine } from "../sim/dialog/types";
 import type { DeepReadonly } from "../sim/state/readonly";
 import type { GameView } from "../sim/state/state";
 import type { ContentRegistry } from "../sim/templates";
 import { creatureTemplate } from "../sim/templates";
+
+export function staffName(
+  content: ContentRegistry,
+  state: DeepReadonly<GameView>,
+  text: Translator,
+  staff: StaffRef,
+): Noun | undefined {
+  const plan = state.core.world?.facilities?.[staff.facility]?.traces;
+  const entry = traceStaff(content, staff, plan);
+  if (entry) {
+    const { name, surname } = entry.person;
+    const cases: readonly GramCase[] = ["nom", "gen", "dat", "acc", "ins", "prep"];
+    const render = (at: GramCase) =>
+      text.t(`trace.name.full.${at}`, {
+        first: { kind: "nounKey", key: name },
+        last: { kind: "nounKey", key: surname },
+      });
+    return {
+      kind: "noun",
+      gender:
+        text.t("trace.name.gender", { first: { kind: "nounKey", key: name } }) === "f"
+          ? "feminine"
+          : "masculine",
+      animate: true,
+      forms: Object.fromEntries(cases.map((at) => [at, render(at)])) as Noun["forms"],
+    };
+  }
+}
+
+export function staffLabel(
+  text: Translator,
+  content: ContentRegistry,
+  state: DeepReadonly<GameView>,
+  staff: StaffRef,
+) {
+  const plan = state.core.world?.facilities?.[staff.facility]?.traces;
+  const entry = traceStaff(content, staff, plan);
+  const name = staffName(content, state, text, staff);
+  return entry && name ? text.t("trace.badge.label", { name, job: entry.job.title }) : undefined;
+}
 
 export function scriptText(
   text: Translator,
@@ -15,6 +58,27 @@ export function scriptText(
   const params = Object.fromEntries(
     Object.entries(line.params ?? {}).map(([key, param]) => {
       switch (param.kind) {
+        case "staff": {
+          const entry = traceStaff(
+            content,
+            param.staff,
+            core.world?.facilities?.[param.staff.facility]?.traces,
+          );
+          return [
+            key,
+            param.field === "job"
+              ? entry
+                ? text.t(entry.job.title)
+                : "—"
+              : (staffName(content, state, text, param.staff) ?? "—"),
+          ];
+        }
+        case "room":
+          return [key, text.t(content.roomRoles?.[param.role]?.nameKey ?? "facility.room.empty")];
+        case "label":
+          return [key, text.t(param.key)];
+        case "literal":
+          return [key, param.value];
         case "hero": {
           const player = location.entities[core.playerId];
           return [

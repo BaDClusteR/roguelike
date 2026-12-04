@@ -51,9 +51,8 @@ export type BodyCommand =
   | { readonly type: "reload"; readonly actor: EntityId };
 
 export type InventoryCommand =
-  | { readonly type: "pickUp"; readonly actor: EntityId; readonly item: ItemId }
   | {
-      readonly type: "drop";
+      readonly type: "pickUp" | "drop";
       readonly actor: EntityId;
       readonly item: ItemId;
       readonly count?: number;
@@ -124,6 +123,7 @@ export type TradeCommand = Baskets &
   );
 
 export type TerminalCommand =
+  | { readonly type: "terminalPassword"; readonly actor: EntityId; readonly password: string }
   | { readonly type: "terminalReadMail"; readonly actor: EntityId; readonly mail: string }
   | {
       readonly type: "terminalAction";
@@ -186,6 +186,14 @@ export type ReadQuestCommand = {
 };
 
 export type DevCommand =
+  | {
+      readonly type: "dev.power";
+      readonly actor: EntityId;
+      readonly circuit: string;
+      readonly on: boolean;
+    }
+  | { readonly type: "dev.revealSites"; readonly actor: EntityId }
+  | { readonly type: "dev.encounter"; readonly actor: EntityId }
   | {
       readonly type: "dev.party";
       readonly actor: EntityId;
@@ -290,7 +298,14 @@ export type DevCommand =
     }
   | { readonly type: "dev.fullbright"; readonly actor: EntityId; readonly enabled: boolean };
 
+export type ReadCommand = {
+  readonly type: "read";
+  readonly actor: EntityId;
+  readonly target: EntityId;
+};
+
 export type Command =
+  | ReadCommand
   | TurnCommand
   | TravelCommand
   | DialogCommand
@@ -305,6 +320,11 @@ export function isDevCommand(command: Command): command is DevCommand {
 }
 
 export type RejectReason =
+  | "command.noEncounter"
+  | "command.wrongPassword"
+  | "command.npcAsleep"
+  | "command.pushBlocked"
+  | "command.pushHeavy"
   | "command.noCompanion"
   | "command.companionRefuses"
   | "command.partyFull"
@@ -360,6 +380,7 @@ export type RejectReason =
   | "command.wrongSlot"
   | "command.alreadyEquipped"
   | "command.tooHeavy"
+  | "command.overloaded"
   | "command.unknownItem"
   | "command.playerDead"
   | "command.devDisabled"
@@ -385,8 +406,10 @@ export type RejectReason =
   | "command.unknownLocation"
   | "command.noArrival"
   | "command.cannotRegenerate"
+  | "command.noPower"
   | "command.noDoor"
   | "command.noInteraction"
+  | "command.noReadable"
   | "command.interactionUnavailable"
   | "command.invalidFlag"
   | "command.unknownTrigger"

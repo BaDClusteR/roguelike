@@ -1,0 +1,78 @@
+{
+  "saveVersion": 24,
+  "name": "Soot and mercy",
+  "snapshot": {
+    "core": {
+      "meta": {
+        "worldSeed": "party-fixture"
+      },
+      "time": 100,
+      "rng": [1, 2, 3, 4],
+      "nextId": 4,
+      "playerId": 1,
+      "activeLocationId": "test",
+      "log": []
+    },
+    "locations": [
+      {
+        "id": "test",
+        "width": 3,
+        "height": 1,
+        "tiles": {
+          "$array": "u16",
+          "data": "AAAAAAAA"
+        },
+        "explored": {
+          "$array": "u8",
+          "data": "AQEB"
+        },
+        "entities": {
+          "1": {
+            "id": 1,
+            "actor": {
+              "nextActAt": 100
+            },
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "templateId": "creature.courier",
+            "health": {
+              "hp": 32
+            },
+            "needs": { "satiety": 51840000, "rest": 23400000 }
+          },
+          "2": {
+            "id": 2,
+            "actor": {
+              "nextActAt": 100
+            },
+            "position": {
+              "x": 1,
+              "y": 0
+            },
+            "templateId": "creature.bandit",
+            "health": {
+              "hp": 3
+            },
+            "combat": {
+              "parley": {
+                "since": 0,
+                "spared": true
+              }
+            }
+          },
+          "3": {
+            "id": 3,
+            "position": {
+              "x": 2,
+              "y": 0
+            },
+            "object": "object.bed",
+            "soot": true
+          }
+        }
+      }
+    ]
+  }
+}

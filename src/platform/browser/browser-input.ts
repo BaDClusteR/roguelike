@@ -1,21 +1,33 @@
 import type { InputAction, InputSource, KeyBinding } from "../../ui/input/input";
-import type { CellPosition } from "../../ui/terminal";
+import type { CellPosition, PointerCell } from "../../ui/terminal";
 
 export class BrowserInput implements InputSource {
   constructor(
     private readonly canvas: HTMLCanvasElement,
     private readonly resolveKey: KeyBinding,
-    private readonly cellAt: (clientX: number, clientY: number) => CellPosition | undefined,
+    private readonly cellAt: (clientX: number, clientY: number) => PointerCell | undefined,
   ) {}
 
-  subscribe(receive: (action: InputAction) => void, wantsText: () => boolean): () => void {
+  subscribe(
+    receive: (action: InputAction) => void,
+    wantsText: () => boolean,
+    wantsPaste: () => boolean = () => false,
+  ): () => void {
     const { canvas } = this;
     const listeners = new AbortController();
     const signal = listeners.signal;
+    let shift = false;
+    const setShift = (pressed: boolean) => {
+      if (pressed !== shift) {
+        shift = pressed;
+        receive({ type: "shift", pressed });
+      }
+    };
 
     canvas.addEventListener(
       "keydown",
       (event) => {
+        setShift(event.shiftKey === true);
         const textMode = wantsText();
         // WebKit can end IME composition just before the confirming Enter reaches keydown.
         if (
@@ -34,11 +46,14 @@ export class BrowserInput implements InputSource {
         if (
           event.repeat &&
           (action.type === "openJournal" ||
+            action.type === "openSites" ||
+            action.type === "openMinimap" ||
             action.type === "switchPanel" ||
             action.type === "quickSave" ||
             action.type === "quickLoad" ||
             action.type === "selectNumber" ||
             action.type === "confirm" ||
+            action.type === "reload" ||
             action.type === "commitTrade")
         ) {
           return;
@@ -51,8 +66,24 @@ export class BrowserInput implements InputSource {
       },
       { signal },
     );
+    canvas.addEventListener("keyup", (event) => setShift(event.shiftKey === true), { signal });
+    canvas.addEventListener("blur", () => setShift(false), { signal });
+    canvas.addEventListener(
+      "paste",
+      (event) => {
+        if (!wantsPaste() || event.defaultPrevented) {
+          return;
+        }
+        const text = event.clipboardData?.getData("text/plain");
+        if (text) {
+          event.preventDefault();
+          receive({ type: "paste", text });
+        }
+      },
+      { signal },
+    );
 
-    let lastCell: CellPosition | undefined;
+    let lastCell: PointerCell | undefined;
     let pressed: { id: number; cell: CellPosition } | undefined;
     let dragged = false;
     const leave = () => {
@@ -86,12 +117,17 @@ export class BrowserInput implements InputSource {
     canvas.addEventListener(
       "pointermove",
       (event) => {
+        setShift(event.shiftKey === true);
         const cell = this.cellAt(event.clientX, event.clientY);
         if (!cell) {
           leave();
           return;
         }
-        if (lastCell?.x === cell.x && lastCell?.y === cell.y) {
+        if (
+          lastCell?.x === cell.x &&
+          lastCell.y === cell.y &&
+          lastCell.lowerHalf === cell.lowerHalf
+        ) {
           return;
         }
         lastCell = cell;
@@ -103,6 +139,7 @@ export class BrowserInput implements InputSource {
           type: "pointer",
           kind: "move",
           cell,
+          ...(shift ? { shift: true } : {}),
           ...(dragged && from ? { dragFrom: from } : {}),
         });
       },
@@ -113,13 +150,14 @@ export class BrowserInput implements InputSource {
     canvas.addEventListener(
       "click",
       (event) => {
+        setShift(event.shiftKey === true);
         if (dragged) {
           dragged = false;
           return;
         }
         const cell = this.cellAt(event.clientX, event.clientY);
         if (cell) {
-          receive({ type: "pointer", kind: "click", cell });
+          receive({ type: "pointer", kind: "click", cell, ...(shift ? { shift: true } : {}) });
         }
       },
       { signal },

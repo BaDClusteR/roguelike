@@ -4,6 +4,7 @@ import type { Terminal } from "../terminal";
 export interface Screen {
   readonly transparent?: boolean;
   readonly acceptsText?: boolean;
+  readonly acceptsPaste?: boolean;
   readonly acceptsTab?: boolean;
   readonly crt?: boolean;
   onAction(action: InputAction): void;
@@ -29,6 +30,10 @@ export class ScreenStack {
     private readonly hooks?: FrameHooks,
   ) {
     terminal.onResize(() => this.requestRender());
+  }
+
+  get wantsPaste(): boolean {
+    return this.screens.at(-1)?.acceptsPaste ?? false;
   }
 
   get wantsText(): boolean {

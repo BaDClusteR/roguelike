@@ -1,3 +1,7 @@
+import type { TracesContent } from "./world/traces";
+import type { NpcGroupMembership } from "./ai/groups";
+import type { FacilityTemplate, RoomRole } from "./world/facility";
+import type { GenerationTheme } from "./world/generators/dungeon";
 import type { CalendarStart } from "./core/calendar";
 import type { QuestId, QuestTemplate } from "./quests/types";
 import type { MerchantId, TradeSettings } from "./trade/types";
@@ -31,6 +35,9 @@ export const DEFAULT_CREATURE_MASS = 72_000;
 import type { Stats } from "./state/state";
 import type { ItemStack, ItemTemplateId } from "./state/items";
 
+import type { OverworldRules } from "./world/overworld";
+import type { WeatherRules } from "./world/weather";
+
 export interface Glyph {
   readonly ch: string;
   readonly fg?: string;
@@ -41,6 +48,7 @@ export interface TileTemplate {
   readonly passable: boolean;
   readonly transparent: boolean;
   readonly drag?: number;
+  readonly travelMinutes?: number;
   readonly light?: LightSource;
   readonly nameKey?: string;
   readonly glyph?: Glyph;
@@ -56,6 +64,7 @@ export interface CreatureTemplate {
   readonly sightRadius?: number;
   readonly nightSight?: number;
   readonly hearing?: number;
+  readonly formerStaff?: true;
   readonly nameKey?: string;
   readonly glyph?: Glyph;
   readonly maxHp?: number;
@@ -65,6 +74,7 @@ export interface CreatureTemplate {
   readonly stats?: Stats;
   readonly faction?: FactionId;
   readonly brain?: BrainProfileId;
+  readonly npcGroup?: NpcGroupMembership;
   readonly naturalWeapon?: NaturalWeapon;
   readonly startingItems?: readonly ItemStack[];
   readonly psiAbilities?: readonly PsiAbilityId[];
@@ -139,6 +149,8 @@ export interface RangedWeapon extends WeaponAccuracy {
   readonly range: number;
   readonly fireCost: number;
   readonly reloadCost: number;
+  readonly burst?: number;
+  readonly reloadMode?: "single" | "staged";
   readonly effectiveRange?: number;
   readonly recoilCost?: number;
 }
@@ -236,7 +248,11 @@ export interface BrainProfile {
     readonly stalk?: true;
     readonly hitAndRun?: { readonly ticks: number };
     readonly pack?: { readonly rally: number; readonly engage: number; readonly minimum: number };
-    readonly guardTerritory?: { readonly radius: number; readonly warningKey: string };
+    readonly guardTerritory?: {
+      readonly radius: number;
+      readonly warningKey: string;
+      readonly gates?: readonly string[];
+    };
     readonly holdPosition?: { readonly search: number };
     readonly callForHelp?: { readonly range: number };
     readonly patrol?: { readonly radius: number };
@@ -249,6 +265,12 @@ export interface BrainProfile {
 }
 
 export interface ContentRegistry {
+  readonly traces?: TracesContent;
+  readonly facilities?: readonly FacilityTemplate[];
+  readonly roomRoles?: Readonly<Record<string, RoomRole>>;
+  readonly generationThemes?: Readonly<Record<string, GenerationTheme>>;
+  readonly overworld?: OverworldRules;
+  readonly weather?: WeatherRules;
   readonly party?: {
     readonly limit: number;
     readonly distance: number;

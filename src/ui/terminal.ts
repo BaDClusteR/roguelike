@@ -9,6 +9,10 @@ export interface CellPosition {
   readonly y: number;
 }
 
+export interface PointerCell extends CellPosition {
+  readonly lowerHalf?: true;
+}
+
 export interface Tint {
   readonly color: ColorId;
   readonly opacity: number;
@@ -23,6 +27,7 @@ export interface CellArea extends CellPosition {
 export interface Terminal {
   readonly cols: number;
   readonly rows: number;
+  readonly supportsHalfBlocks?: boolean;
   put(
     x: number,
     y: number,

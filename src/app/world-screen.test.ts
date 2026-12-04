@@ -10,6 +10,8 @@ import { cellIndex, cellPoint, neighbors } from "../sim/core/grid";
 import { createGame, loadGame } from "../sim/game";
 import { itemsOnFloor } from "../sim/rules/items";
 import { SMOKE_DURATION } from "../sim/rules/smoke";
+import { decodeSave, encodeSave } from "../sim/save/codec";
+import sightingFixture from "../sim/save/examples/v29.json?raw";
 import { doorAt, tileAt } from "../sim/rules/terrain";
 import { replayScenario } from "../sim/testing/replay";
 import { asciiStart, stateHash } from "../sim/testing/scenario";
@@ -193,7 +195,8 @@ it("describes hostile health and includes exact values and map coordinates in de
       stack.requestRender();
       expect(term.toText()).toContain(`Бандит — угроза · ${condition}`);
       if (term === debug.term) {
-        expect(term.toText()).toContain(`Координаты (14, 10) · ID 4 · ЗДР ${hp}/16`);
+        expect(term.toText()).toContain("[14, 10] Под курсором: Бандит");
+        expect(term.toText()).toContain(`ID 4 · ЗДР ${hp}/16`);
       } else {
         expect(term.toText()).not.toContain("ID 4");
       }
@@ -201,7 +204,7 @@ it("describes hostile health and includes exact values and map coordinates in de
   }
   const hero = heroCell(debug.term);
   debug.stack.handle({ type: "pointer", kind: "move", cell: { x: hero.x + 60, y: hero.y } });
-  expect(debug.term.toText()).toContain("Координаты (72, 10)");
+  expect(debug.term.toText()).toContain("[72, 10]");
   expect(debug.term.toText()).not.toContain("ID 4");
 });
 
@@ -225,9 +228,9 @@ it("renders Psi and the effects summary with zero, three and overflowing entries
   stack.requestRender();
   expect(status()).toContain("…");
   expect(status()).toMatchSnapshot("overflow");
-  const before = status();
+  const before = game.state.core.time;
   stack.handle({ type: "wait" });
-  expect(status()).not.toBe(before);
+  expect(game.state.core.time).toBeGreaterThan(before);
 });
 
 it("uses a consumable from the inventory and casts both Psi abilities from their menu", () => {
@@ -299,7 +302,7 @@ it("picks up the launcher and breaches the thin wall by aiming directly at it", 
   stack.handle({ type: "pointer", kind: "click", cell: { x: hero.x + 7, y: hero.y } });
   expect(term.toText()).toContain("Тонкая перегородка · взрыв 3 кл.");
   stack.handle({ type: "confirm" });
-  expect(term.toText()).not.toContain("Взрыв. Преград разрушено:");
+  expect(term.toText()).not.toContain("Взрыв.");
   expect(term.toText()).toContain("Ракетница 0/1");
   expect(tileAt(depotContent, game.state.location, wall)).toMatchObject({
     id: "tile.debris",
@@ -314,12 +317,14 @@ it("picks up the launcher and breaches the thin wall by aiming directly at it", 
   wave?.(0.12);
   expect(term.cellAt(hero.x + 7, hero.y)?.ch).not.toMatch(/[:*]/u);
   wave?.(0.23);
-  expect(term.cellAt(hero.x + 7, hero.y)).toMatchObject({ ch: "*", fg: "warn" });
+  expect(term.cellAt(hero.x + 7, hero.y)).toMatchObject({ ch: "✹", fg: "hero" });
   expect(term.cellAt(hero.x + 7, hero.y - 1)?.ch).toMatch(/[║╚╠]/u);
   wave?.(0.48);
-  expect(term.cellAt(hero.x + 7, hero.y)).toMatchObject({ ch: ":" });
+  expect(term.cellAt(hero.x + 7, hero.y)).toMatchObject({ ch: "✦", fg: "fireLight" });
+  expect(term.cellAt(hero.x + 6, hero.y)?.haze).toBeUndefined();
   wave?.(undefined);
-  expect(term.toText()).toContain("Взрыв. Преград разрушено:");
+  expect(term.toText()).toContain("Взрыв.");
+  expect(term.toText()).not.toContain("Преград разрушено");
   const center = { x: hero.x + 7, y: hero.y };
   const blastCell = () => term.cellAt(center.x, center.y);
   expect(blastCell()).toMatchObject({ ch: ":", fg: "memory" });
@@ -396,6 +401,7 @@ it("reveals a destructible hash tile behind the breached wall", () => {
   stack.requestRender();
   expect(visible()).toBe("#");
   expect(term.cellAt(hero.x, hero.y - 6)).toMatchObject({ fg: "soot", bg: "background" });
+  expect(game.execute({ type: "reload", actor: 1 }).ok).toBe(true);
   expect(game.execute({ type: "reload", actor: 1 }).ok).toBe(true);
   expect(game.execute({ type: "fire", actor: 1, target: solid }).ok).toBe(true);
   for (let i = 0; i < SMOKE_DURATION / 100; i += 1) {
@@ -996,4 +1002,312 @@ it("shows the death screen and returns to the main menu on Enter", () => {
   expect(term.toText()).toMatch(/Крыса (укусила вас|задела вас|наносит вам критический удар)/u);
   stack.handle({ type: "confirm" });
   expect(term.toText()).toContain(text.t("ui.menu.newGame"));
+});
+
+it("groups two newly visible enemies into a single important notice", () => {
+  const start = asciiStart(["............b...", "@...............", "............b..."], {
+    ".": { tile: 0 },
+    "@": { tile: 0, player: true, creature: "creature.courier" },
+    b: { tile: 0, creature: "creature.bandit" },
+  });
+  for (const id of [2, 3]) {
+    start.location.entities[id]!.actor!.nextActAt = 100;
+  }
+  const game = createGame({ content: depotContent, seed: "threat-group", start });
+  const term = new MemoryTerminal(80, 25);
+  const stack = new ScreenStack(term, (draw) => draw());
+  const threats: number[] = [];
+  game.subscribe((events) => {
+    for (const event of events) {
+      if (event.type === "threatSpotted") {
+        threats.push(1 + (event.otherThreats?.length ?? 0));
+      }
+    }
+  });
+  stack.push(createWorldScreen(stack, game, depotContent, text));
+  stack.handle({ type: "move", direction: "east" });
+  expect(threats).toEqual([2]);
+  expect(term.toText()).toContain("Пробел — продолжить");
+  stack.handle({ type: "wait" });
+  expect(term.toText()).not.toContain("Пробел — продолжить");
+  expect(game.state.core.log.filter(({ priority }) => priority === "important")).toHaveLength(1);
+});
+
+it("opens cargo, character and help from the HUD and toggles an equipped flashlight", () => {
+  const { term, game, stack } = setupWorld(80, 25, true);
+  const cargo = findText(term, "Груз");
+  const help = findText(term, "F1");
+  const health = findText(term, "ЗДР");
+  stack.handle({ type: "pointer", kind: "move", cell: cargo });
+  expect(term.cellAt(cargo.x, cargo.y)?.layers).toContainEqual({
+    color: "wall",
+    opacity: 0.2,
+    backgroundOnly: true,
+  });
+  expect(term.cellAt(health.x, health.y)?.layers).toBeUndefined();
+  stack.handle({ type: "pointer", kind: "move", cell: help });
+  expect(term.cellAt(cargo.x, cargo.y)?.layers).toBeUndefined();
+  expect(term.cellAt(help.x, help.y)?.layers).toBeDefined();
+  stack.handle({ type: "pointer", kind: "leave" });
+  expect(term.cellAt(help.x, help.y)?.layers).toBeUndefined();
+  const click = (label: string) =>
+    stack.handle({ type: "pointer", kind: "click", cell: findText(term, label) });
+  click("Груз");
+  expect(term.toText()).toContain("ОПИСЬ ГРУЗА");
+  stack.handle({ type: "cancel" });
+  click("F1");
+  expect(term.toText()).toContain("СПРАВКА");
+  stack.handle({ type: "cancel" });
+  expect(
+    game.execute({ type: "dev.give", actor: 1, templateId: "item.flashlight", count: 1 }).ok,
+  ).toBe(true);
+  const lamp = game.state.location.entities[1]?.inventory?.items.find(
+    ({ templateId }) => templateId === "item.flashlight",
+  );
+  if (!lamp) {
+    throw new Error("Missing flashlight in the test inventory.");
+  }
+  expect(game.execute({ type: "equip", actor: 1, item: lamp.id, slot: "light" }).ok).toBe(true);
+  stack.requestRender();
+  click("Фонарь выкл.");
+  expect(term.toText()).toContain("Фонарь вкл.");
+  click("Фонарь вкл.");
+  expect(term.toText()).toContain("Фонарь выкл.");
+  expect(game.execute({ type: "dev.setLevel", actor: 1, level: 2 }).ok).toBe(true);
+  stack.requestRender();
+  click("H · Очки");
+  expect(term.toText()).toContain("ЛИЧНОЕ ДЕЛО");
+});
+
+function walkingWorld(map: readonly string[]) {
+  const start = asciiStart(map, {
+    ".": { tile: 0 },
+    "#": { tile: 1 },
+    "@": { tile: 0, player: true, creature: "creature.courier" },
+    c: { tile: 0, creature: "creature.cat" },
+  });
+  const game = createGame({ content: depotContent, seed: "walk-test", start });
+  const term = new MemoryTerminal(80, 25);
+  const stack = new ScreenStack(term, (render) => render());
+  const queue = new Map<number, () => void>();
+  let scheduled = 0;
+  const screen = createWorldScreen(stack, game, depotContent, text, {
+    scheduleWalk(delay, next) {
+      expect(delay).toBe(275);
+      const id = ++scheduled;
+      queue.set(id, next);
+      return () => {
+        queue.delete(id);
+      };
+    },
+  });
+  stack.push(screen);
+  const player = () => game.state.location.entities[1]!.position!;
+  const next = () => {
+    const item = queue.entries().next().value;
+    if (!item) {
+      throw new Error("No walk step scheduled.");
+    }
+    queue.delete(item[0]);
+    item[1]();
+    stack.requestRender();
+  };
+  return { game, term, stack, screen, player, next, queue };
+}
+
+it("previews on Shift and walks one scheduled step at a time, even after releasing Shift", () => {
+  const { term, stack, player, next, queue } = walkingWorld([".......", ".@.....", "......."]);
+  const hero = heroCell(term);
+  const cell = { x: hero.x + 4, y: hero.y };
+  stack.handle({ type: "pointer", kind: "move", cell });
+  const hover = findText(term, "Под курсором: Пол");
+  expect(hover.y).toBe(term.rows - 4);
+  expect(hover.x + "Под курсором: Пол".length - 1).toBe(term.cols - 3);
+  expect(term.cellAt(hover.x, hover.y)?.bg).toBe("background");
+  expect(term.toText().split("\n")[4]?.slice(1, -1).trim()).toBe("");
+  expect(term.cellAt(cell.x, cell.y)?.ch).not.toBe("○");
+  stack.handle({ type: "shift", pressed: true });
+  expect(term.cellAt(cell.x, cell.y)?.ch).toBe("○");
+  stack.handle({ type: "pointer", kind: "click", cell, shift: true });
+  expect(player()).toEqual({ x: 1, y: 1 });
+  stack.handle({ type: "shift", pressed: false });
+  for (let x = 2; x <= 5; x += 1) {
+    next();
+    expect(player()).toEqual({ x, y: 1 });
+  }
+  expect(queue.size).toBe(0);
+});
+
+it("draws through unexplored cells and politely stops when it discovers the target is a wall", () => {
+  const { game, term, stack, queue, next } = walkingWorld(["@.............#"]);
+  const hero = heroCell(term);
+  expect(game.state.location.explored[14]).toBe(0);
+  const cell = { x: hero.x + 14, y: hero.y };
+  stack.handle({ type: "pointer", kind: "move", cell, shift: true });
+  expect(term.cellAt(cell.x, cell.y)).toMatchObject({ ch: "○", fg: "hero" });
+  stack.handle({ type: "pointer", kind: "click", cell, shift: true });
+  for (let i = 0; i < 15 && queue.size; i += 1) {
+    next();
+  }
+  expect(term.toText()).toContain("Мне туда не пройти.");
+  expect(queue.size).toBe(0);
+});
+
+it("merges an immediate special attack with the sighting and forgets the route", () => {
+  const { game, term, stack, screen, player, next, queue } = walkingWorld([
+    ".......",
+    ".@#.c..",
+    ".......",
+    ".......",
+  ]);
+  const hero = heroCell(term);
+  stack.handle({ type: "pointer", kind: "click", cell: { x: hero.x, y: hero.y + 2 }, shift: true });
+  next();
+  expect(player()).toEqual({ x: 1, y: 2 });
+  expect(screen.isAwaitingNotice()).toBe(true);
+  expect(game.state.core.log.filter(({ priority }) => priority === "important")).toMatchObject([
+    { key: "log.threatSpotted.preparing" },
+  ]);
+  expect(term.toText()).toContain("готовится атаковать!");
+  stack.handle({ type: "wait" });
+  expect(screen.isAwaitingNotice()).toBe(false);
+  expect(queue.size).toBe(0);
+  expect(player()).toEqual({ x: 1, y: 2 });
+});
+
+it("walks around a known wall and cancels the remaining route when a menu covers the map", () => {
+  const { queue, next, player, stack, term } = walkingWorld([".......", ".@.#...", "......."]);
+  const hero = heroCell(term);
+  const cell = { x: hero.x + 4, y: hero.y };
+  stack.handle({ type: "pointer", kind: "click", cell, shift: true });
+  next();
+  next();
+  expect(player().y).not.toBe(1);
+  expect(queue.size).toBe(1);
+  stack.handle({ type: "openInventory" });
+  expect(queue.size).toBe(0);
+  expect(term.toText()).toContain("ОПИСЬ ГРУЗА");
+});
+
+it("skips short interruptions in a hostile actor's visibility and persists the cooldown", () => {
+  const scenario = asciiStart([".......", ".@#.b..", "......."], {
+    ".": { tile: 0 },
+    "#": { tile: 1 },
+    "@": { tile: 0, player: true, creature: "creature.courier" },
+    b: { tile: 0, creature: "creature.bandit" },
+  });
+  scenario.location.entities[2]!.actor!.nextActAt = 1000;
+  const game = createGame({ content: depotContent, seed: "sighting-cooldown", start: scenario });
+  const south = { type: "move", actor: 1, direction: "south" } as const;
+  const north = { ...south, direction: "north" } as const;
+  const wait = { type: "wait", actor: 1 } as const;
+  const sightings = (instance: typeof game) =>
+    instance.state.core.log.filter(({ key }) => key.startsWith("log.threatSpotted")).length;
+
+  expect(game.execute(south).ok).toBe(true);
+  expect(sightings(game)).toBe(1);
+  expect(game.execute(north).ok).toBe(true);
+  expect(game.state.core.recentThreats?.[2]).toBe(6);
+  const decoded = decodeSave(encodeSave("sighting", game.snapshot()), depotContent);
+  expect(decoded.ok).toBe(true);
+  if (!decoded.ok) {
+    return;
+  }
+  const restored = loadGame(decoded.value.snapshot, depotContent);
+  expect(restored.execute(south).ok).toBe(true);
+  expect(sightings(restored)).toBe(1);
+  expect(restored.execute(north).ok).toBe(true);
+  for (let i = 0; i < 6; i += 1) {
+    const result = restored.execute(wait);
+    if (!result.ok) {
+      throw new Error(result.reason);
+    }
+  }
+  expect(restored.execute(south).ok).toBe(true);
+  expect(sightings(restored)).toBe(2);
+});
+
+it("pans the map without advancing time or moving the player", () => {
+  const map = ".".repeat(180);
+  const { game, stack, term, player } = walkingWorld([
+    map,
+    ".".repeat(90) + "@" + ".".repeat(89),
+    map,
+  ]);
+  const initial = heroCell(term);
+  const at = game.state.core.time;
+  stack.handle({ type: "panCamera", direction: "east" });
+  expect(heroCell(term)).toEqual({ x: initial.x - 1, y: initial.y });
+  for (let i = 0; i < 100; i += 1) {
+    stack.handle({ type: "panCamera", direction: "east" });
+  }
+  expect(heroCell(term).x).toBeGreaterThan(10);
+  const edge = heroCell(term);
+  stack.handle({ type: "panCamera", direction: "east" });
+  expect(heroCell(term)).toEqual(edge);
+  expect(player()).toEqual({ x: 90, y: 1 });
+  expect(game.state.core.time).toBe(at);
+});
+
+it("takes a short detour around a single known wall without straying from the direct route", () => {
+  const { term, stack, player, next, queue } = walkingWorld([
+    "...............",
+    "...............",
+    ".@.....#.......",
+    "...............",
+    "...............",
+  ]);
+  const hero = heroCell(term);
+  const cell = { x: hero.x + 11, y: hero.y };
+  stack.handle({ type: "pointer", kind: "click", cell, shift: true });
+  const positions = [];
+  while (queue.size && positions.length < 15) {
+    next();
+    positions.push(player());
+  }
+  expect(positions).toHaveLength(11);
+  expect(positions.filter(({ y }) => y !== 2)).toHaveLength(1);
+  expect(player()).toEqual({ x: 12, y: 2 });
+});
+
+it("validates the sighting cooldown in a v29 save", () => {
+  expect(decodeSave(sightingFixture, depotContent)).toMatchObject({
+    ok: true,
+    value: { snapshot: { core: { recentThreats: { 2: 6 } } } },
+  });
+  expect(decodeSave(sightingFixture.replace('"2": 6', '"2": 7'), depotContent).ok).toBe(false);
+});
+
+it.each([
+  [9, "warn"],
+  [12, "hostile"],
+  [14, "danger"],
+] as const)("uses the same color for a %s kg cargo bar and value", (kg, tone) => {
+  const start = asciiStart(["@."], {
+    ".": { tile: 0 },
+    "@": { tile: 0, player: true, creature: "creature.courier" },
+  });
+  start.location.entities[1]!.inventory = {
+    items: [{ id: 20, templateId: "item.ammo", count: kg * 50 }],
+  };
+  const game = createGame({ content: depotContent, seed: "cargo-tone", start });
+  const term = new MemoryTerminal(100, 30);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(createWorldScreen(stack, game, depotContent, text));
+  const value = `${kg}/15 кг`;
+  const assertColor = (barRow: number) => {
+    const { x, y } = findText(term, value);
+    expect(term.cellAt(x, y)?.fg).toBe(tone);
+    const row = term.toText().split("\n")[y + barRow]!;
+    const bar = row.lastIndexOf("━".repeat(8));
+    expect(bar).toBeGreaterThan(-1);
+    const start = row.lastIndexOf(" ", bar) + 1;
+    expect(term.cellAt(start, y + barRow)?.fg).toBe(tone);
+  };
+  assertColor(1);
+  stack.handle({ type: "openCharacter" });
+  assertColor(0);
+  stack.handle({ type: "cancel" });
+  stack.handle({ type: "openInventory" });
+  assertColor(0);
 });

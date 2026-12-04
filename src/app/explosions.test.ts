@@ -183,6 +183,34 @@ it("triggers every barrel at most once in a ring when the first gets shot", () =
   expect(centers).toHaveLength(4);
   expect(centers).toEqual(expect.arrayContaining(barrels));
   expect(Object.values(game.state.location.entities).filter(({ object }) => object)).toEqual([]);
+
+  const animated = createGame({ start, content, seed: "ring-of-barrels" });
+  const term = new MemoryTerminal(80, 25);
+  const stack = new ScreenStack(term, (draw) => draw());
+  let paint: ((progress: number | undefined) => void) | undefined;
+  stack.push(
+    createWorldScreen(stack, animated, content, text, {
+      animateBlast(frame, clips) {
+        expect(clips).toBe(5);
+        paint = frame;
+      },
+    }),
+  );
+  const rows = term.toText().split("\n");
+  const y = rows.findIndex((row) => row.includes("@"));
+  const x = rows[y]!.indexOf("@");
+  stack.handle({ type: "aimShot" });
+  stack.handle({ type: "pointer", kind: "click", cell: { x: x + 8, y } });
+  stack.handle({ type: "confirm" });
+  expect(paint).toBeDefined();
+  for (const [index, center] of centers.entries()) {
+    paint?.((index + 1.04) / 5);
+    expect(
+      term.cellAt(x + center.x, y + center.y - 1)?.ch,
+      `blast ${index + 1} at ${center.x},${center.y}`,
+    ).toBe("✹");
+  }
+  paint?.(undefined);
 });
 
 it("shields the far side for the current blast, then opens the path through the weak wall", () => {
@@ -355,4 +383,56 @@ it("accepts the save fixture and rejects a fuse whose tick has already passed", 
   const saved = decodeSave(fixture, depotContent);
   expect(saved.ok).toBe(true);
   expect(decodeSave(fixture.replace('"at": 400', '"at": 100'), depotContent).ok).toBe(false);
+});
+
+it.each([
+  { map: "@...", strength: 6, pushed: true },
+  { map: "@...", strength: 5, reason: "command.pushHeavy" },
+  { map: "@.#.", strength: 6, reason: "command.pushBlocked" },
+])(
+  "requires space and strength to push a barrel ($strength, $map)",
+  ({ map, strength, pushed, reason }) => {
+    const start = asciiStart([map], legend);
+    start.location.entities[1]!.stats = { strength };
+    const barrel = {
+      id: 2,
+      position: { x: 1, y: 0 },
+      object: "object.explosiveBarrel",
+      health: { hp: 6 },
+    } as const;
+    start.location.entities[2] = barrel;
+    const game = createGame({ start, content: depotContent, seed: "push-barrel" });
+    const before = game.snapshot();
+    const result = game.execute({ type: "move", actor, direction: "east" });
+    if (pushed) {
+      expect(result).toMatchObject({
+        ok: true,
+        events: expect.arrayContaining([expect.objectContaining({ type: "objectPushed" })]),
+      });
+      expect(game.state.location.entities[1]?.position).toEqual({ x: 1, y: 0 });
+      expect(game.state.location.entities[2]?.position).toEqual({ x: 2, y: 0 });
+      expect(decodeSave(encodeSave("moved barrel", game.snapshot()), depotContent).ok).toBe(true);
+    } else {
+      expect(result).toMatchObject({ ok: false, reason });
+      expect(game.snapshot()).toEqual(before);
+    }
+  },
+);
+
+it("covers a surviving crate with soot and leaves the campfire clean", () => {
+  const start = supplies(["............", ".@..........", "............"]);
+  const fire = { x: 6, y: 1 };
+  start.location.tiles[cellIndex(fire, start.location.width)] = lightTiles.fire;
+  start.location.entities[2] = { id: 2, object: "object.labChest", position: { x: 6, y: 0 } };
+  const game = createGame({
+    start,
+    content: depotContent,
+    seed: "fire-and-soot",
+    allowDevCommands: true,
+  });
+  run(game, throwAt(5, 1));
+  run(game, { actor, type: "dev.advanceTime", ticks: 6000 });
+  expect(game.state.location.entities[2]?.soot).toBe(true);
+  expect(game.state.location.soot?.[cellIndex(fire, start.location.width)]).toBeUndefined();
+  expect(decodeSave(encodeSave("scorched crate", game.snapshot()), depotContent).ok).toBe(true);
 });

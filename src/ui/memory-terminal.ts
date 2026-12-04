@@ -16,7 +16,11 @@ export class MemoryTerminal implements Terminal {
   private size: { cols: number; rows: number };
   private readonly resizeCallbacks = new Set<() => void>();
 
-  constructor(cols: number, rows: number) {
+  constructor(
+    cols: number,
+    rows: number,
+    readonly supportsHalfBlocks = true,
+  ) {
     this.size = { cols, rows };
     this.cells = new Array(cols * rows);
     this.shown = new Array(cols * rows);

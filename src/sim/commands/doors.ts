@@ -1,6 +1,7 @@
 import { chebyshevDistance } from "../core/geometry";
 import { cellIndex, isInBounds } from "../core/grid";
 import type { GameEvent } from "../events/event";
+import { powered } from "../world/facility";
 import { hasPerk } from "../rules/combat";
 import type { SpatialIndex } from "../state/spatial-index";
 import type { Actor, GameView } from "../state/state";
@@ -25,6 +26,9 @@ export function changeDoor(
     return { ok: false, reason: "command.noDoor" };
   }
   const forced = type === "forceDoor";
+  if (!forced && !powered(location, door.powered, core.world)) {
+    return { ok: false, reason: "command.noPower" };
+  }
   const open = type !== "closeDoor";
   if (forced && !door.locked) {
     return { ok: false, reason: "command.doorNotLocked" };
@@ -32,7 +36,10 @@ export function changeDoor(
   if (forced && !hasPerk(content, actor, "forceDoor")) {
     return { ok: false, reason: "command.noDoorPerk" };
   }
-  if (open && door.locked && !forced) {
+  const hasCard =
+    door.access !== undefined &&
+    actor.inventory?.items.some(({ access }) => access === door.access);
+  if (open && door.locked && !forced && !hasCard) {
     return { ok: false, reason: "command.doorLocked" };
   }
   if (door.open === open) {
@@ -49,7 +56,7 @@ export function changeDoor(
     return { ok: false, reason: "command.occupied" };
   }
   door.open = open;
-  if (forced) {
+  if (forced || (open && hasCard)) {
     delete door.locked;
   }
   location.tiles[index] = open ? door.openTile : door.closedTile;

@@ -1,0 +1,112 @@
+{
+  "saveVersion": 29,
+  "name": "sighting",
+  "snapshot": {
+    "core": {
+      "meta": {
+        "worldSeed": "sighting-fixture"
+      },
+      "time": 200,
+      "rng": [3618869551, 4251160524, 4001197113, 14915366],
+      "nextId": 4,
+      "playerId": 1,
+      "activeLocationId": "test",
+      "log": [
+        {
+          "key": "log.locationEntered",
+          "params": {
+            "location": "test.name"
+          },
+          "at": 0
+        },
+        {
+          "key": "log.threatSpotted",
+          "params": {
+            "threat": {
+              "kind": "nounKey",
+              "key": "creature.bandit.name"
+            }
+          },
+          "at": 100,
+          "priority": "important"
+        }
+      ],
+      "recentThreats": {
+        "2": 6
+      }
+    },
+    "locations": [
+      {
+        "id": "test",
+        "width": 7,
+        "height": 3,
+        "tiles": {
+          "$array": "u16",
+          "data": "AAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        },
+        "explored": {
+          "$array": "u8",
+          "data": "AQEBAQABAQEBAQEBAQEBAQEBAQEB"
+        },
+        "entities": {
+          "1": {
+            "id": 1,
+            "templateId": "creature.courier",
+            "position": {
+              "x": 1,
+              "y": 1
+            },
+            "actor": {
+              "nextActAt": 200
+            },
+            "health": {
+              "hp": 32
+            },
+            "faction": "faction.courier",
+            "psi": {
+              "points": 20,
+              "recovery": 0
+            },
+            "needs": {
+              "satiety": 51839600,
+              "rest": 23399800
+            },
+            "progression": {
+              "xp": 0,
+              "allocation": [],
+              "visited": ["test"]
+            }
+          },
+          "2": {
+            "id": 2,
+            "templateId": "creature.bandit",
+            "position": {
+              "x": 4,
+              "y": 1
+            },
+            "actor": {
+              "nextActAt": 1000
+            },
+            "health": {
+              "hp": 16
+            },
+            "faction": "faction.bandits",
+            "brain": {
+              "profileId": "brain.bandit",
+              "memory": {}
+            },
+            "inventory": {
+              "items": [
+                {
+                  "id": 3,
+                  "templateId": "item.knife",
+                  "count": 1
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  }
+}

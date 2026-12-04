@@ -125,6 +125,81 @@ function readCommand(value: unknown): Command | undefined {
       }
       break;
     }
+    case "terminalPassword": {
+      if (typeof value.password === "string" && value.password.length <= 256) {
+        return { type, actor, password: value.password };
+      }
+      break;
+    }
+    case "terminalReadMail": {
+      if (isScriptKey(value.mail)) {
+        return { type, actor, mail: value.mail };
+      }
+      break;
+    }
+    case "terminalAction": {
+      if (
+        isScriptKey(value.action) &&
+        (value.confirmed === undefined || value.confirmed === true)
+      ) {
+        return {
+          type,
+          actor,
+          action: value.action,
+          ...(value.confirmed ? { confirmed: true } : {}),
+        };
+      }
+      break;
+    }
+    case "dev.terminal": {
+      if (isScriptKey(value.terminal) && value.terminal.startsWith("terminal.")) {
+        return { type, actor, terminal: value.terminal as `terminal.${string}` };
+      }
+      break;
+    }
+    case "hackStart":
+    case "dev.hackWin":
+    case "keypadSubmit":
+      return { type, actor };
+    case "keypadPress": {
+      if (isInt(value.digit) && value.digit >= 0 && value.digit <= 9) {
+        return { type, actor, digit: value.digit };
+      }
+      break;
+    }
+    case "keypadClear": {
+      if (value.backspace === undefined || value.backspace === true) {
+        return { type, actor, ...(value.backspace ? { backspace: true } : {}) };
+      }
+      break;
+    }
+    case "hackEdit": {
+      if (
+        value.symbol === undefined ||
+        (typeof value.symbol === "string" && value.symbol.length === 1)
+      ) {
+        return { type, actor, ...(value.symbol === undefined ? {} : { symbol: value.symbol }) };
+      }
+      break;
+    }
+    case "hackGuess": {
+      if (typeof value.guess === "string") {
+        return { type, actor, guess: value.guess };
+      }
+      break;
+    }
+    case "hackUseProgram": {
+      if (isScriptKey(value.program)) {
+        return { type, actor, program: value.program };
+      }
+      break;
+    }
+    case "dev.setTime": {
+      if (isInt(value.minute) && value.minute >= 0 && value.minute < 24 * 60) {
+        return { type, actor, minute: value.minute };
+      }
+      break;
+    }
     case "dev.dialog": {
       if (
         typeof value.dialog === "string" &&
@@ -149,6 +224,8 @@ function readCommand(value: unknown): Command | undefined {
     case "endInteraction":
     case "travel":
     case "releaseAttack":
+    case "dev.revealSites":
+    case "dev.encounter":
     case "dev.regen": {
       return { type, actor };
     }
@@ -164,6 +241,12 @@ function readCommand(value: unknown): Command | undefined {
         (isInt(value.target) && value.target > 0 ? value.target : undefined);
       if (target !== undefined) {
         return { type, actor, target };
+      }
+      break;
+    }
+    case "dev.power": {
+      if (isScriptKey(value.circuit) && typeof value.on === "boolean") {
+        return { type, actor, circuit: value.circuit, on: value.on };
       }
       break;
     }
@@ -286,12 +369,7 @@ function readCommand(value: unknown): Command | undefined {
       }
       break;
     }
-    case "pickUp": {
-      if (isInt(value.item) && value.item > 0) {
-        return { type, actor, item: value.item };
-      }
-      break;
-    }
+    case "pickUp":
     case "drop": {
       if (isInt(value.item) && value.item > 0) {
         const { count } = value;
@@ -458,9 +536,9 @@ export function recordGame(base: Game) {
   const commands: Command[] = [];
   const game: Game = {
     ...base,
-    execute(command, observeBlast) {
+    execute(command, observeAction) {
       const snapshot = structuredClone(command);
-      const result = base.execute(snapshot, observeBlast);
+      const result = base.execute(snapshot, observeAction);
       if (result.ok) {
         commands.push(snapshot);
       }

@@ -9,12 +9,14 @@ import type { Rect } from "../widgets/box";
 import { print, printRight } from "../widgets/text";
 import type { ColorId } from "../terminal";
 import type { Screen } from "./screen-stack";
+import { drawTerminalKeys } from "../widgets/terminal-keys";
 
 export function createHackScreen(
   game: Game,
   content: ContentRegistry,
   text: Translator,
   execute: (command: Command) => ReturnType<Game["execute"]>,
+  schedule?: (ms: number, finish: () => void) => () => void,
 ): Screen {
   let status: string | undefined;
   let selected = 0;
@@ -23,6 +25,7 @@ export function createHackScreen(
   let historyPage = 1;
   let programArea: Rect | undefined;
   let programStart = 0;
+  let cancelSuccess: (() => void) | undefined;
 
   function data() {
     const state = game.state;
@@ -44,6 +47,11 @@ export function createHackScreen(
     status = result.ok ? undefined : (result.messageKey ?? result.reason);
     if (result.ok && command.type === "hackGuess") {
       earlier = 0;
+      if (data()?.session.outcome === "success") {
+        cancelSuccess = schedule?.(650, () =>
+          send({ type: "endInteraction", actor: command.actor }),
+        );
+      }
     }
   }
 
@@ -51,6 +59,9 @@ export function createHackScreen(
     acceptsText: true,
     acceptsTab: true,
     crt: true,
+    onExit() {
+      cancelSuccess?.();
+    },
     onAction(action) {
       const current = data();
       if (!current) {
@@ -189,11 +200,22 @@ export function createHackScreen(
         (_, index) => session.revealed?.[index] ?? "·",
       ).join(" ");
       put(right, footer - 3, text.t("ui.hack.revealed", { revealed }), "techDim");
-      put(2, footer - 1, `› ${session.entered.padEnd(profile.length, "·")}`);
+      put(
+        2,
+        footer - 1,
+        `⟦ ${[...session.entered.padEnd(profile.length, "·")].join(" ")} ⟧`,
+        "keypadSegment",
+      );
       put(1, footer, "─".repeat(cols - 2), "techDim");
       const feedback = session.outcome ? `ui.hack.${session.outcome}` : (status ?? "ui.hack.ready");
-      put(2, footer + 1, text.t(feedback));
-      put(2, footer + 2, text.t(session.outcome ? "ui.hack.exit" : "ui.hack.controls"), "techDim");
+      put(2, footer + 1, text.t(feedback), session.outcome === "failed" ? "terminalError" : "tech");
+      drawTerminalKeys(term, footer + 2, [
+        ["Enter", text.t(session.outcome ? "ui.terminal.keyBack" : "ui.terminal.keyPassword")],
+        ...(!session.outcome && programs.length
+          ? [["Tab", text.t("ui.hack.keyPrograms")] as const]
+          : []),
+        ["Esc", text.t("ui.terminal.keyBack")],
+      ]);
     },
   };
 }

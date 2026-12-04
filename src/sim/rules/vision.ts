@@ -9,6 +9,8 @@ import type { Entity } from "../state/state";
 import { fieldOfView } from "./field-of-view";
 import { SIGHT_UNITS_PER_CELL, smokeField, smokeSightCost } from "./smoke";
 import { isLitFor, lightField } from "./light";
+import type { Weather } from "../world/weather";
+import { weatherSight } from "../world/weather";
 
 export function locationVision(
   content: ContentRegistry,
@@ -63,13 +65,21 @@ export function seesCombatTarget(
   target: Point,
   at: number,
   fullbright = false,
+  weather?: Weather,
 ): boolean {
   const from = actor.position;
-  const radius = sightRadius(content, actor);
+  const radius = weatherSight(content, sightRadius(content, actor), weather);
   return (
     !!from &&
     distanceSquared(from, target) <= radius * radius &&
     locationVision(content, location, from, radius, at).canSee(target) &&
-    isLitFor(content, location, lightField(content, location, at), actor, target, fullbright)
+    isLitFor(
+      content,
+      location,
+      lightField(content, location, at, undefined, undefined, weather),
+      actor,
+      target,
+      fullbright,
+    )
   );
 }

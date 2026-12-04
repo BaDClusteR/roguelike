@@ -65,6 +65,7 @@ function armed(
   lines: readonly string[],
   seed: string,
   weapon: "pistol" | "rocketLauncher" | "knife" = "pistol",
+  rules = content,
 ) {
   const start = asciiStart(lines, legend);
   start.location.lighting = "dark";
@@ -81,7 +82,7 @@ function armed(
   };
   courier.equipment = { hand: 100 };
   courier.stats = { strength: 8, dexterity: 7, intelligence: 5, armor: 0 };
-  return createGame({ start, content, seed, allowDevCommands: true });
+  return createGame({ start, content: rules, seed, allowDevCommands: true });
 }
 
 it("propagates around a corner, blocks sound through a sealed wall and loses volume at a shut door", () => {
@@ -107,7 +108,14 @@ it("propagates around a corner, blocks sound through a sealed wall and loses vol
 });
 
 it("sends a bandit to a shot while a rat flees and a deaf NPC does not react", () => {
-  const game = armed(["@.............b.r.d.........."], "react-to-shot");
+  const game = armed(["@.............b.r.d.........."], "react-to-shot", "pistol", {
+    ...content,
+    relations: {
+      ...content.relations,
+      "faction.animals": { "faction.courier": "hostile" },
+      "faction.bandits": { "faction.courier": "hostile" },
+    },
+  });
   const events = run(game, { type: "fire", actor, target: { x: 5, y: 0 } });
   expect(memory(game)?.noise).toMatchObject({
     position: { x: 1, y: 0 },
@@ -314,4 +322,29 @@ it("interrupts the courier's sleep on a door timer without dealing damage", () =
   );
   expect(game.state.core.time).toBeLessThan(2 * 60 * TICKS_PER_SECOND);
   expect(game.state.location.entities[1]?.health?.hp).toBe(32);
+});
+
+it("keeps the gunshot's origin in the debug field through bullet impact and NPC movement", () => {
+  const game = armed(
+    ["@....#........................", ".............b................"],
+    "impact-noise",
+  );
+  const events = run(game, { type: "fire", actor, target: { x: 5, y: 0 } });
+  expect(events).toContainEqual(
+    expect.objectContaining({
+      type: "noiseEmitted",
+      kind: "shot",
+      position: { x: 0, y: 0 },
+    }),
+  );
+  expect(events).toContainEqual(
+    expect.objectContaining({
+      type: "noiseEmitted",
+      kind: "impact",
+      position: { x: 5, y: 0 },
+    }),
+  );
+  expect(events.some((event) => event.type === "actorMoved" && event.actor === 2)).toBe(true);
+  expect(game.lastNoise()?.position).toEqual({ x: 0, y: 0 });
+  expect(memory(game)?.noise?.kind).toBe("shot");
 });

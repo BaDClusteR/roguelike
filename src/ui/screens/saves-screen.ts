@@ -83,12 +83,18 @@ export function createSavesScreen(
       perform(() => actions.delete(id));
     } else if (newRow && selected === 0) {
       stack.push(
-        createTextPrompt(stack, text, text.t("ui.menu.save"), text.t("ui.save.nameHint"), (name) => {
-          perform(async () => {
-            await actions.save(name);
-            message = text.t("save.saved");
-          });
-        }),
+        createTextPrompt(
+          stack,
+          text,
+          text.t("ui.menu.save"),
+          text.t("ui.save.nameHint"),
+          (name) => {
+            perform(async () => {
+              await actions.save(name);
+              message = text.t("save.saved");
+            });
+          },
+        ),
       );
     } else if (mode === "load" && entries[selected - newRow]) {
       const id = entries[selected - newRow]!.id;
@@ -137,7 +143,7 @@ export function createSavesScreen(
           }
         } else if (action.type === "dropItem" && entry) {
           confirmation = entry;
-        } else if (action.type === "exportSave" && entry) {
+        } else if ((action.type === "exportSave" || action.type === "inspect") && entry) {
           perform(() => actions.export(entry.id), false);
         } else if (action.type === "importSave") {
           perform(actions.import);

@@ -2,6 +2,7 @@ import type { Point } from "../sim/core/geometry";
 import type { LocationMap } from "../sim/world/build-location";
 import type { GeneratorParams, LocationDefinition, LocationExit } from "../sim/world/world";
 import { depot, doorTiles } from "./depot";
+import { generatedDungeons } from "./dungeons";
 import { questTags } from "./quests";
 import { basementTags } from "./objects";
 import { terminalFlags } from "./terminals";
@@ -227,6 +228,7 @@ const basement: LocationMap = {
       templateId: "creature.labGuard",
       tag: basementTags.guard,
       activity: "guard",
+      faction: "faction.labSecurity",
     },
     {
       id: 2,
@@ -411,4 +413,5 @@ export const depotWorld = [
     },
     [exit("up", labUp, "location.lab.1", labDown)],
   ),
+  ...generatedDungeons,
 ] as const satisfies readonly LocationDefinition[];

@@ -1,5 +1,8 @@
 import { expect, it } from "vitest";
 import { depotContent } from "../content/depot";
+import { basementTags } from "../content/objects";
+import { createDepotGame } from "./new-game";
+import { areHostile } from "../sim/rules/relations";
 import { lightTiles } from "../content/lighting";
 import { createTranslator } from "../i18n";
 import { ruLexicon } from "../locale/ru/lexicon";
@@ -140,7 +143,7 @@ it("shows an illuminated sleeper under the cursor and wakes it from sound", () =
   const rows = term.toText().split("\n");
   const y = rows.findIndex((line) => line.includes("@"));
   stack.handle({ type: "pointer", kind: "move", cell: { x: rows[y]!.indexOf("@") + 6, y } });
-  expect(rows[y]).toContain("m");
+  expect(rows[y]).toContain("z");
   expect(term.toText()).toContain("спит");
   expect(
     term
@@ -314,4 +317,47 @@ it("puts out a house lamp when a projectile breaks it", () => {
   }
   expect(game.state.location.tiles[3]).toBe(0);
   expect(game.lightLevel({ x: 3, y: 0 })).toBe(0);
+});
+
+it("keeps a sleeping townsperson out of dialogue until they wake up", () => {
+  const start = asciiStart(["@g.."], legend);
+  start.location.entities[2]!.activity = "sleep";
+  const game = createGame({
+    start,
+    content: depotContent,
+    seed: "sleep-talk",
+    allowDevCommands: true,
+  });
+  const talk = { ...hero, type: "talk", target: 2 } as const;
+  expect(game.execute(talk)).toMatchObject({ ok: false, reason: "command.npcAsleep" });
+  const { term, stack } = world(game);
+  stack.handle({ type: "move", direction: "east" });
+  expect(term.toText()).toContain("Собеседник спит.");
+  expect(game.state.core.time).toBe(0);
+  run(game, { ...hero, type: "dev.noise", loudness: 25 });
+  expect(game.execute(talk).ok).toBe(true);
+});
+
+it.each(["approach", "openGate"])("guards the basement after %s, starting neutral", (cause) => {
+  const game = createDepotGame("basement-post", { allowDevCommands: true });
+  const guard = () =>
+    Object.values(game.state.location.entities).find(({ tag }) => tag === basementTags.guard)!;
+  const hostile = () =>
+    areHostile(depotContent, game.state.location.entities[1]!, guard(), game.state.core);
+  run(game, { ...hero, type: "dev.goto", location: "location.lab.basement" });
+  expect(hostile()).toBe(false);
+  run(game, { ...hero, type: "dev.teleport", to: { x: 5, y: 4 } });
+  expect(run(game, wait)).toContainEqual(
+    expect.objectContaining({ type: "territoryWarned", actor: guard().id }),
+  );
+  expect(hostile()).toBe(false);
+  if (cause === "approach") {
+    run(game, { ...hero, type: "move", direction: "east" });
+  } else {
+    run(game, { ...hero, type: "dev.terminal", terminal: "terminal.lab" });
+    run(game, { ...hero, type: "terminalAction", action: "gate", confirmed: true });
+    run(game, { ...hero, type: "endInteraction" });
+    run(game, wait);
+  }
+  expect(hostile()).toBe(true);
 });

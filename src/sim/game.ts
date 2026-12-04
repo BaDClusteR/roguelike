@@ -1,3 +1,10 @@
+import { validateTraces } from "./world/validate-traces";
+import { zoneContains } from "./world/facility";
+import { readDocument } from "./commands/readable";
+import { assignWorldTraces } from "./world/traces";
+import { groupDuty } from "./ai/groups";
+import { powered } from "./world/facility";
+import { GENERATOR_PERIOD, generatorNoise, runningGenerators } from "./commands/facility";
 import { reputationEvents } from "./events/reputation";
 import { validateQuests } from "./quests/validate";
 import { executeTrade } from "./commands/trade-turn";
@@ -16,10 +23,11 @@ import {
   validateObjectScripts,
 } from "./script/validate";
 import { decide, observeEnemies } from "./ai/decide";
+import { resupplyInCombat } from "./ai/resupply";
 import { isChokepoint } from "./ai/tactics";
 import type { TacticalPlan } from "./ai/tactics";
 import { combatant } from "./commands/actor-death";
-import type { BlastObserver } from "./commands/blast";
+import type { ActionObserver } from "./commands/blast";
 import { detonate } from "./commands/blast";
 import type {
   Command,
@@ -87,6 +95,7 @@ import { throwPath, throwRange } from "./rules/devices";
 import type { BlastProfile } from "./templates";
 import {
   applyBusinessHours,
+  dayPeriod,
   MINUTES_PER_DAY,
   minuteOfDay,
   placeScheduledActors,
@@ -97,6 +106,8 @@ import { clearExpiredSmoke, SIGHT_UNITS_PER_CELL, smokeField, smokeSightCost } f
 import { activeFlares, flareLightAt } from "./rules/flares";
 import { doorAt, hasLineOfSight, tileAt } from "./rules/terrain";
 import { locationVision, seesCombatTarget } from "./rules/vision";
+import type { WeatherKind } from "./world/weather";
+import { localWeather, WEATHER_OVERRIDE, weatherSight } from "./world/weather";
 import { specialArea } from "./rules/special-attack";
 import { learnZone, sightRadius, woundPenalties } from "./rules/wounds";
 import type { GameStart } from "./state/create-state";
@@ -104,8 +115,10 @@ import { createState } from "./state/create-state";
 import type { DeepReadonly } from "./state/readonly";
 import { SpatialIndex } from "./state/spatial-index";
 import type { Actor, Entity, GameView, LocationState } from "./state/state";
+import { THREAT_NOTICE_COOLDOWN_TURNS } from "./state/state";
 import type { ContentRegistry } from "./templates";
 import { creatureTemplate } from "./templates";
+import { encounterLocation, installOverworld, siteAt } from "./world/overworld";
 import { installExits } from "./world/generate-location";
 import { createLocationStore } from "./world/location-store";
 import {
@@ -139,7 +152,7 @@ export interface Game {
     id: EntityId,
   ): { readonly goal?: Point; readonly danger: readonly Point[] } | undefined;
   visionDistance(point: Point): number;
-  execute(command: Command, observeBlast?: BlastObserver): CommandResult;
+  execute(command: Command, observeAction?: ActionObserver): CommandResult;
   snapshot(): GameSnapshot;
   markSaved(versions: Readonly<Record<string, number>>): void;
   subscribe(listener: Listener): () => void;
@@ -160,6 +173,9 @@ export interface CreateGameOptions extends RuntimeOptions {
 
 export function createGame({ content, seed, start, world, ...options }: CreateGameOptions): Game {
   validateObjectScripts(content);
+  if (world?.some(({ source }) => source.kind === "facility")) {
+    validateTraces(content);
+  }
   validateDialogs(content);
   validateTerminals(content);
   validateSecurity(content);
@@ -195,7 +211,14 @@ export function createGame({ content, seed, start, world, ...options }: CreateGa
         throw new Error(`Unknown linked location in ${definition.id}.`);
       }
     }
-    state.core.world = { locations: index };
+    const traces = assignWorldTraces(content, seed, world);
+    state.core.world = { locations: index, ...(traces && { traces }) };
+    if (
+      content.overworld &&
+      content.overworld.sites.every((site) => !!site.local || Object.hasOwn(index, site.location))
+    ) {
+      installOverworld(state.core.world, content.overworld, seed, state.location.id);
+    }
     installExits(state.location, index[state.location.id]!, content);
     state.location.lastSimulatedAt = state.core.time;
   }
@@ -246,9 +269,10 @@ function bindGame(
   let spatial = new SpatialIndex(state.location);
   const listeners = new Set<Listener>();
   let lastNoise: NoiseField | undefined;
+  let strongestNoise = 0;
   const tacticalGoals = new Map<EntityId, Point>();
   let executing = false;
-  let present: BlastObserver | undefined;
+  let present: ActionObserver | undefined;
   let scriptBlastDepth = 0;
   const handledImpacts = new WeakSet<GameEvent>();
   let vision: ReturnType<typeof locationVision> | undefined;
@@ -268,11 +292,12 @@ function bindGame(
         const changedDoor =
           event.type === "doorOpened" ||
           event.type === "doorClosed" ||
-          event.type === "lightingChanged";
+          event.type === "lightingChanged" ||
+          event.type === "powerChanged";
         if (changedDoor) {
           invalidateLighting(state.location);
         }
-        if (changedDoor || (hero && sightRadius(content, hero) !== visionRadius)) {
+        if (changedDoor || (hero && observerRadius(hero) !== visionRadius)) {
           refreshVision();
         }
       },
@@ -312,6 +337,13 @@ function bindGame(
         location.explored[index] ? tile : 0,
       );
     }
+    if (location.id === state.core.world?.overworld) {
+      for (const site of Object.values(state.core.world.sites ?? {})) {
+        if (isVisible(site.position)) {
+          site.known = true;
+        }
+      }
+    }
     const { visible } = vision;
     for (let i = 0; i < visible.length; i += 1) {
       if (visible[i] !== 1) {
@@ -342,11 +374,26 @@ function bindGame(
       core.time,
       undefined,
       content.lighting ? (calculate) => profile("game.light", calculate) : undefined,
+      localWeather(content, core, location),
     );
     if (forceMemory || next !== illumination) {
       illumination = next;
       rememberTerrain();
     }
+  }
+
+  function observerRadius(player: Entity): number {
+    const { core, location } = state;
+    const radius = sightRadius(content, player);
+    if (state.location.id !== state.core.world?.overworld) {
+      return weatherSight(content, radius, localWeather(content, core, location));
+    }
+    const span = { night: 2, evening: 3, morning: 5, day: 6 } as const;
+    return weatherSight(
+      content,
+      Math.min(radius, span[dayPeriod(content, core.time)]),
+      localWeather(content, core, location),
+    );
   }
 
   function refreshVision(): void {
@@ -360,7 +407,7 @@ function bindGame(
       return;
     }
     observer = player;
-    visionRadius = sightRadius(content, player);
+    visionRadius = observerRadius(player);
     vision = profile("game.fieldOfView", () =>
       locationVision(content, location, origin, visionRadius, core.time),
     );
@@ -370,7 +417,7 @@ function bindGame(
   function refreshAtmosphere(): void {
     const { location, core } = state;
     const hero = location.entities[core.playerId];
-    if (hero && sightRadius(content, hero) !== visionRadius) {
+    if (hero && observerRadius(hero) !== visionRadius) {
       refreshVision();
     }
     if (!location.smoke && !location.devices) {
@@ -413,7 +460,10 @@ function bindGame(
     if (!response) {
       return [];
     }
-    lastNoise = response.field;
+    if (response.field.peak >= strongestNoise) {
+      lastNoise = response.field;
+      strongestNoise = response.field.peak;
+    }
     trace?.("noise", () => ({
       key: "dev.trace.noise",
       params: {
@@ -456,9 +506,11 @@ function bindGame(
     const terrainChanged = events.some(
       ({ type }) =>
         type === "terrainDestroyed" ||
+        type === "terminalDestroyed" ||
         type === "doorOpened" ||
         type === "doorClosed" ||
-        type === "doorForced",
+        type === "doorForced" ||
+        type === "powerChanged",
     );
     const atmosphereChanged = events.some(
       ({ type }) => type === "itemThrown" || type === "explosion",
@@ -476,7 +528,7 @@ function bindGame(
       terrainChanged ||
       atmosphereChanged ||
       heroMoved ||
-      (hero && sightRadius(content, hero) !== visionRadius)
+      (hero && observerRadius(hero) !== visionRadius)
     ) {
       refreshVision();
     } else if (events.length) {
@@ -537,6 +589,7 @@ function bindGame(
 
   function refreshCombat(): void {
     const { core, location } = state;
+    const weather = localWeather(content, core, location);
     for (const actor of Object.values(location.entities)) {
       const combat = actor.combat;
       if (!combat) {
@@ -552,7 +605,7 @@ function bindGame(
           !target ||
           !(actor.id === core.playerId
             ? isVisible(target)
-            : seesCombatTarget(content, location, actor, target, core.time))
+            : seesCombatTarget(content, location, actor, target, core.time, false, weather))
         ) {
           delete combat.aim;
         }
@@ -567,8 +620,20 @@ function bindGame(
     }
   }
 
+  function weatherChange(previous: WeatherKind | undefined): GameEvent[] {
+    const { core, location } = state;
+    const next = localWeather(content, core, location)?.kind;
+    return previous && next && previous !== next
+      ? [{ type: "weatherChanged", actor: core.playerId, at: core.time, weather: next }]
+      : [];
+  }
+
   function performTurn(actor: Actor, command: TurnCommand, plan?: NpcTurnPlan) {
     const at = state.core.time;
+    const previousWeather =
+      content.weather?.regionSize && actor.id === state.core.playerId
+        ? localWeather(content, state.core, state.location)?.kind
+        : undefined;
     const from = actor.position;
     const ableToAct = !actor.combat?.staggered;
     const weapon =
@@ -605,7 +670,7 @@ function bindGame(
     return {
       ok: true as const,
       events: react(
-        result.events,
+        previousWeather ? [...result.events, ...weatherChange(previousWeather)] : result.events,
         sound && { type: "noiseEmitted", actor: actor.id, at, ...sound },
       ),
     };
@@ -695,7 +760,14 @@ function bindGame(
   }
 
   function nextScheduled(): number {
-    let next = Infinity;
+    const { core, location } = state;
+    const heard = Object.values(location.entities).some(
+      ({ actor, id }) => actor && id !== core.playerId,
+    );
+    let next =
+      heard && runningGenerators(state).length
+        ? (Math.floor(core.time / GENERATOR_PERIOD) + 1) * GENERATOR_PERIOD
+        : Infinity;
     for (const id of locations.ids()) {
       for (const { at } of Object.values(locations.get(id)?.scheduled ?? {})) {
         next = Math.min(next, at);
@@ -706,6 +778,11 @@ function bindGame(
 
   function runScheduled(): GameEvent[] {
     const events: GameEvent[] = [];
+    if (state.core.time % GENERATOR_PERIOD === 0) {
+      events.push(
+        ...react(runningGenerators(state).map((device) => generatorNoise(device, state.core.time))),
+      );
+    }
     for (const id of locations.ids()) {
       const location = locations.get(id)!;
       const due = Object.entries(location.scheduled ?? {})
@@ -726,19 +803,78 @@ function bindGame(
   }
 
   function changeLocation(actor: Actor, command: TravelCommand | DevWorldCommand) {
+    const previous = state.location;
     const result = travel(state, content, locations, actor, command, (generate) =>
       profile("game.generateLocation", generate),
     );
     if (!result.ok) {
       return result;
     }
+    if (state.location !== previous) {
+      delete state.core.recentThreats;
+    }
     spatial = result.spatial;
     lastNoise = undefined;
     tacticalGoals.clear();
     reconcileNpcTravel(state, locations, content, false);
+    if (state.location.facility) {
+      const fallback = content.facilities?.find(
+        ({ id }) => id === state.location.facility?.id,
+      )?.fallback;
+      for (const room of state.location.facility.rooms) {
+        if (room.relaxed?.length || room.role === fallback) {
+          trace("gen", () => ({
+            key: room.relaxed?.length ? "dev.trace.gen.relaxed" : "dev.trace.gen.fallback",
+            params: { id: room.id, role: room.role, rules: room.relaxed?.join(", ") ?? "" },
+          }));
+        }
+      }
+    }
     spatial = new SpatialIndex(state.location);
     refreshVision();
     return { ok: true as const, events: react(result.events) };
+  }
+
+  function startEncounter(actor: Actor, events: GameEvent[], force: boolean): boolean {
+    const { core, location } = state;
+    const position = actor.position;
+    const world = core.world;
+    if (
+      !world ||
+      world.overworld !== location.id ||
+      !content.overworld ||
+      !position ||
+      (!force && siteAt(world, position))
+    ) {
+      return false;
+    }
+    const definition = encounterLocation(
+      content.overworld,
+      location,
+      position,
+      dayPeriod(content, core.time),
+      core.time,
+      core.meta.worldSeed,
+      force,
+    );
+    if (!definition) {
+      return false;
+    }
+    world.locations[definition.id] = { ...definition, generated: false, revision: 0 };
+    const result = changeLocation(actor, {
+      type: "dev.goto",
+      actor: actor.id,
+      location: definition.id,
+    });
+    if (!result.ok) {
+      delete world.locations[definition.id];
+      return false;
+    }
+    events.push(
+      ...result.events,
+      ...react([{ type: "overworldEncounter", actor: actor.id, at: core.time }]),
+    );
+    return true;
   }
 
   function planNpc(actor: Actor): {
@@ -747,10 +883,11 @@ function bindGame(
     exit?: LocationDefinition["exits"][number];
   } {
     const { location, core } = state;
+    const weather = localWeather(content, core, location);
     const from = actor.position;
     const template = creatureTemplate(content, actor.templateId);
-    const activity = activityOf(content, actor, core.time);
-    const baseSight = sightRadius(content, actor);
+    const activity = activityOf(content, actor, core.time, location);
+    const baseSight = weatherSight(content, sightRadius(content, actor), weather);
     const radius =
       activity === "sleep"
         ? Math.min(1, baseSight)
@@ -777,7 +914,7 @@ function bindGame(
     const heroSharesVision =
       hero && sightRadius(content, hero) === sightRadius(content, { templateId: hero.templateId });
     const smoke = smokeField(content, location, core.time);
-    const illumination = lightField(content, location, core.time);
+    const illumination = lightField(content, location, core.time, undefined, undefined, weather);
     const brain = actor.brain && content.brains?.[actor.brain.profileId];
     const fearLight = brain?.behaviors.includes("fearLight");
     const scaryFlares = fearLight
@@ -802,33 +939,88 @@ function bindGame(
     const storedDiversion = actor.brain?.memory.diversion;
     const diversion =
       storedDiversion && storedDiversion.until > core.time ? storedDiversion : undefined;
+    const canSee = (target: { id: EntityId; position: Point }): boolean => {
+      if (!from || target.id === diversion?.source) {
+        return false;
+      }
+      const distance = chebyshevDistance(from, target.position);
+      if (
+        distance > radius ||
+        obscuredBySmoke(target.position) ||
+        !isLitFor(content, location, illumination, actor, target.position)
+      ) {
+        return false;
+      }
+      return target.id === core.playerId &&
+        heroSharesVision &&
+        distance <= weatherSight(content, sightRadius(content, hero), weather)
+        ? (vision?.hasLineOfSight(from) ?? false)
+        : hasLineOfSight(
+            from,
+            target.position,
+            (point) => !tileAt(content, location, point)?.transparent,
+          );
+    };
+    const guard = brain?.tactics?.guardTerritory;
+    const candidate =
+      hero?.position && !areHostile(content, actor, hero, core, location.entities)
+        ? { id: hero.id, position: hero.position }
+        : undefined;
+    const gates =
+      guard?.gates && candidate && !leader && !actor.combat?.parley?.spared
+        ? Object.entries(location.doors ?? {}).filter(
+            ([, door]) => door.tag && guard.gates?.includes(door.tag),
+          )
+        : [];
+    const gateRange =
+      candidate && gates.length
+        ? Math.min(
+            ...gates.map(([index]) =>
+              chebyshevDistance(candidate.position, cellPoint(Number(index), location.width)),
+            ),
+          )
+        : Infinity;
+    const trespasser =
+      candidate && (gateRange <= 1 || gates.some(([, door]) => door.open))
+        ? candidate.id
+        : undefined;
+    const challenge =
+      candidate && guard && gateRange <= 2 && !trespasser && canSee(candidate)
+        ? { key: guard.warningKey, warned: actor.brain?.memory.tactics?.warned === candidate.id }
+        : undefined;
+    const group = groupDuty(content, state, actor);
+    const source = core.world?.locations[location.id]?.source;
+    const oldPost =
+      from && source?.kind === "map" && (group || actor.activity === "guard")
+        ? source.map.actors
+            ?.filter((spawn) =>
+              actor.tag ? spawn.tag === actor.tag : spawn.templateId === actor.templateId,
+            )
+            .sort(
+              (a, b) => distanceSquared(from, a.position) - distanceSquared(from, b.position),
+            )[0]?.position
+        : undefined;
+    const home =
+      actor.brain?.memory.post ??
+      (group || actor.activity === "guard" ? (oldPost ?? from) : undefined);
+    const personalThreat = actor.brain?.memory.attackedBy;
+    const attackedBy =
+      personalThreat && personalThreat.until > core.time ? personalThreat : undefined;
+    const defended = group?.defended;
+    const guarded =
+      defended &&
+      ((defended.brain?.memory.attackedBy?.until ?? 0) > core.time ||
+        defended.brain?.memory.targetId !== undefined)
+        ? defended.position
+        : undefined;
     const seen = observeEnemies(
       content,
       state,
       actor,
-      (target) => {
-        if (!from || target.id === diversion?.source) {
-          return false;
-        }
-        const distance = chebyshevDistance(from, target.position);
-        if (
-          distance > radius ||
-          obscuredBySmoke(target.position) ||
-          !isLitFor(content, location, illumination, actor, target.position)
-        ) {
-          return false;
-        }
-        return target.id === core.playerId &&
-          heroSharesVision &&
-          distance <= sightRadius(content, hero)
-          ? (vision?.hasLineOfSight(from) ?? false)
-          : hasLineOfSight(
-              from,
-              target.position,
-              (point) => !tileAt(content, location, point)?.transparent,
-            );
-      },
+      canSee,
       obscuredBySmoke,
+      trespasser,
+      group?.priority,
     );
     const acoustic =
       actor.brain && content.noise
@@ -836,7 +1028,13 @@ function bindGame(
         : {};
     const observation = {
       ...seen,
-      memory: { ...seen.memory, ...acoustic, ...(diversion ? { diversion } : {}) },
+      memory: {
+        ...seen.memory,
+        ...acoustic,
+        ...(diversion ? { diversion } : {}),
+        ...(home ? { post: { ...home } } : {}),
+        ...(attackedBy ? { attackedBy } : {}),
+      },
     };
     const rng: RngState = [...core.rng];
     const opensDoors = !!leader || brain?.opensDoors === true;
@@ -862,7 +1060,7 @@ function bindGame(
         ) {
           continue;
         }
-        for (const ring of blastRings(content, location, position, blast.radius)) {
+        for (const ring of blastRings(content, location, position, blast.radius + 1)) {
           for (const point of ring) {
             bombCells.add(cellIndex(point, location.width));
           }
@@ -874,14 +1072,14 @@ function bindGame(
         ? (point: Point) =>
             isInBounds(location, point) && bombCells.has(cellIndex(point, location.width))
         : undefined;
-    const mayTravel =
+    const calm =
       !flareThreat &&
-      npcMayTravel(state, content, actor, location) &&
       !observation.target &&
       !observation.memory.targetId &&
       !observation.memory.noise &&
       !diversion &&
       !(from && blastDanger?.(from));
+    const mayTravel = calm && npcMayTravel(state, content, actor, location);
     const namedDuty = core.world && npcDuty(content, core.world, actor, core.time);
     const duty = namedDuty ?? scheduledAtTime(content, actor, core.time);
     const exit =
@@ -889,7 +1087,7 @@ function bindGame(
     const schedule = exit
       ? { activity: "work" as const, cells: [exit.position] }
       : duty &&
-          mayTravel &&
+          calm &&
           (!duty.location || duty.location === location.id) &&
           (duty.activity !== "sleep" || !observation.memory.awakenedUntil)
         ? {
@@ -918,7 +1116,30 @@ function bindGame(
       actor,
       observation,
       leader: leader?.position,
+      cover: group?.cover,
+      seeksCover: group?.member.seeksProtection,
+      guarded,
+      post: home ? { point: home, radius: group?.member.postRadius ?? 0 } : undefined,
+      challenge,
       followDistance,
+      resupply:
+        seen.target &&
+        leader?.position &&
+        (actor.health?.hp ?? 0) > (maximumHealth(content, actor) ?? 0) / 3
+          ? (canEnter) =>
+              resupplyInCombat(
+                content,
+                location,
+                actor,
+                leader.position!,
+                seen.target!.position,
+                (point) =>
+                  !!tileAt(content, location, point)?.passable &&
+                  canEnter(point) &&
+                  !blastDanger?.(point) &&
+                  !obscuredBySmoke(point),
+              )
+          : undefined,
       isDoor: (point) => !!doorAt(location, point),
       flareThreat,
       activity: actor.activity ? activity : undefined,
@@ -1001,7 +1222,10 @@ function bindGame(
       schedule,
       rng: new Rng(rng),
       trace,
-      closedDoor: (point) => doorAt(location, point)?.open === false,
+      closedDoor(point) {
+        const door = doorAt(location, point);
+        return door?.open === false && powered(location, door.powered, core.world);
+      },
       playerPosition: location.entities[core.playerId]?.position,
       danger: danger.size > 0 ? (point) => danger.has(cellIndex(point, location.width)) : undefined,
       blastDanger,
@@ -1074,12 +1298,15 @@ function bindGame(
       },
       canEnter(point) {
         const occupant = spatial.actorAt(point);
+        const door = doorAt(location, point);
         return (
           (tileAt(content, location, point)?.passable === true ||
             (opensDoors &&
-              doorAt(location, point)?.open === false &&
-              !doorAt(location, point)?.locked)) &&
+              door?.open === false &&
+              !door.locked &&
+              powered(location, door.powered, core.world))) &&
           (occupant === undefined || occupant === actor.id) &&
+          (!actor.tetherZone || zoneContains(location, actor.tetherZone, point)) &&
           !explosiveAt(content, location.entities, point) &&
           (!!flareThreat ||
             !scaryFlares.some((flare) => flareLightAt(content, location, point, flare, smoke) > 0))
@@ -1101,6 +1328,13 @@ function bindGame(
           : observation.memory),
     };
     const tacticalMemory = { ...(tactics?.memory ?? actor.brain?.memory.tactics) };
+    if (
+      (challenge && command.type === "shout" && command.warning) ||
+      (trespasser && actor.brain?.memory.tactics?.warned === trespasser)
+    ) {
+      tacticalMemory.warned = core.playerId;
+    }
+
     if (allowDevCommands) {
       if (tactics?.goal) {
         tacticalGoals.set(actor.id, tactics.goal);
@@ -1155,6 +1389,7 @@ function bindGame(
         rng,
         memory,
         habit: note,
+        hostileTo: trespasser,
         speech,
         disturbed:
           seen.target && (actor.activity === "sleep" || actor.activity === "eat")
@@ -1235,6 +1470,7 @@ function bindGame(
     skipTurns = false,
   ): void {
     const { location, core } = state;
+    const previousWeather = localWeather(content, core, location)?.kind;
     advanceTimedEffects(
       state,
       content,
@@ -1282,6 +1518,11 @@ function bindGame(
       }
     }
     refreshAtmosphere();
+    const weatherEvents = weatherChange(previousWeather);
+    if (weatherEvents.length > 0) {
+      const resolved = react(weatherEvents);
+      events?.push(...resolved);
+    }
     const doors = applyBusinessHours(location, content, core.time);
     if (doors.length) {
       const resolved = react(doors);
@@ -1312,6 +1553,10 @@ function bindGame(
   function advanceToPlayer(events?: GameEvent[], rest?: BreakState): void {
     while (state.location.entities[state.core.playerId]) {
       const hero = state.location.entities[state.core.playerId]!;
+      if (hero.actor && state.location.id === state.core.world?.overworld) {
+        advanceClock(hero.actor.nextActAt, events, rest, true);
+        return;
+      }
       if (rest && hero.actor) {
         if (!rest.interrupted && visibleThreat()) {
           rest.interrupted = "threat";
@@ -1447,8 +1692,40 @@ function bindGame(
     if (!actor || actor.id !== command.actor) {
       return { ok: false, reason: "command.notYourTurn" };
     }
+    if (command.type === "dev.revealSites" || command.type === "dev.encounter") {
+      if (core.interaction) {
+        return { ok: false, reason: "command.interactionActive" };
+      }
+      if (command.type === "dev.revealSites") {
+        for (const site of Object.values(core.world?.sites ?? {})) {
+          site.known = true;
+        }
+        return { ok: true, events: [] };
+      }
+      const events: GameEvent[] = [];
+      return startEncounter(actor, events, true)
+        ? { ok: true, events }
+        : { ok: false, reason: "command.noEncounter" };
+    }
+    if (command.type === "read") {
+      const result = readDocument(command, {
+        state,
+        content,
+        subject: actor,
+        rng: new Rng(core.rng),
+        spatial,
+        trace,
+      });
+      return result.ok ? { ...result, events: react(result.events) } : result;
+    }
+    if (command.type === "endInteraction" && core.interaction?.kind === "readable") {
+      delete core.interaction;
+      advanceToPlayer();
+      return { ok: true, events: [] };
+    }
     const terminalCommand =
       command.type === "terminalReadMail" ||
+      command.type === "terminalPassword" ||
       command.type === "terminalAction" ||
       command.type === "dev.terminal" ||
       (command.type === "endInteraction" && core.interaction?.kind === "terminal");
@@ -1554,12 +1831,18 @@ function bindGame(
       return { ok: true, events };
     }
     if (isDevCommand(command)) {
+      const previousWeather =
+        command.type === "dev.setFlag" && command.key === WEATHER_OVERRIDE
+          ? localWeather(content, core, location)?.kind
+          : undefined;
       const result = executeDev(state, content, spatial, actor, command, trace);
       if (result.ok) {
         if (command.type === "dev.fullbright") {
           refreshLight(true);
         }
-        const events = react(result.events);
+        const events = react(
+          previousWeather ? [...result.events, ...weatherChange(previousWeather)] : result.events,
+        );
         if (command.type === "dev.advanceTime") {
           advanceToPlayer(events);
         }
@@ -1576,7 +1859,12 @@ function bindGame(
     ) {
       return { ok: false, reason: "command.restThreat" };
     }
-    const seen = new Set(seenActors.map(({ id }) => id));
+    const seen = new Set(
+      seenActors
+        .filter((other) => areHostile(content, actor, other, state.core, state.location.entities))
+        .map(({ id }) => id),
+    );
+    const priorLog = core.log.at(-1);
     const first =
       command.type === "travel" ? changeLocation(actor, command) : performTurn(actor, command);
     if (!first.ok) {
@@ -1597,6 +1885,14 @@ function bindGame(
       ? { activity, untilRecovered: command.type === "rest" ? command.untilRecovered : undefined }
       : undefined;
     advanceToPlayer(events, rest);
+    if (
+      command.type === "move" &&
+      events.some((event) => event.type === "actorMoved" && event.actor === actor.id) &&
+      state.location.entities[actor.id] &&
+      startEncounter(actor, events, false)
+    ) {
+      return { ok: true, events };
+    }
     if (activity) {
       events.push(
         ...react([
@@ -1612,21 +1908,71 @@ function bindGame(
       );
     }
     if (state.location.entities[state.core.playerId]) {
-      for (const entity of visibleActors()) {
-        if (
-          !seen.has(entity.id) &&
+      const visible = visibleActors().filter(
+        (entity) =>
           entity.position &&
-          areHostile(content, actor, entity, state.core, state.location.entities)
-        ) {
-          const event: GameEvent = {
-            type: "threatSpotted",
-            actor: actor.id,
-            at: state.core.time,
-            threat: combatant(entity, entity.position),
-            ...(rest?.interrupted === "threat" ? { interrupting: activity } : {}),
-          };
-          events.push(...react([event]));
+          areHostile(content, actor, entity, state.core, state.location.entities),
+      );
+      const recentlySeen = core.recentThreats ?? {};
+      const turns = activity
+        ? Math.max(1, Math.ceil((core.time - startedAt) / TICKS_PER_SECOND))
+        : 1;
+      const spotted = visible
+        .filter(({ id }) => !seen.has(id) && (recentlySeen[id] ?? 0) < turns)
+        .map((entity) => combatant(entity, entity.position!));
+      const remaining = Object.fromEntries(
+        Object.entries(recentlySeen)
+          .filter(([, cooldown]) => cooldown > turns)
+          .map(([id, cooldown]) => [id, cooldown - turns]),
+      );
+      if (command.type !== "travel") {
+        for (const id of seen) {
+          remaining[id] = THREAT_NOTICE_COOLDOWN_TURNS;
         }
+      }
+      for (const { id } of visible) {
+        remaining[id] = THREAT_NOTICE_COOLDOWN_TURNS;
+      }
+      if (Object.keys(remaining).length) {
+        core.recentThreats = remaining;
+      } else {
+        delete core.recentThreats;
+      }
+      const [threat, ...otherThreats] = spotted;
+      if (threat) {
+        const newThreats = new Set(spotted.map(({ id }) => id));
+        const preparing = events.flatMap((event) => {
+          if (
+            event.type !== "attackPrepared" ||
+            !event.threatensPlayer ||
+            !newThreats.has(event.actor)
+          ) {
+            return [];
+          }
+          const start = priorLog ? core.log.indexOf(priorLog) + 1 : 0;
+          const index = core.log.findIndex(
+            ({ key, at, params }, index) =>
+              index >= start &&
+              key === event.cueKey &&
+              at === event.at &&
+              params.attackerId === event.actor,
+          );
+          if (index >= 0) {
+            core.log.splice(index, 1);
+            return [event.subject];
+          }
+          return [];
+        });
+        const event: GameEvent = {
+          type: "threatSpotted",
+          actor: actor.id,
+          at: state.core.time,
+          threat,
+          ...(otherThreats.length ? { otherThreats } : {}),
+          ...(preparing.length ? { preparing } : {}),
+          ...(rest?.interrupted === "threat" ? { interrupting: activity } : {}),
+        };
+        events.push(...react([event]));
       }
     }
     return { ok: true, events };
@@ -1722,19 +2068,20 @@ function bindGame(
     lastNoise: () => lastNoise,
     tacticsOverlay,
     actorAt: (point) => spatial.actorAt(point),
-    execute(command, observeBlast) {
+    execute(command, observeAction) {
       if (executing) {
         return { ok: false, reason: "command.inProgress" };
       }
       executing = true;
+      strongestNoise = 0;
       present =
-        observeBlast &&
-        ((location, ring) => {
+        observeAction &&
+        ((location, visual, factions) => {
           try {
-            observeBlast(
+            observeAction(
               structuredClone(location),
-              ring && structuredClone(ring),
-              structuredClone(state.core.factions),
+              visual && structuredClone(visual),
+              structuredClone(factions ?? state.core.factions),
             );
           } catch (error) {
             report({ type: "listenerFailed", error });

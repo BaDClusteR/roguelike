@@ -55,6 +55,8 @@ const cash = (count: number) => ({ ...hero, type: "dev.money", count }) as const
 const give = (templateId: ItemTemplateId, count = 1) =>
   ({ ...hero, type: "dev.give", templateId, count }) as const;
 const move = { ...hero, type: "dev.teleport", to: { x: 25, y: 16 } } as const;
+const daylight = { ...hero, type: "dev.setTime", minute: 8 * 60 } as const;
+const counter = { ...hero, type: "dev.teleport", to: { x: 23, y: 10 } } as const;
 const goto = { ...hero, type: "dev.goto", location: "location.settlement" } as const;
 
 function apply(game: Game, command: Command) {
@@ -133,7 +135,7 @@ it("moves goods and net money atomically and reproduces exact inventories in rep
     commands.push(command);
     return apply(game, command);
   }
-  for (const command of [goto, move, cash(50), give("item.pipe")] as const) {
+  for (const command of [goto, daylight, counter, cash(50), give("item.pipe")] as const) {
     play(command);
   }
   play(talk(game));
@@ -163,7 +165,8 @@ it("moves goods and net money atomically and reproduces exact inventories in rep
 it("does not change a thing when either wallet, an item, or carry capacity fails", () => {
   const game = factory("trade-rejections");
   apply(game, goto);
-  apply(game, move);
+  apply(game, daylight);
+  apply(game, counter);
   apply(game, give("item.rocketLauncher", 4));
   open(game);
   let before = game.snapshot();
@@ -207,7 +210,8 @@ it("excludes equipped items and preserves sold inventory until the next period r
   const b = factory("trade-stock");
   for (const game of [a, b]) {
     apply(game, goto);
-    apply(game, move);
+    apply(game, daylight);
+    apply(game, counter);
   }
   const id = npc(a).id;
   apply(a, give("item.pipe"));
@@ -244,7 +248,8 @@ it("excludes equipped items and preserves sold inventory until the next period r
 it("refuses a trade at low reputation while keeping the NPC available for dialogue", () => {
   const game = factory();
   apply(game, goto);
-  apply(game, move);
+  apply(game, daylight);
+  apply(game, counter);
   apply(game, { ...hero, type: "dev.reputation", faction: "faction.settlers", value: -10 });
   apply(game, talk(game));
   expect(game.state.core.interaction).toMatchObject({ kind: "dialog", nodeId: "refuse" });
@@ -257,7 +262,8 @@ it("refuses a trade at low reputation while keeping the NPC available for dialog
 it("restores an open shop and snapshots both baskets, the balances and a rejected deal", () => {
   const game = factory("trade-ui");
   apply(game, goto);
-  apply(game, move);
+  apply(game, daylight);
+  apply(game, counter);
   apply(game, cash(25));
   apply(game, give("item.pipe", 2));
   open(game);
@@ -384,6 +390,7 @@ it("loads an open version-seven shop from a portable fixture", () => {
 it("adds the shopkeepers to previously generated maps without resetting explored terrain", () => {
   const game = factory("older-visit");
   apply(game, goto);
+  apply(game, daylight);
   const snapshot = game.snapshot();
   const world = snapshot.core.world!;
   const definition = world.locations["location.settlement"]!;
@@ -438,7 +445,8 @@ it("adds the shopkeepers to previously generated maps without resetting explored
 it("restocks on re-entry without having to talk to the trader", () => {
   const game = factory("trade-entry");
   apply(game, goto);
-  apply(game, move);
+  apply(game, daylight);
+  apply(game, counter);
   apply(game, cash(50));
   open(game);
   const merchant = npc(game).id;

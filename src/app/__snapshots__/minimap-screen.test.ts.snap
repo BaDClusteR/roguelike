@@ -1,0 +1,141 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`opens the whole minimap, distinguishes cell halves on hover and closes without advancing time > small location 1`] = `
+"┌─ МИНИ-КАРТА · СТАРЫЙ СКЛАД ──────────────────────────────────────────── 1:1 ─┐
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                   ▀▀▀▀                                       │
+│                                   ▀▀▀▀▀▀▀                                    │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                           F8 / Esc — закрыть │
+└──────────────────────────────────────────────────────────────────────────────┘"
+`;
+
+exports[`opens the whole minimap, distinguishes cell halves on hover and closes without advancing time > small location colors 1`] = `
+"2*faint/background 27*text/background 51*faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 35*. faint/faint faint/hero faint/floor faint/door 39*. faint/background
+faint/background 35*. faint/faint 5*floor/faint faint/faint 36*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 59*. 18*dim/background . faint/background
+80*faint/background"
+`;
+
+exports[`redraws a large cave after resize and shows discovered locations on the atlas > atlas 1`] = `
+"┌─ МИНИ-КАРТА · ГЛОБАЛЬНАЯ КАРТА ──────────────────────────────────────── 1:1 ─┐
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                              ▀   ▀                           │
+│                                      ▀                                       │
+│                                                                              │
+│                                                                              │
+│                              ▀▀▀       ▀                                     │
+│                              ▀▀▀                                             │
+│                                       ▀           ▀  ▀                       │
+│                                        ▀                                     │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                           F8 / Esc — закрыть │
+└──────────────────────────────────────────────────────────────────────────────┘"
+`;
+
+exports[`redraws a large cave after resize and shows discovered locations on the atlas > atlas colors 1`] = `
+"2*faint/background 31*text/background 47*faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 46*. background/warn 3*. background/warn 27*. faint/background
+faint/background 38*. background/warn 39*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 30*. regionWater/regionPlain regionForest/hero regionRoad/regionForest 7*. background/warn 37*. faint/background
+faint/background 30*. 3*regionPlain/background 45*. faint/background
+faint/background 39*. warn/background 11*. warn/background 2*. background/warn 23*. faint/background
+faint/background 40*. background/warn 37*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 59*. 18*dim/background . faint/background
+80*faint/background"
+`;
+
+exports[`redraws a large cave after resize and shows discovered locations on the atlas > large cave 1`] = `
+"┌─ МИНИ-КАРТА · ПЕЩЕРЫ · УРОВЕНЬ 3 ────────────────────────────────────── 1:3 ─┐
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀      │
+│     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀      │
+│     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀      │
+│     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀      │
+│     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀      │
+│     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀      │
+│     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀      │
+│     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀      │
+│     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀      │
+│     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀      │
+│     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀      │
+│     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀      │
+│     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀      │
+│     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀      │
+│     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀      │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                           F8 / Esc — закрыть │
+└──────────────────────────────────────────────────────────────────────────────┘"
+`;

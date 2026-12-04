@@ -43,3 +43,29 @@ export function regions(grid: GridSize, tiles: Uint16Array, floor: number): Poin
   }
   return areas;
 }
+
+// A doorway belongs in a straight, one-cell opening between a room and a corridor.
+export function doorwayCells(
+  { width, height }: GridSize,
+  floor: (cell: number) => boolean,
+  room: (cell: number) => boolean,
+  anchors: readonly Point[],
+): number[] {
+  const reserved = new Set(anchors.map((point) => cellIndex(point, width)));
+  const candidates: number[] = [];
+  for (let y = 1; y < height - 1; y += 1) {
+    for (let x = 1; x < width - 1; x += 1) {
+      const cell = y * width + x;
+      if (!floor(cell) || room(cell) || reserved.has(cell)) {
+        continue;
+      }
+      const sides = [cell - 1, cell + 1, cell - width, cell + width];
+      const [left, right, up, down] = sides.map(floor);
+      const straight = (left && right && !up && !down) || (up && down && !left && !right);
+      if (straight && sides.filter(room).length === 1) {
+        candidates.push(cell);
+      }
+    }
+  }
+  return candidates;
+}

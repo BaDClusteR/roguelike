@@ -5,7 +5,8 @@ import { creatureTemplate, DEFAULT_CREATURE_MASS } from "../templates";
 import { shedDebris } from "./debris";
 import { cellIndex, neighbors } from "../core/grid";
 import type { Rng } from "../core/rng";
-import type { GameEvent } from "../events/event";
+import type { Combatant, GameEvent } from "../events/event";
+import type { SpecialShape } from "../state/combat";
 import { blastDamage, blastRings, explosiveProfile } from "../rules/blast";
 import { effectiveStats } from "../rules/combat";
 import { SMOKE_DURATION, SMOKE_MAX_DENSITY, smokeDensity } from "../rules/smoke";
@@ -17,6 +18,7 @@ import { bloodFromBlast, bloodProfile, scorchBlood } from "./blood";
 import { retaliate } from "./hostility";
 import { applyImpulse } from "./impulse";
 import type { DeepReadonly } from "../state/readonly";
+import { damageTerminal } from "./terminal-damage";
 import { damageTerrain } from "./terrain-damage";
 
 function scorch(
@@ -28,7 +30,7 @@ function scorch(
   const soot = (location.soot ??= {});
   for (const point of points) {
     const tile = tileAt(content, location, point);
-    if (tile?.stainSurface) {
+    if (tile?.stainSurface && tile.light?.kind !== "fire") {
       soot[cellIndex(point, location.width)] = true;
     }
     if (tile?.passable) {
@@ -42,9 +44,26 @@ function scorch(
   }
 }
 
-export type BlastObserver = (
+export type ShotFired = Extract<GameEvent, { type: "shotFired" }>;
+
+export type ActionVisual =
+  | { readonly kind: "shot"; readonly shot: ShotFired; readonly detonates?: true }
+  | {
+      readonly kind: "blast";
+      readonly center: Point;
+      readonly ring: readonly Point[];
+      readonly distance: number;
+    }
+  | {
+      readonly kind: "special";
+      readonly shape: SpecialShape;
+      readonly subject: Combatant;
+      readonly cells: readonly Point[];
+    };
+
+export type ActionObserver = (
   location: DeepReadonly<LocationState>,
-  ring?: readonly Point[],
+  visual?: ActionVisual,
   factions?: DeepReadonly<CoreState["factions"]>,
 ) => void;
 
@@ -116,14 +135,15 @@ export function detonate(
   center: Point,
   explosion: BlastProfile,
   rng: Rng,
-  present?: BlastObserver,
+  present?: ActionObserver,
   impact?: ImpactReaction,
+  shot?: ShotFired,
 ): GameEvent[] {
   const { location, core } = state;
   const at = core.time;
   const events: GameEvent[] = [];
   const pending = [{ center, explosion, depth: 0 }];
-  present?.(location);
+  present?.(location, shot && { kind: "shot", shot, detonates: true });
 
   for (let index = 0; index < pending.length; index += 1) {
     const { center: origin, explosion: profile, depth } = pending[index]!;
@@ -181,7 +201,9 @@ export function detonate(
           const emitted = blastDamage(SMOKE_MAX_DENSITY, distance, radius, 38);
           const density = Math.min(SMOKE_MAX_DENSITY, emitted + smokeDensity(smoke[index], at));
           smoke[index] = { density, until };
-          (location.soot ??= {})[index] = true;
+          if (tileAt(content, location, point)?.light?.kind !== "fire") {
+            (location.soot ??= {})[index] = true;
+          }
         }
       }
       for (const { entity, distance: band } of subjects) {
@@ -202,7 +224,13 @@ export function detonate(
               delete location.entities[entity.id];
             }
           }
-        } else if (entity.object && entity.health) {
+        } else if (entity.terminal) {
+          const destroyed = damageTerminal(state, content, source.id, entity, impactDamage);
+          if (destroyed) {
+            wave.push(destroyed);
+          }
+        } else if (entity.object) {
+          entity.soot = true;
           const result = damageExplosive(state, content, source.id, entity, impactDamage);
           if (result) {
             wave.push(result.event);
@@ -310,7 +338,7 @@ export function detonate(
       if (impact) {
         wave.push(...impact(wave.splice(firstEvent)));
       }
-      present?.(location, ring);
+      present?.(location, { kind: "blast", center: origin, ring, distance });
     });
     events.push(
       { type: "explosion", actor: source.id, at, center: origin, rings, destroyed },

@@ -1,3 +1,4 @@
+import { ruStaffNames } from "./traces";
 import type { Lexicon } from "../../i18n";
 
 type Noun = NonNullable<Lexicon["nouns"]>[string];
@@ -11,6 +12,43 @@ function itemNoun(
 
 export const ruLexicon = {
   nouns: {
+    ...ruStaffNames,
+    "trace.item.paper": itemNoun(
+      "feminine",
+      "Бумажная записка",
+      "бумажной записки",
+      "бумажной записке",
+      "бумажную записку",
+      "бумажной запиской",
+      "бумажной записке",
+    ),
+    "trace.item.device": itemNoun(
+      "masculine",
+      "Служебный КПК",
+      "служебного КПК",
+      "служебному КПК",
+      "служебный КПК",
+      "служебным КПК",
+      "служебном КПК",
+    ),
+    "trace.item.badge": itemNoun(
+      "masculine",
+      "Бейдж сотрудника",
+      "бейджа сотрудника",
+      "бейджу сотрудника",
+      "бейдж сотрудника",
+      "бейджем сотрудника",
+      "бейдже сотрудника",
+    ),
+    "trace.item.card": itemNoun(
+      "feminine",
+      "Карта доступа",
+      "карты доступа",
+      "карте доступа",
+      "карту доступа",
+      "картой доступа",
+      "карте доступа",
+    ),
     "creature.companionFighter.name": {
       kind: "noun",
       gender: "feminine",
@@ -194,6 +232,17 @@ export const ruLexicon = {
       "аптечкой",
       "аптечке",
     ),
+    "item.bandage.name": itemNoun("masculine", "Бинт", "бинта", "бинту", "бинт", "бинтом", "бинте"),
+    "item.splint.name": itemNoun("feminine", "Шина", "шины", "шине", "шину", "шиной", "шине"),
+    "item.analgesic.name": itemNoun(
+      "neuter",
+      "Обезболивающее",
+      "обезболивающего",
+      "обезболивающему",
+      "обезболивающее",
+      "обезболивающим",
+      "обезболивающем",
+    ),
     "item.noisemaker.name": itemNoun(
       "feminine",
       "Пустая банка",
@@ -325,6 +374,33 @@ export const ruLexicon = {
       "пистолетом",
       "пистолете",
     ),
+    "item.machinePistol.name": itemNoun(
+      "masculine",
+      "Автопистолет",
+      "автопистолета",
+      "автопистолету",
+      "автопистолет",
+      "автопистолетом",
+      "автопистолете",
+    ),
+    "item.revolver.name": itemNoun(
+      "masculine",
+      "Револьвер",
+      "револьвера",
+      "револьверу",
+      "револьвер",
+      "револьвером",
+      "револьвере",
+    ),
+    "item.shotgun.name": itemNoun(
+      "masculine",
+      "Дробовик",
+      "дробовика",
+      "дробовику",
+      "дробовик",
+      "дробовиком",
+      "дробовике",
+    ),
     "item.sawnOff.name": itemNoun(
       "masculine",
       "Обрез",
@@ -363,6 +439,19 @@ export const ruLexicon = {
         acc: "бандита-стрелка",
         ins: "бандитом-стрелком",
         prep: "бандите-стрелке",
+      },
+    },
+    "creature.heavyCyborg.name": {
+      kind: "noun",
+      gender: "masculine",
+      animate: true,
+      forms: {
+        nom: "Тяжёлый киборг",
+        gen: "тяжёлого киборга",
+        dat: "тяжёлому киборгу",
+        acc: "тяжёлого киборга",
+        ins: "тяжёлым киборгом",
+        prep: "тяжёлом киборге",
       },
     },
     "creature.cyborg.name": {

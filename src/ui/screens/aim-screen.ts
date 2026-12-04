@@ -7,7 +7,13 @@ import type { CommandResult, Game } from "../../sim/game";
 import { blastRings } from "../../sim/rules/blast";
 import { TICKS_PER_SECOND } from "../../sim/core/time";
 import { throwPath } from "../../sim/rules/devices";
-import { attackProfile, effectiveRange, effectiveStats, meleeWeapon } from "../../sim/rules/combat";
+import {
+  attackProfile,
+  effectiveRange,
+  effectiveStats,
+  meleeWeapon,
+  shotsPerAction,
+} from "../../sim/rules/combat";
 import { heldGun } from "../../sim/rules/items";
 import { lineOfFire } from "../../sim/rules/line-of-fire";
 import { areHostile } from "../../sim/rules/relations";
@@ -34,6 +40,7 @@ interface AimOptions {
   readonly content: ContentRegistry;
   readonly text: Translator;
   readonly setFocus: (point: Point | undefined) => void;
+  readonly setPointer?: (point: Point | undefined) => void;
   readonly view: () =>
     { readonly area: Rect; readonly origin: Point; readonly log: Rect } | undefined;
   readonly submit: (command: BodyCommand | UsePsiCommand | ThrowCommand) => CommandResult;
@@ -49,6 +56,7 @@ export function createAimScreen({
   content,
   text,
   setFocus,
+  setPointer,
   view,
   submit,
   psi,
@@ -199,6 +207,9 @@ export function createAimScreen({
       setFocus(undefined);
     },
     onAction(action) {
+      if (action.type === "pointer") {
+        setPointer?.(action.kind === "leave" ? undefined : action.cell);
+      }
       if (action.type === "cancel") {
         if (zonesOpen && !melee) {
           zonesOpen = false;
@@ -230,18 +241,25 @@ export function createAimScreen({
         }
       } else if (action.type === "reload" && !psi && !melee && !thrown) {
         send({ type: "reload", actor: player });
-      } else if (action.type === "pointer" && action.kind === "click") {
-        if (zoneRows && contains(zoneRows, action.cell)) {
+      } else if (
+        action.type === "pointer" &&
+        (action.kind === "click" || (action.kind === "move" && action.shift && !action.dragFrom))
+      ) {
+        if (action.kind === "click" && zoneRows && contains(zoneRows, action.cell)) {
           zoneIndex = action.cell.y - zoneRows.y;
           rejection = undefined;
           return;
         }
-        if (fireButton && contains(fireButton, action.cell)) {
+        if (action.kind === "click" && fireButton && contains(fireButton, action.cell)) {
           fire();
           return;
         }
         const camera = view();
-        if (camera && contains(camera.area, action.cell)) {
+        if (
+          camera &&
+          contains(camera.area, action.cell) &&
+          (!zoneRows || !contains(zoneRows, action.cell))
+        ) {
           select({
             x: camera.origin.x + action.cell.x - camera.area.x,
             y: camera.origin.y + action.cell.y - camera.area.y,
@@ -407,6 +425,17 @@ export function createAimScreen({
       fill(term, log, "panel");
       const left = log.x + 1;
       const row = log.y + 2;
+      const shotWeapon = !psi && !thrown && !melee ? equipped?.template.weapon : undefined;
+      const rounds =
+        shotWeapon && equipped ? shotsPerAction(shotWeapon, equipped.item.loaded ?? 0) : undefined;
+      const mode =
+        shotWeapon && rounds !== undefined
+          ? " · " +
+            text.t((shotWeapon.burst ?? 1) > 1 ? "ui.aim.burst" : "ui.aim.singleShot", {
+              size: shotWeapon.burst ?? 1,
+              count: rounds,
+            })
+          : "";
       print(
         term,
         left,
@@ -415,7 +444,8 @@ export function createAimScreen({
           ? text.t("ui.aim.psi", { ability: psi.ability.nameKey, x: cursor.x, y: cursor.y })
           : thrown
             ? text.t("ui.aim.thrownItem", { item: thrown.nameKey })
-            : text.t(melee ? "ui.aim.melee" : "ui.aim.zoneCell", { x: cursor.x, y: cursor.y }),
+            : text.t(melee ? "ui.aim.melee" : "ui.aim.zoneCell", { x: cursor.x, y: cursor.y }) +
+              mode,
         psi ? "psi" : "text",
         "panel",
         log.width - 2,

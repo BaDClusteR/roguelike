@@ -126,8 +126,13 @@ export function itemsNeeded(
     const { weapon } = template;
     const ammo = content.items?.[weapon.ammo];
     if (
+      (weapon.reloadMode === "staged" && weapon.reloadCost < 2) ||
       ammo?.kind !== "misc" ||
       !ammo.stackable ||
+      (weapon.burst !== undefined &&
+        (!Number.isSafeInteger(weapon.burst) ||
+          weapon.burst < 1 ||
+          weapon.burst > weapon.capacity)) ||
       ![weapon.capacity, weapon.range, weapon.fireCost, weapon.reloadCost].every(
         (n) => Number.isSafeInteger(n) && n > 0,
       )
