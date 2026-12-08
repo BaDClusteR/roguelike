@@ -12,6 +12,7 @@ import {
   effectiveRange,
   hasPerk,
   meleeWeapon,
+  partitionWeapon,
   rangePenalty,
   reloadStepCost,
   rollAttack,
@@ -44,7 +45,7 @@ import { combatant, removeActor } from "./actor-death";
 import { shedDebris } from "./debris";
 import { bloodFromHit, leaveBloodTrail } from "./blood";
 import { damageExplosive, detonate } from "./blast";
-import { damageTerrain } from "./terrain-damage";
+import { damageTerrain, strikePartition } from "./terrain-damage";
 import { damageTerminal } from "./terminal-damage";
 import { explosiveAt, explosiveProfile } from "../rules/blast";
 import type { ActionObserver, ImpactReaction, ShotFired } from "./blast";
@@ -86,6 +87,7 @@ type PreparedAction =
   | { type: "shout"; warning?: string }
   | { type: "rest"; minutes?: number }
   | ({ type: "attack" } & PreparedAttack)
+  | { type: "strikePartition"; target: Point; weapon: NaturalWeapon }
   | {
       type: "aim";
       from: Combatant;
@@ -261,6 +263,23 @@ function validate(
       const { position } = actor;
       if (!position) {
         return { ok: false, reason: "command.noPosition" };
+      }
+      if (typeof command.target !== "number") {
+        const { target } = command;
+        if (
+          command.type !== "attack" ||
+          command.zone !== undefined ||
+          !tileAt(content, location, target)?.destructible?.partition
+        ) {
+          return { ok: false, reason: "command.noTarget" };
+        }
+        if (chebyshevDistance(position, target) !== 1) {
+          return { ok: false, reason: "command.outOfReach" };
+        }
+        const weapon = partitionWeapon(content, actor);
+        return weapon
+          ? { ok: true, action: { type: "strikePartition", target, weapon } }
+          : { ok: false, reason: "command.partitionWeapon" };
       }
       const defender = location.entities[command.target];
       if (
@@ -674,6 +693,13 @@ function applyShot(
       }
     }
   }
+  if (line.impact.kind === "terrain") {
+    const position = line.impact.position;
+    const partition = tileAt(content, state.location, position)?.destructible;
+    if (partition?.partition) {
+      events.push(...strikePartition(state, content, actor.id, position, partition.hp));
+    }
+  }
   if (line.impact.kind === "object") {
     const target = state.location.entities[line.impact.target];
     if (target?.terminal) {
@@ -812,6 +838,18 @@ function apply(
         { type: "actorMoved", actor: follower.id, at, from: to, to: from },
         ...enterFacilityRoom(state, actor),
       ];
+    }
+    case "strikePartition": {
+      if (actor.combat) {
+        delete actor.combat.aim;
+      }
+      return strikePartition(
+        state,
+        content,
+        actor.id,
+        action.target,
+        rng.roll(...action.weapon.dice),
+      );
     }
     case "attack": {
       if (!action.defender.actor) {
@@ -1145,24 +1183,26 @@ export function executeTurn(
                 (100 + weatherModifier(content, weather, "travelExtra"))) /
                 100,
             )
-          : action.type === "fire" || action.type === "attack"
-            ? weaponCost(content, actor, action.weapon, "attack") +
-              (action.zone ? CALLED_ATTACK_COST : 0)
-            : action.type === "reload"
-              ? reloadStepCost(content, actor, action.weapon, action.finishing)
-              : action.type === "aim"
-                ? weaponCost(content, actor, action.weapon, "aim")
-                : action.type === "prepareAttack"
-                  ? action.special.prepareCost
-                  : action.type === "releaseAttack"
-                    ? action.special.recoverCost
-                    : action.type === "rest"
-                      ? action.minutes === undefined
-                        ? content.recovery?.rest
-                        : action.minutes * TICKS_PER_MINUTE
-                      : action.type === "sleep"
-                        ? sleepDuration(new Rng(random))
-                        : undefined,
+          : action.type === "strikePartition"
+            ? weaponCost(content, actor, action.weapon, "attack")
+            : action.type === "fire" || action.type === "attack"
+              ? weaponCost(content, actor, action.weapon, "attack") +
+                (action.zone ? CALLED_ATTACK_COST : 0)
+              : action.type === "reload"
+                ? reloadStepCost(content, actor, action.weapon, action.finishing)
+                : action.type === "aim"
+                  ? weaponCost(content, actor, action.weapon, "aim")
+                  : action.type === "prepareAttack"
+                    ? action.special.prepareCost
+                    : action.type === "releaseAttack"
+                      ? action.special.recoverCost
+                      : action.type === "rest"
+                        ? action.minutes === undefined
+                          ? content.recovery?.rest
+                          : action.minutes * TICKS_PER_MINUTE
+                        : action.type === "sleep"
+                          ? sleepDuration(new Rng(random))
+                          : undefined,
         action.type === "rest" ||
           action.type === "sleep" ||
           (action.type === "move" && state.location.id === state.core.world?.overworld)

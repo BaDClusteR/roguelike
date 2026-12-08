@@ -2,7 +2,8 @@ import type { Translator } from "../../i18n";
 import type { Command } from "../../sim/commands/command";
 import type { Game } from "../../sim/game";
 import type { ContentRegistry } from "../../sim/templates";
-import { scriptText } from "../script-text";
+import { dispatchSender, scriptText } from "../script-text";
+import { gameDateLabel } from "../game-time";
 import { contains, fill, titledFrame } from "../widgets/box";
 import type { Rect } from "../widgets/box";
 import { drawScrollbar } from "../widgets/scrollbar";
@@ -68,18 +69,39 @@ export function createReadableScreen(
       const y = 2;
       const width = term.cols - x * 2;
       page = term.rows - 5;
-      const lines = template.pages.flatMap((textKey, index) => [
-        ...(index ? [""] : []),
-        ...wrapText(
-          scriptText(text, content, game.state, { textKey, params: document.params }),
-          width - 1,
-        ),
-      ]);
+      const plain = (line: string) => ({ line, color: fg }) as const;
+      const lines =
+        document.dispatches?.flatMap((dispatch, index) => [
+          ...(index ? [plain("")] : []),
+          ...wrapText(
+            text.t("incident.dateSender", {
+              date: gameDateLabel(text, 0, dispatch.date, true),
+              sender: dispatchSender(text, content, game.state, dispatch),
+            }),
+            width - 1,
+          ).map((line) => ({ line, color: dim }) as const),
+          ...wrapText(scriptText(text, content, game.state, dispatch), width - 1).map(plain),
+          ...(dispatch.quote
+            ? [
+                plain(""),
+                ...wrapText(scriptText(text, content, game.state, dispatch.quote), width - 3).map(
+                  (line) => ({ line: `› ${line}`, color: dim }) as const,
+                ),
+              ]
+            : []),
+        ]) ??
+        template.pages.flatMap((textKey, index) => [
+          ...(index ? [plain("")] : []),
+          ...wrapText(
+            scriptText(text, content, game.state, { textKey, params: document.params }),
+            width - 1,
+          ).map(plain),
+        ]);
       limit = Math.max(0, lines.length - page);
       offset = Math.min(offset, limit);
       lines
         .slice(offset, offset + page)
-        .forEach((line, row) => print(term, x, y + row, line, fg, bg, width - 1));
+        .forEach(({ line, color }, row) => print(term, x, y + row, line, color, bg, width - 1));
       scrollBar = drawScrollbar(term, { x: x + width, y }, page, lines.length, offset, fg, dim, bg);
       const footer = term.rows - 2;
       const closeLabel = text.t("ui.dialog.close");

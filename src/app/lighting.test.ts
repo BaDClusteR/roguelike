@@ -264,6 +264,9 @@ it("brightens terrain with a white lamp and preserves colored sources when the f
   const col = term.toText().split("\n")[row]!.indexOf("@");
   expect(term.cellAt(col + 2, row)).toMatchObject({ ch: ".", fg: "whiteLight" });
   expect(term.cellAt(col + 2, row)?.layers).toBeUndefined();
+  expect(term.cellAt(col + 3, row)).toMatchObject({ ch: ".", fg: "whiteLight", bg: "background" });
+  stack.handle({ type: "pointer", kind: "move", cell: { x: col + 3, y: row } });
+  expect(term.toText()).toContain("Под курсором: Пол");
   expect(term.cellAt(col + 4, row)).toMatchObject({ ch: "■", fg: "whiteLight" });
   const lamp = () => term.cellAt(col + 4, row + 1);
   expect(lamp()?.layers?.some(({ color }) => color === "warmGlow")).toBe(true);

@@ -98,6 +98,7 @@ export interface ObjectTemplate extends Script {
   readonly deniedKey?: string;
   readonly cost?: number;
   readonly bed?: true;
+  readonly bump?: true;
   readonly pushStrength?: number;
   readonly explosive?: { readonly hp: number; readonly blast: BlastProfile };
 }

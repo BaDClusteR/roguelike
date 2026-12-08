@@ -33,6 +33,13 @@ import { MAX_NOISE, noiseKinds } from "../rules/noise";
 import { validBlast } from "../rules/blast";
 import type { BlastProfile } from "../templates";
 import type { GameSnapshot } from "./types";
+import { daysInMonth } from "../core/calendar";
+import {
+  incidentIntents,
+  incidentOutcomes,
+  incidentPhases,
+  incidentRelations,
+} from "../world/incident";
 
 export type SaveError = "save.invalid" | "save.newerVersion";
 export type Checked<T> =
@@ -208,6 +215,36 @@ function powerRef(value: unknown): value is { circuit: string } {
   return record(value) && isScriptKey(value.circuit);
 }
 
+function validPowerMemory(value: unknown, content: ContentRegistry): boolean {
+  if (!record(value) || !isScriptKey(value.circuit) || typeof value.on !== "boolean") {
+    return false;
+  }
+  switch (value.kind) {
+    case "door":
+    case "exit":
+    case "switch":
+      return true;
+    case "terminal":
+      return isScriptKey(value.terminal) && Object.hasOwn(content.terminals ?? {}, value.terminal);
+    case "object":
+      return isScriptKey(value.object) && Object.hasOwn(content.objects ?? {}, value.object);
+    default:
+      return false;
+  }
+}
+
+function zoneOverride(content: ContentRegistry, definition: unknown) {
+  const source = record(definition) && definition.source;
+  if (
+    record(source) &&
+    source.kind === "facility" &&
+    typeof source.theme === "string" &&
+    typeof source.depth === "number"
+  ) {
+    return content.generationThemes?.[source.theme]?.facilityZones?.[source.depth];
+  }
+}
+
 function facilityMap(
   map: Record<string, unknown>,
   world: unknown,
@@ -237,7 +274,9 @@ function facilityMap(
   if (!level) {
     return false;
   }
-  const zones = new Set(level.zones.map(({ id }) => id));
+  const definition =
+    typeof map.id === "string" && record(world.locations) ? world.locations[map.id] : undefined;
+  const zones = new Set((zoneOverride(content, definition) ?? level.zones).map(({ id }) => id));
   if (
     !Object.entries(map.power).every(([zone, on]) => zones.has(zone) && typeof on === "boolean")
   ) {
@@ -247,7 +286,9 @@ function facilityMap(
   const byCell = layout.byCell;
   const index = (cell: unknown): cell is number => integer(cell) && cell < length;
   return (
-    validTraceLevel(layout.traces, layout.rooms.length, length, content) &&
+    validTraceLevel(layout.traces, layout.rooms.length, length, content, (id) =>
+      staffRef({ facility: layout.id, id }, world),
+    ) &&
     layout.rooms.every(
       (room, id) =>
         record(room) &&
@@ -368,12 +409,13 @@ function validTracePlan(value: unknown, facility: string, content: ContentRegist
         job.fates.some((fate) => fate === member.fate) &&
         room(member.cabin) &&
         room(member.work) &&
-        content.traces?.names.some(
+        [...(content.traces?.names ?? []), ...(content.traces?.shiftNames ?? [])].some(
           ({ first, last }) =>
             first.some((key) => key === member.name) && last.some((key) => key === member.surname),
         )
       );
     }) &&
+    (value.incident === undefined || validIncident(value.incident, ids, level, content)) &&
     Object.entries(value.scenes).every(
       ([id, scenes]) =>
         level(id) &&
@@ -398,6 +440,91 @@ function validTracePlan(value: unknown, facility: string, content: ContentRegist
   );
 }
 
+function historicDate(value: unknown): boolean {
+  return (
+    record(value) &&
+    integer(value.year, 1) &&
+    integer(value.month, 1) &&
+    value.month <= 12 &&
+    integer(value.day, 1) &&
+    value.day <= daysInMonth(value.year, value.month) &&
+    integer(value.hour) &&
+    value.hour < 24 &&
+    integer(value.minute) &&
+    value.minute < 60
+  );
+}
+
+function validIncident(
+  value: unknown,
+  staff: ReadonlySet<string>,
+  level: (id: unknown) => boolean,
+  content: ContentRegistry,
+): boolean {
+  const rules = content.traces?.incident;
+  if (
+    !rules ||
+    !record(value) ||
+    !historicDate(value.start) ||
+    (value.scenario !== "breach" && value.scenario !== "service") ||
+    !record(value.people) ||
+    !Array.isArray(value.pairs) ||
+    !Array.isArray(value.events)
+  ) {
+    return false;
+  }
+  const people = value.people;
+  const paired = new Set<string>();
+  let previous = -1;
+  return (
+    Object.entries(people).every(
+      ([id, person]) =>
+        staff.has(id) &&
+        record(person) &&
+        rules.patronymics.some((names) => names.some((key) => key === person.patronymic)),
+    ) &&
+    value.pairs.every((pair) => {
+      if (
+        !record(pair) ||
+        !isScriptKey(pair.first) ||
+        !isScriptKey(pair.second) ||
+        pair.first === pair.second ||
+        !Object.hasOwn(people, pair.first) ||
+        !Object.hasOwn(people, pair.second) ||
+        paired.has(pair.first) ||
+        paired.has(pair.second)
+      ) {
+        return false;
+      }
+      paired.add(pair.first);
+      paired.add(pair.second);
+      return (
+        incidentRelations.some((kind) => kind === pair.relation) &&
+        (pair.everyday === undefined || rules.everyday.some(({ id }) => id === pair.everyday)) &&
+        rules.emergency.some(({ id }) => id === pair.emergency)
+      );
+    }) &&
+    value.events.every((event) => {
+      if (
+        !record(event) ||
+        !incidentPhases.some((phase) => phase === event.phase) ||
+        !integer(event.minute) ||
+        event.minute <= previous ||
+        !level(event.level)
+      ) {
+        return false;
+      }
+      previous = event.minute;
+      return event.phase === "power" ? isScriptKey(event.circuit) : event.circuit === undefined;
+    }) &&
+    value.events[0]?.phase === "intrusion" &&
+    ["alarm", "defense", "evacuation", "signal"].every(
+      (phase) =>
+        value.events instanceof Array && value.events.some((event) => event.phase === phase),
+    )
+  );
+}
+
 function staffRef(value: unknown, world: unknown): boolean {
   if (
     !record(value) ||
@@ -417,12 +544,55 @@ function staffRef(value: unknown, world: unknown): boolean {
   );
 }
 
+function dispatches(value: unknown, world: unknown, content: ContentRegistry): boolean {
+  const line = (value: unknown) =>
+    record(value) &&
+    isScriptKey(value.textKey) &&
+    value.textKey.startsWith("incident.") &&
+    (value.params === undefined ||
+      (record(value.params) &&
+        Object.values(value.params).every(
+          (param) =>
+            record(param) &&
+            ((param.kind === "staff" &&
+              staffRef(param.staff, world) &&
+              (param.field === "address" || param.field === "vocative")) ||
+              (param.kind === "room" &&
+                isScriptKey(param.role) &&
+                Object.hasOwn(content.roomRoles ?? {}, param.role)) ||
+              (param.kind === "label" && isScriptKey(param.key)) ||
+              (param.kind === "location" && isScriptKey(param.id))),
+        )));
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every(
+      (entry) =>
+        record(entry) &&
+        line(entry) &&
+        isScriptKey(entry.id) &&
+        isScriptKey(entry.senderKey) &&
+        isScriptKey(entry.subjectKey) &&
+        historicDate(entry.date) &&
+        (entry.sender === undefined || staffRef(entry.sender, world)) &&
+        (entry.informal === undefined || (entry.informal === true && entry.sender !== undefined)) &&
+        (entry.quote === undefined || line(entry.quote)),
+    )
+  );
+}
+
 function readable(value: unknown, world: unknown, content: ContentRegistry): boolean {
   if (!record(value) || !isScriptKey(value.id) || !isScriptKey(value.template)) {
     return false;
   }
   const template = content.traces?.documents[value.template];
   if (!template || (value.params !== undefined && !record(value.params))) {
+    return false;
+  }
+  if (
+    value.dispatches !== undefined &&
+    (template.media !== "device" || !dispatches(value.dispatches, world, content))
+  ) {
     return false;
   }
   const params = value.params ?? {};
@@ -475,6 +645,7 @@ function validTraceLevel(
   rooms: number,
   size: number,
   content: ContentRegistry,
+  validStaff: (id: unknown) => boolean,
 ): boolean {
   if (value === undefined) {
     return true;
@@ -484,6 +655,29 @@ function validTraceLevel(
   const kinds = ["breach", "fire", "barricade", "looting", "nest", "blackout"];
   return (
     record(value) &&
+    (value.routes === undefined ||
+      (Array.isArray(value.routes) &&
+        value.routes.every(
+          (route) =>
+            record(route) &&
+            validStaff(route.staff) &&
+            incidentIntents.some((intent) => intent === route.intent) &&
+            incidentOutcomes.some((outcome) => outcome === route.outcome) &&
+            cell(route.start) &&
+            cell(route.target) &&
+            cell(route.end) &&
+            integer(route.at) &&
+            Array.isArray(route.events) &&
+            route.events.every(
+              (event) =>
+                record(event) &&
+                (event.kind === "wound" || event.kind === "loss") &&
+                cell(event.cell) &&
+                integer(event.minute) &&
+                integer(route.at) &&
+                event.minute <= route.at,
+            ),
+        ))) &&
     (value.departure === undefined || cell(value.departure)) &&
     Array.isArray(value.scenes) &&
     value.scenes.every(
@@ -568,7 +762,9 @@ function plans(value: unknown, index: Record<string, unknown>, content: ContentR
               record(level) &&
               typeof level.seed === "string" &&
               Array.isArray(level.off) &&
-              level.off.every((zone) => zones.some(({ id }) => id === zone))
+              level.off.every((zone) =>
+                (zoneOverride(content, index[id]) ?? zones).some(({ id }) => id === zone),
+              )
             );
           })
         );
@@ -944,6 +1140,16 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
       return false;
     }
     const { width, height } = map;
+    const explored = map.explored;
+    if (
+      !cells(
+        map.rememberedPower,
+        explored.length,
+        (value, cell) => explored[cell] === 1 && validPowerMemory(value, content),
+      )
+    ) {
+      return false;
+    }
     if (map !== waitingRoom) {
       locations.add(map.id);
     }
@@ -1068,6 +1274,8 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
       if (
         (entity.staff !== undefined && !staffRef(entity.staff, world)) ||
         (entity.readable !== undefined && !readable(entity.readable, world, content)) ||
+        (entity.recordedMail !== undefined &&
+          (!entity.terminal || !dispatches(entity.recordedMail, world, content))) ||
         (entity.container !== undefined &&
           (entity.container !== true || !!actor || !entity.object || !record(entity.inventory))) ||
         (entity.tetherZone !== undefined && (!actor || !isScriptKey(entity.tetherZone)))
@@ -2021,6 +2229,10 @@ const migrations: Readonly<Record<number, (value: unknown, content: ContentRegis
     28: (snapshot) => snapshot,
     // Existing worlds keep their generated maps and have no unique scene dispatch.
     29: (snapshot) => snapshot,
+    // Older maps never recorded the observed power state of individual devices.
+    30: (snapshot) => snapshot,
+    // Older facilities have no recorded chronology or communications.
+    31: (snapshot) => snapshot,
   };
 
 export function checkSnapshot(

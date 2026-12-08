@@ -1,6 +1,7 @@
 import type { Point } from "../sim/core/geometry";
 import { cellIndex, cellPoint, isInBounds } from "../sim/core/grid";
 import { facilityRoomAt } from "../sim/world/facility";
+import { rememberedPowerChange } from "../sim/world/power-memory";
 import type { LocationId } from "../sim/core/ids";
 import { companionsOf } from "../sim/rules/party";
 import type { DeepReadonly } from "../sim/state/readonly";
@@ -8,10 +9,13 @@ import type { GameView } from "../sim/state/state";
 import type { ContentRegistry, TileTemplate } from "../sim/templates";
 import type { ColorId } from "./theme";
 import { isColorId } from "./theme";
+import { powerChangeColor, powerDeviceName } from "./facility-power";
 
 interface MinimapPixel {
   readonly color: ColorId;
   readonly labelKey?: string;
+  readonly circuit?: string;
+  readonly powerChange?: boolean;
   readonly priority: number;
 }
 
@@ -71,6 +75,30 @@ export function buildMinimap(
     }
     const position = cellPoint(index, location.width);
     const exit = location.exits?.[index];
+    const memory = location.rememberedPower?.[index];
+    if (memory) {
+      const change = rememberedPowerChange(location, core.world, memory);
+      const tile = content.tiles[(location.rememberedTiles ?? location.tiles)[index]!];
+      const unpowered =
+        !memory.on &&
+        (memory.kind === "door" || memory.kind === "terminal" || memory.kind === "exit");
+      const base = unpowered
+        ? "powerOff"
+        : exit
+          ? "warn"
+          : memory.kind === "door"
+            ? "door"
+            : "metal";
+      plot(position, {
+        color: change === undefined ? base : powerChangeColor(change),
+        labelKey:
+          powerDeviceName(content, memory) ?? (exit ? `ui.exit.${exit.kind}` : tile?.nameKey),
+        circuit: memory.circuit,
+        powerChange: change,
+        priority: change !== undefined ? 5 : exit ? 4 : 3,
+      });
+      continue;
+    }
     if (exit && exit.kind !== "site") {
       plot(position, { color: "warn", labelKey: locationName(exit.destination), priority: 4 });
     } else if (revealed) {
@@ -97,12 +125,12 @@ export function buildMinimap(
 
   for (const companion of companionsOf(location, core.playerId)) {
     if (companion.position && location.explored[cellIndex(companion.position, location.width)]) {
-      plot(companion.position, { color: "ok", labelKey: "ui.minimap.companion", priority: 5 });
+      plot(companion.position, { color: "ok", labelKey: "ui.minimap.companion", priority: 6 });
     }
   }
   const hero = location.entities[core.playerId]?.position;
   if (hero) {
-    plot(hero, { color: "hero", labelKey: "ui.minimap.hero", priority: 6 });
+    plot(hero, { color: "hero", labelKey: "ui.minimap.hero", priority: 7 });
   }
 
   return { width, height, scale, pixels };

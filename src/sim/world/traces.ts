@@ -4,8 +4,10 @@ import type { DialogLine } from "../dialog/types";
 import type { Effect, ObjectId } from "../script/types";
 import type { ItemTemplateId } from "../state/items";
 import type { ContentRegistry } from "../templates";
+import { facilityLayout } from "./facility";
 import type { FacilityTemplate } from "./facility";
 import type { LocationDefinition } from "./world";
+import type { IncidentContent, IncidentDispatch, IncidentPlan, IncidentRoute } from "./incident";
 
 export interface StaffRef {
   readonly facility: string;
@@ -37,6 +39,7 @@ export interface StaffJob {
   readonly workRoles: readonly string[];
   readonly zone?: string;
   readonly fates: readonly StaffFate[];
+  readonly rank?: number;
 }
 
 export interface TraceSite {
@@ -107,6 +110,8 @@ export interface TraceDocumentTemplate {
 }
 
 export interface TracesContent {
+  readonly incident?: IncidentContent;
+  readonly shiftNames?: TracesContent["names"];
   readonly names: readonly {
     readonly first: readonly string[];
     readonly last: readonly string[];
@@ -145,6 +150,7 @@ export interface WorldTraces {
 }
 
 export interface FacilityTracesPlan {
+  readonly incident?: IncidentPlan;
   readonly staff: readonly StaffMember[];
   readonly scenes: Readonly<
     Record<LocationId, readonly { readonly id: string; readonly target: TraceTarget }[]>
@@ -160,6 +166,7 @@ export interface TraceDocument {
   readonly template: string;
   readonly params?: DialogLine["params"];
   readonly fragment?: { readonly story: string; readonly id: string };
+  readonly dispatches?: readonly IncidentDispatch[];
 }
 
 export interface TraceDependency {
@@ -173,6 +180,7 @@ export interface TraceDependency {
 }
 
 export interface TraceLevel {
+  readonly routes?: readonly IncidentRoute[];
   readonly departure?: number;
   readonly scenes: readonly { readonly id: string; readonly room: number }[];
   readonly events: readonly {
@@ -242,7 +250,9 @@ export function assignWorldTraces(
   if (!content.traces || !content.facilities?.length) {
     return;
   }
-  const sites = (content.facilities ?? []).filter(({ traces }) => !!traces);
+  const sites = (content.facilities ?? [])
+    .filter(({ traces }) => !!traces)
+    .map((template) => facilityLayout(content, template, definitions));
   const available = new Set(
     definitions.filter(({ source }) => source.kind === "facility").map(({ id }) => id),
   );

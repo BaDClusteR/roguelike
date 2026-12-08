@@ -392,6 +392,39 @@ const tradeGuard = {
 } as const satisfies Omit<CreatureTemplate, "id" | "faction">;
 
 export const creatures = {
+  "creature.labTechnician": {
+    ...baseCreatures["creature.settler"],
+    id: "creature.labTechnician",
+    nameKey: "creature.labTechnician.name",
+    talker: undefined,
+    glyph: { ch: "л" },
+  },
+  "creature.containmentGuard": {
+    ...baseCreatures["creature.settler"],
+    id: "creature.containmentGuard",
+    nameKey: "creature.containmentGuard.name",
+    talker: undefined,
+    brain: "brain.shooter",
+    maxHp: 14,
+    startingItems: [
+      { templateId: "item.pistol", count: 1, loaded: 4 },
+      { templateId: "item.ammo", count: 4 },
+      { templateId: "item.knife", count: 1 },
+    ],
+    glyph: { ch: "о" },
+  },
+  "creature.containmentShooter": {
+    ...baseCreatures["creature.mutant"],
+    id: "creature.containmentShooter",
+    nameKey: "creature.containmentShooter.name",
+    brain: "brain.shooter",
+    stats: { ...baseCreatures["creature.mutant"].stats, dexterity: 6 },
+    startingItems: [
+      { templateId: "item.pistol", count: 1, loaded: 4 },
+      { templateId: "item.knife", count: 1 },
+    ],
+    glyph: { ch: "M" },
+  },
   "creature.facilityCyborg": {
     ...baseCreatures["creature.cyborg"],
     id: "creature.facilityCyborg",

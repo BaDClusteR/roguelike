@@ -22,6 +22,7 @@ export function attachDevMode(
   actorUnderPointer: () => EntityId | undefined,
   pointUnderPointer: () => Point | undefined,
   saves?: DevHost["saves"],
+  animate?: DevHost["animate"],
 ) {
   const text = createTranslator("ru", { ...ruMessages, ...ruDevMessages }, ruLexicon);
   const session = createDevSession({
@@ -32,6 +33,7 @@ export function attachDevMode(
     actorUnderPointer,
     pointUnderPointer,
     now: () => performance.now(),
+    animate,
     create: (seed, profiler, debug) =>
       createDepotGame(seed, { profiler, debug, allowDevCommands: true }),
     restore: (snapshot, profiler, debug) =>

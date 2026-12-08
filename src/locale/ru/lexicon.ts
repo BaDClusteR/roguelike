@@ -13,6 +13,24 @@ function itemNoun(
 export const ruLexicon = {
   nouns: {
     ...ruStaffNames,
+    "incident.item.tools": itemNoun(
+      "masculine",
+      "Набор инструментов",
+      "набора инструментов",
+      "набору инструментов",
+      "набор инструментов",
+      "набором инструментов",
+      "наборе инструментов",
+    ),
+    "incident.item.gift": itemNoun(
+      "masculine",
+      "Подарок ко дню рождения",
+      "подарка ко дню рождения",
+      "подарку ко дню рождения",
+      "подарок ко дню рождения",
+      "подарком ко дню рождения",
+      "подарке ко дню рождения",
+    ),
     "trace.item.paper": itemNoun(
       "feminine",
       "Бумажная записка",
@@ -203,6 +221,45 @@ export const ruLexicon = {
         acc: "охранника подвала",
         ins: "охранником подвала",
         prep: "охраннике подвала",
+      },
+    },
+    "creature.labTechnician.name": {
+      kind: "noun",
+      gender: "masculine",
+      animate: true,
+      forms: {
+        nom: "Лаборант",
+        gen: "лаборанта",
+        dat: "лаборанту",
+        acc: "лаборанта",
+        ins: "лаборантом",
+        prep: "лаборанте",
+      },
+    },
+    "creature.containmentGuard.name": {
+      kind: "noun",
+      gender: "masculine",
+      animate: true,
+      forms: {
+        nom: "Охранник лаборатории",
+        gen: "охранника лаборатории",
+        dat: "охраннику лаборатории",
+        acc: "охранника лаборатории",
+        ins: "охранником лаборатории",
+        prep: "охраннике лаборатории",
+      },
+    },
+    "creature.containmentShooter.name": {
+      kind: "noun",
+      gender: "masculine",
+      animate: true,
+      forms: {
+        nom: "Вооружённый мутант",
+        gen: "вооружённого мутанта",
+        dat: "вооружённому мутанту",
+        acc: "вооружённого мутанта",
+        ins: "вооружённым мутантом",
+        prep: "вооружённом мутанте",
       },
     },
     "item.metalScrap.name": itemNoun(

@@ -2,6 +2,7 @@ import { placeTraces } from "./place-traces";
 import { chebyshevDistance } from "../../core/geometry";
 import { cellIndex, cellPoint } from "../../core/grid";
 import type { TemplateId } from "../../core/ids";
+import { createRngState, deriveSeed } from "../../core/rng";
 import type { Rng } from "../../core/rng";
 import type { ObjectId } from "../../script/types";
 import type { ItemTemplateId } from "../../state/items";
@@ -12,8 +13,16 @@ import { furnishFacility } from "./room-content";
 import type { FacilityGeneration } from "./room-content";
 import type { RoomTemplate } from "./facility";
 import { generateFacility } from "./facility";
+import { generateFacilityBsp, usesLaboratoryBsp } from "./facility-bsp";
+import type { LaboratoryTerrain } from "./facility-bsp";
+import { generateFacilityRoomMazes } from "./facility-room-mazes";
 import { generateMazeLayout, mazeDoors } from "./maze";
 import { cardinalCells, reachableCells, sectionGraph } from "./sections";
+import { simulateContainment } from "./containment";
+import type { ContainmentIncident } from "./containment";
+import { generateContainmentAftermath } from "./containment-aftermath";
+import type { ContainmentAftermath } from "./containment-aftermath";
+import type { FacilityZone } from "../facility";
 
 interface Spawn {
   readonly weight: number;
@@ -25,6 +34,47 @@ interface Spawn {
 
 export interface GenerationTheme {
   readonly rooms?: readonly RoomTemplate[];
+  readonly roomRoleCaps?: Readonly<Record<string, number>>;
+  readonly entryRoom?: RoomTemplate;
+  readonly laboratoryTerrain?: LaboratoryTerrain;
+  readonly laboratoryLayout?: "roomMazes";
+  readonly laboratorySize?: { readonly min: number; readonly max: number };
+  readonly facilityZones?: Readonly<Partial<Record<number, readonly FacilityZone[]>>>;
+  readonly laboratoryAmenities?: {
+    readonly compactRole: string;
+    readonly staffRoom: string;
+    readonly lockerTile: number;
+    readonly storageRole: string;
+    readonly crate: ObjectId;
+    readonly locker?: ObjectId;
+    readonly unusedLocker?: ObjectId;
+    readonly toilets?: {
+      readonly men: string;
+      readonly women: string;
+      readonly stall: string;
+      readonly fixture: ObjectId;
+      readonly generic: string;
+    };
+    readonly terminalRoles?: readonly string[];
+    readonly diningRole?: string;
+    readonly shift?: {
+      readonly technicianJobs: readonly string[];
+      readonly guardJobs: readonly string[];
+      readonly guardRoom: string;
+      readonly keepsakes: readonly ItemTemplateId[];
+      readonly remains: ObjectId;
+      readonly support?: {
+        readonly room: string;
+        readonly zone: string;
+        readonly researchZone: string;
+        readonly jobs: readonly string[];
+      };
+      readonly mutantPercent?: number;
+      readonly narrative?: true;
+    };
+  };
+  readonly containment?: ContainmentIncident;
+  readonly containmentAftermath?: ContainmentAftermath;
   readonly creatures: readonly (Spawn & { readonly id: TemplateId; readonly guard?: true })[];
   readonly boss?: { readonly id: TemplateId; readonly cost: number; readonly minDepth: number };
   readonly loot: readonly (Spawn & {
@@ -52,15 +102,53 @@ export function isDungeonDefinition(
   return definition.source.kind === "maze" || definition.source.kind === "facility";
 }
 
+function terminalByWall(
+  source: Extract<GeneratorParams, { kind: "facility" }>,
+  tiles: Uint16Array,
+  rooms: Int32Array,
+  marker: { room: number; cell: number },
+  reserved: ReadonlySet<number>,
+  occupied: ReadonlySet<number>,
+): number | undefined {
+  const candidates = [...rooms.keys()].filter((cell) => {
+    if (
+      rooms[cell] !== marker.room ||
+      tiles[cell] !== source.floor ||
+      reserved.has(cell) ||
+      occupied.has(cell)
+    ) {
+      return false;
+    }
+    const adjacent = cardinalCells(source, cell);
+    return (
+      adjacent.some((next) => tiles[next] === source.wall) &&
+      adjacent.every((next) => tiles[next] !== source.door?.closedTile)
+    );
+  });
+  return candidates.sort(
+    (a, b) =>
+      chebyshevDistance(cellPoint(a, source.width), cellPoint(marker.cell, source.width)) -
+      chebyshevDistance(cellPoint(b, source.width), cellPoint(marker.cell, source.width)),
+  )[0];
+}
+
 export function generateDungeon(
   definition: DungeonDefinition,
   theme: GenerationTheme,
   rng: Rng,
   furnishing?: FacilityGeneration,
+  recordContainment = false,
 ) {
   const required = furnishing?.plan.traces?.scenes[definition.id]?.length ?? 0;
   for (let attempt = 0; attempt < 4; attempt += 1) {
-    const generated = generateDungeonAttempt(definition, theme, rng, furnishing, attempt === 3);
+    const generated = generateDungeonAttempt(
+      definition,
+      theme,
+      rng,
+      furnishing,
+      attempt === 3,
+      recordContainment,
+    );
     if ((generated.sceneRooms?.length ?? 0) === required || attempt === 3) {
       return generated;
     }
@@ -74,14 +162,38 @@ function generateDungeonAttempt(
   rng: Rng,
   furnishing: FacilityGeneration | undefined,
   lastAttempt: boolean,
+  recordContainment: boolean,
 ) {
   const { source, entry, exits } = definition;
   const { width, floor, depth } = source;
   const anchors = [entry, ...exits.map(({ position }) => position)];
   const reserved = new Set(anchors.map((point) => cellIndex(point, width)));
+  const extendedLab = source.kind === "facility" && usesLaboratoryBsp(source);
+  const rockBorder = theme.laboratoryTerrain?.rockBorder ?? 0;
+  const entryRoom = extendedLab && depth === 1 ? theme.entryRoom : undefined;
   const layout =
     source.kind === "facility"
-      ? generateFacility(source, anchors, theme.rooms ?? [], rng, !!furnishing)
+      ? extendedLab
+        ? theme.laboratoryLayout === "roomMazes" && theme.laboratoryTerrain
+          ? generateFacilityRoomMazes(
+              source,
+              anchors,
+              theme.rooms ?? [],
+              entryRoom,
+              rng,
+              theme.laboratoryTerrain,
+              theme.laboratoryAmenities?.compactRole,
+              theme.laboratoryAmenities?.toilets,
+            )
+          : generateFacilityBsp(
+              source,
+              anchors,
+              theme.rooms ?? [],
+              entryRoom,
+              rng,
+              theme.laboratoryTerrain,
+            )
+        : generateFacility(source, anchors, theme.rooms ?? [], rng, !!furnishing)
       : (() => {
           const maze = generateMazeLayout(source, anchors, rng);
           return {
@@ -94,16 +206,17 @@ function generateDungeonAttempt(
   const { tiles, rooms, doors, markers, roles } = layout;
   const entities: LocationState["entities"] = {};
   const occupied = new Set(reserved);
+  let nextId = 1;
   const spawn = (
     cell: number,
     entity: Omit<LocationState["entities"][number], "id" | "position">,
   ) => {
-    const id = Object.keys(entities).length + 1;
+    const id = nextId++;
     entities[id] = { ...entity, id, position: cellPoint(cell, width) };
     occupied.add(cell);
   };
   const item = (cell: number, templateId: ItemTemplateId, count: number) => {
-    spawn(cell, { item: { id: Object.keys(entities).length + 1, templateId, count } });
+    spawn(cell, { item: { id: nextId, templateId, count } });
   };
   const open = (cell: number) =>
     tiles[cell] === floor ||
@@ -112,6 +225,8 @@ function generateDungeonAttempt(
     furnishing?.content.tiles[tiles[cell]!]?.passable === true ||
     doors[cell] !== undefined;
   const locks: { door: number; control: number }[] = [];
+  const wetRooms = theme.laboratoryAmenities?.toilets;
+  const sanitary = new Set(wetRooms ? [wetRooms.men, wetRooms.women, wetRooms.stall] : []);
 
   if (source.kind === "facility") {
     const portals = rng
@@ -125,24 +240,45 @@ function generateDungeonAttempt(
     };
     const available = [...portals];
     const controls = available.filter((cell) => cellsInRoom(cell).length > 0).slice(0, 2);
-    const lockable = available.filter((cell) => !controls.includes(cell));
-    if (source.code && controls[0] !== undefined && lockable[0] !== undefined) {
-      const control = cellsInRoom(controls[0])[0]!.cell;
+    const lockable = available.filter(
+      (cell) =>
+        !controls.includes(cell) &&
+        (!theme.laboratoryAmenities ||
+          cardinalCells(source, cell).every((next) => {
+            const role = roles[rooms[next]!]!;
+            return role !== theme.laboratoryAmenities!.compactRole && !sanitary.has(role);
+          })) &&
+        !(
+          entryRoom &&
+          cardinalCells(source, cell).some((next) => roles[rooms[next]!] === entryRoom.role)
+        ),
+    );
+    const getControl = (portal: number | undefined) => {
+      const marker = portal === undefined ? undefined : cellsInRoom(portal)[0];
+      return (
+        marker &&
+        (theme.laboratoryAmenities
+          ? terminalByWall(source, tiles, rooms, marker, reserved, occupied)
+          : marker.cell)
+      );
+    };
+    const keypad = getControl(controls[0]);
+    if (source.code && keypad !== undefined && lockable[0] !== undefined) {
       const door = lockable[0];
       doors[door] = {
         ...doors[door]!,
         locked: true,
         codeLock: { codeKey: source.code.key, length: 4 },
       };
-      spawn(control, { terminal: rng.pick(source.code.terminals) });
-      locks.push({ door, control });
+      spawn(keypad, { terminal: rng.pick(source.code.terminals) });
+      locks.push({ door, control: keypad });
     }
-    if (theme.lever && controls[1] !== undefined && lockable[1] !== undefined) {
-      const control = cellsInRoom(controls[1])[0]!.cell;
+    const lever = getControl(controls[1]);
+    if (theme.lever && lever !== undefined && lockable[1] !== undefined) {
       const door = lockable[1];
       doors[door] = { ...doors[door]!, locked: true, tag: theme.lever.doorTag };
-      spawn(control, { object: theme.lever.id });
-      locks.push({ door, control });
+      spawn(lever, { object: theme.lever.id });
+      locks.push({ door, control: lever });
     }
     for (const { cell, marker } of markers) {
       if (occupied.has(cell)) {
@@ -151,10 +287,22 @@ function generateDungeonAttempt(
       if (marker === "L" && source.lamp !== undefined) {
         tiles[cell] = source.lamp;
         occupied.add(cell);
-      } else if (marker === "B" && theme.barrel && rng.chance(45)) {
+      } else if (marker === "B" && theme.barrel && !theme.laboratoryAmenities && rng.chance(45)) {
         spawn(cell, { object: theme.barrel });
-      } else if (marker === "T" && theme.terminal?.length && rng.chance(30)) {
-        spawn(cell, { terminal: rng.pick(theme.terminal) });
+      } else if (marker === "W" && wetRooms) {
+        spawn(cell, { object: wetRooms.fixture });
+      } else if (
+        marker === "T" &&
+        !theme.laboratoryAmenities?.terminalRoles &&
+        theme.terminal?.length &&
+        rng.chance(30)
+      ) {
+        const position = theme.laboratoryAmenities
+          ? terminalByWall(source, tiles, rooms, { cell, room: rooms[cell]! }, reserved, occupied)
+          : cell;
+        if (position !== undefined) {
+          spawn(position, { terminal: rng.pick(theme.terminal) });
+        }
       }
     }
   }
@@ -162,13 +310,44 @@ function generateDungeonAttempt(
   if (source.kind === "facility" && theme.cache && supplies > 0) {
     // A blind pocket off the service passage, reachable only after breaching its wall.
     const y = entry.y + 2;
-    const gate = cellIndex({ x: 3, y }, width);
-    const pocket = gate + 1;
-    if (
-      !open(gate) &&
-      !open(pocket) &&
-      cardinalCells(source, pocket).every((cell) => !open(cell))
-    ) {
+    const legacyGate = cellIndex({ x: 3, y }, width);
+    let cache: { gate: number; pocket: number } | undefined = extendedLab
+      ? undefined
+      : { gate: legacyGate, pocket: legacyGate + 1 };
+    const suitable = ({ gate, pocket }: { gate: number; pocket: number }) =>
+      !open(gate) && !open(pocket) && cardinalCells(source, pocket).every((cell) => !open(cell));
+    if (extendedLab) {
+      let closest = Infinity;
+      for (let cell = 0; cell < tiles.length; cell += 1) {
+        if (tiles[cell] !== floor || rooms[cell]! >= 0 || reserved.has(cell)) {
+          continue;
+        }
+        const point = cellPoint(cell, width);
+        const distance = Math.abs(point.x - entry.x) + Math.abs(point.y - entry.y);
+        if (distance >= closest) {
+          continue;
+        }
+        for (const gate of cardinalCells(source, cell)) {
+          const middle = cellPoint(gate, width);
+          const end = { x: 2 * middle.x - point.x, y: 2 * middle.y - point.y };
+          const pocket = cellIndex(end, width);
+          if (
+            end.x > rockBorder &&
+            end.y > rockBorder &&
+            end.x < width - 1 - rockBorder &&
+            end.y < source.height - 1 - rockBorder &&
+            suitable({ gate, pocket }) &&
+            cardinalCells(source, gate).filter(open).length === 1
+          ) {
+            closest = distance;
+            cache = { gate, pocket };
+            break;
+          }
+        }
+      }
+    }
+    if (cache && suitable(cache)) {
+      const { gate, pocket } = cache;
       tiles[gate] = theme.cache.wall;
       tiles[pocket] = floor;
       item(pocket, theme.cache.item, 1);
@@ -197,13 +376,26 @@ function generateDungeonAttempt(
       spawn,
       floor,
       locks.map(({ control }) => control),
+      entryRoom?.role,
     );
   const sceneCount = furnishing?.plan.traces?.scenes[definition.id]?.length ?? 0;
   if (
     furnished &&
     (furnishing?.planning || (!lastAttempt && furnished.sceneRooms.length < sceneCount))
   ) {
-    return { tiles, doors, entities, graph, locks, ...furnished, danger: 0 };
+    return {
+      tiles,
+      doors,
+      entities,
+      graph,
+      locks,
+      ...furnished,
+      danger: 0,
+      timeline: undefined,
+      corpses: undefined,
+      blood: undefined,
+      soot: undefined,
+    };
   }
   if (furnished && furnishing) {
     const traces = placeTraces({
@@ -219,6 +411,8 @@ function generateDungeonAttempt(
       occupied,
       spawn,
       sceneRooms: furnished.sceneRooms,
+      amenities: theme.laboratoryAmenities,
+      entryRoom: entryRoom && graph.sections.find(({ role }) => role === entryRoom.role)?.id,
     });
     if (traces) {
       furnished.facility.traces = traces;
@@ -226,6 +420,135 @@ function generateDungeonAttempt(
       const zone = blackout && furnished.facility.rooms[blackout.room]?.zone;
       if (zone && Object.hasOwn(furnished.power, zone)) {
         furnished.power[zone] = false;
+      }
+    }
+  }
+  const incident = theme.containment;
+  const outbreak =
+    extendedLab && incident && furnished && furnishing
+      ? (() => {
+          const site = {
+            entry,
+            serviceExit: exits.find(({ kind }) => kind === "down")?.position,
+            occupied,
+            reserved,
+            map: furnished.facility,
+            graph,
+            plan: furnishing.plan,
+            content: furnishing.content,
+            location: {
+              id: definition.id,
+              width,
+              height: source.height,
+              tiles,
+              doors,
+              entities,
+              explored: new Uint8Array(0),
+              power: furnished.power,
+            },
+          };
+          const seed = furnishing.plan.levels[definition.id]!.seed;
+          return theme.containmentAftermath
+            ? generateContainmentAftermath(
+                incident,
+                theme.containmentAftermath,
+                site,
+                createRngState(deriveSeed(seed, "containment-aftermath")),
+                theme.laboratoryAmenities?.shift,
+                theme.laboratoryAmenities?.terminalRoles,
+              )
+            : simulateContainment(
+                incident,
+                site,
+                createRngState(deriveSeed(seed, "containment")),
+                recordContainment,
+              );
+        })()
+      : undefined;
+  let incidentDanger = 0;
+  if (outbreak && furnished && furnishing && theme.containment) {
+    const routes = "routes" in outbreak ? outbreak.routes : undefined;
+    if (routes) {
+      for (const event of furnishing.plan.traces?.incident?.events ?? []) {
+        if (
+          event.phase === "power" &&
+          event.level === definition.id &&
+          event.circuit &&
+          Object.hasOwn(furnished.power, event.circuit)
+        ) {
+          furnished.power[event.circuit] = false;
+        }
+      }
+    }
+    for (const [key, open] of Object.entries(outbreak.doorStates)) {
+      const cell = Number(key);
+      const door = doors[cell]!;
+      door.open = open;
+      tiles[cell] = open ? door.openTile : door.closedTile;
+    }
+    for (const { entity, cost } of outbreak.survivors) {
+      spawn(cellIndex(entity.position!, width), {
+        templateId: entity.templateId,
+        staff: entity.staff,
+        actor: { nextActAt: 0 },
+        health: entity.health,
+        inventory: entity.inventory,
+        equipment: entity.equipment,
+      });
+      incidentDanger += cost;
+    }
+    const materials = furnishing.content.traces?.materials;
+    const template = furnishing.content.traces?.documents[theme.containment.report];
+    if (outbreak.report !== undefined && outbreak.role !== undefined && materials && template) {
+      spawn(outbreak.report, {
+        item: {
+          id: 0,
+          templateId: materials.papers[template.media],
+          count: 1,
+          readable: {
+            id: `${definition.id}.containment`,
+            template: theme.containment.report,
+            params: { room: { kind: "room", role: outbreak.role } },
+          },
+        },
+      });
+    }
+    const sceneCells = new Set(occupied);
+    for (const { position, item, container, staff, inventory, object, templateId } of Object.values(
+      outbreak.arena.entities,
+    )) {
+      if (position && container && staff) {
+        spawn(cellIndex(position, width), { container, staff, inventory, object, templateId });
+      }
+      if (position && item) {
+        const cell = cellIndex(position, width);
+        const landing =
+          !routes && (sceneCells.has(cell) || doors[cell]?.open === false)
+            ? cardinalCells(source, cell).find(
+                (neighbor) =>
+                  !occupied.has(neighbor) &&
+                  !doors[neighbor] &&
+                  furnishing.content.tiles[tiles[neighbor]!]?.passable,
+              )
+            : cell;
+        if (landing !== undefined) {
+          spawn(landing, { item });
+        }
+      }
+    }
+    if (furnished.facility.traces) {
+      furnished.facility.traces = {
+        ...furnished.facility.traces,
+        ...(routes && { routes }),
+        events: [
+          ...furnished.facility.traces.events,
+          ...outbreak.breaches.map(({ room, cell }) => ({ kind: "breach" as const, room, cell })),
+        ],
+      };
+    }
+    if (theme.containmentAftermath) {
+      for (const { position } of outbreak.corpses) {
+        occupied.add(cellIndex(position, width));
       }
     }
   }
@@ -252,7 +575,8 @@ function generateDungeonAttempt(
     .filter(({ kind }) => kind === "room")
     .sort((a, b) => b.distance - a.distance)[0];
   const dangerBudget = theme.danger.base + (depth - 1) * theme.danger.perFloor;
-  let dangerLeft = dangerBudget;
+  const remainingBudget = Math.max(0, dangerBudget - incidentDanger);
+  let dangerLeft = remainingBudget;
   const boss = theme.boss;
   if (boss && depth >= boss.minDepth && boss.cost <= dangerLeft) {
     const cell = take(pool, (cell) => section(cell) === farthestRoom) ?? take(pool, () => true);
@@ -334,5 +658,17 @@ function generateDungeonAttempt(
       supplies -= loot.cost;
     }
   }
-  return { tiles, doors, entities, graph, locks, ...furnished, danger: dangerBudget - dangerLeft };
+  return {
+    tiles,
+    doors,
+    entities,
+    graph,
+    locks,
+    ...furnished,
+    danger: incidentDanger + remainingBudget - dangerLeft,
+    timeline: outbreak?.timeline,
+    corpses: outbreak?.corpses,
+    blood: outbreak?.arena.blood,
+    soot: outbreak?.arena.soot,
+  };
 }

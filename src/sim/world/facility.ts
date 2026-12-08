@@ -7,7 +7,7 @@ import type { ObjectId } from "../script/types";
 import type { DeepReadonly } from "../state/readonly";
 import type { LocationState } from "../state/state";
 import type { ContentRegistry } from "../templates";
-import type { LocationExit, WorldIndex } from "./world";
+import type { LocationDefinition, LocationExit, WorldIndex } from "./world";
 
 export const MAIN_CIRCUIT = "main";
 
@@ -17,6 +17,7 @@ export interface Powered {
 
 export interface FurnitureRule {
   readonly object?: ObjectId;
+  readonly terminal?: import("../terminal/types").TerminalId;
   readonly tile?: number;
   readonly at: "wall" | "corner" | "center" | "door" | "near";
   readonly count: number;
@@ -148,10 +149,28 @@ export function facilityTemplate(content: ContentRegistry, id: LocationId) {
   return content.facilities?.find(({ levels }) => levels.some((level) => level.id === id));
 }
 
+export function facilityLayout(
+  content: ContentRegistry,
+  template: FacilityTemplate,
+  definitions: readonly LocationDefinition[],
+): FacilityTemplate {
+  return {
+    ...template,
+    levels: template.levels.map((level) => {
+      const source = definitions.find(({ id }) => id === level.id)?.source;
+      const zones =
+        source?.kind === "facility" &&
+        content.generationThemes?.[source.theme]?.facilityZones?.[source.depth];
+      return zones ? { ...level, zones } : level;
+    }),
+  };
+}
+
 export function facilityLift(
   template: FacilityTemplate,
   plan: DeepReadonly<FacilityPlan>,
-  id: LocationId,
+  { id, source }: LocationDefinition,
+  content: ContentRegistry,
 ): LocationExit | undefined {
   const { lift, levels } = template;
   const top = levels[0]?.id;
@@ -166,11 +185,16 @@ export function facilityLift(
     return;
   }
   if (id === top || id === bottom) {
+    const inset =
+      source.kind === "facility"
+        ? (content.generationThemes?.[source.theme]?.laboratoryTerrain?.rockBorder ?? 0)
+        : 0;
+    const point = ({ x, y }: Point) => ({ x: x + inset, y: y + inset });
     return {
       kind: "lift",
-      position: id === top ? lift.top : lift.bottom,
+      position: point(id === top ? lift.top : lift.bottom),
       destination: id === top ? bottom : top,
-      arrival: id === top ? lift.bottom : lift.top,
+      arrival: point(id === top ? lift.bottom : lift.top),
       powered: { circuit: MAIN_CIRCUIT },
     };
   }
@@ -190,6 +214,10 @@ export function powered(
     return !!id && world?.facilities?.[id]?.mainOn === true;
   }
   return location.power?.[circuit] === true;
+}
+
+export function powerFailure(component: Powered | undefined) {
+  return component?.circuit === MAIN_CIRCUIT ? "command.noMainPower" : "command.noPower";
 }
 
 export function facilityRoomAt(location: DeepReadonly<LocationState>, cell: number, signs = false) {

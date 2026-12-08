@@ -417,6 +417,12 @@ function readCommand(value: unknown): Command | undefined {
           return { type, actor, target: value.target, zone: value.zone };
         }
       }
+      if (type === "attack" && value.zone === undefined) {
+        const target = readPoint(value.target);
+        if (target) {
+          return { type, actor, target };
+        }
+      }
       break;
     }
     case "shout": {

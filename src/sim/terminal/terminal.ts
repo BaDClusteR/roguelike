@@ -7,7 +7,10 @@ import type { TerminalAction, TerminalId, TerminalTemplate } from "./types";
 import { hackGranted } from "../security/rules";
 
 export function terminalAt(content: ContentRegistry, entity: DeepReadonly<Entity> | undefined) {
-  return entity?.terminal && content.terminals?.[entity.terminal];
+  const terminal = entity?.terminal && content.terminals?.[entity.terminal];
+  return terminal && entity.recordedMail?.length
+    ? { ...terminal, mail: [...terminal.mail, ...entity.recordedMail] }
+    : terminal;
 }
 
 export function terminalFlag(id: TerminalId, kind: "mail" | "action", entry: string): string {

@@ -55,8 +55,14 @@ function mount(game: Game) {
   return { term, stack };
 }
 
-it("puts people, stories and reachable puzzle clues into five floors on 300 world seeds", () => {
-  for (let seed = 0; seed < 300; seed += 1) {
+it.each([0, 100, 200])(
+  "puts people, stories and reachable puzzle clues on five floors for 100 seeds starting at %i",
+  verifyStorySeeds,
+  75_000,
+);
+
+function verifyStorySeeds(from: number): void {
+  for (let seed = from; seed < from + 100; seed += 1) {
     const worldSeed = `traces-${seed}`;
     const world = assignWorldTraces(content, worldSeed, depotWorld)!;
     const foundScenes = new Set<string>();
@@ -90,7 +96,14 @@ it("puts people, stories and reachable puzzle clues into five floors on 300 worl
         for (const member of plan.traces.staff) {
           if (member.cabin.level === id) {
             const room = facility.rooms[member.cabin.room]!;
-            const available = beds.filter(({ position }) =>
+            const shiftMember = template.traces?.staff?.[Number(member.job)]?.count === 0;
+            const personal =
+              room.role === "lockerRoom" || shiftMember
+                ? people.filter(
+                    ({ object, staff }) => object === content.traces?.materials.locker && staff,
+                  )
+                : beds;
+            const available = personal.filter(({ position }) =>
               room.cells.includes(cellIndex(position!, location.width)),
             );
             const residents = plan.traces.staff.filter(
@@ -100,6 +113,12 @@ it("puts people, stories and reachable puzzle clues into five floors on 300 worl
               available.length,
               `${worldSeed}/${id}/${room.id}/${room.role} ${JSON.stringify(actual.events)}`,
             ).toBeGreaterThanOrEqual(residents.length);
+            if (shiftMember) {
+              expect(
+                available.filter(({ staff }) => staff?.id === member.id),
+                `${worldSeed}/${id}/${member.id}`,
+              ).toHaveLength(1);
+            }
           }
           if (member.work.level === id) {
             const workplace = facility.rooms[member.work.room]!;
@@ -168,7 +187,7 @@ it("puts people, stories and reachable puzzle clues into five floors on 300 worl
       ),
     );
   }
-}, 75_000);
+}
 
 it("records a whole story in any discovery order and preserves the read screen in a save", () => {
   const recording = recordGame(make("field-notes"));
@@ -411,7 +430,10 @@ it("connects the emergency exit to a separate atlas tile after the main circuit 
   );
   expect(control?.position).toBeDefined();
   run(game, { type: "dev.teleport", actor, to: exit!.position });
-  expect(game.execute({ type: "travel", actor })).toEqual({ ok: false, reason: "command.noPower" });
+  expect(game.execute({ type: "travel", actor })).toEqual({
+    ok: false,
+    reason: "command.noMainPower",
+  });
   run(game, { type: "dev.teleport", actor, to: control!.position! });
   run(game, { type: "interact", actor, target: control!.id });
   run(game, { type: "dev.teleport", actor, to: exit!.position });
@@ -425,7 +447,7 @@ it("connects the emergency exit to a separate atlas tile after the main circuit 
 });
 
 it("shows the badge on remains and on a former employee during inspection", () => {
-  const game = make("alpha");
+  const game = make("gamma");
   const missing = new Set(["remains", "former"]);
   for (const level of levels) {
     goto(game, level.id);
@@ -437,7 +459,7 @@ it("shows the badge on remains and on a former employee during inspection", () =
         continue;
       }
       const kind =
-        entity.object === content.traces?.materials.remains
+        entity.object === content.traces?.materials.remains && !entity.templateId
           ? "remains"
           : entity.actor
             ? "former"
@@ -455,6 +477,7 @@ it("shows the badge on remains and on a former employee during inspection", () =
       }
       run(game, { type: "dev.teleport", actor, to: stand });
       const { term, stack } = mount(game);
+      term.resize(114, 25);
       const rows = term.toText().split("\n");
       const row = rows.findIndex((line) => line.includes("@"));
       expect(row).toBeGreaterThanOrEqual(0);

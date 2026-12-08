@@ -54,14 +54,14 @@ export function resolveBump(
     if (target && activityOf(content, target, state.core.time, state.location) === "sleep") {
       return { type: "talk", actor, target: target.id };
     }
-    const terminal = Object.values(state.location.entities).find(
+    const fixture = Object.values(state.location.entities).find(
       (entity) =>
         entity.position?.x === point.x &&
         entity.position.y === point.y &&
-        terminalAt(content, entity),
+        (terminalAt(content, entity) || (entity.object && content.objects?.[entity.object]?.bump)),
     );
-    if (terminal) {
-      return { type: "interact", actor, target: terminal.id };
+    if (fixture) {
+      return { type: "interact", actor, target: fixture.id };
     }
   }
   return { type: "move", actor, direction };

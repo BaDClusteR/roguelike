@@ -14,6 +14,7 @@ import type {
   TraceTarget,
 } from "../traces";
 import type { Door, LocationDefinition } from "../world";
+import type { GenerationTheme } from "./dungeon";
 import { cardinalCells, reachableCells } from "./sections";
 import type { SectionGraph } from "./sections";
 
@@ -24,6 +25,9 @@ export function assignStaff(
   levels: readonly {
     readonly id: string;
     readonly width: number;
+    readonly tiles: Uint16Array;
+    readonly amenities?: GenerationTheme["laboratoryAmenities"];
+    readonly aftermath?: GenerationTheme["containmentAftermath"];
     readonly facility?: FacilityMap;
     readonly entities: Record<number, Entity>;
     readonly doors?: Record<number, Door>;
@@ -39,20 +43,29 @@ export function assignStaff(
       room,
       level: level.id,
       width: level.width,
+      tiles: level.tiles,
+      amenities: level.amenities,
       entities: level.entities,
       doors: level.doors,
     })),
   );
-  const beds = rng.shuffle(
-    rooms.flatMap(({ room, level, width, entities }) =>
-      room.role === template.traces?.cabinRole
+  const personalSpots = rng.shuffle(
+    rooms.flatMap(({ room, level, width, tiles, entities, amenities }) => {
+      if (amenities) {
+        return room.role === amenities.staffRoom
+          ? room.cells
+              .filter((cell) => tiles[cell] === amenities.lockerTile)
+              .map(() => ({ level, room: room.id }))
+          : [];
+      }
+      return room.role === template.traces?.cabinRole
         ? Object.values(entities).flatMap(({ position, object }) =>
             position && object === materials.bed && room.cells.includes(cellIndex(position, width))
               ? [{ level, room: room.id }]
               : [],
           )
-        : [],
-    ),
+        : [];
+    }),
   );
   const names = rng.shuffle(
     content.traces!.names.flatMap(({ first, last }) =>
@@ -93,10 +106,10 @@ export function assignStaff(
         fate = "died";
       }
       const work = refuge || candidates[0];
-      if (!work || !beds.length || !names.length) {
+      if (!work || !personalSpots.length || !names.length) {
         continue;
       }
-      const cabin = beds.pop()!;
+      const cabin = personalSpots.pop()!;
       usedWorks.add(`${work.level}:${work.room.id}`);
       staff.push({
         id: `${job}-${slot}`,
@@ -107,6 +120,112 @@ export function assignStaff(
         work: { level: work.level, room: work.room.id },
         fate,
       });
+    }
+  }
+  if (!levels.some(({ amenities }) => amenities?.shift)) {
+    return staff;
+  }
+  const shifts = rng.shuffle(
+    (content.traces?.shiftNames ?? []).flatMap(({ first, last }) =>
+      first.flatMap((name) => last.map((surname) => ({ name, surname }))),
+    ),
+  );
+  for (const level of levels) {
+    const { amenities, aftermath } = level;
+    const shift = amenities?.shift;
+    if (!shift || !aftermath) {
+      continue;
+    }
+    const random = new Rng(createRngState(deriveSeed(plan.seed, level.id, "roster")));
+    const local = rooms.filter((room) => room.level === level.id);
+    const seats = (role: string) =>
+      local.flatMap(({ room }) => {
+        const reserved = staff.filter(
+          ({ cabin }) => cabin.level === level.id && cabin.room === room.id,
+        ).length;
+        return room.role === role
+          ? room.cells
+              .filter((cell) => level.tiles[cell] === amenities.lockerTile)
+              .slice(reserved)
+              .map(() => ({ level: level.id, room: room.id }))
+          : [];
+      });
+    const personnel = random.shuffle(seats(amenities.staffRoom));
+    const security = random.shuffle(seats(shift.guardRoom));
+    const support = shift.support;
+    const supportSeats = support ? random.shuffle(seats(support.room)) : [];
+    const depth = template.levels.findIndex(({ id }) => id === level.id);
+    const jobs = template.traces.staff;
+    const start = staff.length;
+    function addGroup(
+      group: string,
+      titles: readonly (string | undefined)[],
+      losses: number,
+      headcount: number,
+      cabins: { level: string; room: number }[],
+      zone?: string,
+    ): number {
+      const options = jobs.flatMap((job, index) => (titles.includes(job.title) ? [index] : []));
+      let added = 0;
+      for (let member = 0; member < headcount && options.length; member += 1) {
+        const index = random.pick(options);
+        const job = jobs[index]!;
+        const posts = local.filter(
+          ({ room }) => (!zone || room.zone === zone) && job.workRoles.includes(room.role),
+        );
+        const cabin = cabins.pop() ?? (group === "guard" ? personnel.pop() : undefined);
+        const name = cabin && shifts.pop();
+        if (!cabin || !name) {
+          break;
+        }
+        const post = posts.length ? random.pick(posts).room.id : cabin.room;
+        staff.push({
+          ...name,
+          id: `shift-${depth + 1}-${group}-${member + 1}`,
+          job: String(index),
+          clearance: job.clearance,
+          cabin,
+          work: { level: level.id, room: post },
+          fate: member < losses ? "died" : "left",
+        });
+        added += 1;
+      }
+      return added;
+    }
+    const guards = random.int(aftermath.guards.min, aftermath.guards.max);
+    addGroup("guard", [shift.guardJobs[depth]], guards, guards + random.int(0, 2), security);
+    const losses = random.int(aftermath.technicians.min, aftermath.technicians.max);
+    const research = addGroup(
+      "lab",
+      shift.technicianJobs,
+      losses,
+      losses + random.int(4, 8),
+      personnel,
+    );
+    if (support) {
+      const area = (zone: string) =>
+        local.reduce((size, { room }) => size + (room.zone === zone ? room.cells.length : 0), 0);
+      const count = Math.min(
+        supportSeats.length,
+        Math.round((research * area(support.zone)) / Math.max(1, area(support.researchZone))),
+      );
+      addGroup(
+        "support",
+        support.jobs,
+        Math.round((count * losses) / Math.max(1, research)),
+        count,
+        supportSeats,
+        support.zone,
+      );
+    }
+    if (shift.mutantPercent) {
+      const fallen = staff.flatMap(({ fate }, index) =>
+        index >= start && fate === "died" ? [index] : [],
+      );
+      const converted = Math.round((fallen.length * shift.mutantPercent) / 100);
+      for (const index of random.shuffle(fallen).slice(0, converted)) {
+        staff[index] = { ...staff[index]!, fate: "wanders" };
+      }
     }
   }
   return staff;
@@ -127,6 +246,8 @@ interface Placement {
   readonly occupied: Set<number>;
   readonly spawn: (cell: number, entity: Omit<Entity, "id" | "position">) => void;
   readonly sceneRooms: readonly { readonly id: string; readonly room: number }[];
+  readonly entryRoom?: number;
+  readonly amenities?: GenerationTheme["laboratoryAmenities"];
 }
 
 export function placeTraces({
@@ -144,6 +265,8 @@ export function placeTraces({
   occupied,
   spawn,
   sceneRooms,
+  entryRoom,
+  amenities,
 }: Placement): TraceLevel | undefined {
   const { traces } = plan;
   const data = content.traces;
@@ -166,7 +289,25 @@ export function placeTraces({
   const fragments: TraceLevel["fragments"][number][] = [];
   const patterns: TraceLevel["patterns"][number][] = [];
   const events: TraceLevel["events"][number][] = [];
-  const safeRooms = new Set<number>();
+  const wet = amenities?.toilets;
+  const safeRooms = new Set(entryRoom === undefined ? [] : [entryRoom]);
+  if (wet) {
+    for (const room of map.rooms) {
+      if (
+        [
+          wet.men,
+          wet.women,
+          wet.stall,
+          amenities!.staffRoom,
+          amenities!.compactRole,
+          amenities!.shift?.guardRoom,
+          amenities!.shift?.support?.room,
+        ].includes(room.role)
+      ) {
+        safeRooms.add(room.id);
+      }
+    }
+  }
   const reserved = new Set(
     [definition.entry, ...definition.exits.map(({ position }) => position)].map((point) =>
       cellIndex(point, grid.width),
@@ -188,6 +329,9 @@ export function placeTraces({
   let places = access();
   const toRoom = (cell: number) => map.rooms[map.byCell[cell]! - 1];
   const open = (cell: number) => !occupied.has(cell) && !doors[cell] && tiles[cell] === floor;
+  const byWall = (cell: number) =>
+    "wall" in grid &&
+    cardinalCells(grid, cell).some((next) => !doors[next] && tiles[next] === grid.wall);
   const use = (room: FacilityRoom | undefined, nearDoor = false): number | undefined => {
     if (!room) {
       return;
@@ -202,7 +346,8 @@ export function placeTraces({
     return free.length ? rng.pick(free) : undefined;
   };
   const staffRef = (person: StaffMember) => ({ facility: template.id, id: person.id });
-  const preferredStaff = traces.staff.find((person) => person.work.level === id) ?? traces.staff[0];
+  const authored = traces.staff.filter(({ job }) => (rules.staff?.[Number(job)]?.count ?? 0) > 0);
+  const preferredStaff = authored.find((person) => person.work.level === id) ?? authored[0];
   function document(
     templateId: string,
     slot: string,
@@ -297,7 +442,7 @@ export function placeTraces({
     protect(room);
     scenes.push(placement);
   }
-  for (const person of traces.staff) {
+  for (const person of authored) {
     const staff = staffRef(person);
     const badge = (slot: string): ItemInstance => ({
       id: 0,
@@ -317,8 +462,14 @@ export function placeTraces({
           readable: document("placard", `cabin.${person.id}`, { staff, room: cabin?.role }),
         });
       }
-      const locker = use(cabin);
+      const locker =
+        amenities && cabin?.role === amenities.staffRoom
+          ? cabin.cells.find((cell) => tiles[cell] === amenities.lockerTile && !occupied.has(cell))
+          : use(cabin);
       if (locker !== undefined) {
+        if (amenities && !amenities.locker && tiles[locker] === amenities.lockerTile) {
+          tiles[locker] = floor;
+        }
         spawn(locker, {
           object: materials.locker,
           container: true,
@@ -366,7 +517,11 @@ export function placeTraces({
         );
       if (terminal) {
         entities[terminal.id] = { ...terminal, staff };
-      } else if (materials.terminal && work) {
+      } else if (
+        materials.terminal &&
+        work &&
+        (!amenities?.terminalRoles || amenities.terminalRoles.includes(work.role))
+      ) {
         const fixture = Object.values(entities).find(
           (entity) =>
             entity.position &&
@@ -460,6 +615,61 @@ export function placeTraces({
     }
   }
 
+  if (amenities?.locker && amenities.shift) {
+    const unusedLocker = amenities.unusedLocker;
+    const rotation = new Rng(createRngState(deriveSeed(traces.seed, id, "lockers")));
+    for (const room of map.rooms) {
+      const occupants = rotation.shuffle(
+        traces.staff.filter(
+          (person) =>
+            person.cabin.level === id &&
+            person.cabin.room === room.id &&
+            rules.staff?.[Number(person.job)]?.count === 0,
+        ),
+      );
+      for (const cell of room.cells) {
+        if (tiles[cell] !== amenities.lockerTile || occupied.has(cell)) {
+          continue;
+        }
+        const person = occupants.pop();
+        if (
+          !person &&
+          unusedLocker &&
+          [amenities.staffRoom, amenities.shift.guardRoom, amenities.shift.support?.room].includes(
+            room.role,
+          )
+        ) {
+          spawn(cell, { object: unusedLocker });
+          continue;
+        }
+        const staff = person && staffRef(person);
+        const keepsake =
+          rotation.chance(15) && amenities.shift.keepsakes.length
+            ? rotation.pick(amenities.shift.keepsakes)
+            : undefined;
+        const loot = keepsake
+          ? [
+              {
+                id: 0,
+                templateId: keepsake,
+                count: 1,
+                ...(keepsake === materials.papers.device &&
+                  staff && {
+                    readable: document("shiftDevice", `locker.${staff.id}`, { staff }),
+                  }),
+              },
+            ]
+          : [];
+        spawn(cell, {
+          object: amenities.locker,
+          staff,
+          container: true,
+          inventory: { items: loot },
+        });
+      }
+    }
+  }
+
   const branches = graph.sections.flatMap((section) => {
     const room = map.rooms[section.id]!;
     const door = room.doors[0];
@@ -513,12 +723,18 @@ export function placeTraces({
       const { room, door } = branch;
       const reachableFromOutside = new Set(room.cells);
       const approach = cardinalCells(grid, door).find((cell) => !reachableFromOutside.has(cell));
+      const version = spec.holders[(levelIndex + 2) % spec.holders.length]!;
       const outside = (cell: number) => !reachableFromOutside.has(cell) && cell !== door;
       const clueCell =
         approach !== undefined && open(approach) && places.has(approach)
           ? approach
           : textCells().find(outside);
-      const holders = textCells().filter((cell) => outside(cell) && cell !== clueCell);
+      const holders = textCells().filter(
+        (cell) =>
+          outside(cell) &&
+          cell !== clueCell &&
+          (!amenities || version === "remains" || version === "safe" || byWall(cell)),
+      );
       const distant = holders.filter((cell) => toRoom(cell)?.zone !== room.zone);
       const twist = spec.turns?.[levelIndex % spec.turns.length];
       const pool = twist === "movedHolder" && distant.length ? distant : holders;
@@ -532,7 +748,6 @@ export function placeTraces({
           (person) => person.work.level === id && person.work.room === holderRoom?.id,
         ) ?? preferredStaff;
       const staff = owner && staffRef(owner);
-      const version = spec.holders[(levelIndex + 2) % spec.holders.length]!;
       const candidate =
         spec.barriers[
           (levelIndex + rngOffset(traces.seed, patternId, spec.barriers.length)) %
@@ -628,11 +843,10 @@ export function placeTraces({
         },
       });
     } else if (spec.kind === "cache") {
-      const room = rooms.find(
-        (room) =>
-          !safeRooms.has(room.id) && room.cells.some((cell) => places.has(cell) && open(cell)),
-      );
-      const cell = room?.cells.find((cell) => places.has(cell) && open(cell) && cell !== clue);
+      const canHideLocker = (cell: number) =>
+        places.has(cell) && open(cell) && (!amenities || byWall(cell));
+      const room = rooms.find((room) => !safeRooms.has(room.id) && room.cells.some(canHideLocker));
+      const cell = room?.cells.find((cell) => canHideLocker(cell) && cell !== clue);
       if (room && cell !== undefined) {
         spawn(cell, storage("locker", [{ id: 0, templateId: materials.loot, count: 1 }]));
         writeClue(clue, text, `pattern.${patternId}`, room.role);

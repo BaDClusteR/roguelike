@@ -14,7 +14,190 @@ function person(
   return { kind: "noun", gender, animate: true, forms: { nom, gen, dat, acc, ins, prep } };
 }
 
+const men = [
+  "Иван",
+  "Георгий",
+  "Александр",
+  "Алексей",
+  "Борис",
+  "Вадим",
+  "Виктор",
+  "Владимир",
+  "Глеб",
+  "Денис",
+  "Дмитрий",
+  "Егор",
+  "Ильдар",
+  "Кирилл",
+  "Константин",
+  "Леонид",
+  "Максим",
+  "Михаил",
+  "Никита",
+  "Олег",
+  "Роман",
+  "Семён",
+  "Сергей",
+  "Тимур",
+  "Фёдор",
+];
+const women = [
+  "Анна",
+  "Антонина",
+  "Белла",
+  "Валентина",
+  "Варвара",
+  "Виктория",
+  "Галина",
+  "Дарья",
+  "Ева",
+  "Екатерина",
+  "Елена",
+  "Жанна",
+  "Зоя",
+  "Ирина",
+  "Карина",
+  "Кира",
+  "Лариса",
+  "Лидия",
+  "Лилия",
+  "Маргарита",
+  "Марина",
+  "Наталья",
+  "Ольга",
+  "Светлана",
+  "Татьяна",
+];
+const surnames = [
+  "Роткин",
+  "Савельев",
+  "Григорян",
+  "Хомский",
+  "Левин",
+  "Мельников",
+  "Соколов",
+  "Кузнецов",
+  "Орлов",
+  "Котов",
+  "Крылов",
+  "Белых",
+  "Смирнов",
+  "Морозов",
+  "Петров",
+  "Макаров",
+  "Семёнов",
+  "Жуков",
+  "Васильев",
+  "Кириллов",
+  "Белов",
+  "Киселёв",
+  "Наумов",
+  "Громов",
+  "Осипов",
+  "Федотов",
+  "Климов",
+  "Данилов",
+  "Егоров",
+  "Шестаков",
+  "Зайцев",
+  "Астахов",
+  "Лапин",
+  "Тихонов",
+  "Рудин",
+  "Капустин",
+  "Быков",
+  "Власов",
+  "Серов",
+  "Сысоев",
+  "Устинов",
+  "Миронов",
+  "Антонов",
+  "Агафонов",
+  "Шубин",
+  "Гуляев",
+  "Романов",
+  "Королёв",
+  "Коновалов",
+  "Игнатьев",
+];
+
+function givenName(name: string, feminine: boolean): Noun {
+  if (feminine || name === "Никита") {
+    const soft = name.endsWith("я");
+    const stem = name.slice(0, -1);
+    const gender = feminine ? "feminine" : "masculine";
+    const gen = soft || /[гкхжчшщ]$/u.test(stem) ? "и" : "ы";
+    const prep = name.endsWith("ия") ? "и" : "е";
+    return person(
+      gender,
+      name,
+      stem + gen,
+      stem + prep,
+      stem + (soft ? "ю" : "у"),
+      stem + (soft ? "ей" : "ой"),
+      stem + prep,
+    );
+  }
+  const soft = name.endsWith("й");
+  const stem = soft ? name.slice(0, -1) : name;
+  const gen = stem + (soft ? "я" : "а");
+  return person(
+    "masculine",
+    name,
+    gen,
+    stem + (soft ? "ю" : "у"),
+    gen,
+    stem + (soft || /[гжш]$/u.test(stem) ? "ем" : "ом"),
+    stem + (name.endsWith("ий") ? "и" : "е"),
+  );
+}
+
+function surname(name: string, feminine: boolean): Noun {
+  if (name.endsWith("ых") || (feminine && name.endsWith("ян"))) {
+    return person(feminine ? "feminine" : "masculine", name, name, name, name, name, name);
+  }
+  if (name.endsWith("ский")) {
+    const stem = name.slice(0, -4);
+    const gen = stem + "ского";
+    return feminine
+      ? person(
+          "feminine",
+          stem + "ская",
+          stem + "ской",
+          stem + "ской",
+          stem + "скую",
+          stem + "ской",
+          stem + "ской",
+        )
+      : person("masculine", name, gen, stem + "скому", gen, stem + "ским", stem + "ском");
+  }
+  return feminine
+    ? person("feminine", name + "а", name + "ой", name + "ой", name + "у", name + "ой", name + "ой")
+    : person(
+        "masculine",
+        name,
+        name + "а",
+        name + "у",
+        name + "а",
+        name + (name.endsWith("ян") ? "ом" : "ым"),
+        name + "е",
+      );
+}
+
 export const ruStaffNames = {
+  ...Object.fromEntries(
+    [men, women].flatMap((names, gender) =>
+      names.map((name, i) => [
+        `trace.shift.first.${gender ? "f" : "m"}.${i}`,
+        givenName(name, gender === 1),
+      ]),
+    ),
+  ),
+  ...Object.fromEntries(
+    ["m", "f"].flatMap((gender) =>
+      surnames.map((name, i) => [`trace.shift.last.${gender}.${i}`, surname(name, gender === "f")]),
+    ),
+  ),
   "trace.name.ilya": person("masculine", "Илья", "Ильи", "Илье", "Илью", "Ильёй", "Илье"),
   "trace.name.pavel": person("masculine", "Павел", "Павла", "Павлу", "Павла", "Павлом", "Павле"),
   "trace.name.anton": person(
@@ -86,6 +269,9 @@ export const ruStaffNames = {
 } satisfies NonNullable<Lexicon["nouns"]>;
 
 export const ruTraces = {
+  "trace.containment.title": "Сигнал из сектора содержания",
+  "trace.containment.report":
+    "После скачка давления датчик показал открытую дверь рядом с помещением «{room}». Охрана вышла навстречу. Всем, кто ещё на смене, приказано идти к выходу и не возвращаться за вещами.",
   "command.noReadable": "Здесь нечего читать.",
   "ui.readable.read": "прочитать",
   "ui.readable.paper": "ДОКУМЕНТ",
@@ -95,6 +281,8 @@ export const ruTraces = {
   "ui.journal.showFindings": "Tab — находки",
   "log.storyFragmentFound": "Вы записали находку в дневник.",
   "trace.badge.title": "Служебный бейдж",
+  "trace.badge.attached": "На одежде бейдж {name}",
+  "trace.shift.device.note": "Отметка о заступлении на смену. Сотрудник {staff:nom}.",
   "trace.badge.label": "{name:nom}, {job:key}",
   "trace.badge": "{staff:nom}\nДолжность: {job}",
   "trace.placard": "{staff:nom}\n{job}\nПомещение: {room}",
@@ -110,6 +298,19 @@ export const ruTraces = {
   "trace.item.badge": "Бейдж сотрудника",
   "trace.item.card": "Карта доступа",
   "trace.item.description": "Находка из старого объекта. Её можно прочитать из описи груза.",
+  "trace.shift.job.junior": "младший научный сотрудник",
+  "trace.shift.job.researcher": "научный сотрудник",
+  "trace.shift.job.senior": "старший научный сотрудник",
+  "trace.shift.job.lead": "заведующий лабораторией",
+  "trace.shift.job.chemist": "лаборант-химик",
+  "trace.shift.job.engineer": "инженер-лаборант",
+  "trace.shift.support.maintenance": "техническое обслуживание",
+  "trace.shift.support.cleaning": "уборка помещений",
+  "trace.shift.support.electrical": "обслуживание электросетей",
+  "trace.shift.guard.1": "охрана уровня 1",
+  "trace.shift.guard.2": "охрана уровня 2",
+  "trace.shift.guard.3": "охрана уровня 3",
+  "trace.shift.guard.4": "охрана уровня 4",
   "trace.name.full.nom": "{first:nom} {last:nom}",
   "trace.name.full.gen": "{first:gen} {last:gen}",
   "trace.name.full.dat": "{first:dat} {last:dat}",

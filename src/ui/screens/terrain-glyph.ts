@@ -27,7 +27,7 @@ const doubleWalls = [
 
 export function terrainGlyph(
   content: ContentRegistry,
-  location: DeepReadonly<LocationState>,
+  location: Pick<DeepReadonly<LocationState>, "width" | "height" | "tiles">,
   point: Point,
   tile: TileTemplate,
   known: (point: Point) => boolean,

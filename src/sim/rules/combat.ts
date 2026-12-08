@@ -138,6 +138,23 @@ export function meleeWeapon(content: ContentRegistry, entity: Fighter): NaturalW
     : (creatureTemplate(content, entity.templateId)?.naturalWeapon ?? fists);
 }
 
+const MIN_PARTITION_WEAPON_WEIGHT = 1000;
+
+export function partitionWeapon(
+  content: ContentRegistry,
+  entity: Fighter,
+): NaturalWeapon | undefined {
+  const held = slotItem(entity, "hand");
+  const item = held && content.items?.[held.templateId];
+  if (
+    item?.kind === "melee" &&
+    item.weight >= MIN_PARTITION_WEAPON_WEIGHT &&
+    canGrip(content, entity, item.weapon)
+  ) {
+    return item.weapon;
+  }
+}
+
 export function carryingCapacity(content: ContentRegistry, entity: Fighter): number {
   return Math.max(0, effectiveStats(content, entity).strength * 2500);
 }

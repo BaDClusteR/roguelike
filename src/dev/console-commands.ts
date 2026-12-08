@@ -36,6 +36,7 @@ import { needGauges, needPercent, needStage } from "../sim/rules/needs";
 import { companionsOf } from "../sim/rules/party";
 import { generateMaze } from "../sim/world/generators/maze";
 import { dungeonPreviews, previewDungeon } from "../sim/world/generators/preview";
+import type { DungeonPreview } from "../sim/world/generators/preview";
 
 export class ConsoleError extends Error {
   constructor(readonly key: string) {
@@ -125,6 +126,7 @@ interface CommandContext {
   readonly setChannel: (channel: TraceChannel, active: boolean) => void;
   readonly setNoiseOverlay?: (visible: boolean) => void;
   readonly setTacticsOverlay?: (id?: EntityId) => void;
+  readonly openDungeonPreview?: (kind: DungeonPreview, seed: string, depth: number) => void;
   readonly replaySave: () => void;
   readonly replayLoad: () => Promise<boolean>;
   readonly saves?: {
@@ -1410,7 +1412,7 @@ export function createConsoleCommands(context: CommandContext) {
     },
     gen: {
       usage:
-        "gen maze [width [height [passage [loops%]]]] | gen sewer | gen lab [depth] [zones] | gen ship [zones]",
+        "gen maze [width [height [passage [loops%]]]] | gen sewer | gen lab [depth] [zones] | gen ship [zones] | gen view lab|ship|sewer [depth [seed]]",
       min: 1,
       max: 5,
       run(args) {
@@ -1420,6 +1422,15 @@ export function createConsoleCommands(context: CommandContext) {
           world,
           meta: { worldSeed },
         } = game.state.core;
+        if (kind === "view") {
+          const [, name, depthArg = "1", seed = worldSeed] = args;
+          const generator = dungeonPreviews.find((candidate) => candidate === name);
+          if (!generator || !context.openDungeonPreview || args.length > 4 || !seed) {
+            throw new ConsoleError("dev.error.usage");
+          }
+          context.openDungeonPreview(generator, seed, integer(depthArg));
+          return;
+        }
         if (kind !== "maze") {
           const generator = dungeonPreviews.find((name) => name === kind);
           const overlay = args.at(-1) === "zones";

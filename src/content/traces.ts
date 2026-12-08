@@ -1,5 +1,6 @@
 import type { TraceDocumentTemplate, TraceSite, TracesContent } from "../sim/world/traces";
 import type { ContentRegistry } from "../sim/templates";
+import { incidentContent } from "./incident";
 
 const workRoles = [
   "laboratory",
@@ -16,6 +17,26 @@ const ship = { facility: "ship", levels: [1] };
 const research = { facility: "research", levels: [1, 2, 3, 4] };
 const anchor = [research, ship];
 const documents: Record<string, TraceDocumentTemplate> = {
+  incidentPda: { title: "incident.pda", media: "device", pages: ["incident.empty"] },
+  incidentLog: { title: "incident.log", media: "device", pages: ["incident.empty"] },
+  incidentDebt: {
+    title: "incident.debt.title",
+    media: "paper",
+    pages: ["incident.debt.body"],
+    params: { staff: "staff" },
+  },
+  shiftDevice: {
+    title: "trace.item.device",
+    media: "device",
+    pages: ["trace.shift.device.note"],
+    params: { staff: "staff" },
+  },
+  containmentAlarm: {
+    title: "trace.containment.title",
+    media: "device",
+    pages: ["trace.containment.report"],
+    params: { room: "room" },
+  },
   placard: {
     title: "trace.badge.title",
     media: "paper",
@@ -114,6 +135,11 @@ function fragments(id: "shift" | "outage") {
 }
 
 export const traceContent: TracesContent = {
+  incident: incidentContent,
+  shiftNames: ["m", "f"].map((gender) => ({
+    first: Array.from({ length: 25 }, (_, i) => `trace.shift.first.${gender}.${i}`),
+    last: Array.from({ length: 50 }, (_, i) => `trace.shift.last.${gender}.${i}`),
+  })),
   names: [
     {
       first: ["trace.name.ilya", "trace.name.pavel", "trace.name.anton"],
@@ -246,8 +272,40 @@ const staff: NonNullable<TraceSite["staff"]> = [
   },
 ];
 
+export const supportJobs = ["maintenance", "cleaning", "electrical"].map(
+  (job) => `trace.shift.support.${job}`,
+);
+
 export const researchTraces: TraceSite = {
-  staff,
+  staff: [
+    ...staff,
+    ...["junior", "researcher", "senior", "lead", "chemist", "engineer"].map(
+      (job, index): NonNullable<TraceSite["staff"]>[number] => ({
+        title: `trace.shift.job.${job}`,
+        count: 0,
+        clearance: 1,
+        rank: [1, 2, 3, 4, 2, 2][index],
+        workRoles: [...workRoles, "lockerRoom", "mess", "ventilation", "storage"],
+        fates: ["died", "left", "wanders"],
+      }),
+    ),
+    ...[1, 2, 3, 4].map((depth): NonNullable<TraceSite["staff"]>[number] => ({
+      title: `trace.shift.guard.${depth}`,
+      count: 0,
+      clearance: 2,
+      rank: 1,
+      workRoles: ["guard", "armory", "office", "switchboard", "generator", "lockerRoom"],
+      fates: ["died", "left", "wanders"],
+    })),
+    ...supportJobs.map((title) => ({
+      title,
+      count: 0,
+      clearance: 1,
+      rank: title.endsWith(".cleaning") ? 1 : 2,
+      workRoles: ["generator", "switchboard", "ventilation", "storage", "serviceLockerRoom"],
+      fates: ["died", "left", "wanders"] as const,
+    })),
+  ],
   cabinRole: "cabin",
   desk: "object.facilityConsole",
   sceneLimit: 2,
@@ -263,6 +321,7 @@ export const researchTraces: TraceSite = {
 };
 export const shipTraces: TraceSite = {
   ...researchTraces,
+  staff,
   events: [
     { kind: "breach", count: 1 },
     { kind: "looting", count: 2 },
@@ -276,7 +335,12 @@ export const traceObjects = {
     glyph: { ch: "%", fg: "lurk" },
     do: [],
   },
-  "object.staffLocker": { nameKey: "trace.object.locker", glyph: { ch: "▥", fg: "metal" }, do: [] },
+  "object.staffLocker": {
+    nameKey: "trace.object.locker",
+    glyph: { ch: "▥", fg: "metal" },
+    bump: true,
+    do: [],
+  },
   "object.staffSafe": { nameKey: "trace.object.safe", glyph: { ch: "▣", fg: "metal" }, do: [] },
   "object.traceWreckage": {
     nameKey: "trace.object.wreckage",
@@ -318,6 +382,24 @@ export const traceItems = {
     weight: 5,
     glyph: { ch: ":", fg: "item" },
   },
+  "item.facilityTools": {
+    id: "item.facilityTools",
+    nameKey: "incident.item.tools",
+    kind: "misc",
+    stackable: false,
+    descriptionKey: "incident.item.tools.description",
+    weight: 650,
+    glyph: { ch: "/", fg: "item" },
+  },
+  "item.facilityGift": {
+    id: "item.facilityGift",
+    nameKey: "incident.item.gift",
+    kind: "misc",
+    stackable: false,
+    descriptionKey: "incident.item.gift.description",
+    weight: 80,
+    glyph: { ch: "*", fg: "item" },
+  },
   "item.accessCard": {
     id: "item.accessCard",
     nameKey: "trace.item.card",
@@ -330,6 +412,7 @@ export const traceItems = {
 } as const satisfies ContentRegistry["items"];
 
 export const staffTerminals = {
+  "terminal.incidentDesk": { nameKey: "trace.terminal.title", mail: [], actions: [] },
   "terminal.staffDesk": {
     nameKey: "trace.terminal.title",
     mail: [

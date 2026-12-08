@@ -13,6 +13,7 @@ import type {
   FacilityRoom,
   FacilityTemplate,
   FacilityZone,
+  FurnitureRule,
   RoomRole,
 } from "../facility";
 import type { Door, LocationDefinition } from "../world";
@@ -26,6 +27,7 @@ export interface FacilityGeneration {
   readonly planning?: true;
 }
 type Section = SectionGraph["sections"][number];
+type Wardrobe = { readonly role: string; readonly target: number; readonly zone?: string };
 type Spawn = (
   cell: number,
   entity: Omit<LocationState["entities"][number], "id" | "position">,
@@ -35,6 +37,10 @@ export function assignZones(
   graph: SectionGraph,
   root: number,
   zones: readonly FacilityZone[],
+  entryPost?: number,
+  compactRole?: string,
+  wardrobe?: { readonly role: string; readonly area: number },
+  alternate?: Rng,
 ): number[] {
   if (zones.length === 1) {
     return graph.sections.map(() => 0);
@@ -60,14 +66,48 @@ export function assignZones(
   spine.reverse();
   const total = zones.reduce((sum, zone) => sum + zone.area, 0);
   const assigned = Array<number>(graph.sections.length).fill(-1);
+  const canReserveRooms = (start: number, required: number, needsCompact: boolean) => {
+    let remaining = required;
+    const reached = new Set([start]);
+    for (const id of reached) {
+      if (graph.sections[id]!.role === compactRole) {
+        needsCompact = false;
+      }
+      if (graph.sections[id]!.kind === "room") {
+        remaining -= 1;
+      }
+      if (remaining <= 0 && !needsCompact) {
+        return true;
+      }
+      for (const next of links[id]!) {
+        if (assigned[next] === -1) {
+          reached.add(next);
+        }
+      }
+    }
+    return false;
+  };
   const area = graph.sections.reduce((sum, section) => sum + section.area, 0);
   let consumed = 0;
   const fronts = zones.map((profile, zone) => {
     const desired = Math.floor((consumed * spine.length) / total);
     consumed += profile.area;
-    const seed =
-      spine.slice(desired).find((id) => assigned[id] === -1) ??
-      [...previous.keys()].find((id) => assigned[id] === -1);
+    const requiredRooms = profile.mandatory?.length ? profile.mandatory.length + 1 : 0;
+    const needsCompact =
+      compactRole !== undefined && profile.mandatory?.includes(compactRole) === true;
+    const unassigned = (id: number) => assigned[id] === -1;
+    const candidates =
+      alternate && zone > 0
+        ? alternate.shuffle([...previous.keys()].filter(unassigned))
+        : spine.slice(desired).filter(unassigned);
+    const seedWithRooms =
+      (entryPost !== undefined || compactRole !== undefined) && zone > 0 && requiredRooms > 0
+        ? (candidates.find((id) => canReserveRooms(id, requiredRooms, needsCompact)) ??
+          [...previous.keys()].find(
+            (id) => unassigned(id) && canReserveRooms(id, requiredRooms, needsCompact),
+          ))
+        : undefined;
+    const seed = seedWithRooms ?? candidates[0] ?? [...previous.keys()].find(unassigned);
     const owned = new Set<number>();
     const cells = new Set<number>();
     function claim(id: number): void {
@@ -76,19 +116,20 @@ export function assignZones(
     }
     if (seed !== undefined) {
       claim(seed);
-      // Reserve nearby rooms for required roles before another zone can claim their approach.
-      const requiredRooms = profile.mandatory?.length ? profile.mandatory.length + 1 : 0;
-      for (
-        let number = Number(graph.sections[seed]!.kind === "room");
-        number < requiredRooms;
-        number += 1
-      ) {
+      if (zone === 0 && entryPost !== undefined) {
+        for (let id = entryPost; id >= 0 && !owned.has(id); id = previous.get(id) ?? -1) {
+          claim(id);
+        }
+      }
+      function claimNearest(wanted: (section: Section) => boolean): Section | undefined {
         const route = new Map([...owned].map((id) => [id, -1]));
-        let room: number | undefined;
         for (const [id] of route) {
-          if (assigned[id] === -1 && graph.sections[id]!.kind === "room") {
-            room = id;
-            break;
+          const section = graph.sections[id]!;
+          if (assigned[id] === -1 && wanted(section)) {
+            for (let next = id; next >= 0 && !owned.has(next); next = route.get(next)!) {
+              claim(next);
+            }
+            return section;
           }
           for (const next of links[id]!) {
             if (assigned[next] === -1 && !route.has(next)) {
@@ -96,11 +137,34 @@ export function assignZones(
             }
           }
         }
-        if (room === undefined) {
+      }
+      if (needsCompact && ![...owned].some((id) => graph.sections[id]!.role === compactRole)) {
+        claimNearest((section) => section.role === compactRole);
+      }
+      // Reserve nearby rooms for required roles before another zone can claim their approach.
+      for (
+        let number = [...owned].filter((id) => graph.sections[id]!.kind === "room").length;
+        number < requiredRooms;
+        number += 1
+      ) {
+        if (!claimNearest((section) => section.kind === "room")) {
           break;
         }
-        for (let id = room; id >= 0 && !owned.has(id); id = route.get(id)!) {
-          claim(id);
+      }
+      if (wardrobe && profile.mandatory?.includes(wardrobe.role)) {
+        let space = 0;
+        for (const id of owned) {
+          const section = graph.sections[id]!;
+          if (section.kind === "room" && section.area >= 40) {
+            space += section.area;
+          }
+        }
+        while (space < wardrobe.area) {
+          const room = claimNearest((section) => section.kind === "room" && section.area >= 40);
+          if (!room) {
+            break;
+          }
+          space += room.area;
         }
       }
       for (const id of owned) {
@@ -125,9 +189,11 @@ export function assignZones(
     if (!zone) {
       break;
     }
-    const id = [...zone.cells].sort(
-      (a, b) => graph.sections[a]!.distance - graph.sections[b]!.distance,
-    )[0]!;
+    const id = alternate
+      ? zone.cells.values().next().value!
+      : [...zone.cells].sort(
+          (a, b) => graph.sections[a]!.distance - graph.sections[b]!.distance,
+        )[0]!;
     assigned[id] = zone.id;
     zone.cells.delete(id);
     zone.filled += graph.sections[id]!.area;
@@ -162,6 +228,10 @@ function placeRoles(
   access: ReadonlySet<number>,
   scenes: readonly { readonly id: string; readonly target: TraceTarget }[],
   sceneRooms: { id: string; room: number }[],
+  entryRole?: string,
+  compactRole?: string,
+  fixedRooms: ReadonlyMap<number, string> = new Map(),
+  wardrobes: readonly Wardrobe[] = [],
 ): FacilityRoom[] {
   const assignments: FacilityRoom[] = [];
   const doors = graph.sections.map((): number[] => []);
@@ -203,13 +273,30 @@ function placeRoles(
         : {}),
     };
   }
+  const entryRoom = entryRole && graph.sections.find(({ role }) => role === entryRole);
+  if (entryRoom && entryRole && roles[entryRole]) {
+    const zone = zones[zoneIds[entryRoom.id]!]!;
+    if (zone.mandatory?.includes(entryRole)) {
+      assign(entryRoom, zone, entryRole);
+    }
+  }
+  for (const [id, role] of fixedRooms) {
+    if (!assignments[id]) {
+      assign(graph.sections[id]!, zones[zoneIds[id]!]!, role);
+    }
+  }
   for (const { id, target } of scenes) {
     const section = graph.sections
       .filter((section) => {
         const zone = zones[zoneIds[section.id]!]!;
         return (
-          !assignments[section.id] &&
+          (!assignments[section.id] ||
+            (!!target.role && assignments[section.id]?.role === target.role)) &&
+          !sceneRooms.some(({ room }) => room === section.id) &&
           section.kind === "room" &&
+          (compactRole === undefined ||
+            section.role !== compactRole ||
+            target.role === compactRole) &&
           section.area >= (target.minArea ?? 8) &&
           (!target.zone || target.zone === zone.id) &&
           (!target.role ||
@@ -218,14 +305,17 @@ function placeRoles(
           section.cells.some((point) => access.has(cellIndex(point, grid.width)))
         );
       })
-      .sort((a, b) => b.area - a.area || a.distance - b.distance)[0];
+      .sort(
+        (a, b) =>
+          Number(!!assignments[b.id]) - Number(!!assignments[a.id]) ||
+          b.area - a.area ||
+          a.distance - b.distance,
+      )[0];
     if (section) {
       sceneRooms.push({ id, room: section.id });
-      if (target.role) {
-        assign(section, zones[zoneIds[section.id]!]!, target.role);
-      } else {
+      if (!assignments[section.id]) {
         // Reserve the room while allowing the normal zone rules to choose its role.
-        assign(section, zones[zoneIds[section.id]!]!, fallback);
+        assign(section, zones[zoneIds[section.id]!]!, target.role ?? fallback);
       }
     }
   }
@@ -277,6 +367,9 @@ function placeRoles(
           .filter(fits)
           .sort((a, b) => score(b, profile) - score(a, profile) || b.area - a.area)[0] ??
         candidates[0]!;
+      if (role === compactRole && !fits(chosen)) {
+        continue;
+      }
       give(
         chosen,
         role,
@@ -284,6 +377,21 @@ function placeRoles(
           .filter(([, ok]) => !ok)
           .map(([key]) => key),
       );
+    }
+    const wardrobe = wardrobes.find(({ role }) => zone.mandatory?.includes(role));
+    if (wardrobe) {
+      const spare = sections
+        .filter(
+          (section) =>
+            !assignments[section.id] &&
+            section.kind === "room" &&
+            section.area >= 40 &&
+            section.role !== compactRole,
+        )
+        .sort((a, b) => b.area - a.area)[0];
+      if (spare) {
+        give(spare, wardrobe.role);
+      }
     }
     const roomCount = sections.filter(({ kind }) => kind === "room").length;
     for (const section of sections) {
@@ -304,6 +412,40 @@ function placeRoles(
       give(section, options.length ? rng.weightedPick(options) : fallback);
     }
   }
+  for (const { role: wardrobeRole, target, zone } of wardrobes) {
+    const capacity = (id: number) => Math.floor(graph.sections[id]!.area / (zone ? 4 : 3));
+    let lockers = assignments
+      .filter((room) => room.role === wardrobeRole)
+      .reduce((sum, room) => sum + capacity(room.id), 0);
+    const protectedIds = new Set(sceneRooms.map(({ room }) => room));
+    const candidates = graph.sections
+      .filter((section) => {
+        const assigned = assignments[section.id]!;
+        return (
+          section.kind === "room" &&
+          section.area >= 40 &&
+          (!zone || assigned.zone === zone) &&
+          section.role !== compactRole &&
+          assigned.role !== wardrobeRole &&
+          !fixedRooms.has(section.id) &&
+          !protectedIds.has(section.id) &&
+          !zones[zoneIds[section.id]!]!.mandatory?.includes(assigned.role) &&
+          section.cells.some((point) => access.has(cellIndex(point, grid.width)))
+        );
+      })
+      .sort((a, b) => {
+        const wardrobeZone = (section: Section) =>
+          zones[zoneIds[section.id]!]!.mandatory?.includes(wardrobeRole);
+        return Number(wardrobeZone(b)) - Number(wardrobeZone(a)) || b.area - a.area;
+      });
+    for (const section of candidates) {
+      if (lockers >= target) {
+        break;
+      }
+      assign(section, zones[zoneIds[section.id]!]!, wardrobeRole);
+      lockers += capacity(section.id);
+    }
+  }
   return assignments;
 }
 
@@ -318,14 +460,15 @@ export function furnishFacility(
   spawn: Spawn,
   floor: number,
   lockControls: readonly number[] = [],
+  entryRole?: string,
 ) {
   const level = template.levels.find(({ id }) => id === definition.id);
   const levelPlan = plan.levels[definition.id];
-  const roles = content.roomRoles;
+  const roomRoles = content.roomRoles;
   if (
     !level ||
     !levelPlan ||
-    !roles ||
+    !roomRoles ||
     !graph.sections.length ||
     definition.source.kind === "map"
   ) {
@@ -334,10 +477,123 @@ export function furnishFacility(
   const grid = definition.source;
   const rng = new Rng(createRngState(levelPlan.seed));
   const at = (point: Point) => cellIndex(point, grid.width);
-  const zoneIds = assignZones(graph, graph.byCell[at(definition.entry)]!, level.zones);
+  const theme = grid.kind === "facility" ? content.generationThemes?.[grid.theme] : undefined;
+  const amenities = theme?.laboratoryAmenities;
+  const toilets = amenities?.toilets;
+  const sanitary = new Set(toilets ? [toilets.men, toilets.women, toilets.stall] : []);
+  const compact = amenities?.compactRole;
+  const support = amenities?.shift?.support;
+  const wardrobeRole = amenities?.shift && amenities.staffRoom;
+  const wardrobeTarget =
+    wardrobeRole && theme?.containmentAftermath
+      ? theme.containmentAftermath.technicians.max +
+        12 +
+        (entryRole ? 0 : theme.containmentAftermath.guards.max)
+      : 0;
+  const roles = compact
+    ? {
+        ...roomRoles,
+        [compact]: {
+          ...roomRoles[compact]!,
+          requires: { room: true as const, minArea: 9, maxArea: 16 },
+          prefers: { template: compact },
+          relax: [],
+        },
+      }
+    : roomRoles;
+  const caps = theme?.roomRoleCaps;
+  const profiles = theme?.facilityZones?.[grid.kind === "facility" ? grid.depth : 0] ?? level.zones;
+  const zones =
+    caps || amenities
+      ? profiles.map((zone, index) => ({
+          ...zone,
+          mandatory: [
+            ...(zone.mandatory ?? []).map((role) =>
+              role === template.traces?.cabinRole && amenities ? amenities.staffRoom : role,
+            ),
+            ...(support?.zone === zone.id ? [support.room] : []),
+            ...(index === 0 &&
+            amenities?.locker &&
+            !profiles.some((other) => other.mandatory?.includes(template.traces?.cabinRole ?? ""))
+              ? [amenities.staffRoom]
+              : []),
+          ],
+          roles: zone.roles
+            .filter(({ id }) => id !== toilets?.generic)
+            .map((role) => ({
+              ...role,
+              id:
+                role.id === template.traces?.cabinRole && amenities ? amenities.staffRoom : role.id,
+              max: Math.min(role.max ?? Infinity, caps?.[role.id] ?? Infinity),
+            })),
+        }))
+      : profiles;
+  const distantPost = theme?.laboratoryTerrain?.guardDistance;
+  const entryPost =
+    distantPost && entryRole
+      ? graph.sections.find(({ role }) => role === entryRole)?.id
+      : undefined;
+  const partition = (alternate?: Rng) =>
+    assignZones(
+      graph,
+      graph.byCell[at(definition.entry)]!,
+      zones,
+      entryPost,
+      compact,
+      wardrobeRole ? { role: wardrobeRole, area: wardrobeTarget * 3 + 80 } : undefined,
+      alternate,
+    );
+  let zoneIds = partition();
+  const wardrobes: Wardrobe[] = wardrobeRole
+    ? [{ role: wardrobeRole, target: wardrobeTarget }]
+    : [];
+  if (support) {
+    const zoneRandom = new Rng(createRngState(`${levelPlan.seed}:zones`));
+    const proportions = (assignment: readonly number[]) => {
+      const sizes = zones.map(() => 0);
+      for (const { area, id } of graph.sections) {
+        sizes[assignment[id]!]! += area;
+      }
+      return sizes;
+    };
+    const total = graph.sections.reduce((sum, section) => sum + section.area, 0);
+    const areaWeight = zones.reduce((sum, zone) => sum + zone.area, 0);
+    const deviation = (assignment: readonly number[]) => {
+      const areas = proportions(assignment);
+      return Math.max(
+        ...zones.map(({ area }, index) =>
+          Math.abs(1 - (areas[index]! * areaWeight) / (area * total)),
+        ),
+      );
+    };
+    let error = deviation(zoneIds);
+    for (let attempt = 0; attempt < 10 && error > 0.35; attempt += 1) {
+      const next = partition(zoneRandom);
+      const difference = deviation(next);
+      if (difference < error) {
+        zoneIds = next;
+        error = difference;
+      }
+    }
+    const area = (zone: string) =>
+      graph.sections.reduce(
+        (sum, section) => sum + (zones[zoneIds[section.id]!]!.id === zone ? section.area : 0),
+        0,
+      );
+    const workers = Math.round(
+      (wardrobeTarget * area(support.zone)) / Math.max(1, area(support.researchZone)),
+    );
+    wardrobes.unshift({ role: support.room, target: workers, zone: support.zone });
+  }
   const gates = new Set(
     graph.openings
-      .filter(({ door, a, b }) => door && zoneIds[a] !== zoneIds[b])
+      .filter(
+        ({ door, a, b }) =>
+          door &&
+          zoneIds[a] !== zoneIds[b] &&
+          !sanitary.has(graph.sections[a]?.role ?? "") &&
+          !sanitary.has(graph.sections[b]?.role ?? ""),
+      )
       .map(({ position }) => at(position)),
   );
   for (const cell of gates) {
@@ -352,10 +608,29 @@ export function furnishFacility(
     [template.generatorRole, template.switchboardRole].filter((role) => role !== undefined),
   );
   const sceneRooms: { id: string; room: number }[] = [];
+  const fixed = new Map(
+    graph.sections.flatMap(({ id, role }) =>
+      role && sanitary.has(role) ? [[id, role] as const] : [],
+    ),
+  );
+  if (amenities?.terminalRoles) {
+    for (const { position, terminal } of Object.values(entities)) {
+      if (position && terminal) {
+        const id = graph.byCell[at(position)]!;
+        const role = graph.sections[id]?.role;
+        if (id >= 0) {
+          fixed.set(
+            id,
+            role && amenities.terminalRoles.includes(role) ? role : amenities.terminalRoles[0]!,
+          );
+        }
+      }
+    }
+  }
   const rooms = placeRoles(
     graph,
     zoneIds,
-    level.zones,
+    zones,
     roles,
     template.fallback,
     gates,
@@ -365,6 +640,10 @@ export function furnishFacility(
     accessibleFloor,
     plan.traces?.scenes[definition.id] ?? [],
     sceneRooms,
+    entryRole,
+    compact,
+    fixed,
+    wardrobes,
   );
   const facility: FacilityMap = {
     id: template.id,
@@ -376,7 +655,7 @@ export function furnishFacility(
     spoken: {},
   };
   const power: Record<string, boolean> = Object.fromEntries(
-    template.switch ? level.zones.map(({ id }) => [id, !levelPlan.off.includes(id)]) : [],
+    template.switch ? profiles.map(({ id }) => [id, !levelPlan.off.includes(id)]) : [],
   );
   const roomAt = (cell: number) => rooms[graph.byCell[cell]!];
   const doorCells = new Set(Object.keys(doors).map(Number));
@@ -394,19 +673,148 @@ export function furnishFacility(
     (doors[cell]
       ? !doors[cell]?.locked && !doors[cell]?.powered
       : content.tiles[tiles[cell]!]?.passable === true);
-  const protectedRooms = new Set(lockControls.map((cell) => graph.byCell[cell]!));
+  const protectedRooms = new Set([
+    ...fixed.keys(),
+    ...lockControls.map((cell) => graph.byCell[cell]!),
+  ]);
+  if (entryRole) {
+    for (const section of graph.sections) {
+      if (section.role === entryRole) {
+        protectedRooms.add(section.id);
+      }
+    }
+  }
   const keepClear = new Set(lockControls.flatMap((cell) => [cell, ...cardinalCells(grid, cell)]));
-  for (const room of rooms) {
+  const byWall = (cell: number) =>
+    cardinalCells(grid, cell).some((next) => !doorCells.has(next) && tiles[next] === grid.wall);
+  const storage = amenities?.storageRole;
+  const staffZone = zones.find(
+    (zone) => amenities && zone.mandatory?.includes(amenities.staffRoom),
+  )?.id;
+  const wardrobeArea = new Map(
+    wardrobes.map(({ role }) => [
+      role,
+      rooms.reduce((area, room) => area + (room.role === role ? room.cells.length : 0), 0),
+    ]),
+  );
+  const cargo = [theme?.barrel, amenities?.crate].filter((object) => object !== undefined);
+  const cargoBudget = Math.max(4, Math.floor((grid.width * grid.height) / 2400));
+  const stored = new Map<string, number>();
+  const scattered = new Set<string>();
+  const furnishingOrder = amenities
+    ? [
+        ...rng.shuffle(rooms.filter((room) => room.role === storage)),
+        ...rooms.filter((room) => room.role !== storage),
+      ]
+    : rooms;
+  function wallRows(cells: readonly number[]): number[] {
+    const seats = new Set(cells);
+    const rows: number[][] = [];
+    for (const cell of cells) {
+      for (const wall of [-1, 1, -grid.width, grid.width]) {
+        const along = Math.abs(wall) === 1 ? grid.width : 1;
+        const against = (index: number) => seats.has(index) && tiles[index + wall] === grid.wall;
+        if (!against(cell) || against(cell - along)) {
+          continue;
+        }
+        const row: number[] = [];
+        for (let index = cell; against(index); index += along) {
+          row.push(index);
+        }
+        rows.push(row);
+      }
+    }
+    return [...new Set(rows.sort((a, b) => b.length - a.length).flat())];
+  }
+  function lockerAisles(cells: readonly number[], free: readonly number[]): number[] {
+    const points = cells.map((cell) => cellPoint(cell, grid.width));
+    const left = Math.min(...points.map(({ x }) => x));
+    const right = Math.max(...points.map(({ x }) => x));
+    const top = Math.min(...points.map(({ y }) => y));
+    const bottom = Math.max(...points.map(({ y }) => y));
+    const seats = new Set(free);
+    const rows: number[] = [];
+    for (let y = top + 3; y + 1 <= bottom - 3; y += 4) {
+      for (let x = left + 2; x <= right - 2; x += 1) {
+        for (const row of [y, y + 1]) {
+          const cell = row * grid.width + x;
+          if (seats.has(cell)) {
+            rows.push(cell);
+          }
+        }
+      }
+    }
+    return [...new Set([...rows, ...wallRows(free)])];
+  }
+  for (const room of furnishingOrder) {
     for (const door of room.doors) {
       if (graph.sections[room.id]?.kind === "room") {
         facility.signs[door] = room.id;
       }
     }
-    const furniture = roles[room.role]?.furniture;
+    const isRoom = graph.sections[room.id]?.kind === "room";
+    const wardrobe = wardrobes.find(({ role }) => role === room.role);
+    let furniture = roles[room.role]?.furniture;
+    if (amenities && isRoom) {
+      furniture = (furniture ?? []).filter(
+        (rule) =>
+          !(rule.object && content.objects?.[rule.object]?.bed) &&
+          (rule.tile !== amenities.lockerTile ||
+            wardrobe ||
+            room.role === amenities.staffRoom ||
+            room.zone === staffZone),
+      );
+      const cargoRules: FurnitureRule[] = [];
+      for (const object of cargo) {
+        const stock = stored.get(object) ?? 0;
+        if (room.role === storage && stock < cargoBudget) {
+          cargoRules.push({
+            object,
+            at: "corner",
+            count: Math.min(2, cargoBudget - stock),
+            perArea: 42,
+          });
+        } else if (
+          room.role !== storage &&
+          room.role !== compact &&
+          stock >= 3 &&
+          !scattered.has(object) &&
+          rng.chance(10)
+        ) {
+          cargoRules.push({ object, at: "corner", count: 1 });
+          scattered.add(object);
+        }
+      }
+      furniture = [...furniture, ...cargoRules];
+      if (amenities.locker && (wardrobe || room.role === amenities.shift?.guardRoom)) {
+        protectedRooms.add(room.id);
+        furniture = [
+          ...furniture.filter(({ tile }) => tile !== amenities.lockerTile),
+          {
+            tile: amenities.lockerTile,
+            at: "wall",
+            count: wardrobe
+              ? Math.ceil(
+                  (room.cells.length * (wardrobe.target + 6)) / wardrobeArea.get(room.role)!,
+                )
+              : (theme?.containmentAftermath?.guards.max ?? 0) + 2,
+          },
+        ];
+      }
+      if (
+        amenities.terminalRoles?.includes(room.role) &&
+        theme?.terminal?.length &&
+        rng.chance(25) &&
+        !Object.values(entities).some(
+          ({ position, terminal }) => position && terminal && roomAt(at(position))?.id === room.id,
+        )
+      ) {
+        furniture = [...furniture, { terminal: rng.pick(theme.terminal), at: "wall", count: 1 }];
+      }
+    }
     if (!furniture?.length) {
       continue;
     }
-    const isRoom = graph.sections[room.id]?.kind === "room";
     const interior = room.cells.filter((cell) => !doorCells.has(cell) && tiles[cell] === floor);
     const center = interior.length
       ? interior.reduce(
@@ -422,16 +830,44 @@ export function furnishFacility(
       if (!isRoom && (rule.tile === undefined || !content.tiles[rule.tile]?.passable)) {
         continue;
       }
-      const count = rule.perArea
-        ? Math.min(rule.count, Math.max(1, Math.floor(interior.length / rule.perArea)))
-        : rule.count;
-      const free = interior.filter(
+      const staffRows = amenities?.locker && rule.tile === amenities.lockerTile && !!wardrobe;
+      const dining = amenities?.diningRole === room.role && rule.at === "center";
+      const count = dining
+        ? Math.max(1, Math.floor(interior.length / 12))
+        : rule.perArea
+          ? Math.min(rule.count, Math.max(1, Math.floor(interior.length / rule.perArea)))
+          : rule.count;
+      let free = interior.filter(
         (cell) =>
           !occupied.has(cell) &&
           !entrances.has(cell) &&
           !keepClear.has(cell) &&
           tiles[cell] === floor,
       );
+      if (dining && rule.at === "center") {
+        const points = interior.map((cell) => cellPoint(cell, grid.width));
+        const left = Math.min(...points.map(({ x }) => x));
+        const top = Math.min(...points.map(({ y }) => y));
+        const right = Math.max(...points.map(({ x }) => x));
+        const bottom = Math.max(...points.map(({ y }) => y));
+        const tables = free.filter((cell) => {
+          const { x, y } = cellPoint(cell, grid.width);
+          return (
+            x > left &&
+            x < right &&
+            y > top &&
+            y < bottom &&
+            (x - left - 1) % 3 === 0 &&
+            (y - top - 1) % 3 === 0
+          );
+        });
+        if (tables.length) {
+          free = tables;
+        }
+      }
+      if (amenities && rule.at === "wall" && !staffRows) {
+        free = free.filter(byWall);
+      }
       const walls = (cell: number) =>
         cardinalCells(grid, cell).filter((next) => !content.tiles[tiles[next]!]?.passable).length;
       function rank(cell: number) {
@@ -453,11 +889,24 @@ export function furnishFacility(
         return rule.at === "corner" ? Number(walls(cell) >= 2) : Number(walls(cell) >= 1);
       }
       let placed = 0;
-      for (const cell of rng.shuffle(free).sort((a, b) => rank(b) - rank(a))) {
+      const ranked = staffRows
+        ? lockerAisles(interior, free)
+        : amenities && rule.tile === amenities.lockerTile && room.role === amenities.staffRoom
+          ? wallRows(rng.shuffle(free))
+          : rng
+              .shuffle(free)
+              .map((cell) => ({ cell, score: rank(cell) }))
+              .sort((a, b) => b.score - a.score)
+              .map(({ cell }) => cell);
+      const blocks =
+        (rule.tile !== undefined && !content.tiles[rule.tile]?.passable) ||
+        (amenities && rule.object && content.objects?.[rule.object]?.pushStrength !== undefined) ||
+        !!rule.terminal;
+      for (const cell of ranked) {
         if (placed >= count) {
           break;
         }
-        if (rule.tile !== undefined && !content.tiles[rule.tile]?.passable) {
+        if (blocks) {
           const traversable = new Set(
             room.cells.filter(
               (next) =>
@@ -467,18 +916,38 @@ export function furnishFacility(
             ),
           );
           const start = traversable.values().next().value;
+          const fixtures = amenities
+            ? [
+                cell,
+                ...room.cells.filter(
+                  (next) => fixtureBlocks.has(next) || tiles[next] === amenities.lockerTile,
+                ),
+              ]
+            : [];
           if (
             start === undefined ||
             reachableCells(grid, cellPoint(start, grid.width), (next) => traversable.has(next))
-              .size !== traversable.size
+              .size !== traversable.size ||
+            fixtures.some(
+              (fixture) => !cardinalCells(grid, fixture).some((next) => traversable.has(next)),
+            )
           ) {
             continue;
           }
         }
         if (rule.tile !== undefined) {
           tiles[cell] = rule.tile;
+        } else if (rule.terminal) {
+          spawn(cell, { terminal: rule.terminal });
+          fixtureBlocks.add(cell);
         } else if (rule.object) {
           spawn(cell, { object: rule.object });
+          if (blocks) {
+            fixtureBlocks.add(cell);
+          }
+          if (room.role === storage && cargo.includes(rule.object)) {
+            stored.set(rule.object, (stored.get(rule.object) ?? 0) + 1);
+          }
         }
         placed += 1;
       }
@@ -490,26 +959,75 @@ export function furnishFacility(
     return { facility, power, switches, sceneRooms };
   }
   const access = reachableCells(grid, definition.entry, passable);
+  const controlCandidates = (allowed: (cell: number) => boolean) =>
+    [...access].filter(
+      (cell) =>
+        !occupied.has(cell) && !doorCells.has(cell) && tiles[cell] === floor && allowed(cell),
+    );
   const controlCell = (
     preferred: (cell: number) => boolean,
     allowed: (cell: number) => boolean,
   ) => {
-    const candidates = [...access].filter(
-      (cell) =>
-        !occupied.has(cell) && !doorCells.has(cell) && tiles[cell] === floor && allowed(cell),
-    );
+    const candidates = controlCandidates(allowed);
     return candidates.find(preferred) ?? candidates[0];
   };
   if (template.switch) {
-    for (const { id } of level.zones) {
+    const equipmentTypes = new Set(
+      [...controlRoles].flatMap(
+        (role) => roles[role]?.furniture?.flatMap(({ object }) => (object ? [object] : [])) ?? [],
+      ),
+    );
+    const equipment = new Set(
+      Object.values(entities).flatMap(({ object, position }) =>
+        position && object && equipmentTypes.has(object) ? [at(position)] : [],
+      ),
+    );
+    const byEquipment = (cell: number) =>
+      cardinalCells(grid, cell).some((next) => equipment.has(next));
+    const switchCell = (
+      preferred: (cell: number) => boolean,
+      allowed: (cell: number) => boolean,
+    ) => {
+      const candidates = controlCandidates(byWall);
+      const local = candidates.filter(allowed);
+      return (
+        local.find((cell) => preferred(cell) && byEquipment(cell)) ??
+        local.find(preferred) ??
+        local.find(byEquipment) ??
+        local[0] ??
+        candidates.find(byEquipment) ??
+        candidates[0] ??
+        controlCell(preferred, allowed) ??
+        controlCandidates(() => true)[0]
+      );
+    };
+    let usedAlcove = false;
+    for (const { id } of profiles) {
       const inZone = (cell: number) => roomAt(cell)?.zone === id;
+      const alcove =
+        amenities && !usedAlcove && rng.chance(35)
+          ? controlCandidates(
+              (cell) =>
+                inZone(cell) &&
+                graph.sections[graph.byCell[cell]!]?.kind === "corridor" &&
+                cardinalCells(grid, cell).filter(passable).length === 1 &&
+                cardinalCells(grid, cell).some(
+                  (next) => tiles[next] === theme?.laboratoryTerrain?.caveIn,
+                ),
+            )[0]
+          : undefined;
       const cell =
-        controlCell((cell) => inZone(cell) && controlRoles.has(roomAt(cell)?.role ?? ""), inZone) ??
-        controlCell(
-          () => true,
-          () => true,
-        );
+        alcove ?? switchCell((cell) => controlRoles.has(roomAt(cell)?.role ?? ""), inZone);
       if (cell !== undefined) {
+        if (alcove !== undefined && "wall" in grid) {
+          const cap = cardinalCells(grid, alcove).find(
+            (next) => tiles[next] === theme?.laboratoryTerrain?.caveIn,
+          );
+          if (cap !== undefined) {
+            tiles[cap] = grid.wall;
+            usedAlcove = true;
+          }
+        }
         spawn(cell, { object: template.switch, controls: { circuit: id } });
         switches.push({ cell, circuit: id });
         protectedRooms.add(graph.byCell[cell]!);
@@ -520,7 +1038,7 @@ export function furnishFacility(
       definition.id === template.levels.at(-1)?.id &&
       !plan.legacy.includes(template.levels[0]!.id)
     ) {
-      const cell = controlCell(
+      const cell = switchCell(
         (cell) => roomAt(cell)?.role === template.generatorRole,
         () => true,
       );
@@ -532,10 +1050,10 @@ export function furnishFacility(
     }
   }
   if (template.schematic) {
-    for (const { id } of level.zones) {
+    for (const { id } of profiles) {
       const cell = controlCell(
         (cell) => roomAt(cell)?.zone === id,
-        () => true,
+        (cell) => !amenities || graph.sections[graph.byCell[cell]!]?.kind !== "room",
       );
       if (cell !== undefined) {
         spawn(cell, { object: template.schematic, schematic: id });

@@ -3,7 +3,7 @@ import { chebyshevDistance } from "../core/geometry";
 import type { Point } from "../core/geometry";
 import { cellIndex } from "../core/grid";
 import type { GameEvent } from "../events/event";
-import { powered } from "../world/facility";
+import { powered, powerFailure } from "../world/facility";
 import { doorAt } from "../rules/terrain";
 import { checkCondition, runEffects } from "../script/effects";
 import type { ScriptContext } from "../script/effects";
@@ -43,8 +43,9 @@ export function prepareInteraction(
   if (chebyshevDistance(actor.position, position) > 1) {
     return { ok: false, reason: "command.outOfReach" };
   }
-  if (!powered(location, entity?.powered ?? door?.powered, core.world)) {
-    return { ok: false, reason: "command.noPower" };
+  const supply = entity?.powered ?? door?.powered;
+  if (!powered(location, supply, core.world)) {
+    return { ok: false, reason: powerFailure(supply) };
   }
   if (actor.id === core.playerId && entity?.container) {
     return {

@@ -1,5 +1,4 @@
 import type { Point } from "../../core/geometry";
-import { CELL_FACES, step } from "../../core/geometry";
 import type { GridSize } from "../../core/grid";
 import { cellIndex, cellPoint, isInBounds } from "../../core/grid";
 
@@ -29,10 +28,25 @@ export interface SectionGraph {
 }
 
 export function cardinalCells(grid: GridSize, index: number): number[] {
-  const from = cellPoint(index, grid.width);
-  return CELL_FACES.map((direction) => step(from, direction))
-    .filter((point) => isInBounds(grid, point))
-    .map((point) => cellIndex(point, grid.width));
+  const { width, height } = grid;
+  if (index < 0 || index >= width * height) {
+    return [];
+  }
+  const x = index % width;
+  const result: number[] = [];
+  if (index >= width) {
+    result.push(index - width);
+  }
+  if (x < width - 1) {
+    result.push(index + 1);
+  }
+  if (index < width * (height - 1)) {
+    result.push(index + width);
+  }
+  if (x > 0) {
+    result.push(index - 1);
+  }
+  return result;
 }
 
 export function reachableCells(
@@ -65,9 +79,13 @@ export function sectionGraph(
   descent?: Point,
 ): SectionGraph {
   const byCell = new Int32Array(grid.width * grid.height).fill(-1);
-  const adjacent = Array.from(byCell, (_, index) =>
-    open(index) ? cardinalCells(grid, index).filter(open) : [],
-  );
+  const walkable = Uint8Array.from(byCell, (_, index) => Number(open(index)));
+  const adjacent: (number[] | undefined)[] = new Array(byCell.length);
+  for (let index = 0; index < walkable.length; index += 1) {
+    if (walkable[index]) {
+      adjacent[index] = cardinalCells(grid, index).filter((next) => walkable[next]);
+    }
+  }
   const subdivision = (index: number): number => {
     if (rooms[index]! >= 0) {
       return rooms[index]!;
@@ -79,7 +97,7 @@ export function sectionGraph(
   };
   const groups: { id: number; cells: number[]; label: number }[] = [];
   for (let cell = 0; cell < byCell.length; cell += 1) {
-    if (!open(cell) || doors.has(cell) || byCell[cell]! >= 0) {
+    if (!walkable[cell] || doors.has(cell) || byCell[cell]! >= 0) {
       continue;
     }
     const id = groups.length;

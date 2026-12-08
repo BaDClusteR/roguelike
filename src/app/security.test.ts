@@ -252,8 +252,8 @@ it("advances the world on guesses, blocks the warehouse after failure and retrie
   }
   expect(puzzle(game).outcome).toBe("failed");
   expect(game.state.core.log.some(({ key }) => key === "terminal.warehouse.alarm")).toBe(true);
-  expect(later).toContainEqual(
-    expect.objectContaining({ type: "noiseEmitted", kind: "alarm", position: store }),
+  expect(later).not.toContainEqual(
+    expect.objectContaining({ type: "noiseEmitted", kind: "alarm" }),
   );
   const until = hackLockedUntil(terminalId, game.state.core);
   expect(until - game.state.core.time).toBe(hackLevels[1].lockoutTicks);
@@ -511,6 +511,7 @@ it("accepts the seeded password and toggles the warehouse door only when the doo
   expect(run(game, toggle)).toContainEqual(
     expect.objectContaining({ type: "doorOpened", position: door }),
   );
+  expect(game.lastNoise()?.position).toEqual(door);
   expect(doorAt(game.state.location, door)?.open).toBe(true);
 
   const snapshot = game.snapshot();

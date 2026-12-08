@@ -61,12 +61,14 @@ export type InputAction =
       readonly cell: PointerCell;
       readonly shift?: true;
       readonly dragFrom?: CellPosition;
+      readonly dragStart?: true;
     }
   | {
       readonly type: "pointer";
       readonly kind: "click";
       readonly cell: PointerCell;
       readonly shift?: true;
+      readonly doubleClick?: true;
     }
   | {
       readonly type: "pointer";

@@ -1,8 +1,7 @@
-import type { CalendarStart } from "../core/calendar";
 import type { EntityId } from "../core/ids";
-import type { DialogLine } from "../dialog/types";
 import type { Condition, Script } from "../script/types";
 import type { TerminalProtection } from "../security/types";
+import type { IncidentDispatch } from "../world/incident";
 
 export type TerminalId = `terminal.${string}`;
 
@@ -12,12 +11,8 @@ export interface TerminalInteraction {
   readonly terminalId: TerminalId;
 }
 
-export interface TerminalMail extends DialogLine {
+export interface TerminalMail extends IncidentDispatch {
   readonly personal?: true;
-  readonly id: string;
-  readonly senderKey: string;
-  readonly subjectKey: string;
-  readonly date: CalendarStart;
   readonly if?: Condition;
   readonly onRead?: Script;
   readonly tone?: "psi";

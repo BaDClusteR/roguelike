@@ -13,7 +13,7 @@ import { prepareFacilityPlan, prepareLocation } from "../world/generate-location
 import type { LocationStore } from "../world/location-store";
 import { findLanding } from "../world/npc-travel";
 import { companionsOf } from "../rules/party";
-import { facilityTemplate, MAIN_CIRCUIT, powered } from "../world/facility";
+import { facilityTemplate, MAIN_CIRCUIT, powered, powerFailure } from "../world/facility";
 import { cellIndex, cellPoint, isInBounds } from "../core/grid";
 import { CELL_FACES, step } from "../core/geometry";
 import { enterFacilityRoom } from "./facility";
@@ -35,7 +35,7 @@ export function travel(
     return { ok: false, reason: "command.noExit" };
   }
   if (exit && !powered(previous, exit.powered, core.world)) {
-    return { ok: false, reason: "command.noPower" };
+    return { ok: false, reason: powerFailure(exit.powered) };
   }
   if (exit && carriedLoad(content, actor).blocked) {
     return { ok: false, reason: "command.overloaded" };

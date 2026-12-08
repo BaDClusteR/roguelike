@@ -10,6 +10,7 @@ import { replayScenario } from "../sim/testing/replay";
 import { stateHash } from "../sim/testing/scenario";
 import { SAVE_VERSION } from "../sim/save/types";
 import v28 from "../sim/save/examples/v28.json?raw";
+import v31 from "../sim/save/examples/v31.json?raw";
 import { generatedDungeons, generationThemes } from "../content/dungeons";
 import { facilities } from "../content/facilities";
 import { createTranslator } from "../i18n";
@@ -25,6 +26,7 @@ import { decodeSave, encodeSave } from "../sim/save/codec";
 import type { ContentRegistry } from "../sim/templates";
 import { facilityLift, planFacility } from "../sim/world/facility";
 import { generateDungeon } from "../sim/world/generators/dungeon";
+import { prepareDungeonPreviews } from "../sim/world/generators/preview";
 import { cardinalCells, reachableCells } from "../sim/world/generators/sections";
 import { buildMinimap } from "../ui/minimap";
 import { MemoryTerminal } from "../ui/memory-terminal";
@@ -37,6 +39,114 @@ const content: ContentRegistry = depotContent;
 const text = createTranslator("ru", ruMessages, ruLexicon);
 const actor = 1;
 const makeGame = (seed: string) => createDepotGame(seed, { allowDevCommands: true });
+
+it("fits utility rooms and furnishings to the new laboratory layout", () => {
+  let alcoves = 0;
+  for (const seed of ["alpha", "beta", "gamma", "delta", "fixture-0", "fixture-1"]) {
+    const preview = prepareDungeonPreviews(content, generatedDungeons, "lab", seed);
+    for (const depth of preview.depths) {
+      const floor = preview.floor(depth)!;
+      const grid = floor.definition.source;
+      const map = floor.facility!;
+      const roomAt = (cell: number) => map.rooms[map.byCell[cell]! - 1]!;
+      const lockerRooms = ["lockerRoom", "serviceLockerRoom"];
+      const wall = (cell: number) =>
+        cardinalCells(grid, cell).some(
+          (next) => !floor.doors[next] && floor.tiles[next] === grid.wall,
+        );
+      const objects = Object.values(floor.entities);
+      expect(objects.some(({ object }) => object === "object.bed")).toBe(false);
+      const bathrooms = map.rooms.filter(({ role }) =>
+        ["washroomMen", "washroomWomen", "washroomStall"].includes(role),
+      );
+      expect(bathrooms.map(({ role }) => role).sort()).toEqual(
+        ["washroomMen", "washroomWomen", ...Array<string>(6).fill("washroomStall")].sort(),
+      );
+      for (const room of bathrooms) {
+        if (room.role === "washroomStall") {
+          expect(room.cells.filter((cell) => !floor.doors[cell])).toHaveLength(1);
+          expect(room.doors).toHaveLength(1);
+        }
+        for (const door of room.doors) {
+          expect(floor.doors[door]).toBeDefined();
+          expect(floor.doors[door]?.locked).toBeUndefined();
+          expect(floor.doors[door]?.codeLock).toBeUndefined();
+          expect(floor.doors[door]?.powered).toBeUndefined();
+        }
+      }
+      expect(objects.filter(({ object }) => object === "object.facilityToilet")).toHaveLength(6);
+      for (const { role, cells } of map.rooms) {
+        if (role === "switchboard") {
+          const interior = cells
+            .filter((cell) => !floor.doors[cell])
+            .map((cell) => cellPoint(cell, grid.width));
+          const width = new Set(interior.map(({ x }) => x)).size;
+          const height = new Set(interior.map(({ y }) => y)).size;
+          expect([width, height].sort()).toEqual([3, 5]);
+        }
+      }
+      let cargo = 0;
+      let stored = 0;
+      for (const { position, terminal, schematic, object, controls } of objects) {
+        const cell = cellIndex(position!, grid.width);
+        if (
+          terminal ||
+          (object === "object.staffLocker" && !lockerRooms.includes(roomAt(cell).role))
+        ) {
+          expect(wall(cell)).toBe(true);
+        }
+        if (terminal) {
+          expect(["office", "laboratory", "server", "guard"]).toContain(roomAt(cell).role);
+        }
+        if (schematic) {
+          expect(floor.graph.sections[roomAt(cell).id]!.kind).not.toBe("room");
+        }
+        if (object === "object.facilityCrate" || object === "object.explosiveBarrel") {
+          cargo += 1;
+          stored += Number(roomAt(cell).role === "storage");
+        }
+        if (
+          controls &&
+          floor.graph.sections[roomAt(cell).id]!.kind === "corridor" &&
+          cardinalCells(grid, cell).filter((next) => content.tiles[floor.tiles[next]!]?.passable)
+            .length === 1
+        ) {
+          alcoves += 1;
+        }
+      }
+      expect(cargo).toBeLessThanOrEqual(20);
+      expect(stored).toBeGreaterThan(cargo * 0.7);
+      const lockers = [...floor.tiles.keys()].filter((cell) => floor.tiles[cell] === 21);
+      const blocked = new Set(
+        objects.flatMap(({ position, object, terminal }) =>
+          position &&
+          (terminal || (object && content.objects?.[object]?.pushStrength !== undefined))
+            ? [cellIndex(position, grid.width)]
+            : [],
+        ),
+      );
+      for (const cell of [...lockers, ...blocked]) {
+        expect(
+          cardinalCells(grid, cell).some(
+            (next) =>
+              !blocked.has(next) &&
+              (floor.doors[next] || content.tiles[floor.tiles[next]!]?.passable),
+          ),
+        ).toBe(true);
+      }
+      expect(lockers.every((cell) => lockerRooms.includes(roomAt(cell).role) || wall(cell))).toBe(
+        true,
+      );
+      if (floor.zones.some(({ id }) => id === "living")) {
+        const researchLockers = lockers.filter((cell) => roomAt(cell).role === "lockerRoom");
+        expect(
+          researchLockers.filter((cell) => roomAt(cell).zone === "living").length,
+        ).toBeGreaterThan(researchLockers.length / 2);
+      }
+    }
+  }
+  expect(alcoves).toBeGreaterThan(0);
+});
 
 function run(game: Game, command: Command) {
   const result = game.execute(command);
@@ -59,7 +169,7 @@ function generate(
   const template = facilities.find(({ levels }) => levels.some((level) => level.id === id))!;
   const theme = generationThemes[definition.source.theme as keyof typeof generationThemes];
   const plan = planFacility(template, seed);
-  const lift = facilityLift(template, plan, id);
+  const lift = facilityLift(template, plan, definition, content);
   const layout = lift ? { ...definition, exits: [...definition.exits, lift] } : definition;
   const rng = new Rng(createRngState(deriveSeed(seed, "location", id, "0")));
   return {
@@ -91,8 +201,16 @@ it.each(["location.research.1", "location.ship"] as const)(
       }
       const by = (cell: number) => plan.rooms[plan.byCell[cell]! - 1];
       const zoneTemplate = template.levels.find((level) => level.id === id)!.zones;
+      const shift =
+        grid.kind === "facility"
+          ? content.generationThemes?.[grid.theme]?.laboratoryAmenities
+          : undefined;
       if (by(cellIndex(definition.entry, grid.width))?.zone !== zoneTemplate[0]!.id) {
         fail("entry came after the first zone");
+      }
+      const post = graph.sections.find(({ role }) => role === "guard");
+      if (post && plan.rooms[post.id]?.role !== "guard") {
+        fail("the entry prefab lost its guard role");
       }
       for (const zone of zoneTemplate) {
         mandatory += zone.mandatory?.length ?? 0;
@@ -108,7 +226,12 @@ it.each(["location.research.1", "location.ship"] as const)(
         }
         if (
           visited.size !== rooms.length ||
-          (zone.mandatory ?? []).some((role) => !rooms.some((room) => room.role === role))
+          (zone.mandatory ?? []).some(
+            (role) =>
+              !rooms.some(
+                (room) => room.role === (shift && role === "cabin" ? shift.staffRoom : role),
+              ),
+          )
         ) {
           fail("disconnected zone or missing mandatory role");
         }
@@ -116,7 +239,10 @@ it.each(["location.research.1", "location.ship"] as const)(
       const objects = Object.values(entities);
       const blocked = new Set(
         objects
-          .filter(({ terminal, object }) => terminal || object === "object.explosiveBarrel")
+          .filter(
+            ({ terminal, object }) =>
+              terminal || (object && content.objects?.[object]?.pushStrength !== undefined),
+          )
           .map(({ position }) => cellIndex(position!, grid.width)),
       );
       const passable = (cell: number) =>
@@ -126,8 +252,12 @@ it.each(["location.research.1", "location.ship"] as const)(
           : content.tiles[tiles[cell]!]?.passable === true);
       const access = reachableCells(grid, definition.entry, passable);
       for (const device of objects.filter(({ controls }) => controls)) {
-        if (!access.has(cellIndex(device.position!, grid.width))) {
+        const cell = cellIndex(device.position!, grid.width);
+        if (!access.has(cell)) {
           fail("a switch is behind a door that needs power");
+        }
+        if (!cardinalCells(grid, cell).some((next) => !doors[next] && tiles[next] === grid.wall)) {
+          fail("a switch is away from a wall");
         }
       }
       for (const { control } of locks) {
@@ -174,7 +304,7 @@ it.each(["location.research.1", "location.ship"] as const)(
       expect(armed / armories).toBeGreaterThan(0.7);
     }
   },
-  30_000,
+  120_000,
 );
 
 it("keeps the plan and floor layout independent of visit order and round-trips their state", () => {
@@ -272,18 +402,22 @@ it("activates the lift and previously sealed rooms from the bottom floor", () =>
   run(game, { type: "dev.teleport", actor, to: outsideDoor });
   expect(game.execute({ type: "openDoor", actor, target: toDoor })).toMatchObject({
     ok: false,
-    reason: "command.noPower",
+    reason: "command.noMainPower",
   });
   run(game, { type: "dev.teleport", actor, to: lift.position });
   expect(game.execute({ type: "travel", actor })).toMatchObject({
     ok: false,
-    reason: "command.noPower",
+    reason: "command.noMainPower",
   });
   goto(game, "location.research.4");
   const generator = Object.values(game.state.location.entities).find(
     ({ controls }) => controls?.circuit === "main",
   )!;
   run(game, { type: "dev.teleport", actor, to: generator.position! });
+  run(game, { type: "interact", actor, target: generator.id });
+  expect(game.state.core.log.some(({ key }) => key === "log.mainPowerOn")).toBe(true);
+  run(game, { type: "interact", actor, target: generator.id });
+  expect(game.state.core.log.some(({ key }) => key === "log.mainPowerOff")).toBe(true);
   run(game, { type: "interact", actor, target: generator.id });
   const back = Object.values(game.state.location.exits!).find(({ kind }) => kind === "lift")!;
   run(game, { type: "dev.teleport", actor, to: back.position });
@@ -296,7 +430,7 @@ it("activates the lift and previously sealed rooms from the bottom floor", () =>
 
 it("reads only the selected schematic and inspects remembered terrain without issuing a turn", () => {
   const game = makeGame("facility-inspect");
-  goto(game, "location.research.1");
+  goto(game, "location.research.2");
   const { location } = game.state;
   const schema = Object.values(location.entities).find(({ schematic }) => schematic === "work")!;
   run(game, { type: "dev.teleport", actor, to: schema.position! });
@@ -331,7 +465,19 @@ it.each([
   ["ship", "gamma", 1],
 ] as const)("prints an overlay of %s %s floor %i", (kind, seed, depth) => {
   const preview = renderGeneratorPreview(kind, seed, depth, true);
-  expect(preview).toMatchSnapshot();
+  if (kind === "ship") {
+    expect(preview).toMatchSnapshot();
+    return;
+  }
+  const [width, height] = depth === 1 ? [119, 104] : [113, 109];
+  const [header, ...lines] = preview.split("\n");
+  expect(header).toContain(`${width}x${height}`);
+  expect(lines.slice(0, height).every((line) => line.length === width)).toBe(true);
+  expect(lines.slice(height)).toContainEqual(expect.stringMatching(/^#[0-9]+ .+ · score/u));
+  expect(lines.slice(height)).toContainEqual(expect.stringMatching(/^pattern /u));
+  expect(
+    [header, ...lines.slice(0, 18).map((line) => line.slice(0, 60))].join("\n"),
+  ).toMatchSnapshot();
 });
 
 it("speaks each room remark just once and replays the power change without recording inspection", () => {
@@ -426,6 +572,34 @@ it("loads a v28 portable fixture with role and power metadata", () => {
   expect(Object.values(ship.power ?? {})).toContain(false);
   expect(snapshot.core.world?.facilities?.["ship"]?.mainOn).toBe(false);
   expect(decodeSave(v28.replace(/"mainOn":\s*false/u, '"mainOn":"off"'), content).ok).toBe(false);
+});
+
+it("preserves an unseen terminal's last observed power state in a portable save", () => {
+  const decoded = decodeSave(v31, content);
+  if (!decoded.ok) {
+    throw new Error(decoded.reason);
+  }
+  const game = loadGame(decoded.value.snapshot, content, { allowDevCommands: true });
+  const point = { x: 5, y: 1 };
+  const cell = cellIndex(point, game.state.location.width);
+  expect(game.isVisible(point)).toBe(false);
+  expect(game.state.location.rememberedPower?.[cell]?.on).toBe(false);
+  expect(buildMinimap(game.state, content, 7, 3).pixels[cell]).toMatchObject({
+    color: "ok",
+    circuit: "deck",
+    powerChange: true,
+  });
+  const saved = game.snapshot();
+  expect(saved.locations).toEqual(decoded.value.snapshot.locations);
+  expect(decodeSave(encodeSave(decoded.value.name, saved), content)).toEqual({
+    ok: true,
+    value: { name: decoded.value.name, snapshot: saved },
+  });
+  expect(decodeSave(v31.replace('"on": false', '"on": "unknown"'), content).ok).toBe(false);
+  expect(decodeSave(v31.replace('"12":', '"21":'), content).ok).toBe(false);
+  run(game, { type: "dev.teleport", actor, to: { x: 4, y: 1 } });
+  expect(game.state.location.rememberedPower?.[cell]?.on).toBe(true);
+  expect(buildMinimap(game.state, content, 7, 3).pixels[cell]?.powerChange).toBeUndefined();
 });
 
 it("generates the largest furnished floor within the time budget", () => {

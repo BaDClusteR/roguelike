@@ -1,7 +1,7 @@
 import { chebyshevDistance } from "../core/geometry";
 import { cellIndex, isInBounds } from "../core/grid";
 import type { GameEvent } from "../events/event";
-import { powered } from "../world/facility";
+import { powered, powerFailure } from "../world/facility";
 import { hasPerk } from "../rules/combat";
 import type { SpatialIndex } from "../state/spatial-index";
 import type { Actor, GameView } from "../state/state";
@@ -27,7 +27,7 @@ export function changeDoor(
   }
   const forced = type === "forceDoor";
   if (!forced && !powered(location, door.powered, core.world)) {
-    return { ok: false, reason: "command.noPower" };
+    return { ok: false, reason: powerFailure(door.powered) };
   }
   const open = type !== "closeDoor";
   if (forced && !door.locked) {

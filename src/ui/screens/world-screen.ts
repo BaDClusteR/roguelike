@@ -1,5 +1,6 @@
 import { createReadableScreen } from "./readable-screen";
-import { staffLabel } from "../script-text";
+import { staffLabel, staffName } from "../script-text";
+import type { StaffRef } from "../../sim/world/traces";
 import type { Translator } from "../../i18n";
 import type { InputAction } from "../input/input";
 import { activityOf } from "../../sim/rules/activity";
@@ -49,13 +50,22 @@ import { BLOOD_POOL_MIN, bloodFacing } from "../../sim/state/blood";
 import { siteAt } from "../../sim/world/overworld";
 import { createSitesScreen, siteGlyph } from "./sites-screen";
 import { createMinimapScreen } from "./minimap-screen";
-import { facilityRoomAt, powered } from "../../sim/world/facility";
+import { facilityRoomAt, MAIN_CIRCUIT, powered } from "../../sim/world/facility";
+import { rememberedPowerChange } from "../../sim/world/power-memory";
 import type { ExitKind } from "../../sim/world/world";
 import type { ContentRegistry } from "../../sim/templates";
 import { creatureTemplate } from "../../sim/templates";
 import { terminalAt } from "../../sim/terminal/terminal";
 import { gameDateLabel } from "../game-time";
 import type { ColorId, Terminal, Tint } from "../terminal";
+import { facilitySwitchAppearance } from "../facility-switch";
+import {
+  powerChangeColor,
+  powerDescription,
+  powerDeviceGlyph,
+  powerDeviceName,
+  terminalGlyph,
+} from "../facility-power";
 import { bloodTones, isColorId } from "../theme";
 import { drawBar, healthColor, loadColor } from "../widgets/bar";
 import type { Rect } from "../widgets/box";
@@ -90,7 +100,6 @@ const LOG_ROWS = 3;
 const STATUS_ROWS = 2;
 const HORIZONTAL_INSET = 2;
 const VERTICAL_INSET = 1;
-const terminalGlyph = "¤";
 const lightBackground: Readonly<Partial<Record<number, ColorId>>> = {
   [lightTone.ordinary]: "glow",
   [lightTone.psi]: "psiGlow",
@@ -1101,7 +1110,7 @@ export function createWorldScreen(
       let fg = glyphColor(tile?.glyph?.fg, "floor");
       if (sooted) {
         fg = "soot";
-      } else if (glow >= 45 && !tile?.light) {
+      } else if (glow >= 45 && (!tile?.light || tile.hiddenLight)) {
         if (kind === lightTone.white && (fg === "floor" || fg === "wall")) {
           fg = "whiteLight";
         } else if (fg === "floor" && (kind === lightTone.ordinary || kind === lightTone.psi)) {
@@ -1147,7 +1156,9 @@ export function createWorldScreen(
     const observedTile = (point: Point) => {
       const index = cellIndex(point, location.width);
       const remembered =
-        isInBounds(location, point) && location.explored[index] && !terrainInView(point)
+        isInBounds(location, point) &&
+        location.explored[index] &&
+        (!terrainInView(point) || (location.rememberedPower?.[index] && !visibleAt(point)))
           ? location.rememberedTiles?.[index]
           : undefined;
       return remembered === undefined
@@ -1161,25 +1172,29 @@ export function createWorldScreen(
           continue;
         }
         const tile = observedTile(point);
+        const index = cellIndex(point, location.width);
+        const visible = visibleAt(point);
+        const memory = visible ? undefined : location.rememberedPower?.[index];
+        const change = memory && rememberedPowerChange(location, core.world, memory);
+        const rememberedGlyph = memory && powerDeviceGlyph(content, memory);
+        const memoryColor =
+          change !== undefined ? powerChangeColor(change) : rememberedGlyph ? "memory" : undefined;
         const link = exitAt(location, point);
         const transition = link?.kind === "site" ? undefined : link;
-        const warning = visibleAt(point) && warnings.has(cellIndex(point, location.width));
+        const warning = visible && warnings.has(index);
         const glyph =
           warning && tile?.passable && !transition
             ? "!"
             : transition
               ? exitGlyph[transition.kind]
-              : tile && terrainGlyph(content, location, point, tile, known, observedTile);
+              : (rememberedGlyph ??
+                (tile && terrainGlyph(content, location, point, tile, known, observedTile)));
         if (glyph) {
-          const visible = visibleAt(point);
           const door = inView(point) ? doorAt(location, point) : undefined;
-          const device =
-            door?.powered ??
-            transition?.powered ??
-            location.facility?.lamps[cellIndex(point, location.width)];
-          const live =
-            inView(point) && (device ? powered(location, device, core.world) : !!door?.codeLock);
-          const light = visible && !tile?.light ? lightAt(distanceAt(point)) : 1;
+          const device = door?.powered ?? transition?.powered;
+          const live = device ? visible && powered(location, device, core.world) : !!door?.codeLock;
+          const light =
+            visible && (!tile?.light || tile.hiddenLight) ? lightAt(distanceAt(point)) : 1;
           const colors = visible
             ? terrainColors(point)
             : onOverworld
@@ -1197,16 +1212,14 @@ export function createWorldScreen(
             glyph,
             warning
               ? "warn"
-              : live
-                ? "tech"
-                : device && visible
-                  ? "metal"
-                  : transition &&
-                      visible &&
-                      !location.soot?.[cellIndex(point, location.width)] &&
-                      !location.blood?.[cellIndex(point, location.width)]
-                    ? "item"
-                    : colors.fg,
+              : (memoryColor ??
+                  (live
+                    ? "tech"
+                    : device && visible
+                      ? "powerOff"
+                      : transition && visible && !location.soot?.[index] && !location.blood?.[index]
+                        ? "item"
+                        : colors.fg)),
             warning ? "selection" : live ? "techBg" : colors.bg,
             light * opacity * (onOverworld && !visible ? 0.5 : 1),
             colors.haze,
@@ -1247,12 +1260,24 @@ export function createWorldScreen(
     }
 
     const entities = Object.values(location.entities);
-    for (const { object, terminal, position, soot, powered: supply, controls } of entities) {
-      if (!position || !inView(position)) {
+    for (const {
+      object,
+      terminal,
+      position,
+      soot,
+      powered: supply,
+      controls,
+      templateId,
+      container,
+    } of entities) {
+      if (!position || !inView(position) || (templateId && container)) {
         continue;
       }
       const cell = { x: area.x + position.x - origin.x, y: area.y + position.y - origin.y };
       if (!contains(area, cell)) {
+        continue;
+      }
+      if ((supply || controls) && !visibleAt(position)) {
         continue;
       }
       if (terminal) {
@@ -1261,23 +1286,19 @@ export function createWorldScreen(
           cell.x,
           cell.y,
           terminalGlyph,
-          live ? "terminalLight" : visibleAt(position) ? "metal" : "faint",
+          live ? "terminalLight" : "powerOff",
           live ? "techBg" : undefined,
           opacity,
         );
       } else if (object) {
-        const glyph = content.objects?.[object]?.glyph;
+        const glyph = controls
+          ? facilitySwitchAppearance(powered(location, controls, core.world))
+          : content.objects?.[object]?.glyph;
         if (!glyph) {
           continue;
         }
         if (visibleAt(position)) {
-          const live = controls && powered(location, controls, core.world);
-          drawVisibleGlyph(
-            cell,
-            position,
-            glyph.ch,
-            soot ? "soot" : live ? "tech" : glyphColor(glyph.fg, "item"),
-          );
+          drawVisibleGlyph(cell, position, glyph.ch, soot ? "soot" : glyphColor(glyph.fg, "item"));
         } else {
           term.put(cell.x, cell.y, glyph.ch, "faint", undefined, opacity);
         }
@@ -1550,7 +1571,6 @@ export function createWorldScreen(
       action: (typeof hudActions)[number]["action"],
     ) => hudActions.push({ area: { x, y, width, height: 1 }, action });
     fill(term, area, "panel");
-    const loadStatus = hero && carriedLoad(content, hero);
     const maxHealth = hero && maximumHealth(content, hero);
     if (hero?.health && maxHealth !== undefined) {
       const { hp } = hero.health;
@@ -1594,7 +1614,7 @@ export function createWorldScreen(
           : "";
       const label = text.t("ui.world.held");
       const load = text.t("ui.world.load");
-      const weight = loadStatus!;
+      const weight = carriedLoad(content, hero);
       const loadValue = text.t("ui.world.loadValue", {
         weight: weight.weight / 1000,
         capacity: weight.capacity / 1000,
@@ -1727,22 +1747,7 @@ export function createWorldScreen(
       });
     }
     const required = items.reduce((width, { label }) => width + [...label].length + 1, -1);
-    const barX = (hasRoom ? hintX : helpX) - 10;
-    const showCargo = loadStatus && Math.max(5, required + 2) <= barX - x;
-    if (showCargo) {
-      drawBar(
-        term,
-        barX,
-        y + 1,
-        8,
-        loadStatus.weight,
-        loadStatus.capacity,
-        loadColor(loadStatus.level),
-        "panel",
-      );
-      clickable(barX, y + 1, 8, { type: "openInventory" });
-    }
-    const end = (showCargo ? barX : hasRoom ? hintX : helpX) - 2;
+    const end = (hasRoom ? hintX : helpX) - 2;
     const clipped = required > end - x;
     for (const { label, color, action } of items) {
       const width = [...label].length;
@@ -1833,9 +1838,9 @@ export function createWorldScreen(
     return { x: origin.x + pointer.x - area.x, y: origin.y + pointer.y - area.y };
   }
 
-  function hoverMessage(area: Rect, origin: Point): string {
+  function hoverMessage(area: Rect, origin: Point, width: number): string {
     const point = inspection ?? pointedCell(area, origin);
-    const { location } = game.state;
+    const { location, core } = game.state;
     if (!point || !isInBounds(location, point)) {
       return "";
     }
@@ -1849,8 +1854,9 @@ export function createWorldScreen(
     const prefix = (hint?: string) => [coordinates, hint].filter(Boolean).join(" ");
     const visible = game.isVisible(point);
     const grade = game.visibilityAt(point);
+    const memory = location.rememberedPower?.[index];
     const tile =
-      grade === "unseen" && location.rememberedTiles
+      (grade === "unseen" || (memory && !visible)) && location.rememberedTiles
         ? content.tiles[location.rememberedTiles[index]!]
         : tileAt(content, location, point);
     if (location.id === game.state.core.world?.overworld) {
@@ -1916,14 +1922,52 @@ export function createWorldScreen(
         surface.push(text.t(`ui.world.surface.${key}`));
       }
     }
-    let identity: string | undefined;
-    const lines = (hint?: string, details?: string) =>
-      prefix([hint, identity, details, ...surface, noise].filter(Boolean).join(" · "));
+    let badge: StaffRef | undefined;
+    let attachedBadge = false;
+    const lines = (hint?: string, details?: string) => {
+      const identity = badge && staffLabel(text, content, game.state, badge);
+      const withIdentity = (name: string | undefined) =>
+        prefix(
+          [
+            hint,
+            name && attachedBadge ? text.t("trace.badge.attached", { name }) : name,
+            details,
+            ...surface,
+            noise,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        );
+      const full = withIdentity(identity);
+      return badge && full.length > width
+        ? withIdentity(staffName(content, game.state, text, badge)?.forms.nom ?? identity)
+        : full;
+    };
     if (grade === "outline" && game.silhouetteAt(point)) {
       return lines(text.t("ui.world.silhouette"));
     }
     if (!location.explored[index]) {
       return lines();
+    }
+    if (memory) {
+      const change = visible ? undefined : rememberedPowerChange(location, core.world, memory);
+      const needsMainPower =
+        change === undefined &&
+        memory.circuit === MAIN_CIRCUIT &&
+        !memory.on &&
+        (memory.kind === "door" || memory.kind === "exit");
+      surface.unshift(
+        needsMainPower
+          ? text.t("command.noMainPower")
+          : powerDescription(text, memory.circuit, change),
+      );
+      if (!visible) {
+        const exit = exitAt(location, point);
+        const name =
+          powerDeviceName(content, memory) ??
+          (memory.kind === "exit" && exit ? `ui.exit.${exit.kind}` : tile?.nameKey);
+        return lines(name && text.t("ui.world.hover", { name }));
+      }
     }
     if (grade === "outline" || (grade === "unseen" && location.explored[index] === 2)) {
       if (game.silhouetteAt(point)) {
@@ -1934,10 +1978,8 @@ export function createWorldScreen(
     }
     if (visible) {
       const id = game.actorAt(point);
-      const badge =
-        (id === undefined ? undefined : location.entities[id]?.staff) ??
-        objectAt(location, point)?.staff;
-      identity = badge && staffLabel(text, content, game.state, badge);
+      const fixture = objectAt(location, point);
+      badge = (id === undefined ? undefined : location.entities[id]?.staff) ?? fixture?.staff;
       const entity =
         id === undefined || (inspection && id === game.state.core.playerId)
           ? undefined
@@ -1955,6 +1997,9 @@ export function createWorldScreen(
         .reverse()
         .find(({ position }) => position.x === point.x && position.y === point.y);
       if (!entity && corpse) {
+        attachedBadge =
+          !!badge &&
+          fixture?.inventory?.items.some((item) => item.staff?.id === badge?.id) === true;
         const name =
           creatureTemplate(content, corpse.templateId)?.nameKey ?? "creature.unknown.name";
         const item = top && content.items?.[top.templateId]?.nameKey;
@@ -1977,8 +2022,12 @@ export function createWorldScreen(
         creatureTemplate(content, entity?.templateId)?.nameKey ??
         (top && content.items?.[top.templateId]?.nameKey) ??
         (() => {
+          if (fixture?.controls) {
+            return facilitySwitchAppearance(
+              powered(location, fixture.controls, game.state.core.world),
+            ).nameKey;
+          }
           const door = doorAt(location, point);
-          const fixture = objectAt(location, point);
           const object = fixture?.object ?? (door?.locked && door.interaction);
           return (
             terminalAt(content, fixture)?.nameKey ??
@@ -2412,13 +2461,22 @@ export function createWorldScreen(
         if (action.type === "wait") {
           command = { type: "wait", actor };
         } else if (manual === "attack" || manual === "windup") {
-          const position = game.state.location.entities[actor]?.position;
-          const target = position ? game.actorAt(step(position, action.direction)) : undefined;
-          if (target === undefined) {
+          const { location } = game.state;
+          const position = location.entities[actor]?.position;
+          const point = position && step(position, action.direction);
+          const target = point && game.actorAt(point);
+          if (target !== undefined) {
+            command = { type: manual === "windup" ? "aim" : "attack", actor, target };
+          } else if (
+            manual === "attack" &&
+            point &&
+            tileAt(content, location, point)?.destructible?.partition
+          ) {
+            command = { type: "attack", actor, target: point };
+          } else {
             reject("command.noTarget");
             return;
           }
-          command = { type: manual === "windup" ? "aim" : "attack", actor, target };
         } else {
           command = resolveBump(game.state, content, game.actorAt, actor, action.direction);
         }
@@ -2569,7 +2627,7 @@ export function createWorldScreen(
         );
       }
       if (!playback) {
-        const characters = [...hoverMessage(area, origin)];
+        const characters = [...hoverMessage(area, origin, messageWidth)];
         const shown = characters.slice(0, messageWidth - 1).join("");
         const separator = shown.lastIndexOf(" · ");
         const hint =

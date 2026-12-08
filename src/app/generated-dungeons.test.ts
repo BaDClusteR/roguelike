@@ -1,33 +1,55 @@
 import { expect, it, vi } from "vitest";
-import { depotContent } from "../content/depot";
+import { depot, depotContent } from "../content/depot";
 import { generatedDungeons, generationThemes } from "../content/dungeons";
 import { overworld } from "../content/overworld";
+import { depotWorld } from "../content/world";
 import { createConsoleCommands } from "../dev/console-commands";
 import { createTranslator } from "../i18n";
 import { ruDevMessages } from "../locale/ru/dev";
 import { ruLexicon } from "../locale/ru/lexicon";
 import { ruMessages } from "../locale/ru/messages";
 import type { Command } from "../sim/commands/command";
+import { resolveBump } from "../sim/commands/resolve-bump";
+import { chebyshevDistance, DIRECTIONS, step } from "../sim/core/geometry";
 import { cellIndex, cellPoint } from "../sim/core/grid";
 import { createRngState, Rng } from "../sim/core/rng";
-import { loadGame } from "../sim/game";
+import { createGame, loadGame } from "../sim/game";
 import type { Game } from "../sim/game";
 import { doorAt, tileAt } from "../sim/rules/terrain";
+import { findPath } from "../sim/rules/pathfinding";
+import { powered } from "../sim/world/facility";
 import { SAVE_VERSION } from "../sim/save/types";
 import { decodeSave, encodeSave } from "../sim/save/codec";
 import v26 from "../sim/save/examples/v26.json?raw";
 import v27 from "../sim/save/examples/v27.json?raw";
 import type { ContentRegistry } from "../sim/templates";
 import { generateDungeon } from "../sim/world/generators/dungeon";
+import { prepareDungeonPreviews } from "../sim/world/generators/preview";
 import type { GenerationTheme } from "../sim/world/generators/dungeon";
 import { cardinalCells, reachableCells } from "../sim/world/generators/sections";
-import { scriptText } from "../ui/script-text";
+import { buildStart } from "../sim/world/build-location";
+import { scriptText, staffLabel } from "../ui/script-text";
+import { createInventoryScreen } from "../ui/screens/inventory-screen";
+import { ScreenStack } from "../ui/screens/screen-stack";
+import { MemoryTerminal } from "../ui/memory-terminal";
 import { createDepotGame } from "./new-game";
 import { upgradeDepotSave } from "./upgrade-depot-save";
 
 const text = createTranslator("ru", { ...ruMessages, ...ruDevMessages }, ruLexicon);
 const content: ContentRegistry = depotContent;
 const themes: Readonly<Record<string, GenerationTheme>> = generationThemes;
+const simulationContent: ContentRegistry = {
+  ...content,
+  generationThemes: {
+    ...themes,
+    researchWithIncident: generationThemes.researchWithDistantGuard,
+    researchWithIncidentBreach: {
+      ...generationThemes.researchWithRoomMazesBreach,
+      containmentAftermath: undefined,
+      laboratoryLayout: undefined,
+    },
+  },
+};
 const factory = (seed: string) => createDepotGame(seed, { allowDevCommands: true });
 const hero = { actor: 1 } as const;
 
@@ -38,6 +60,437 @@ function run(game: Game, command: Command) {
   }
   return result.events;
 }
+
+it("reconstructs the containment breach from the same seed as the playable aftermath", () => {
+  const seed = "beta";
+  const preview = prepareDungeonPreviews(simulationContent, generatedDungeons, "lab", seed, true);
+  const floor = preview.floor(1)!;
+  const { timeline } = floor;
+  expect(timeline).toBeDefined();
+  const frames = timeline!.frames;
+  const initial = frames[0]!;
+  expect(initial.phase).toBe("shift");
+  const staff = initial.actors.filter(({ side }) => side === "staff");
+  expect(staff.length).toBeGreaterThanOrEqual(30);
+  expect(staff.length).toBeLessThanOrEqual(50);
+  expect(staff.some((actor) => actor.staff)).toBe(true);
+  const roomAt = (cell: number) => floor.facility!.rooms[floor.facility!.byCell[cell]! - 1];
+  expect(new Set(staff.map(({ cell }) => roomAt(cell)?.zone))).toEqual(
+    new Set(["living", "work", "technical"]),
+  );
+  const guards = initial.actors.filter(({ side }) => side === "guard");
+  expect(guards).toHaveLength(10);
+  expect(guards.filter(({ cell }) => roomAt(cell)?.role === "guard")).toHaveLength(5);
+  expect(
+    guards.filter(({ cell }) => floor.graph.sections[floor.graph.byCell[cell]!]?.kind !== "room"),
+  ).toHaveLength(5);
+  expect(initial.actors.map(({ side }) => side)).not.toContain("intruder");
+  const alarm = frames.find(({ phase }) => phase === "alarm")!;
+  expect(alarm.actors.map(({ side }) => side)).toContain("intruder");
+  expect(alarm.spawnedIntruders).toBe(5);
+  expect(timeline!.breaches).toHaveLength(3);
+  expect(alarm.openDoors).toContain(timeline!.breaches[0]);
+  expect(alarm.activeFronts).toEqual([0]);
+  expect(timeline!.exits).toHaveLength(2);
+  expect(alarm.visuals.some(({ visual }) => visual.kind === "blast")).toBe(true);
+  const shots = frames.flatMap(({ visuals }) =>
+    visuals.flatMap(({ visual }) => (visual.kind === "shot" ? [visual.shot] : [])),
+  );
+  expect(shots.map(({ shooter }) => shooter.templateId)).toContain("creature.containmentShooter");
+  expect(shots.map(({ shooter }) => shooter.templateId)).toContain("creature.containmentGuard");
+  const end = frames.at(-1)!;
+  expect(end.phase).toBe("aftermath");
+  expect(end.activeFronts).toEqual([0, 1, 2]);
+  expect(end.evacuatedAt.every((count) => count > 0)).toBe(true);
+  expect(new Set(staff.map(({ front }) => front)).size).toBe(3);
+  expect(new Set(guards.map(({ front }) => front)).size).toBe(3);
+  expect(end.spawnedIntruders).toBeGreaterThanOrEqual(30);
+  expect(end.spawnedIntruders).toBeLessThanOrEqual(40);
+  expect(end.wave).toBe(end.waves);
+  const arrivals = frames.filter(
+    ({ spawnedIntruders }, index) => spawnedIntruders > (frames[index - 1]?.spawnedIntruders ?? 0),
+  );
+  expect(arrivals.map(({ wave }) => wave)).toEqual(
+    Array.from({ length: end.waves }, (_, index) => index + 1),
+  );
+  expect(arrivals.at(-1)!.turn - arrivals[0]!.turn).toBeGreaterThan(30);
+  expect(
+    frames.every(({ actors }) => new Set(actors.map(({ cell }) => cell)).size === actors.length),
+  ).toBe(true);
+  expect(end.evacuated + end.fallen).toBe(staff.length + guards.length);
+  expect(end.evacuated).toBeGreaterThan(0);
+  expect(end.fallen).toBeGreaterThan(0);
+  expect(end.actors.every(({ side }) => side === "intruder" || side === "scavenger")).toBe(true);
+  expect(preview.floor(2)?.timeline).toBeUndefined();
+
+  const game = createGame({
+    content: simulationContent,
+    seed,
+    start: buildStart(depot),
+    world: depotWorld,
+    allowDevCommands: true,
+  });
+  run(game, { ...hero, type: "dev.goto", location: floor.definition.id });
+  const { location } = game.state;
+  expect(location.tiles).toEqual(floor.tiles);
+  expect(location.blood).toEqual(floor.blood);
+  expect(location.soot).toEqual(floor.soot);
+  expect(Object.values(location.corpses ?? {})).toEqual(floor.corpses);
+  const shooters = Object.values(floor.entities).filter(
+    ({ templateId }) => templateId === "creature.containmentShooter",
+  );
+  expect(shooters.length).toBeGreaterThan(0);
+  for (const shooter of shooters) {
+    const { x, y } = shooter.position!;
+    const actual = Object.values(location.entities).find(
+      (entity) =>
+        entity.templateId === shooter.templateId &&
+        entity.position?.x === x &&
+        entity.position?.y === y,
+    )!;
+    const gear = (actor: typeof actual) =>
+      actor.inventory?.items.map(({ id, ...item }) => ({
+        ...item,
+        inHand: id === actor.equipment?.hand,
+      }));
+    expect(gear(actual)).toEqual(gear(shooter));
+  }
+  const report = Object.values(location.entities).find(
+    ({ item }) => item?.readable?.template === "containmentAlarm",
+  )!;
+  expect(report.item?.readable?.params?.room).toBeDefined();
+  const portable = encodeSave("containment", game.snapshot());
+  const decoded = decodeSave(portable, content);
+  if (!decoded.ok) {
+    throw new Error(decoded.reason);
+  }
+  expect(encodeSave(decoded.value.name, decoded.value.snapshot)).toBe(portable);
+  expect(loadGame(decoded.value.snapshot, content).state.location.corpses).toEqual(
+    location.corpses,
+  );
+});
+
+it("uses historical doors during the incident and restores the locks and power of the playable floor", () => {
+  const seed = "beta";
+  const floor = prepareDungeonPreviews(
+    simulationContent,
+    generatedDungeons,
+    "lab",
+    seed,
+    true,
+  ).floor(1)!;
+  const name = floor.definition.source.theme;
+  const oldThemes = simulationContent.generationThemes!;
+  const withoutIncident = {
+    ...simulationContent,
+    generationThemes: { ...oldThemes, [name]: { ...oldThemes[name]!, containment: undefined } },
+  };
+  const before = prepareDungeonPreviews(withoutIncident, generatedDungeons, "lab", seed).floor(1)!;
+  const checked = Object.entries(before.doors).filter(
+    ([, door]) =>
+      door.locked || door.powered || door.gate || door.tag || door.codeLock || door.access,
+  );
+  const historical = new Set(floor.timeline!.frames.flatMap(({ openDoors }) => openDoors));
+  expect(checked.some(([cell, door]) => !door.open && historical.has(Number(cell)))).toBe(true);
+  for (const [cell, door] of checked) {
+    expect(floor.doors[Number(cell)]).toEqual(door);
+    expect(floor.tiles[Number(cell)]).toBe(door.open ? door.openTile : door.closedTile);
+  }
+  const controlled = new Set(checked.map(([cell]) => Number(cell)));
+  const ordinary = [...historical].filter(
+    (cell) => !controlled.has(cell) && !before.doors[cell]?.open,
+  );
+  expect(ordinary.some((cell) => floor.doors[cell]?.open)).toBe(true);
+  expect(ordinary.some((cell) => floor.doors[cell]?.open === false)).toBe(true);
+  expect(
+    Object.values(floor.entities).every(
+      ({ actor, position }) =>
+        !actor || floor.doors[cellIndex(position!, floor.definition.source.width)]?.open !== false,
+    ),
+  ).toBe(true);
+});
+
+it.each(["alpha", "beta", "gamma", "delta"])(
+  "leaves evidence of combat across multiple sectors on %s",
+  (seed) => {
+    const floor = prepareDungeonPreviews(
+      simulationContent,
+      generatedDungeons,
+      "lab",
+      seed,
+      true,
+    ).floor(1)!;
+    const { width } = floor.definition.source;
+    const fronts = floor.timeline!.breaches.map((cell) => cellPoint(cell, width));
+    expect(fronts).toHaveLength(3);
+    for (const [index, site] of fronts.entries()) {
+      for (const other of fronts.slice(index + 1)) {
+        expect(chebyshevDistance(site, other)).toBeGreaterThanOrEqual(14);
+      }
+    }
+    const losses = fronts.map(() => 0);
+    for (const { position } of floor.corpses ?? []) {
+      const nearest = fronts.reduce(
+        (best, site, index) =>
+          chebyshevDistance(position, site) < chebyshevDistance(position, fronts[best]!)
+            ? index
+            : best,
+        0,
+      );
+      losses[nearest]! += 1;
+    }
+    expect(losses.filter((count) => count >= 2).length).toBeGreaterThanOrEqual(2);
+  },
+);
+
+it("starts a technical crew behind sealed doors on a cut-off floor sector", () => {
+  const preview = prepareDungeonPreviews(
+    simulationContent,
+    generatedDungeons,
+    "lab",
+    "incident-bench-13",
+    true,
+  );
+  const floor = preview.floor(1)!;
+  const initial = floor.timeline!.frames[0]!;
+  const staff = initial.actors.filter(({ side }) => side === "staff");
+  const technical = staff.filter(
+    ({ cell }) => floor.facility!.rooms[floor.facility!.byCell[cell]! - 1]?.zone === "technical",
+  );
+  expect(technical).toHaveLength(Math.floor(staff.length / 10));
+});
+
+it.each(["alpha", "beta", "gamma", "delta"])(
+  "generates the traces of panic throughout the first floor on %s",
+  (seed) => {
+    const preview = prepareDungeonPreviews(content, generatedDungeons, "lab", seed, true);
+    const floor = preview.floor(1)!;
+    expect(floor.timeline).toBeUndefined();
+    const { width, height } = floor.definition.source;
+    const bodies = floor.corpses ?? [];
+    const entities = Object.values(floor.entities);
+    const technicians = entities.filter(
+      ({ container, staff }) => container && staff?.id.startsWith("shift-1-lab-"),
+    );
+    const lost = (group: string) =>
+      floor.plan!.traces!.staff.filter(
+        ({ id, fate }) => id.startsWith(`shift-1-${group}-`) && fate !== "left",
+      ).length;
+    expect(lost("lab")).toBeGreaterThanOrEqual(24);
+    expect(lost("lab")).toBeLessThanOrEqual(40);
+    expect(lost("guard")).toBeGreaterThanOrEqual(5);
+    expect(lost("guard")).toBeLessThanOrEqual(10);
+    const sections = bodies.map(({ position }) => floor.graph.byCell[cellIndex(position, width)]!);
+    const rooms = new Set(sections.filter((id) => floor.graph.sections[id]?.kind === "room"));
+    expect(rooms.size).toBeGreaterThanOrEqual(12);
+    const quarters = new Set(
+      bodies.map(
+        ({ position }) => Number(position.x >= width / 2) + 2 * Number(position.y >= height / 2),
+      ),
+    );
+    expect(quarters.size).toBe(4);
+    const working = technicians.filter(({ position }) => {
+      const id = floor.graph.byCell[cellIndex(position!, width)]!;
+      const zone = floor.facility?.rooms[id]?.zone;
+      return floor.graph.sections[id]?.kind === "room" && (zone === "living" || zone === "work");
+    });
+    expect(working.length / technicians.length).toBeGreaterThan(0.55);
+    expect(bodies.every(({ position }) => floor.blood?.[cellIndex(position, width)])).toBe(true);
+    const blastMarks = floor.facility?.traces?.events.filter(
+      ({ kind, cell }) =>
+        kind === "breach" &&
+        cell !== undefined &&
+        cardinalCells(floor.definition.source, cell).some((neighbor) => floor.soot?.[neighbor]),
+    );
+    expect(blastMarks?.length).toBeGreaterThanOrEqual(3);
+    const survivors = Object.values(floor.entities).filter(
+      ({ actor, staff, templateId }) =>
+        actor &&
+        !staff?.id.startsWith("shift-") &&
+        (templateId === "creature.mutant" || templateId === "creature.containmentShooter"),
+    );
+    expect(survivors).toHaveLength(10);
+    const territories = new Set(
+      survivors.map(({ position }) => floor.graph.byCell[cellIndex(position!, width)]),
+    );
+    expect(territories.size).toBeGreaterThanOrEqual(8);
+  },
+);
+
+it("sometimes leaves a dropped pistol along a trail of blood", () => {
+  const found = ["alpha", "beta", "gamma", "delta"].some((seed) => {
+    const floor = prepareDungeonPreviews(content, generatedDungeons, "lab", seed).floor(1)!;
+    const { width } = floor.definition.source;
+    const bodies = new Set(floor.corpses?.map(({ position }) => cellIndex(position, width)));
+    return Object.values(floor.entities).some(({ item, position }) => {
+      if (item?.templateId !== "item.pistol" || !position) {
+        return false;
+      }
+      const cell = cellIndex(position, width);
+      const stain = floor.blood?.[cell];
+      return !bodies.has(cell) && !!stain && "amount" in stain && stain.amount < 4;
+    });
+  });
+  expect(found).toBe(true);
+});
+
+it("generates the same panic aftermath in the game and persists it through a save", () => {
+  const floor = prepareDungeonPreviews(content, generatedDungeons, "lab", "beta").floor(1)!;
+  const game = factory("beta");
+  run(game, { ...hero, type: "dev.goto", location: floor.definition.id });
+  const { location } = game.state;
+  expect(Object.values(location.corpses ?? {})).toEqual(floor.corpses);
+  expect(location.blood).toEqual(floor.blood);
+  expect(location.soot).toEqual(floor.soot);
+  expect(location.doors).toEqual(floor.doors);
+  const encoded = encodeSave("aftermath", game.snapshot());
+  const saved = decodeSave(encoded, content);
+  expect(saved.ok).toBe(true);
+  if (saved.ok) {
+    expect(encodeSave(saved.value.name, saved.value.snapshot)).toBe(encoded);
+  }
+});
+
+it("searches the matching locker and remains of a named lab worker", () => {
+  const game = factory("beta");
+  run(game, { ...hero, type: "dev.goto", location: "location.research.1" });
+  const { location } = game.state;
+  const roster = game.state.core.world!.facilities!.research!.traces!.staff.filter(
+    ({ id, work }) => id.startsWith("shift-") && work.level === location.id,
+  );
+  const objects = Object.values(location.entities);
+  expect(roster.some(({ fate }) => fate === "left")).toBe(true);
+  for (const person of roster) {
+    expect(
+      objects.filter(
+        ({ object, staff }) => object === "object.staffLocker" && staff?.id === person.id,
+      ),
+    ).toHaveLength(1);
+    const remains = objects.filter(
+      ({ object, staff, templateId }) =>
+        object === "object.staffRemains" && staff?.id === person.id && templateId,
+    );
+    expect(remains).toHaveLength(person.fate === "died" ? 1 : 0);
+  }
+  const body = objects.find(
+    (entity) => entity.object === "object.staffRemains" && entity.templateId && entity.staff,
+  )!;
+  const label = staffLabel(text, content, game.state, body.staff!)!;
+  const person = roster.find(({ id }) => id === body.staff?.id)!;
+  expect(label).toContain(text.t(person.surname));
+  expect(label).toContain(
+    text.t(content.facilities![0]!.traces!.staff![Number(person.job)]!.title),
+  );
+  const locker = objects.find(
+    ({ object, staff }) => object === "object.staffLocker" && staff?.id === person.id,
+  )!;
+  const target = locker.position!;
+  const direction = DIRECTIONS.find((direction) => {
+    const stand = step(target, direction);
+    return tileAt(content, location, stand)?.passable && game.actorAt(stand) === undefined;
+  })!;
+  const stand = step(target, direction);
+  const toward = DIRECTIONS.find((direction) => {
+    const next = step(stand, direction);
+    return next.x === target.x && next.y === target.y;
+  })!;
+  run(game, { ...hero, type: "dev.teleport", to: stand });
+  const search = resolveBump(game.state, content, game.actorAt, hero.actor, toward);
+  expect(search).toEqual({ ...hero, type: "interact", target: locker.id });
+  run(game, search);
+  expect(game.state.core.interaction).toEqual({ kind: "transfer", npcId: locker.id });
+  run(game, { ...hero, type: "endInteraction" });
+  run(game, { ...hero, type: "dev.teleport", to: body.position! });
+  run(game, { ...hero, type: "interact", target: body.id });
+  expect(game.state.core.interaction).toEqual({ kind: "transfer", npcId: body.id });
+  expect(body.inventory?.items).toEqual([
+    expect.objectContaining({ templateId: "item.staffBadge", staff: locker.staff }),
+  ]);
+});
+
+it("keeps the maintenance roster and a former employee's badge through travel, death and saves", () => {
+  const seed = "beta";
+  const game = factory(seed);
+  const preview = prepareDungeonPreviews(content, generatedDungeons, "lab", seed);
+  const shapes = new Set<string>();
+  for (const depth of preview.depths) {
+    const { definition } = preview.floor(depth)!;
+    const { width, height } = definition.source;
+    for (const size of [width, height]) {
+      expect(size).toBeGreaterThanOrEqual(100);
+      expect(size).toBeLessThanOrEqual(120);
+    }
+    shapes.add(`${width}x${height}`);
+    expect(game.state.core.world!.locations[definition.id]).toMatchObject({
+      source: definition.source,
+    });
+  }
+  expect(shapes.size).toBeGreaterThan(1);
+
+  const floor = preview.floor(4)!;
+  run(game, { ...hero, type: "dev.goto", location: floor.definition.id });
+  const { location } = game.state;
+  const map = location.facility!;
+  expect(new Set(map.rooms.map(({ zone }) => zone))).toEqual(
+    new Set(["living", "work", "technical"]),
+  );
+  const area = (role: string) =>
+    map.rooms.reduce((sum, room) => sum + (room.zone === role ? room.cells.length : 0), 0);
+  const roster = game.state.core.world!.facilities!.research!.traces!.staff;
+  const researchers = roster.filter(({ id }) => id.startsWith("shift-4-lab-"));
+  const service = roster.filter(({ id }) => id.startsWith("shift-4-support-"));
+  expect(service.length).toBe(Math.round((researchers.length * area("technical")) / area("work")));
+  expect(service.length).toBeGreaterThan(0);
+  for (const { id, cabin, work } of service) {
+    expect(map.rooms[cabin.room]).toMatchObject({ zone: "technical", role: "serviceLockerRoom" });
+    expect(map.rooms[work.room]?.zone).toBe("technical");
+    expect(Object.values(location.entities)).toContainEqual(
+      expect.objectContaining({
+        object: "object.staffLocker",
+        staff: { facility: "research", id },
+      }),
+    );
+  }
+
+  const mutant = Object.values(location.entities).find(
+    ({ actor, staff }) =>
+      actor && staff && roster.some(({ id, fate }) => id === staff.id && fate === "wanders"),
+  )!;
+  const badge = mutant.inventory!.items.find(({ templateId }) => templateId === "item.staffBadge")!;
+  expect(badge.staff).toEqual(mutant.staff);
+  const label = staffLabel(text, content, game.state, badge.staff!)!;
+  const saved = decodeSave(encodeSave("maintenance", game.snapshot()), content);
+  expect(saved.ok).toBe(true);
+  if (saved.ok) {
+    expect(loadGame(saved.value.snapshot, content).snapshot()).toEqual(game.snapshot());
+  }
+  run(game, { ...hero, type: "dev.setHealth", target: mutant.id, hp: 0 });
+  const dropped = game.state.location.entities[badge.id]!;
+  expect(dropped.item).toEqual(badge);
+  run(game, { ...hero, type: "dev.teleport", to: dropped.position! });
+  run(game, { ...hero, type: "pickUp", item: badge.id });
+
+  const term = new MemoryTerminal(110, 26);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(
+    createInventoryScreen({
+      stack,
+      game,
+      content,
+      text,
+      submit: (command) => game.execute(command),
+    }),
+  );
+  const y = term
+    .toText()
+    .split("\n")
+    .findIndex((row) => row.includes("Бейдж сотрудника"));
+  expect(y).toBeGreaterThan(0);
+  stack.handle({ type: "pointer", kind: "move", cell: { x: 7, y } });
+  expect(term.toText()).toContain(label);
+  stack.handle({ type: "confirm" });
+  expect(game.state.core.interaction).toBeUndefined();
+});
 
 it.each(generatedDungeons)(
   "generates a coherent $id for 300 seeds",
@@ -224,15 +677,38 @@ it("travels from the atlas to every lab floor and replays the saved return trip"
   const visitExit = (game: Game, kind: "down" | "up" | "overworld") => {
     const exit = Object.values(game.state.location.exits ?? {}).find((exit) => exit.kind === kind)!;
     run(game, { ...hero, type: "dev.killGroup", scope: "all" });
-    const here = game.state.location.entities[hero.actor]!.position!;
-    expect(here.x).toBe(exit.position.x);
-    const delta = Math.sign(exit.position.y - here.y);
-    for (let y = here.y; y !== exit.position.y; y += delta) {
-      run(game, { ...hero, type: "move", direction: delta > 0 ? "south" : "north" });
-      expect(game.state.location.entities[hero.actor]?.position).toEqual({
-        x: here.x,
-        y: y + delta,
-      });
+    const { location, core } = game.state;
+    let here = location.entities[hero.actor]!.position!;
+    const fixtures = new Set(
+      Object.values(location.entities).flatMap(({ position, terminal, object }) =>
+        position && (terminal || object === "object.explosiveBarrel")
+          ? [cellIndex(position, location.width)]
+          : [],
+      ),
+    );
+    const route = findPath(
+      location,
+      here,
+      exit.position,
+      (point) => {
+        const door = doorAt(location, point);
+        return (
+          !fixtures.has(cellIndex(point, location.width)) &&
+          (door
+            ? door.open || (!door.locked && powered(location, door.powered, core.world))
+            : tileAt(depotContent, location, point)?.passable === true)
+        );
+      },
+      location.tiles.length,
+    );
+    expect(route).toBeDefined();
+    for (const direction of route!) {
+      here = step(here, direction);
+      if (doorAt(location, here)?.open === false) {
+        run(game, { ...hero, type: "openDoor", target: here });
+      }
+      run(game, { ...hero, type: "move", direction });
+      expect(game.state.location.entities[hero.actor]?.position).toEqual(here);
     }
     run(game, { ...hero, type: "travel" });
     expect(game.state.location.id).toBe(exit.destination);

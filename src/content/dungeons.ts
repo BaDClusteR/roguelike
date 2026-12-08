@@ -2,7 +2,9 @@ import type { ContentRegistry } from "../sim/templates";
 import type { TerminalId } from "../sim/terminal/types";
 import type { DungeonDefinition, GenerationTheme } from "../sim/world/generators/dungeon";
 import type { LocationExit } from "../sim/world/world";
+import { deepResearchZones, laboratoryTerrain } from "./facilities";
 import { lightTiles } from "./lighting";
+import { supportJobs } from "./traces";
 
 const controlName = "terminal.facility.name";
 const maintenanceTag = "facility.maintenance";
@@ -32,6 +34,122 @@ const fixtures = {
   lootRoles: ["storage"],
 } as const;
 
+const research = {
+  ...fixtures,
+  rooms,
+  entryRoom: { role: "guard", plan: [".......", "..L....", ".......", "....L..", "......."] },
+  terminal: ["terminal.facility.research.records", "terminal.facility.research.incident"],
+  danger: { base: 7, perFloor: 3 },
+  supplies: 5,
+  ammo: 4,
+  creatures: [
+    { id: "creature.rat", weight: 3, cost: 1 },
+    { id: "creature.facilityCyborg", weight: 5, cost: 4, guard: true, roles: ["guard"] },
+    { id: "creature.mutant", weight: 3, cost: 3, minDepth: 2 },
+  ],
+  boss: { id: "creature.heavyCyborg", cost: 6, minDepth: 4 },
+  loot: [
+    ...supplies,
+    { id: "item.pistol", cost: 2, count: 1, weight: 2, roles: ["armory"], reserved: true },
+    { id: "item.cannedFood", cost: 2, count: 1, weight: 2, roles: ["mess", "pantry"] },
+  ],
+} as const satisfies GenerationTheme;
+const rockBorder = 3;
+const borderedTerrain = { ...laboratoryTerrain, rockBorder };
+const researchWithDistantGuard = {
+  ...research,
+  laboratoryTerrain: { ...borderedTerrain, guardDistance: { min: 15, max: 50 } },
+  roomRoleCaps: { armory: 1 },
+} as const satisfies GenerationTheme;
+
+const researchWithContainmentBreach = {
+  ...researchWithDistantGuard,
+  containmentAftermath: {
+    technicians: { min: 24, max: 40 },
+    guards: { min: 5, max: 10 },
+    mutants: 10,
+  },
+  containment: {
+    rooms: ["cells", "laboratory", "server"],
+    technician: "creature.labTechnician",
+    guard: "creature.containmentGuard",
+    crew: { min: 30, max: 50 },
+    staffZones: ["living", "work"],
+    technicalZone: "technical",
+    guardPost: "guard",
+    patrols: 5,
+    sentries: 5,
+    intruder: { id: "creature.mutant", cost: 3 },
+    shooter: "creature.containmentShooter",
+    influx: { min: 30, max: 40, waveSize: 5, waveInterval: 7, armedEvery: 4 },
+    scavenger: { id: "creature.rat", cost: 1 },
+    report: "containmentAlarm",
+    alarmBlast: { radius: 2, damage: 4, force: 0, edgePercent: 65, terrainDamage: 0 },
+  },
+} as const satisfies GenerationTheme;
+
+const serviceAmenities = {
+  compactRole: "switchboard",
+  staffRoom: "lockerRoom",
+  lockerTile: 21,
+  storageRole: "storage",
+  crate: "object.facilityCrate",
+} as const;
+const laboratoryAmenities = {
+  ...serviceAmenities,
+  locker: "object.staffLocker",
+  unusedLocker: "object.unusedLocker",
+  toilets: {
+    men: "washroomMen",
+    women: "washroomWomen",
+    stall: "washroomStall",
+    fixture: "object.facilityToilet",
+    generic: "washroom",
+  },
+  terminalRoles: ["office", "laboratory", "server", "guard"],
+  diningRole: "mess",
+  shift: {
+    technicianJobs: ["junior", "researcher", "senior", "lead", "chemist", "engineer"].map(
+      (job) => `trace.shift.job.${job}`,
+    ),
+    guardJobs: [1, 2, 3, 4].map((depth) => `trace.shift.guard.${depth}`),
+    guardRoom: "guard",
+    keepsakes: ["item.bandage", "item.cannedFood", "item.ammo", "item.dutyPda"],
+    remains: "object.staffRemains",
+  },
+} as const;
+
+const shiftRooms = {
+  ...researchWithDistantGuard,
+  laboratoryLayout: "roomMazes",
+  laboratoryAmenities,
+  containment: researchWithContainmentBreach.containment,
+  containmentAftermath: {
+    technicians: { min: 14, max: 22 },
+    guards: { min: 3, max: 5 },
+    mutants: 0,
+    breaches: false,
+  },
+  roomRoleCaps: { ...researchWithDistantGuard.roomRoleCaps, switchboard: 1 },
+} as const satisfies GenerationTheme;
+const maintenance = {
+  laboratorySize: { min: 100, max: 120 },
+  facilityZones: { 4: deepResearchZones },
+  laboratoryAmenities: {
+    ...laboratoryAmenities,
+    shift: {
+      ...laboratoryAmenities.shift,
+      support: {
+        room: "serviceLockerRoom",
+        zone: "technical",
+        researchZone: "work",
+        jobs: supportJobs,
+      },
+      mutantPercent: 8,
+    },
+  },
+} as const;
+
 export const generationThemes = {
   sewer: {
     danger: { base: 7, perFloor: 0 },
@@ -44,24 +162,58 @@ export const generationThemes = {
     ],
     loot: supplies,
   },
-  research: {
-    ...fixtures,
-    rooms,
-    terminal: ["terminal.facility.research.records", "terminal.facility.research.incident"],
-    danger: { base: 7, perFloor: 3 },
-    supplies: 5,
-    ammo: 4,
-    creatures: [
-      { id: "creature.rat", weight: 3, cost: 1 },
-      { id: "creature.facilityCyborg", weight: 5, cost: 4, guard: true, roles: ["guard"] },
-      { id: "creature.mutant", weight: 3, cost: 3, minDepth: 2 },
-    ],
-    boss: { id: "creature.heavyCyborg", cost: 6, minDepth: 4 },
-    loot: [
-      ...supplies,
-      { id: "item.pistol", cost: 2, count: 1, weight: 2, roles: ["armory"], reserved: true },
-      { id: "item.cannedFood", cost: 2, count: 1, weight: 2, roles: ["mess", "pantry"] },
-    ],
+  // Saved world definitions keep their theme so their generated room IDs remain stable.
+  research,
+  researchWithCaveIns: { ...research, laboratoryTerrain },
+  researchWithRockBorder: {
+    ...research,
+    laboratoryTerrain: borderedTerrain,
+  },
+  researchWithDistantGuard,
+  researchWithContainmentBreach,
+  researchWithRoomMazes: { ...researchWithDistantGuard, laboratoryLayout: "roomMazes" },
+  researchWithRoomMazesBreach: { ...researchWithContainmentBreach, laboratoryLayout: "roomMazes" },
+  researchWithServiceRooms: {
+    ...researchWithDistantGuard,
+    laboratoryLayout: "roomMazes",
+    laboratoryAmenities: serviceAmenities,
+    roomRoleCaps: { ...researchWithDistantGuard.roomRoleCaps, switchboard: 1 },
+  },
+  researchWithServiceRoomsBreach: {
+    ...researchWithContainmentBreach,
+    laboratoryLayout: "roomMazes",
+    laboratoryAmenities: serviceAmenities,
+    roomRoleCaps: { ...researchWithContainmentBreach.roomRoleCaps, switchboard: 1 },
+  },
+  researchWithShiftRooms: shiftRooms,
+  researchWithShiftRoomsBreach: {
+    ...researchWithContainmentBreach,
+    laboratoryLayout: "roomMazes",
+    laboratoryAmenities,
+    roomRoleCaps: { ...researchWithContainmentBreach.roomRoleCaps, switchboard: 1 },
+  },
+  researchWithMaintenance: { ...shiftRooms, ...maintenance },
+  researchWithMaintenanceBreach: {
+    ...shiftRooms,
+    ...maintenance,
+    containmentAftermath: researchWithContainmentBreach.containmentAftermath,
+  },
+  researchWithIncident: {
+    ...shiftRooms,
+    ...maintenance,
+    laboratoryAmenities: {
+      ...maintenance.laboratoryAmenities,
+      shift: { ...maintenance.laboratoryAmenities.shift, narrative: true },
+    },
+  },
+  researchWithIncidentBreach: {
+    ...shiftRooms,
+    ...maintenance,
+    laboratoryAmenities: {
+      ...maintenance.laboratoryAmenities,
+      shift: { ...maintenance.laboratoryAmenities.shift, narrative: true },
+    },
+    containmentAftermath: researchWithContainmentBreach.containmentAftermath,
   },
   ship: {
     ...fixtures,
@@ -162,11 +314,11 @@ const facility = {
   door: { closedTile: 7, openTile: 8 },
   population: [],
 } as const;
-const facilityEntry = { x: 2, y: 3 };
+const facilityEntry = { x: 2 + rockBorder, y: 3 + rockBorder };
 const shipEntry = { x: 2, y: 15 };
 const sewerEntry = { x: 1, y: 1 };
-const labHeight = (depth: number) => 39 + depth * 8;
-const labDown = (depth: number) => ({ x: 2, y: labHeight(depth) - 4 });
+const labSize = (depth: number) => [100, 115, 130, 150][depth - 1]!;
+const labDown = (depth: number) => ({ x: facilityEntry.x, y: labSize(depth) - 4 - rockBorder });
 const labId = (depth: number) => `location.research.${depth}`;
 
 export const generatedDungeons: readonly DungeonDefinition[] = [
@@ -219,10 +371,10 @@ export const generatedDungeons: readonly DungeonDefinition[] = [
       source: {
         ...facility,
         layout: "laboratory",
-        theme: "research",
+        theme: depth === 1 ? "researchWithIncidentBreach" : "researchWithIncident",
         depth,
-        width: 43 + depth * 6,
-        height: labHeight(depth),
+        width: labSize(depth),
+        height: labSize(depth),
         code: code(`research.${depth}`),
       },
       exits,

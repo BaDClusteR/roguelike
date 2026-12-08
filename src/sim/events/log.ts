@@ -5,6 +5,7 @@ import { itemsOnFloor } from "../rules/items";
 import type { Entity, GameView } from "../state/state";
 import type { ContentRegistry } from "../templates";
 import { creatureTemplate } from "../templates";
+import { MAIN_CIRCUIT } from "../world/facility";
 import type { Combatant, GameEvent } from "./event";
 
 export type LogParam =
@@ -98,6 +99,14 @@ export function logEvent(
       break;
     }
     case "powerChanged": {
+      if (event.circuit === MAIN_CIRCUIT) {
+        appendLog(log, {
+          key: event.on ? "log.mainPowerOn" : "log.mainPowerOff",
+          at: event.at,
+          params: {},
+        });
+        break;
+      }
       appendLog(log, {
         key: event.on ? "log.powerOn" : "log.powerOff",
         at: event.at,
@@ -590,6 +599,16 @@ export function logEvent(
         if (name) {
           appendLog(log, { key: "log.itemSeen", at: event.at, params: { item: name } });
         }
+      }
+      break;
+    }
+    case "partitionStruck": {
+      if (event.actor === playerId || isVisible(event.position)) {
+        appendLog(log, {
+          key: event.broken ? "log.partitionBroken" : "log.partitionHit",
+          at: event.at,
+          params: {},
+        });
       }
       break;
     }

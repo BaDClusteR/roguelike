@@ -365,6 +365,7 @@ export async function start(
       list: () => saves.list(),
       metrics: () => saves.metrics,
     },
+    animate,
   );
   const input = new BrowserInput(
     canvas,

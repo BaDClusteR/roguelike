@@ -343,6 +343,13 @@ export type GameEvent =
       readonly position: Point;
     }
   | {
+      readonly type: "partitionStruck";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly position: Point;
+      readonly broken: boolean;
+    }
+  | {
       readonly type: "weaponReloadStarted";
       readonly actor: EntityId;
       readonly at: number;

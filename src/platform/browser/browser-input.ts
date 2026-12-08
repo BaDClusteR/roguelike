@@ -132,6 +132,7 @@ export class BrowserInput implements InputSource {
         }
         lastCell = cell;
         const from = pressed && pressed.id === event.pointerId ? pressed.cell : undefined;
+        const dragStart = !dragged && from && (from.x !== cell.x || from.y !== cell.y);
         if (from && (from.x !== cell.x || from.y !== cell.y)) {
           dragged = true;
         }
@@ -141,6 +142,7 @@ export class BrowserInput implements InputSource {
           cell,
           ...(shift ? { shift: true } : {}),
           ...(dragged && from ? { dragFrom: from } : {}),
+          ...(dragStart ? { dragStart: true } : {}),
         });
       },
       { signal },
@@ -157,7 +159,13 @@ export class BrowserInput implements InputSource {
         }
         const cell = this.cellAt(event.clientX, event.clientY);
         if (cell) {
-          receive({ type: "pointer", kind: "click", cell, ...(shift ? { shift: true } : {}) });
+          receive({
+            type: "pointer",
+            kind: "click",
+            cell,
+            ...(shift ? { shift: true } : {}),
+            ...(event.detail === 2 ? { doubleClick: true } : {}),
+          });
         }
       },
       { signal },

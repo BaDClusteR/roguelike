@@ -1,4 +1,3 @@
-import { staffName } from "../script-text";
 import type { Translator } from "../../i18n";
 import type { TerminalCommand } from "../../sim/commands/command";
 import type { Game } from "../../sim/game";
@@ -13,9 +12,9 @@ import {
   terminalFlag,
   visibleMail,
 } from "../../sim/terminal/terminal";
-import type { TerminalAction } from "../../sim/terminal/types";
+import type { TerminalAction, TerminalMail } from "../../sim/terminal/types";
 import { formatGameDate } from "../game-time";
-import { scriptText } from "../script-text";
+import { dispatchSender, scriptText, staffName } from "../script-text";
 import type { ColorId, Terminal } from "../terminal";
 import { centered, contains, frame } from "../widgets/box";
 import type { Rect } from "../widgets/box";
@@ -89,8 +88,12 @@ export function createTerminalScreen(
   let cancelCursor: (() => void) | undefined;
   let shortcuts: { area: Rect; act: () => void }[] = [];
 
-  function correspondent(senderKey: string, personal?: true) {
+  function correspondent(letter: TerminalMail) {
+    const { senderKey, personal, sender: explicit } = letter;
     const { core, location } = game.state;
+    if (explicit) {
+      return { name: dispatchSender(text, content, game.state, letter) };
+    }
     const interaction = core.interaction;
     const owner =
       interaction?.kind === "terminal" && location.entities[interaction.entityId]?.staff;
@@ -653,7 +656,7 @@ export function createTerminalScreen(
           }
           const { day, month } = letter.date;
           const date = `${String(day).padStart(2, "0")}.${String(month).padStart(2, "0")}`;
-          const header = [...`${date}  ${correspondent(letter.senderKey, letter.personal).name}`];
+          const header = [...`${date}  ${correspondent(letter).name}`];
           const value =
             header.length > leftWidth
               ? `${header.slice(0, leftWidth - 1).join("")}…`
@@ -776,10 +779,10 @@ export function createTerminalScreen(
         );
         const from = text.t("ui.terminal.from").toUpperCase() + ": ";
         const subject = text.t("ui.terminal.subject").toUpperCase() + ": ";
-        const senders = wrapText(
-          correspondent(reading.senderKey, reading.personal).name,
-          width - from.length,
-        ).slice(0, footer - 6);
+        const senders = wrapText(correspondent(reading).name, width - from.length).slice(
+          0,
+          footer - 6,
+        );
         const subjects = wrapText(text.t(reading.subjectKey), width - subject.length).slice(
           0,
           footer - 5 - senders.length,
@@ -798,7 +801,7 @@ export function createTerminalScreen(
         );
         const caption = panel === "body" ? ` ${text.t("ui.terminal.reading")} ` : "";
         put(right, divider, caption.padEnd(width, "─"), panel === "body" ? "tech" : "techDim");
-        const named = correspondent(reading.senderKey, reading.personal);
+        const named = correspondent(reading);
         const lines = wrapText(
           scriptText(text, content, game.state, {
             ...reading,
@@ -806,6 +809,15 @@ export function createTerminalScreen(
           }),
           width - 1,
         );
+        if (reading.quote) {
+          lines.push(
+            "",
+            text.t("incident.quote"),
+            ...wrapText(scriptText(text, content, game.state, reading.quote), width - 3).map(
+              (line) => `› ${line}`,
+            ),
+          );
+        }
         bodyMax = Math.max(0, lines.length - bodyArea.height);
         scrollBody(0);
         lines

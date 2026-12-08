@@ -25,7 +25,7 @@ type Param =
     };
 type Params = Readonly<Record<string, Param>>;
 
-export type Tone = "hostile" | "danger" | "item" | "psi" | "tech" | "warn";
+export type Tone = "hostile" | "danger" | "item" | "psi" | "tech" | "warn" | "ok";
 
 export interface TextPart {
   readonly text: string;

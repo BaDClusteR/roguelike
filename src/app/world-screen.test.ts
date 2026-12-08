@@ -17,6 +17,7 @@ import { replayScenario } from "../sim/testing/replay";
 import { asciiStart, stateHash } from "../sim/testing/scenario";
 import { buildStart } from "../sim/world/build-location";
 import { MemoryTerminal } from "../ui/memory-terminal";
+import { buildMinimap } from "../ui/minimap";
 import { createFontSettings } from "../ui/font-settings";
 import { createMainMenu } from "../ui/screens/menus";
 import { createHelpScreen } from "../ui/screens/help-screen";
@@ -50,6 +51,150 @@ function setupWorld(
   stack.push(createWorldScreen(stack, game, depotContent, text, options));
   return { term, game, stack };
 }
+
+it("shows a facility switch's position on the map, under the pointer and in inspection", () => {
+  const start = asciiStart([".......", ".@.....", "......."], {
+    ".": { tile: 0 },
+    "@": { tile: 0, creature: "creature.courier", player: true },
+  });
+  start.location.power = { work: false };
+  start.location.entities[2] = {
+    id: 2,
+    object: "object.facilitySwitch",
+    controls: { circuit: "work" },
+    position: { x: 2, y: 1 },
+  };
+  const game = createGame({ content: depotContent, seed: "switch-inspection", start });
+  const term = new MemoryTerminal(80, 25);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(createWorldScreen(stack, game, depotContent, text));
+  const hero = heroCell(term);
+  const cell = { x: hero.x + 1, y: hero.y };
+  expect(term.cellAt(cell.x, cell.y)).toMatchObject({ ch: "\\", fg: "metal" });
+  stack.handle({ type: "pointer", kind: "move", cell });
+  expect(term.toText()).toContain("Рубильник (выкл.)");
+  expect(game.execute({ type: "interact", actor: 1, target: 2 }).ok).toBe(true);
+  stack.requestRender();
+  expect(term.cellAt(cell.x, cell.y)).toMatchObject({ ch: "/", fg: "tech" });
+  expect(term.toText()).toContain("Рубильник (вкл.)");
+  stack.handle({ type: "inspect" });
+  stack.handle({ type: "move", direction: "east" });
+  expect(term.toText()).toContain("Рубильник (вкл.)");
+  expect(game.state.location.entities[1]?.position).toEqual({ x: 1, y: 1 });
+});
+
+it("marks power changes on both maps until the player sees the device or restores its remembered state", () => {
+  const row = "#@...#....+.....#...#";
+  const wall = "#".repeat(row.length);
+  const start = asciiStart([wall, row, wall], {
+    ".": { tile: 0 },
+    "#": { tile: 1 },
+    "+": { tile: 7 },
+    "@": { tile: 0, creature: "creature.courier", player: true },
+  });
+  const door = { x: 10, y: 1 };
+  const terminal = { x: 13, y: 1 };
+  const unknown = { x: 18, y: 1 };
+  const circuit = { circuit: "work" };
+  const index = (point: Point) => cellIndex(point, start.location.width);
+  start.location.power = { work: false };
+  start.location.doors = {
+    [index(door)]: { open: false, closedTile: 7, openTile: 8, powered: circuit },
+  };
+  start.location.entities[2] = {
+    id: 2,
+    position: { x: 2, y: 1 },
+    object: "object.facilitySwitch",
+    controls: circuit,
+  };
+  start.location.entities[3] = {
+    id: 3,
+    position: terminal,
+    terminal: "terminal.warehouse",
+    powered: circuit,
+  };
+  start.location.entities[4] = {
+    id: 4,
+    position: unknown,
+    terminal: "terminal.warehouse",
+    powered: circuit,
+  };
+
+  const create = (seed: string) =>
+    createGame({
+      content: depotContent,
+      seed,
+      start: structuredClone(start),
+      allowDevCommands: true,
+    });
+  const seed = "power-memory";
+  const game = create(seed);
+  const commands: Command[] = [];
+  const term = new MemoryTerminal(80, 25);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(createWorldScreen(stack, game, depotContent, text));
+  const act = (command: Command) => {
+    commands.push(command);
+    expect(game.execute(command).ok).toBe(true);
+    stack.requestRender();
+  };
+  const observe = () => act({ type: "dev.teleport", actor: 1, to: { x: 12, y: 1 } });
+  const retreat = () => act({ type: "dev.teleport", actor: 1, to: { x: 1, y: 1 } });
+  const toggle = () => act({ type: "interact", actor: 1, target: 2 });
+  const checkMaps = (change: boolean | undefined, rememberedOn = false) => {
+    const hero = heroCell(term);
+    const mini = buildMinimap(game.state, depotContent, 42, 3);
+    for (const [point, glyph, ordinary] of [
+      [door, "+", "door"],
+      [terminal, "¤", "metal"],
+    ] as const) {
+      const { x, y } = hero;
+      const color = change === undefined ? undefined : change ? "ok" : "warn";
+      expect(term.cellAt(x + point.x - 1, y)).toMatchObject({ ch: glyph, fg: color ?? "memory" });
+      expect(mini.pixels[index(point)]).toMatchObject({
+        color: color ?? (rememberedOn ? ordinary : "powerOff"),
+        circuit: "work",
+        powerChange: change,
+      });
+    }
+    expect(mini.pixels[index(unknown)]).toBeUndefined();
+  };
+  observe();
+  expect(game.isVisible(terminal)).toBe(true);
+  const besideDevices = heroCell(term);
+  expect(term.cellAt(besideDevices.x - 2, besideDevices.y)).toMatchObject({
+    ch: "+",
+    fg: "powerOff",
+  });
+  expect(term.cellAt(besideDevices.x + 1, besideDevices.y)).toMatchObject({
+    ch: "¤",
+    fg: "powerOff",
+  });
+  retreat();
+  expect(game.isVisible(terminal)).toBe(false);
+  toggle();
+  checkMaps(true);
+  expect(
+    term.cellAt(findText(term, "Питание включено").x, findText(term, "Питание включено").y)?.fg,
+  ).toBe("ok");
+  const hero = heroCell(term);
+  stack.handle({ type: "pointer", kind: "move", cell: { x: hero.x + terminal.x - 1, y: hero.y } });
+  expect(term.toText()).toContain("рабочий блок · питание включилось");
+  toggle();
+  checkMaps(undefined);
+  toggle();
+  observe();
+  expect(game.state.location.rememberedPower?.[index(terminal)]?.on).toBe(true);
+  expect(term.cellAt(besideDevices.x - 2, besideDevices.y)?.fg).toBe("tech");
+  expect(term.cellAt(besideDevices.x + 1, besideDevices.y)?.fg).toBe("terminalLight");
+  retreat();
+  checkMaps(undefined, true);
+  toggle();
+  checkMaps(false);
+  const log = findText(term, "Питание выключено");
+  expect(term.cellAt(log.x, log.y)?.fg).toBe("warn");
+  expect(replayScenario(create, { version: 1, seed, commands }).hash).toBe(stateHash(game.state));
+});
 
 it("enters a new location with Enter and opens or closes its door", () => {
   const term = new MemoryTerminal(80, 25);
@@ -648,6 +793,61 @@ it("renders groups, columns and a fixed-width inventory list next to an expandin
   expect(findText(term, "НОЖ").x).toBe(49);
   expect(term.toText()).toMatchSnapshot("wide");
   expect(term.toColorMap()).toMatchSnapshot("wide colors");
+});
+
+it("selects an inventory item and updates its card on hover", () => {
+  const { term, game, stack } = setupWorld(80, 25, true);
+  for (const templateId of ["item.knife", "item.jacket"] as const) {
+    expect(game.execute({ type: "dev.give", actor: 1, templateId, count: 1 }).ok).toBe(true);
+  }
+  stack.handle({ type: "openInventory" });
+  const knife = findText(term, "Нож");
+  const jacket = findText(term, "Куртка");
+  expect(term.toText()).toContain("НОЖ");
+
+  stack.handle({ type: "pointer", kind: "move", cell: jacket });
+  expect(term.cellAt(jacket.x, jacket.y)?.bg).toBe("selection");
+  expect(term.cellAt(knife.x, knife.y)?.bg).toBe("background");
+  expect(term.toText()).toContain("КУРТКА");
+
+  stack.handle({ type: "pointer", kind: "move", cell: findText(term, "ОРУЖИЕ") });
+  stack.handle({ type: "pointer", kind: "leave" });
+  expect(term.cellAt(jacket.x, jacket.y)?.bg).toBe("selection");
+  expect(term.toText()).toContain("КУРТКА");
+  expect(game.state.core.time).toBe(0);
+
+  stack.handle({ type: "move", direction: "north" });
+  expect(term.toText()).toContain("НОЖ");
+  stack.handle({ type: "pointer", kind: "move", cell: jacket });
+  stack.handle({ type: "confirm" });
+  const player = game.state.location.entities[1];
+  expect(player?.inventory?.items.find(({ id }) => id === player.equipment?.body)?.templateId).toBe(
+    "item.jacket",
+  );
+});
+
+it("activates the double-clicked inventory item like Enter", () => {
+  const { term, game, stack } = setupWorld(80, 25, true);
+  for (const templateId of ["item.knife", "item.jacket"] as const) {
+    expect(game.execute({ type: "dev.give", actor: 1, templateId, count: 1 }).ok).toBe(true);
+  }
+  stack.handle({ type: "openInventory" });
+  const click = (cell: Point, doubleClick?: true) =>
+    stack.handle({ type: "pointer", kind: "click", cell, doubleClick });
+  click(findText(term, "Куртка"));
+  click(findText(term, "ОРУЖИЕ"), true);
+  const player = game.state.location.entities[1]!;
+  expect(player.equipment?.body).toBeUndefined();
+  expect(game.state.core.time).toBe(0);
+
+  click(findText(term, "Куртка"), true);
+  expect(player.inventory?.items.find(({ id }) => id === player.equipment?.body)?.templateId).toBe(
+    "item.jacket",
+  );
+  expect(player.equipment?.hand).toBeUndefined();
+
+  click(findText(term, "Куртка"), true);
+  expect(player.equipment?.body).toBeUndefined();
 });
 
 it("renders help from the binding table and closes it without taking a turn", () => {
@@ -1282,7 +1482,7 @@ it.each([
   [9, "warn"],
   [12, "hostile"],
   [14, "danger"],
-] as const)("uses the same color for a %s kg cargo bar and value", (kg, tone) => {
+] as const)("colors the %s kg HUD value and the inventory and character bars", (kg, tone) => {
   const start = asciiStart(["@."], {
     ".": { tile: 0 },
     "@": { tile: 0, player: true, creature: "creature.courier" },
@@ -1295,19 +1495,21 @@ it.each([
   const stack = new ScreenStack(term, (draw) => draw());
   stack.push(createWorldScreen(stack, game, depotContent, text));
   const value = `${kg}/15 кг`;
-  const assertColor = (barRow: number) => {
+  const assertBarColor = () => {
     const { x, y } = findText(term, value);
     expect(term.cellAt(x, y)?.fg).toBe(tone);
-    const row = term.toText().split("\n")[y + barRow]!;
+    const row = term.toText().split("\n")[y]!;
     const bar = row.lastIndexOf("━".repeat(8));
     expect(bar).toBeGreaterThan(-1);
     const start = row.lastIndexOf(" ", bar) + 1;
-    expect(term.cellAt(start, y + barRow)?.fg).toBe(tone);
+    expect(term.cellAt(start, y)?.fg).toBe(tone);
   };
-  assertColor(1);
+  const hud = findText(term, value);
+  expect(term.cellAt(hud.x, hud.y)?.fg).toBe(tone);
+  expect(term.toText().split("\n")[hud.y + 1]).not.toContain("━");
   stack.handle({ type: "openCharacter" });
-  assertColor(0);
+  assertBarColor();
   stack.handle({ type: "cancel" });
   stack.handle({ type: "openInventory" });
-  assertColor(0);
+  assertBarColor();
 });

@@ -1,4 +1,5 @@
 import { ruTraces } from "./traces";
+import { ruIncident } from "./incident";
 import { ruFacilities } from "./facilities";
 import type { Catalog } from "../../i18n";
 
@@ -28,6 +29,10 @@ function playerAction(player: string, other: string) {
 export const ruMessages = {
   ...ruFacilities,
   ...ruTraces,
+  ...ruIncident,
+  "creature.labTechnician.name": "Лаборант",
+  "creature.containmentGuard.name": "Охранник лаборатории",
+  "creature.containmentShooter.name": "Вооружённый мутант",
   "terminal.warehouse.closed.result": "Дверь склада закрыта.",
   "ui.terminal.accessDenied": "Доступ запрещён",
   "ui.terminal.lockedTitle": "Заблокирован",
@@ -1067,6 +1072,9 @@ export const ruMessages = {
   "command.blockedTile": "Там преграда.",
   "command.occupied": "Клетка занята.",
   "command.noTarget": "Некого ударить.",
+  "command.partitionWeapon": "Для тонкой перегородки нужно тяжёлое оружие ближнего боя.",
+  "log.partitionHit": "Перегородка треснула.",
+  "log.partitionBroken": "Перегородка проломилась.",
   "command.outOfReach": "Цель слишком далеко.",
   "command.noRangedWeapon": "В руках нет стрелкового оружия.",
   "command.notRangedItem": "Этот предмет нельзя разрядить.",
@@ -1163,6 +1171,8 @@ export const ruMessages = {
   "tile.debris.name": "Обломки",
   "tile.solid.name": "Сплошной массив",
   "tile.rubble.name": "Завал",
+  "tile.caveIn.name": "Завал коридора",
+  "tile.laboratoryBoundary.name": "Непробиваемая порода",
   "tile.doorway.name": "Дверной проём",
   "tile.closedDoor.name": "Закрытая дверь",
   "tile.openDoor.name": "Открытая дверь",

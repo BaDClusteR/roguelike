@@ -1,28 +1,34 @@
 import type { Translator } from "../i18n";
 import type { DevCommand } from "../sim/commands/command";
 import type { DebugSink, Profiler } from "../sim/core/diagnostics";
+import { noopDebugSink, noopProfiler } from "../sim/core/diagnostics";
 import type { EntityId } from "../sim/core/ids";
 import type { Point } from "../sim/core/geometry";
 import type { GameEvent } from "../sim/events/event";
 import type { Game } from "../sim/game";
+import { loadGame } from "../sim/game";
 import type { GameSnapshot, SaveHeader } from "../sim/save/types";
 import { playReplay } from "../sim/replay";
 import type { ContentRegistry } from "../sim/templates";
+import { prepareDungeonPreviews } from "../sim/world/generators/preview";
 import type { InputAction } from "../ui/input/input";
-import type { ScreenStack } from "../ui/screens/screen-stack";
+import type { Screen, ScreenStack } from "../ui/screens/screen-stack";
 import type { Terminal } from "../ui/terminal";
 import { ConsoleError, createConsoleCommands } from "./console-commands";
 import { ConsoleEditor } from "./console-editor";
 import { createConsoleScreen } from "./console-screen";
+import { createDungeonPreviewScreen } from "./dungeon-preview-screen";
 import { createDebugSink, RollingProfiler, traceChannels } from "./diagnostics";
 import { renderMetrics } from "./metrics-overlay";
 import { parseReplay, recordGame } from "./replay";
+import type { IncidentPlaybackClock } from "./containment-replay-screen";
 
 export interface DevHost {
   readonly stack: ScreenStack;
   readonly content: ContentRegistry;
   readonly text: Translator;
   readonly now: () => number;
+  readonly animate?: IncidentPlaybackClock["animate"];
   readonly create: (seed: string | undefined, profiler: Profiler, debug: DebugSink) => Game;
   readonly show: (game: Game) => void;
   readonly actorUnderPointer: () => EntityId | undefined;
@@ -46,7 +52,7 @@ export function createDevSession(host: DevHost) {
   const debug = createDebugSink(text, output);
   let recording: ReturnType<typeof recordGame> | undefined;
   let canReplay = true;
-  let consoleOpen = false;
+  let consoleScreen: Screen | undefined;
   let metricsOpen = false;
   let noiseOverlay = false;
   let tacticsActor: number | undefined;
@@ -56,13 +62,13 @@ export function createDevSession(host: DevHost) {
     if (entries.length > 300) {
       entries.shift();
     }
-    if (consoleOpen) {
+    if (consoleScreen) {
       stack.requestRender();
     }
   }
 
   function display(game: Game): void {
-    const reopen = consoleOpen;
+    const reopen = !!consoleScreen;
     host.show(game);
     if (reopen) {
       openConsole();
@@ -125,6 +131,45 @@ export function createDevSession(host: DevHost) {
       tacticsActor = id;
       stack.requestRender();
     },
+    openDungeonPreview(kind, seed, depth) {
+      const snapshot = host.create(seed, noopProfiler, noopDebugSink).snapshot();
+      const world = snapshot.core.world;
+      const preview = prepareDungeonPreviews(
+        host.content,
+        Object.values(world?.locations ?? {}),
+        kind,
+        seed,
+        true,
+      );
+      if (!preview.depths.includes(depth)) {
+        throw new ConsoleError("dev.error.usage");
+      }
+      const floors = preview.depths.flatMap((level) => preview.floor(level) ?? []);
+      if (!floors.some(({ definition }) => definition.source.depth === depth)) {
+        throw new ConsoleError("dev.error.usage");
+      }
+      const plan = floors[0]?.plan;
+      if (world && plan) {
+        (world.facilities ??= {})[plan.id] = plan;
+      }
+      const game = loadGame(snapshot, host.content, {
+        allowDevCommands: true,
+        playerOnly: true,
+      });
+      for (const { definition } of floors) {
+        const result = game.execute({
+          type: "dev.goto",
+          actor: game.state.core.playerId,
+          location: definition.id,
+        });
+        if (!result.ok) {
+          throw new ConsoleError(result.reason);
+        }
+      }
+      stack.push(
+        createDungeonPreviewScreen(stack, host.content, text, seed, floors, depth, game, host),
+      );
+    },
     replaySave() {
       if (!recording) {
         throw new ConsoleError("dev.error.noGame");
@@ -139,24 +184,22 @@ export function createDevSession(host: DevHost) {
   });
 
   function openConsole(): void {
-    consoleOpen = true;
-    stack.push(
-      createConsoleScreen(stack, {
-        text,
-        editor,
-        entries: () => entries,
-        names: commands.names,
-        output,
-        run: commands.run,
-        channels: () =>
-          traceChannels
-            .map((channel) => `${channel}:${debug.isEnabled(channel) ? "on" : "off"}`)
-            .join("  "),
-        close() {
-          consoleOpen = false;
-        },
-      }),
-    );
+    consoleScreen = createConsoleScreen(stack, {
+      text,
+      editor,
+      entries: () => entries,
+      names: commands.names,
+      output,
+      run: commands.run,
+      channels: () =>
+        traceChannels
+          .map((channel) => `${channel}:${debug.isEnabled(channel) ? "on" : "off"}`)
+          .join("  "),
+      close() {
+        consoleScreen = undefined;
+      },
+    });
+    stack.push(consoleScreen);
   }
 
   return {
@@ -188,8 +231,8 @@ export function createDevSession(host: DevHost) {
     },
     handle(action: InputAction): boolean {
       if (action.type === "devConsole") {
-        if (consoleOpen) {
-          stack.pop();
+        if (consoleScreen) {
+          stack.handle({ type: "cancel" });
         } else {
           openConsole();
         }
@@ -203,7 +246,7 @@ export function createDevSession(host: DevHost) {
       return false;
     },
     renderOverlay(term: Terminal): void {
-      if (metricsOpen && !consoleOpen) {
+      if (metricsOpen && !consoleScreen) {
         renderMetrics(term, recording?.game, profiler, text, host.saves?.metrics());
       }
     },

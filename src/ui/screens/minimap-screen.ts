@@ -2,6 +2,7 @@ import type { Translator } from "../../i18n";
 import type { Game } from "../../sim/game";
 import type { ContentRegistry } from "../../sim/templates";
 import { buildMinimap } from "../minimap";
+import { powerDescription } from "../facility-power";
 import type { PointerCell } from "../terminal";
 import { centered, contains, titledFrame } from "../widgets/box";
 import { print, printRight } from "../widgets/text";
@@ -70,9 +71,16 @@ export function createMinimapScreen(
       if (pointer && contains(map, pointer)) {
         const x = pointer.x - map.x;
         const y = (pointer.y - map.y) * density + Number(density === 2 && !!pointer.lowerHalf);
-        const label = pixels[y * width + x]?.labelKey;
-        if (label) {
-          print(term, 2, footer, text.t(label), "text", undefined, term.cols - 5 - close.length);
+        const pixel = pixels[y * width + x];
+        if (pixel?.labelKey) {
+          const label = text.t(pixel.labelKey);
+          const circuit = pixel.circuit && powerDescription(text, pixel.circuit, pixel.powerChange);
+          const hint = !circuit
+            ? label
+            : pixel.powerChange === undefined
+              ? `${label} · ${circuit}`
+              : `${circuit} · ${label}`;
+          print(term, 2, footer, hint, "text", undefined, term.cols - 5 - close.length);
         }
       }
     },

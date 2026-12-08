@@ -2,8 +2,10 @@ import { validateTraces } from "./world/validate-traces";
 import { zoneContains } from "./world/facility";
 import { readDocument } from "./commands/readable";
 import { assignWorldTraces } from "./world/traces";
+import { sizeLocations } from "./world/size-locations";
 import { groupDuty } from "./ai/groups";
 import { powered } from "./world/facility";
+import { rememberPower } from "./world/power-memory";
 import { GENERATOR_PERIOD, generatorNoise, runningGenerators } from "./commands/facility";
 import { reputationEvents } from "./events/reputation";
 import { validateQuests } from "./quests/validate";
@@ -162,6 +164,7 @@ interface RuntimeOptions {
   readonly profiler?: Profiler;
   readonly debug?: DebugSink;
   readonly allowDevCommands?: boolean;
+  readonly playerOnly?: boolean;
 }
 
 export interface CreateGameOptions extends RuntimeOptions {
@@ -190,8 +193,9 @@ export function createGame({ content, seed, start, world, ...options }: CreateGa
   const locations = createLocationStore();
   locations.put(state.location);
   if (world) {
+    const definitions = sizeLocations(content, world, seed);
     const index = Object.fromEntries(
-      world.map((definition) => [
+      definitions.map((definition) => [
         definition.id,
         {
           ...structuredClone(definition),
@@ -211,7 +215,7 @@ export function createGame({ content, seed, start, world, ...options }: CreateGa
         throw new Error(`Unknown linked location in ${definition.id}.`);
       }
     }
-    const traces = assignWorldTraces(content, seed, world);
+    const traces = assignWorldTraces(content, seed, definitions);
     state.core.world = { locations: index, ...(traces && { traces }) };
     if (
       content.overworld &&
@@ -263,7 +267,12 @@ function bindGame(
   state: GameView,
   locations: LocationStore,
   content: ContentRegistry,
-  { profiler = noopProfiler, debug = noopDebugSink, allowDevCommands = false }: RuntimeOptions,
+  {
+    profiler = noopProfiler,
+    debug = noopDebugSink,
+    allowDevCommands = false,
+    playerOnly = false,
+  }: RuntimeOptions,
   fresh: boolean,
 ): Game {
   let spatial = new SpatialIndex(state.location);
@@ -332,7 +341,7 @@ function bindGame(
     if (!vision) {
       return;
     }
-    if (location.lighting && !location.rememberedTiles) {
+    if ((location.lighting || location.power || location.facility) && !location.rememberedTiles) {
       location.rememberedTiles = Uint16Array.from(location.tiles, (tile, index) =>
         location.explored[index] ? tile : 0,
       );
@@ -360,9 +369,15 @@ function bindGame(
       if (visibility === "visible" || location.explored[i] === 0) {
         location.explored[i] = visibility === "visible" ? 1 : 2;
       }
-      if (location.rememberedTiles) {
+      if (
+        location.rememberedTiles &&
+        (visibility === "visible" || !location.rememberedPower?.[i])
+      ) {
         location.rememberedTiles[i] = location.tiles[i]!;
       }
+    }
+    if (rememberPower(location, state.core.world, isVisible)) {
+      locations.markDirty(location.id);
     }
   }
 
@@ -1553,7 +1568,7 @@ function bindGame(
   function advanceToPlayer(events?: GameEvent[], rest?: BreakState): void {
     while (state.location.entities[state.core.playerId]) {
       const hero = state.location.entities[state.core.playerId]!;
-      if (hero.actor && state.location.id === state.core.world?.overworld) {
+      if (hero.actor && (playerOnly || state.location.id === state.core.world?.overworld)) {
         advanceClock(hero.actor.nextActAt, events, rest, true);
         return;
       }
@@ -1688,7 +1703,7 @@ function bindGame(
     if (!player?.actor) {
       return { ok: false, reason: "command.playerDead" };
     }
-    const actor = core.interaction ? (player as Actor) : nextActor(location.entities);
+    const actor = core.interaction || playerOnly ? (player as Actor) : nextActor(location.entities);
     if (!actor || actor.id !== command.actor) {
       return { ok: false, reason: "command.notYourTurn" };
     }

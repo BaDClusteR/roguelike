@@ -50,11 +50,16 @@ export interface TileTemplate {
   readonly drag?: number;
   readonly travelMinutes?: number;
   readonly light?: LightSource;
+  readonly hiddenLight?: true;
   readonly nameKey?: string;
   readonly glyph?: Glyph;
   readonly wallStyle?: "double";
   readonly stainSurface?: "floor" | "wall";
-  readonly destructible?: { readonly hp: number; readonly becomes: TileTemplate["id"] };
+  readonly destructible?: {
+    readonly hp: number;
+    readonly becomes: TileTemplate["id"];
+    readonly partition?: true;
+  };
 }
 
 export interface CreatureTemplate {

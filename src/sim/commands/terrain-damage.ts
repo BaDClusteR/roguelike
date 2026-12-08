@@ -49,3 +49,21 @@ export function damageTerrain(
   }
   return { type: "terrainDestroyed", actor, at: state.core.time, position: { ...position } };
 }
+
+export function strikePartition(
+  state: GameView,
+  content: ContentRegistry,
+  actor: EntityId,
+  position: Point,
+  amount: number,
+): GameEvent[] {
+  const destroyed = damageTerrain(state, content, actor, position, amount);
+  const hit: GameEvent = {
+    type: "partitionStruck",
+    actor,
+    at: state.core.time,
+    position,
+    broken: !!destroyed,
+  };
+  return destroyed ? [hit, destroyed] : [hit];
+}

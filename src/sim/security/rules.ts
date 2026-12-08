@@ -3,17 +3,21 @@ import type { CoreState } from "../state/state";
 import type { ContentRegistry } from "../templates";
 import type { TerminalId } from "../terminal/types";
 import type { HackAttempt, HackDifficulty } from "./types";
+import type { DoorCode } from "./types";
 import { evaluateCondition } from "../script/conditions";
 import type { ConditionContext } from "../script/conditions";
+
+export function seededDoorCode(seed: string, key: string, code: DoorCode): string {
+  const rng = new Rng(createRngState(deriveSeed(seed, "door-code", key)));
+  return code.fixed ?? Array.from({ length: code.length }, () => String(rng.int(0, 9))).join("");
+}
 
 export function initializeDoorCodes(core: CoreState, content: ContentRegistry): void {
   for (const [key, code] of Object.entries(content.doorCodes ?? {})) {
     if (!code || typeof core.flags?.[key] === "string") {
       continue;
     }
-    const rng = new Rng(createRngState(deriveSeed(core.meta.worldSeed, "door-code", key)));
-    (core.flags ??= {})[key] =
-      code.fixed ?? Array.from({ length: code.length }, () => String(rng.int(0, 9))).join("");
+    (core.flags ??= {})[key] = seededDoorCode(core.meta.worldSeed, key, code);
   }
 }
 

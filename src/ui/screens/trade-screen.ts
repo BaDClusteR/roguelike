@@ -12,6 +12,7 @@ import type { ContentRegistry } from "../../sim/templates";
 import { creatureTemplate } from "../../sim/templates";
 import type { Baskets } from "../../sim/trade/types";
 import type { Terminal } from "../terminal";
+import { badgeLabel } from "../script-text";
 import type { Rect } from "../widgets/box";
 import { contains, highlightRow, titledFrame } from "../widgets/box";
 import { createMarquee } from "../widgets/marquee";
@@ -267,6 +268,11 @@ export function createTradeScreen(
       );
       const { cost, income, playerMoney, merchantMoney } = preview.summary;
       const net = cost - income;
+      const selected = items[side][cursor[side]];
+      const identity = selected && badgeLabel(text, content, game.state, selected);
+      if (identity) {
+        print(term, gutter, footer - 5, identity, "text", undefined, term.cols - 2 * gutter);
+      }
       if (!exchange) {
         print(
           term,

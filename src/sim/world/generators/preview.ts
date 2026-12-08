@@ -1,14 +1,69 @@
 import { assignWorldTraces } from "../traces";
 import { prepareFacilityPlan } from "../generate-location";
+import { sizeLocations } from "../size-locations";
 import { cellIndex } from "../../core/grid";
 import { createRngState, deriveSeed, Rng } from "../../core/rng";
 import type { ContentRegistry } from "../../templates";
-import { facilityLift, facilityTemplate } from "../facility";
+import { facilityLayout, facilityLift, facilityTemplate } from "../facility";
 import type { LocationDefinition } from "../world";
 import { generateDungeon, isDungeonDefinition } from "./dungeon";
 
 export const dungeonPreviews = ["sewer", "lab", "ship"] as const;
 export type DungeonPreview = (typeof dungeonPreviews)[number];
+
+export function prepareDungeonPreviews(
+  content: ContentRegistry,
+  definitions: readonly LocationDefinition[],
+  kind: DungeonPreview,
+  seed: string,
+  recordContainment = false,
+) {
+  const sized = sizeLocations(content, definitions, seed);
+  const floors = sized
+    .filter(isDungeonDefinition)
+    .filter(({ source }) =>
+      kind === "sewer"
+        ? source.kind === "maze"
+        : source.kind === "facility" && source.layout === (kind === "lab" ? "laboratory" : "ship"),
+    );
+  const first = floors[0];
+  const base = first && facilityTemplate(content, first.id);
+  const template = base && facilityLayout(content, base, floors);
+  const plan =
+    template &&
+    prepareFacilityPlan(content, template, seed, sized, assignWorldTraces(content, seed, sized));
+  return {
+    depths: floors.map(({ source }) => source.depth).sort((a, b) => a - b),
+    floor(depth: number) {
+      const definition = floors.find(({ source }) => source.depth === depth);
+      const theme = definition && content.generationThemes?.[definition.source.theme];
+      if (!definition || !theme) {
+        return;
+      }
+      const rng = new Rng(createRngState(deriveSeed(seed, "location", definition.id, "0")));
+      const lift = template && plan && facilityLift(template, plan, definition, content);
+      const effective = lift ? { ...definition, exits: [...definition.exits, lift] } : definition;
+      const generated = generateDungeon(
+        effective,
+        theme,
+        rng,
+        template && plan ? { template, plan, content } : undefined,
+        recordContainment,
+      );
+      return {
+        ...generated,
+        definition: effective,
+        theme,
+        plan,
+        zones: template?.levels.find(({ id }) => id === definition.id)?.zones ?? [],
+      };
+    },
+  };
+}
+
+export type DungeonPreviewFloor = NonNullable<
+  ReturnType<ReturnType<typeof prepareDungeonPreviews>["floor"]>
+>;
 
 export function previewDungeon(
   content: ContentRegistry,
@@ -18,42 +73,13 @@ export function previewDungeon(
   depth: number,
   overlay = false,
 ) {
-  const definition = definitions
-    .filter(isDungeonDefinition)
-    .find(
-      ({ source }) =>
-        source.depth === depth &&
-        (kind === "sewer"
-          ? source.kind === "maze"
-          : source.kind === "facility" &&
-            source.layout === (kind === "lab" ? "laboratory" : "ship")),
-    );
-  const theme = definition && content.generationThemes?.[definition.source.theme];
-  if (!definition || !theme) {
+  const result = prepareDungeonPreviews(content, definitions, kind, seed).floor(depth);
+  if (!result) {
     return;
   }
-  const rng = new Rng(createRngState(deriveSeed(seed, "location", definition.id, "0")));
-  const template = facilityTemplate(content, definition.id);
-  const plan =
-    template &&
-    prepareFacilityPlan(
-      content,
-      template,
-      seed,
-      definitions,
-      assignWorldTraces(content, seed, definitions),
-    );
-  const lift = template && plan && facilityLift(template, plan, definition.id);
-  const effective = lift ? { ...definition, exits: [...definition.exits, lift] } : definition;
-  const { source, entry, exits } = effective;
+  const { definition, theme, tiles, doors, entities, graph, facility, power, plan, zones } = result;
+  const { source, entry, exits } = definition;
   const { width, height } = source;
-  const { tiles, doors, entities, graph, facility, power } = generateDungeon(
-    effective,
-    theme,
-    rng,
-    template && plan ? { template, plan, content } : undefined,
-  );
-  const zones = template?.levels.find(({ id }) => id === definition.id)?.zones ?? [];
   const labels = Object.fromEntries(
     zones.map(({ id }, index) => [id, String.fromCharCode(65 + index)]),
   );
@@ -66,6 +92,12 @@ export function previewDungeon(
     }
     if (tile === source.floor) {
       return ".";
+    }
+    if (tile === theme.laboratoryTerrain?.caveIn) {
+      return "~";
+    }
+    if (tile === theme.laboratoryTerrain?.boundary) {
+      return "█";
     }
     return tile === source.bedrock || source.kind === "maze" ? "#" : "X";
   });

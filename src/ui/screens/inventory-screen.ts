@@ -23,6 +23,7 @@ import { createMarquee } from "../widgets/marquee";
 import { SelectionList } from "../widgets/selection-list";
 import { field, print, printRight, shortcut, wrapText } from "../widgets/text";
 import { drawScrollbar } from "../widgets/scrollbar";
+import { badgeLabel } from "../script-text";
 import { createHelpScreen } from "./help-screen";
 import type { Screen, ScreenStack } from "./screen-stack";
 
@@ -68,7 +69,6 @@ export function createInventoryScreen({
   const list = new SelectionList([]);
   let area: Rect = { x: 0, y: 0, width: 0, height: 1 };
   let selection: ItemId | undefined;
-  let hovered: ItemId | undefined;
   let count: number | undefined;
   let message = "";
   let descriptionItem: ItemId | undefined;
@@ -155,10 +155,7 @@ export function createInventoryScreen({
         print(term, x + 2, line, text.t(`ui.inventory.group.${row.group}`), "dim");
         return;
       }
-      const selected =
-        hovered === undefined
-          ? list.firstVisible + index === list.selected
-          : row.item.id === hovered;
+      const selected = list.firstVisible + index === list.selected;
       const bg = selected ? "selection" : "background";
       if (selected) {
         highlightRow(term, area.x, line, area.width);
@@ -339,7 +336,8 @@ export function createInventoryScreen({
       descriptionOffset = 0;
     }
     const height = Math.max(0, panel.y + panel.height - 6 - line);
-    const paragraphs = wrapText(text.t(template.descriptionKey), width - 1);
+    const identity = badgeLabel(text, content, game.state, selected.item);
+    const paragraphs = wrapText(identity ?? text.t(template.descriptionKey), width - 1);
     descriptionArea = { x, y: line + 1, width, height };
     descriptionMax = Math.max(0, paragraphs.length - height);
     scrollDescription(0);
@@ -402,7 +400,7 @@ export function createInventoryScreen({
             ? "ui.inventory.unequip"
             : "ui.inventory.equip";
         controls.push(["Enter", key]);
-      } else if (selected.item.readable) {
+      } else if (selected.item.readable && !badgeLabel(text, content, game.state, selected.item)) {
         controls.push(["Enter", "ui.readable.read"]);
       } else if (selected.template.throwable && aimThrow) {
         controls.push(["Enter", "ui.inventory.throw"]);
@@ -441,16 +439,23 @@ export function createInventoryScreen({
         return;
       }
       const current = refreshList();
-      const selected = selectedRow(current);
-      const hoverRow =
-        count === undefined &&
+      if (
         action.type === "pointer" &&
-        action.kind === "move" &&
-        !action.dragFrom &&
+        action.kind === "click" &&
+        action.doubleClick &&
         contains(area, action.cell)
-          ? current[list.firstVisible + action.cell.y - area.y]
-          : undefined;
-      hovered = hoverRow && "item" in hoverRow ? hoverRow.item.id : undefined;
+      ) {
+        const row = action.cell.y - area.y;
+        if (
+          (count !== undefined && list.firstVisible + row !== list.selected) ||
+          !list.selectRow(row)
+        ) {
+          return;
+        }
+        selection = selectedRow(current)?.item.id;
+        action = { type: "confirm" };
+      }
+      const selected = selectedRow(current);
       if (count !== undefined && selected) {
         if (action.type === "move") {
           const delta = action.direction === "east" ? 1 : action.direction === "west" ? -1 : 0;
@@ -486,7 +491,7 @@ export function createInventoryScreen({
         action.kind !== "leave" &&
         contains(area, action.cell)
       ) {
-        if (action.kind === "click") {
+        if (action.kind === "click" || action.kind === "move") {
           list.selectRow(action.cell.y - area.y);
         } else if (action.kind === "wheel") {
           list.move(action.delta, area.height);
@@ -501,7 +506,7 @@ export function createInventoryScreen({
             execute({ type: "unequip", actor, slot });
           } else if (slot) {
             execute({ type: "equip", actor, item: item.id, slot });
-          } else if (item.readable) {
+          } else if (item.readable && !badgeLabel(text, content, game.state, item)) {
             execute({ type: "read", actor, target: item.id });
           } else if (selected.template.throwable && aimThrow) {
             aimThrow(item.id);

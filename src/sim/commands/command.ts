@@ -36,7 +36,7 @@ export type BodyCommand =
   | {
       readonly type: "attack";
       readonly actor: EntityId;
-      readonly target: EntityId;
+      readonly target: EntityId | Point;
       readonly zone?: ZoneId;
     }
   | { readonly type: "aim"; readonly actor: EntityId; readonly target: EntityId }
@@ -337,6 +337,7 @@ export type RejectReason =
   | "command.blockedTile"
   | "command.occupied"
   | "command.noTarget"
+  | "command.partitionWeapon"
   | "command.noTerminal"
   | "command.noKeypad"
   | "command.keypadLocked"
@@ -407,6 +408,7 @@ export type RejectReason =
   | "command.noArrival"
   | "command.cannotRegenerate"
   | "command.noPower"
+  | "command.noMainPower"
   | "command.noDoor"
   | "command.noInteraction"
   | "command.noReadable"

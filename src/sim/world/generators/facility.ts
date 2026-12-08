@@ -1,5 +1,5 @@
 import type { Point } from "../../core/geometry";
-import { cellIndex } from "../../core/grid";
+import { cellIndex, cellPoint, neighbors } from "../../core/grid";
 import type { Rng } from "../../core/rng";
 import type { Door, GeneratorParams } from "../world";
 import { carveLine } from "./layout";
@@ -27,7 +27,66 @@ export function orientRoom(
   return rows;
 }
 
-type FacilityParams = Extract<GeneratorParams, { kind: "facility" }>;
+export type FacilityParams = Extract<GeneratorParams, { kind: "facility" }>;
+
+export function lineFacilityWalls(
+  source: FacilityParams,
+  tiles: Uint16Array,
+  rooms: Int32Array,
+  doors: Readonly<Record<number, Door>>,
+): void {
+  const { width, height, bedrock, wall, floor } = source;
+  if (bedrock === undefined || bedrock === wall) {
+    return;
+  }
+  // Line the excavation, including the diagonal corners of rooms.
+  for (let y = 1; y < height - 1; y += 1) {
+    for (let x = 1; x < width - 1; x += 1) {
+      const cell = y * width + x;
+      if (tiles[cell] !== bedrock) {
+        continue;
+      }
+      const north = cell - width;
+      const south = cell + width;
+      if (
+        tiles[north] === floor ||
+        tiles[south] === floor ||
+        tiles[cell - 1] === floor ||
+        tiles[cell + 1] === floor ||
+        doors[north] ||
+        doors[south] ||
+        doors[cell - 1] ||
+        doors[cell + 1] ||
+        rooms[north - 1]! >= 0 ||
+        rooms[north + 1]! >= 0 ||
+        rooms[south - 1]! >= 0 ||
+        rooms[south + 1]! >= 0
+      ) {
+        tiles[cell] = wall;
+      }
+    }
+  }
+  // The small layouts can put a room a single tile from the edge.
+  for (let cell = 0; cell < tiles.length; cell += 1) {
+    const x = cell % width;
+    if (
+      tiles[cell] !== bedrock ||
+      (x > 0 && x < width - 1 && cell >= width && cell < tiles.length - width)
+    ) {
+      continue;
+    }
+    if (
+      cardinalCells(source, cell).some(
+        (next) => tiles[next] === floor || doors[next] !== undefined,
+      ) ||
+      neighbors(source, cellPoint(cell, width)).some(
+        (point) => rooms[cellIndex(point, width)]! >= 0,
+      )
+    ) {
+      tiles[cell] = wall;
+    }
+  }
+}
 
 export function generateFacility(
   source: FacilityParams,
@@ -93,19 +152,7 @@ export function generateFacility(
       }
     }
   }
-  // Built walls line the excavation. Untouched terrain beyond them remains bedrock.
-  if (bedrock !== undefined && bedrock !== wall) {
-    for (const [cell, tile] of tiles.entries()) {
-      if (
-        tile === bedrock &&
-        cardinalCells(source, cell).some(
-          (neighbor) => tiles[neighbor] === floor || doors[neighbor] !== undefined,
-        )
-      ) {
-        tiles[cell] = wall;
-      }
-    }
-  }
+  lineFacilityWalls(source, tiles, rooms, doors);
 
   // Airlock doors at both ends of a wreck's central corridor.
   if (ship) {

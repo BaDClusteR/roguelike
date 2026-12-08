@@ -11,6 +11,7 @@ import { blastDamage, blastRings, explosiveProfile } from "../rules/blast";
 import { effectiveStats } from "../rules/combat";
 import { SMOKE_DURATION, SMOKE_MAX_DENSITY, smokeDensity } from "../rules/smoke";
 import { tileAt } from "../rules/terrain";
+import { placeItem } from "../rules/items";
 import type { SpatialIndex } from "../state/spatial-index";
 import type { BlastProfile, ContentRegistry } from "../templates";
 import { combatant, removeActor } from "./actor-death";
@@ -21,7 +22,7 @@ import type { DeepReadonly } from "../state/readonly";
 import { damageTerminal } from "./terminal-damage";
 import { damageTerrain } from "./terrain-damage";
 
-function scorch(
+export function scorchBlastSurfaces(
   content: ContentRegistry,
   location: LocationState,
   points: readonly Point[],
@@ -192,7 +193,7 @@ export function detonate(
           destroyed += 1;
         }
       }
-      scorch(content, location, ring, covered);
+      scorchBlastSurfaces(content, location, ring, covered);
       const until = Math.min(Number.MAX_SAFE_INTEGER, at + SMOKE_DURATION);
       for (const point of ring) {
         if (until > at && tileAt(content, location, point)?.passable) {
@@ -306,6 +307,14 @@ export function detonate(
           continue;
         }
         const { position, leak } = corpse;
+        const belongings = Object.values(location.entities).find(
+          ({ container, staff, templateId, position: where }) =>
+            container &&
+            staff &&
+            templateId === corpse.templateId &&
+            where?.x === position.x &&
+            where.y === position.y,
+        );
         const destroyed = destroyedByBlast(content, corpse, force, distance, radius);
         if (leak) {
           bloodFromBlast(
@@ -331,8 +340,17 @@ export function detonate(
             rings.slice(distance).flat(),
           );
           delete location.corpses![id];
+          if (belongings) {
+            delete location.entities[belongings.id];
+            for (const item of belongings.inventory?.items ?? []) {
+              placeItem(content, location, position, item);
+            }
+          }
         } else {
           throwCorpse(state, content, spatial, corpse, origin, force, rng);
+          if (belongings) {
+            belongings.position = corpse.position;
+          }
         }
       }
       if (impact) {

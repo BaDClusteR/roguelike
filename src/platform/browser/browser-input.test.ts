@@ -61,6 +61,27 @@ it("reports pointer entry, distinct cells, clicks, wheels and leaving the grid",
   unsubscribe();
 });
 
+it("marks only the second click of a browser click sequence as a double-click", () => {
+  const target = new EventTarget();
+  const receive = vi.fn();
+  const cell = { x: 3, y: 5 };
+  const input = new BrowserInput(
+    target as HTMLCanvasElement,
+    () => undefined,
+    () => cell,
+  );
+  input.subscribe(receive, () => false);
+
+  for (const detail of [1, 2, 3]) {
+    target.dispatchEvent(event("click", { clientX: 31, clientY: 52, detail }));
+  }
+  expect(receive.mock.calls.flat()).toEqual([
+    { type: "pointer", kind: "click", cell },
+    { type: "pointer", kind: "click", cell, doubleClick: true },
+    { type: "pointer", kind: "click", cell },
+  ]);
+});
+
 it("captures a drag and suppresses the click generated on release", () => {
   const target = Object.assign(new EventTarget(), { setPointerCapture: vi.fn() });
   const receive = vi.fn();
@@ -84,6 +105,7 @@ it("captures a drag and suppresses the click generated on release", () => {
     kind: "move",
     cell: { x: 2, y: 4 },
     dragFrom: { x: 1, y: 1 },
+    dragStart: true,
   });
 });
 

@@ -1,6 +1,7 @@
 import type { StaffRef, StoryFinding, TraceDocument } from "../world/traces";
 import type { NpcGroupMembership } from "../ai/groups";
 import type { FacilityMap, Powered } from "../world/facility";
+import type { RememberedPower } from "../world/power-memory";
 import type { QuestId, QuestState } from "../quests/types";
 import type { MerchantState } from "../trade/types";
 import type { DialogId, Interaction } from "../dialog/types";
@@ -87,6 +88,7 @@ export interface Entity {
   readonly object?: ObjectId;
   soot?: true;
   readonly terminal?: TerminalId;
+  recordedMail?: readonly import("../world/incident").IncidentDispatch[];
   readonly schedule?: ScheduleId;
   readonly lightSource?: LightSource;
   activity?: Activity;
@@ -145,6 +147,7 @@ export interface LocationState extends GridSize {
   tiles: Uint16Array;
   explored: Uint8Array;
   rememberedTiles?: Uint16Array;
+  rememberedPower?: Record<number, RememberedPower>;
   entities: Record<EntityId, Entity>;
   blood?: Record<number, CellBlood>;
   soot?: Record<number, true>;

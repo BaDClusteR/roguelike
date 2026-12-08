@@ -29,7 +29,11 @@ export type DialogParam =
   | { readonly kind: "item"; readonly id: ItemTemplateId }
   | { readonly kind: "location"; readonly id: string }
   | { readonly kind: "code"; readonly key: string }
-  | { readonly kind: "staff"; readonly staff: StaffRef; readonly field: "name" | "job" }
+  | {
+      readonly kind: "staff";
+      readonly staff: StaffRef;
+      readonly field: "name" | "job" | "address" | "vocative";
+    }
   | { readonly kind: "room"; readonly role: string }
   | { readonly kind: "label"; readonly key: string }
   | { readonly kind: "literal"; readonly value: string };

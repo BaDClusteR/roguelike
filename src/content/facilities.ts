@@ -42,6 +42,11 @@ export const roomRoles: Readonly<Record<string, RoomRole>> = {
     relax: ["minArea"],
     remarks: { chance: 50, keys: ["facility.remark.cabin", "facility.remark.cabin2"] },
   }),
+  lockerRoom: role("lockerRoom", [{ ...locker, count: 8, perArea: 4 }]),
+  serviceLockerRoom: role("serviceLockerRoom", []),
+  washroomMen: role("washroomMen", []),
+  washroomWomen: role("washroomWomen", []),
+  washroomStall: role("washroomStall", []),
   mess: role("mess", [table, locker]),
   washroom: role("washroom", [tank]),
   infirmary: role("infirmary", [bed, locker], { prefers: { template: "surgery" } }),
@@ -114,6 +119,7 @@ const work = zone(
   ["laboratory", "server", "storage", "office", "cells"],
 );
 const technical = zone("technical", 22, ["generator"], ["switchboard", "storage", "ventilation"]);
+export const deepResearchZones = [living, work, technical];
 const devices = {
   switch: "object.facilitySwitch",
   schematic: "object.facilitySchematic",
@@ -190,7 +196,28 @@ export const facilityObjects = {
     glyph: { ch: "≡", fg: "metal" },
     do: [],
   },
+  "object.facilityCrate": {
+    nameKey: "facility.object.crate",
+    glyph: { ch: "▣", fg: "metal" },
+    pushStrength: 8,
+    do: [],
+  },
+  "object.unusedLocker": {
+    nameKey: "facility.object.unusedLocker",
+    glyph: { ch: "▥", fg: "metal" },
+    bump: true,
+    if: { type: "flag", key: "facility.unusedLockerOpen", equals: true },
+    deniedKey: "facility.object.unusedLockerLocked",
+    do: [],
+  },
+  "object.facilityToilet": {
+    nameKey: "facility.object.toilet",
+    glyph: { ch: "♙", fg: "metal" },
+    do: [],
+  },
 } as const satisfies ContentRegistry["objects"];
+
+export const laboratoryTerrain = { caveIn: 26, boundary: 27 } as const;
 
 export const furnitureTiles = [
   {
@@ -232,5 +259,21 @@ export const furnitureTiles = [
     glyph: { ch: "╳", fg: "metal" },
     destructible: { hp: 8, becomes: "tile.traceDebris" },
     stainSurface: "wall",
+  },
+  {
+    id: "tile.caveIn",
+    nameKey: "tile.caveIn.name",
+    passable: false,
+    transparent: false,
+    glyph: { ch: "▒", fg: "wall" },
+    destructible: { hp: 14, becomes: "tile.debris" },
+    stainSurface: "wall",
+  },
+  {
+    id: "tile.laboratoryBoundary",
+    nameKey: "tile.laboratoryBoundary.name",
+    passable: false,
+    transparent: false,
+    glyph: { ch: "█", fg: "wall" },
   },
 ] as const satisfies ContentRegistry["tiles"];

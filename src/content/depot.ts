@@ -1,6 +1,6 @@
 import { traceContent, traceItems, traceObjects, staffTerminals } from "./traces";
 import { facilities, facilityObjects, furnitureTiles, roomRoles } from "./facilities";
-import type { ContentRegistry } from "../sim/templates";
+import type { ContentRegistry, TileTemplate } from "../sim/templates";
 import type { LocationBlueprint } from "../sim/world/build-location";
 import { brains, creatures, relations } from "./creatures";
 import { items } from "./items";
@@ -30,6 +30,14 @@ const wall = 1;
 const rubble = 2;
 const doorway = 3;
 const weakWall = 4;
+const floorTile = {
+  id: "tile.floor",
+  passable: true,
+  transparent: true,
+  nameKey: "tile.floor.name",
+  glyph: { ch: ".", fg: "floor" },
+  stainSurface: "floor",
+} as const satisfies TileTemplate;
 const solid = 6;
 export const doorTiles = { closedTile: 7, openTile: 8 } as const;
 export const depotTools = [
@@ -70,14 +78,7 @@ export const depotContent = {
   bodies,
   recovery,
   tiles: [
-    {
-      id: "tile.floor",
-      passable: true,
-      transparent: true,
-      nameKey: "tile.floor.name",
-      glyph: { ch: ".", fg: "floor" },
-      stainSurface: "floor",
-    },
+    floorTile,
     {
       id: "tile.wall",
       passable: false,
@@ -111,7 +112,7 @@ export const depotContent = {
       glyph: { ch: "#", fg: "metal" },
       wallStyle: "double",
       stainSurface: "wall",
-      destructible: { hp: 12, becomes: "tile.debris" },
+      destructible: { hp: 12, becomes: "tile.debris", partition: true },
     },
     {
       id: "tile.debris",
@@ -185,13 +186,10 @@ export const depotContent = {
       stainSurface: "floor",
     },
     {
+      ...floorTile,
       id: "tile.whiteLamp",
-      passable: true,
-      transparent: true,
-      nameKey: "tile.whiteLamp.name",
-      glyph: { ch: "*", fg: "whiteLight" },
       light: fixtures.whiteLamp,
-      stainSurface: "floor",
+      hiddenLight: true,
     },
     ...overworldTiles,
     ...furnitureTiles,

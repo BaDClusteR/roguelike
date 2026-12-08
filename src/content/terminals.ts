@@ -117,10 +117,7 @@ export const terminals = {
       level: 1,
       entrance: true,
       password: true,
-      onFailure: [
-        { type: "message", textKey: "terminal.warehouse.alarm" },
-        { type: "emitNoise", kind: "alarm" },
-      ],
+      onFailure: [{ type: "message", textKey: "terminal.warehouse.alarm" }],
     },
     mail: [],
     actions: [

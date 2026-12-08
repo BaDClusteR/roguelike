@@ -105,7 +105,7 @@ export function validateTraces(
         !!rules.cabinRole &&
         !!content.roomRoles?.[rules.cabinRole] &&
         Number.isSafeInteger(job.count) &&
-        job.count > 0 &&
+        job.count >= 0 &&
         Number.isSafeInteger(job.clearance) &&
         job.fates.length &&
         job.workRoles.some((role) => !!content.roomRoles?.[role]),

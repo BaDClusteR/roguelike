@@ -13,7 +13,8 @@ import type { ContentRegistry } from "../templates";
 import { buildLocation } from "./build-location";
 import { generateCaves } from "./generators/caves";
 import { generateRooms } from "./generators/rooms";
-import { facilityLift, facilityTemplate, planFacility } from "./facility";
+import { facilityLayout, facilityLift, facilityTemplate, planFacility } from "./facility";
+import { planIncident } from "./generators/incident-plan";
 import type { FacilityPlan } from "./facility";
 import { furnishFacility } from "./generators/room-content";
 import type { FacilityGeneration } from "./generators/room-content";
@@ -44,7 +45,7 @@ export function generateLocation(
     if (!theme) {
       throw new Error(`Unknown generation theme for ${id}.`);
     }
-    const { tiles, doors, entities, facility, power } = generateDungeon(
+    const { tiles, doors, entities, facility, power, corpses, blood, soot } = generateDungeon(
       definition,
       theme,
       rng,
@@ -58,6 +59,11 @@ export function generateLocation(
       doors,
       entities,
       explored: new Uint8Array(tiles.length),
+      ...(corpses?.length && {
+        corpses: Object.fromEntries(corpses.map((corpse, index) => [index, corpse])),
+      }),
+      ...(blood && { blood }),
+      ...(soot && { soot }),
       ...(facility ? { facility, power } : {}),
     };
   }
@@ -179,6 +185,7 @@ export function prepareFacilityPlan(
   legacy: readonly string[] = [],
   prior?: FacilityPlan,
 ): FacilityPlan {
+  template = facilityLayout(content, template, definitions);
   const base = prior ?? planFacility(template, seed, legacy);
   if (base.traces) {
     return base;
@@ -196,19 +203,36 @@ export function prepareFacilityPlan(
             return [];
           }
           const rng = new Rng(createRngState(deriveSeed(seed, "location", id, "0")));
-          const lift = facilityLift(template, plan, definition.id);
+          const lift = facilityLift(template, plan, definition, content);
           const effective = lift
             ? { ...definition, exits: [...definition.exits, lift] }
             : definition;
           return [
-            generateLocation(effective, rng, content, { template, plan, content, planning: true }),
+            {
+              ...generateLocation(effective, rng, content, {
+                template,
+                plan,
+                content,
+                planning: true,
+              }),
+              amenities:
+                definition.source.kind === "facility"
+                  ? content.generationThemes?.[definition.source.theme]?.laboratoryAmenities
+                  : undefined,
+              aftermath: content.generationThemes?.[definition.source.theme]?.containmentAftermath,
+            },
           ];
         })
       : [];
-  return {
-    ...plan,
-    traces: { ...traces, staff: assignStaff(content, template, traces, previews) },
-  };
+  const staff = assignStaff(content, template, traces, previews);
+  const incident = planIncident(
+    content,
+    traces.seed,
+    staff,
+    template.traces?.staff ?? [],
+    previews,
+  );
+  return { ...plan, traces: { ...traces, staff, ...(incident && { incident }) } };
 }
 
 export function prepareLocation(
@@ -223,9 +247,10 @@ export function prepareLocation(
   const rng = new Rng(
     createRngState(deriveSeed(seed, "location", definition.id, String(revision))),
   );
-  const template = facilityTemplate(content, definition.id);
+  const baseTemplate = facilityTemplate(content, definition.id);
+  const template = baseTemplate && facilityLayout(content, baseTemplate, [definition]);
   const plan = template && (savedPlan ?? planFacility(template, seed));
-  const lift = template && plan && facilityLift(template, plan, definition.id);
+  const lift = template && plan && facilityLift(template, plan, definition, content);
   const effective = lift ? { ...definition, exits: [...definition.exits, lift] } : definition;
   const location = generateLocation(
     effective,
@@ -258,17 +283,37 @@ export function prepareLocation(
     if (entity.item) {
       entity.item = { ...entity.item, id };
     }
-    if (entity.inventory?.items.some(({ id }) => id === 0)) {
+    if (original.inventory) {
+      const itemIds = new Map<number, number>();
       entity.inventory = {
-        items: entity.inventory.items.map((item) =>
-          item.id === 0 ? { ...item, id: allocate() } : item,
-        ),
+        items: original.inventory.items.map((item) => {
+          const id = allocate();
+          itemIds.set(item.id, id);
+          return { ...item, id };
+        }),
       };
+      if (original.equipment) {
+        entity.equipment = { ...original.equipment };
+        for (const slot of Object.keys(original.equipment) as (keyof typeof original.equipment)[]) {
+          const item = original.equipment[slot];
+          const id = item === undefined ? undefined : itemIds.get(item);
+          if (id === undefined) {
+            delete entity.equipment[slot];
+          } else {
+            entity.equipment[slot] = id;
+          }
+        }
+      }
     }
     initializeActor(content, entity);
     initializeInventory(content, entity, allocate);
     entities[id] = entity;
   }
   location.entities = entities;
+  if (location.corpses) {
+    location.corpses = Object.fromEntries(
+      Object.values(location.corpses).map((corpse) => [allocate(), corpse]),
+    );
+  }
   return { location, nextId };
 }

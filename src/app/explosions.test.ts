@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { depotContent } from "../content/depot";
+import { laboratoryTerrain } from "../content/facilities";
 import { lightTiles } from "../content/lighting";
 import { basementLocation } from "../content/world";
 import { createTranslator } from "../i18n";
@@ -238,6 +239,35 @@ it("shields the far side for the current blast, then opens the path through the 
   const clear = loadGame(snapshot, depotContent);
   expect(clear.state.location.tiles[4]).toBe(5);
   expect(clear.isVisible({ x: 5, y: 0 })).toBe(true);
+});
+
+it("clears a laboratory cave-in but leaves the surrounding bedrock boundary intact", () => {
+  const { boundary, caveIn } = laboratoryTerrain;
+  const start = asciiStart(["BBBBBBB", "B@....B", "B..C.BB", "B....BB", "BBBBBBB"], {
+    ...legend,
+    B: { tile: boundary },
+    C: { tile: caveIn },
+  });
+  const game = createGame({
+    start,
+    content: depotContent,
+    seed: "sealed-edge",
+    allowDevCommands: true,
+  });
+  const blast = run(game, {
+    type: "dev.boom",
+    actor,
+    position: { x: 4, y: 2 },
+    radius: 4,
+    damage: 100,
+  });
+  const { location } = game.state;
+  expect(blast.filter(({ type }) => type === "terrainDestroyed")).toEqual([
+    expect.objectContaining({ position: { x: 3, y: 2 } }),
+  ]);
+  expect(location.tiles[cellIndex({ x: 3, y: 2 }, location.width)]).toBe(5);
+  expect(location.tiles[cellIndex({ x: 5, y: 2 }, location.width)]).toBe(boundary);
+  expect(location.tiles[cellIndex({ x: 6, y: 2 }, location.width)]).toBe(boundary);
 });
 
 it("moves a nearby NPC out of the blast before a full fuse burns down", () => {
