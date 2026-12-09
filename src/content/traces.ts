@@ -305,13 +305,20 @@ export const researchTraces: TraceSite = {
       workRoles: ["generator", "switchboard", "ventilation", "storage", "serviceLockerRoom"],
       fates: ["died", "left", "wanders"] as const,
     })),
+    {
+      title: "trace.shift.job.medic",
+      count: 0,
+      clearance: 1,
+      rank: 2,
+      workRoles: ["infirmary"],
+      fates: ["died", "left", "wanders"],
+    },
   ],
   cabinRole: "cabin",
   desk: "object.facilityConsole",
   sceneLimit: 2,
   patterns: ["responsible", "loop", "cache", "power"],
   events: [
-    { kind: "fire", count: 1 },
     { kind: "breach", count: 1 },
     { kind: "barricade", count: 1 },
     { kind: "looting", count: 2 },
@@ -412,6 +419,23 @@ export const traceItems = {
 } as const satisfies ContentRegistry["items"];
 
 export const staffTerminals = {
+  "terminal.incidentEngineering": { nameKey: "incident.engineering", mail: [], actions: [] },
+  "terminal.incidentMedical": { nameKey: "incident.medical", mail: [], actions: [] },
+  "terminal.incidentStock": { nameKey: "incident.stock", mail: [], actions: [] },
+  "terminal.incidentJournal": {
+    nameKey: "incident.securityJournal",
+    mail: [],
+    actions: [],
+    durability: 5,
+    chronological: true,
+  },
+  "terminal.surveillance": {
+    nameKey: "surveillance.monitor",
+    mail: [],
+    actions: [],
+    durability: 5,
+    surveillance: true,
+  },
   "terminal.incidentDesk": { nameKey: "trace.terminal.title", mail: [], actions: [] },
   "terminal.staffDesk": {
     nameKey: "trace.terminal.title",

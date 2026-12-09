@@ -6,7 +6,7 @@ import type { GridSize } from "../../core/grid";
 import { createRngState, Rng } from "../../core/rng";
 import type { LocationState } from "../../state/state";
 import type { ContentRegistry } from "../../templates";
-import { MAIN_CIRCUIT } from "../facility";
+import { MAIN_CIRCUIT, roomLightCircuit } from "../facility";
 import type {
   FacilityMap,
   FacilityPlan,
@@ -483,6 +483,8 @@ export function furnishFacility(
   const sanitary = new Set(toilets ? [toilets.men, toilets.women, toilets.stall] : []);
   const compact = amenities?.compactRole;
   const support = amenities?.shift?.support;
+  const security = amenities?.shift?.security;
+  const guardRole = amenities?.shift?.guardRoom;
   const wardrobeRole = amenities?.shift && amenities.staffRoom;
   const wardrobeTarget =
     wardrobeRole && theme?.containmentAftermath
@@ -512,6 +514,12 @@ export function furnishFacility(
               role === template.traces?.cabinRole && amenities ? amenities.staffRoom : role,
             ),
             ...(support?.zone === zone.id ? [support.room] : []),
+            ...(security && guardRole && index === 0 && !zone.mandatory?.includes(guardRole)
+              ? [guardRole]
+              : []),
+            ...(amenities?.lightSwitch && zone.roles.some(({ id }) => id === "infirmary")
+              ? ["infirmary"]
+              : []),
             ...(index === 0 &&
             amenities?.locker &&
             !profiles.some((other) => other.mandatory?.includes(template.traces?.cabinRole ?? ""))
@@ -688,6 +696,8 @@ export function furnishFacility(
   const byWall = (cell: number) =>
     cardinalCells(grid, cell).some((next) => !doorCells.has(next) && tiles[next] === grid.wall);
   const storage = amenities?.storageRole;
+  const workstations = amenities?.lightSwitch ? (content.traces?.incident?.workstations ?? []) : [];
+  const placedWorkstations = new Set<string>();
   const staffZone = zones.find(
     (zone) => amenities && zone.mandatory?.includes(amenities.staffRoom),
   )?.id;
@@ -800,6 +810,22 @@ export function furnishFacility(
               : (theme?.containmentAftermath?.guards.max ?? 0) + 2,
           },
         ];
+      }
+      if (room.id === entryPost && security) {
+        furniture = [
+          { terminal: security.journal, at: "wall", count: 1 },
+          { terminal: security.monitor, at: "wall", count: 1 },
+          ...furniture,
+        ];
+      }
+      const workstation = workstations.find(
+        ({ terminal, roles, zone }) =>
+          !placedWorkstations.has(terminal) &&
+          roles.includes(room.role) &&
+          (zone === undefined || room.zone === zone),
+      );
+      if (workstation) {
+        furniture = [{ terminal: workstation.terminal, at: "wall", count: 1 }, ...furniture];
       }
       if (
         amenities.terminalRoles?.includes(room.role) &&
@@ -939,6 +965,7 @@ export function furnishFacility(
           tiles[cell] = rule.tile;
         } else if (rule.terminal) {
           spawn(cell, { terminal: rule.terminal });
+          placedWorkstations.add(rule.terminal);
           fixtureBlocks.add(cell);
         } else if (rule.object) {
           spawn(cell, { object: rule.object });
@@ -958,7 +985,7 @@ export function furnishFacility(
   if (!template.switch && !template.schematic) {
     return { facility, power, switches, sceneRooms };
   }
-  const access = reachableCells(grid, definition.entry, passable);
+  let access = reachableCells(grid, definition.entry, passable);
   const controlCandidates = (allowed: (cell: number) => boolean) =>
     [...access].filter(
       (cell) =>
@@ -971,6 +998,40 @@ export function furnishFacility(
     const candidates = controlCandidates(allowed);
     return candidates.find(preferred) ?? candidates[0];
   };
+  const guard = entryPost === undefined ? undefined : rooms[entryPost];
+  if (security && guard?.doors.length && template.switch) {
+    const securityRng = new Rng(createRngState(`${levelPlan.seed}:guard doors`));
+    const shut = securityRng.chance(70);
+    const portals = new Set(guard.doors);
+    const outside = reachableCells(
+      grid,
+      definition.entry,
+      (cell) => !portals.has(cell) && passable(cell),
+    );
+    const candidates = controlCandidates((cell) => outside.has(cell) && byWall(cell))
+      .map((cell) => ({
+        cell,
+        distance: Math.min(
+          ...guard.doors.map((door) =>
+            distanceSquared(cellPoint(cell, grid.width), cellPoint(door, grid.width)),
+          ),
+        ),
+      }))
+      .filter(({ distance }) => distance >= 18 ** 2)
+      .sort((a, b) => b.distance - a.distance);
+    if (shut && candidates.length) {
+      const { cell } = securityRng.pick(candidates.slice(0, 20));
+      power[security.doorCircuit] = false;
+      for (const door of guard.doors) {
+        doors[door] = { ...doors[door]!, open: false, powered: { circuit: security.doorCircuit } };
+        tiles[door] = doors[door]!.closedTile;
+      }
+      access = outside;
+      spawn(cell, { object: template.switch, controls: { circuit: security.doorCircuit } });
+      switches.push({ cell, circuit: security.doorCircuit });
+      protectedRooms.add(graph.byCell[cell]!);
+    }
+  }
   if (template.switch) {
     const equipmentTypes = new Set(
       [...controlRoles].flatMap(
@@ -1098,14 +1159,62 @@ export function furnishFacility(
     }
   }
   if (template.switch) {
+    const lightingSwitch = amenities?.lightSwitch;
+    if (lightingSwitch) {
+      const local = new Rng(createRngState(`${levelPlan.seed}:room lighting`));
+      const roomsWithLamps = new Set(
+        [...tiles.keys()].flatMap((cell) =>
+          content.tiles[tiles[cell]!]?.hiddenLight ? [roomAt(cell)?.id] : [],
+        ),
+      );
+      const candidates = rooms.filter(
+        (room) =>
+          graph.sections[room.id]?.kind === "room" &&
+          room.doors.length &&
+          roomsWithLamps.has(room.id) &&
+          ["office", "laboratory", "infirmary", "server"].includes(room.role),
+      );
+      for (const room of local.shuffle(candidates).slice(0, 4)) {
+        const cell = room.doors
+          .flatMap((door) => cardinalCells(grid, door))
+          .flatMap((near) => [near, ...cardinalCells(grid, near)])
+          .find(
+            (cell) =>
+              roomAt(cell)?.id === room.id &&
+              !occupied.has(cell) &&
+              !doorCells.has(cell) &&
+              tiles[cell] === floor &&
+              byWall(cell),
+          );
+        if (cell !== undefined) {
+          const circuit = roomLightCircuit(room.id);
+          power[circuit] = local.chance(42);
+          spawn(cell, {
+            object: lightingSwitch,
+            controls: { circuit },
+            powered: { circuit: room.zone },
+          });
+        }
+      }
+    }
     for (const [cell, tile] of tiles.entries()) {
-      const circuit = roomAt(cell)?.zone;
+      const room = roomAt(cell);
+      const circuit = room?.zone;
       if (circuit && content.tiles[tile]?.light) {
-        facility.lamps[cell] = { circuit };
+        const local = roomLightCircuit(room!.id);
+        facility.lamps[cell] = {
+          circuit,
+          ...(Object.hasOwn(power, local) && { roomCircuit: local }),
+        };
       }
     }
     for (const entity of Object.values(entities)) {
-      if (entity.terminal && entity.position) {
+      if (
+        entity.terminal &&
+        entity.position &&
+        entity.terminal !== security?.journal &&
+        entity.terminal !== security?.monitor
+      ) {
         const circuit = roomAt(at(entity.position))?.zone;
         if (circuit) {
           entity.powered = { circuit };

@@ -27,4 +27,30 @@ export const incidentContent = {
     { id: "warn", variants: 2 },
   ],
   aid: "item.medkit",
+  workstations: [
+    {
+      terminal: "terminal.incidentEngineering",
+      roles: ["switchboard", "generator"],
+      zone: "technical",
+      job: "trace.shift.support.electrical",
+      subject: "incident.engineering.subject",
+      records: ["incident.engineering.0", "incident.engineering.1", "incident.engineering.2"],
+      reports: true,
+    },
+    {
+      terminal: "terminal.incidentMedical",
+      roles: ["infirmary"],
+      job: "trace.shift.job.medic",
+      subject: "incident.medical.subject",
+      records: ["incident.medical.0", "incident.medical.1", "incident.medical.2"],
+    },
+    {
+      terminal: "terminal.incidentStock",
+      roles: ["storage"],
+      zone: "technical",
+      job: "trace.shift.support.maintenance",
+      subject: "incident.stock.subject",
+      records: ["incident.stock.0", "incident.stock.1", "incident.stock.2"],
+    },
+  ],
 } as const satisfies IncidentContent;

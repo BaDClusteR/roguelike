@@ -95,8 +95,17 @@ it("fits utility rooms and furnishings to the new laboratory layout", () => {
         ) {
           expect(wall(cell)).toBe(true);
         }
-        if (terminal) {
-          expect(["office", "laboratory", "server", "guard"]).toContain(roomAt(cell).role);
+        if (
+          terminal &&
+          terminal !== "terminal.incidentJournal" &&
+          terminal !== "terminal.surveillance"
+        ) {
+          const station = content.traces?.incident?.workstations?.find(
+            (entry) => entry.terminal === terminal,
+          );
+          expect(station?.roles ?? ["office", "laboratory", "server", "guard"]).toContain(
+            roomAt(cell).role,
+          );
         }
         if (schematic) {
           expect(floor.graph.sections[roomAt(cell).id]!.kind).not.toBe("room");
@@ -132,6 +141,7 @@ it("fits utility rooms and furnishings to the new laboratory layout", () => {
               !blocked.has(next) &&
               (floor.doors[next] || content.tiles[floor.tiles[next]!]?.passable),
           ),
+          `blocked interaction at ${JSON.stringify(cellPoint(cell, grid.width))} on ${seed}, floor ${depth}`,
         ).toBe(true);
       }
       expect(lockers.every((cell) => lockerRooms.includes(roomAt(cell).role) || wall(cell))).toBe(
@@ -253,7 +263,7 @@ it.each(["location.research.1", "location.ship"] as const)(
       const access = reachableCells(grid, definition.entry, passable);
       for (const device of objects.filter(({ controls }) => controls)) {
         const cell = cellIndex(device.position!, grid.width);
-        if (!access.has(cell)) {
+        if (!device.controls?.circuit.startsWith("light.room.") && !access.has(cell)) {
           fail("a switch is behind a door that needs power");
         }
         if (!cardinalCells(grid, cell).some((next) => !doors[next] && tiles[next] === grid.wall)) {

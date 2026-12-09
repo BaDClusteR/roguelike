@@ -304,6 +304,7 @@ export const ruTraces = {
   "trace.shift.job.lead": "заведующий лабораторией",
   "trace.shift.job.chemist": "лаборант-химик",
   "trace.shift.job.engineer": "инженер-лаборант",
+  "trace.shift.job.medic": "врач медпункта",
   "trace.shift.support.maintenance": "техническое обслуживание",
   "trace.shift.support.cleaning": "уборка помещений",
   "trace.shift.support.electrical": "обслуживание электросетей",

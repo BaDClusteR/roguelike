@@ -32,8 +32,9 @@ export const lightTone = {
   warm: 4,
   fire: 5,
   flashlight: 6,
+  terminal: 7,
 } as const;
-type SourceTone = Exclude<keyof typeof lightTone, "ordinary" | "flare">;
+type SourceTone = Exclude<keyof typeof lightTone, "ordinary" | "flare" | "terminal">;
 export interface LightSource {
   readonly radius: number;
   readonly intensity: number;
@@ -54,7 +55,10 @@ export interface LightField {
   readonly glow: Uint8Array;
   readonly kind: Uint8Array;
   readonly faces: ReadonlyMap<number, FaceLight>;
+  readonly shadow?: Float32Array;
 }
+
+export type LightAppearance = (point: Point, kind: number, ceiling: boolean) => number;
 
 interface FaceLight {
   readonly levels: Uint8Array;
@@ -68,6 +72,7 @@ interface Source {
   readonly intensity: number;
   readonly kind: number;
   readonly nightOnly?: true;
+  readonly ceiling?: boolean;
 }
 
 interface Projection {
@@ -198,7 +203,12 @@ function staticLights(
     for (let index = 0; index < map.tiles.length; index += 1) {
       const settings = content.tiles[map.tiles[index]!]?.light;
       if (settings && powered(map, map.facility?.lamps[index])) {
-        statics.push(project(content, map, source(cellPoint(index, map.width), settings)));
+        statics.push(
+          project(content, map, {
+            ...source(cellPoint(index, map.width), settings),
+            ceiling: content.tiles[map.tiles[index]!]?.hiddenLight === true,
+          }),
+        );
       }
     }
   }
@@ -215,6 +225,7 @@ export function lightField(
   },
   measure?: (calculate: () => LightField) => LightField,
   weather?: Weather,
+  visual?: LightAppearance,
 ): LightField {
   const rules = content.lighting;
   const period = dayPeriod(content, at);
@@ -248,8 +259,12 @@ export function lightField(
       if (powered(map, entity.powered)) {
         add(position, entity.lightSource);
       }
-      if (entity.terminal && powered(map, entity.powered)) {
-        add(position, rules?.terminal);
+      if (entity.terminal && rules?.terminal && powered(map, entity.powered)) {
+        moving.push({
+          ...source(position, rules.terminal),
+          kind: lightTone.terminal,
+          intensity: Math.round(rules.terminal.intensity * 1.5),
+        });
       }
       if (entity.actor) {
         const lamp = slotItem(entity, "light");
@@ -272,7 +287,7 @@ export function lightField(
   const sourceKey = ({ point, radius, intensity, kind }: Source) =>
     `${point.x},${point.y},${radius},${intensity},${kind}`;
   const key = `${ambient}/${night}/${map.smoke || map.devices ? at : ""}/${moving.map(sourceKey).join("/")}`;
-  if (cache.result?.key === key) {
+  if (!visual && cache.result?.key === key) {
     return cache.result.field;
   }
   function calculate(): LightField {
@@ -285,6 +300,15 @@ export function lightField(
       faces: new Map<number, FaceLight>(),
     };
     const smoke = smokeField(content, map, at);
+    const shadow = visual && new Float32Array(size);
+    const fills = shadow && new Uint16Array(size);
+    const blockers = visual
+      ? Object.values(map.entities).flatMap(({ position, actor, object }) =>
+          position && (actor || (object && content.objects?.[object]?.pushStrength !== undefined))
+            ? [position]
+            : [],
+        )
+      : [];
     const projections = new Map(
       moving.map((entry) => {
         const id = sourceKey(entry);
@@ -299,14 +323,53 @@ export function lightField(
       }
       const falloff = (light.radius + 1) * SIGHT_UNITS_PER_CELL;
       const appearance = light.kind !== lightTone.flashlight;
+      const shadowStrength = light.ceiling ? 2 : light.kind === lightTone.terminal ? 2.25 : 1.5;
+      const scale = visual?.(light.point, light.kind, light.ceiling === true) ?? 1;
+      const shadows = blockers.filter((blocker) => {
+        const distance = distanceSquared(blocker, light.point);
+        return distance > 0 && distance < light.radius ** 2;
+      });
       for (const { index, distance, faces } of cells) {
-        const cost =
-          distance +
-          (smoke ? smokeSightCost(smoke, map.width, light.point, cellPoint(index, map.width)) : 0);
+        const point = cellPoint(index, map.width);
+        const cost = distance + (smoke ? smokeSightCost(smoke, map.width, light.point, point) : 0);
         if (cost > light.radius * SIGHT_UNITS_PER_CELL) {
           continue;
         }
-        const value = Math.max(1, light.intensity - Math.floor((cost * light.intensity) / falloff));
+        const value = Math.min(
+          MAX_LIGHT,
+          Math.round(
+            scale * Math.max(1, light.intensity - Math.floor((cost * light.intensity) / falloff)),
+          ),
+        );
+        if (shadow && fills && value > 0 && appearance) {
+          let shade = 0;
+          const dx = point.x - light.point.x;
+          const dy = point.y - light.point.y;
+          const reach = Math.sqrt(dx * dx + dy * dy);
+          for (const blocker of reach > 0 ? shadows : []) {
+            const bx = blocker.x - light.point.x;
+            const by = blocker.y - light.point.y;
+            const along = (bx * dx + by * dy) / reach;
+            const behind = reach - along;
+            const length = light.ceiling ? 0.5 + along * 0.55 : 2 + light.radius / 2;
+            if (along <= 0 || behind < 0.5 || behind > length) {
+              continue;
+            }
+            const offset = Math.abs(bx * dy - by * dx) / reach;
+            const edge = 0.58 + behind * 0.12;
+            const strength =
+              shadowStrength *
+              (0.52 - (0.24 * along) / light.radius) *
+              (1 - (behind - 0.5) / length) *
+              Math.max(0, 1 - offset / edge);
+            shade = Math.min(1, Math.max(shade, strength));
+          }
+          if (shade > 0) {
+            shadow[index] = 1 - (1 - shadow[index]!) * (1 - shade);
+          } else {
+            fills[index] = fills[index]! + 1;
+          }
+        }
         if (faces) {
           const sides = field.faces.get(index) ?? {
             levels: new Uint8Array(CELL_FACES.length),
@@ -331,10 +394,18 @@ export function lightField(
         }
       }
     }
+    if (shadow && fills) {
+      for (let index = 0; index < size; index += 1) {
+        shadow[index] = shadow[index]! * 0.5 ** fills[index]!;
+      }
+      return { ...field, shadow };
+    }
     return field;
   }
   const field = measure ? measure(calculate) : calculate();
-  cache.result = { key, field };
+  if (!visual) {
+    cache.result = { key, field };
+  }
   return field;
 }
 

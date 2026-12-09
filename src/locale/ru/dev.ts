@@ -10,6 +10,8 @@ export const ruDevMessages = {
   "dev.inspect.incident.intent.hold": "Остаться на позиции",
   "dev.inspect.incident.event.wound": "Ранение",
   "dev.inspect.incident.event.loss": "Потеря предмета",
+  "dev.inspect.incident.event.trapped": "Питание отключилось. Дверь заперта изнутри",
+  "dev.inspect.incident.event.reroute": "Дверь обесточена. Смена маршрута",
   "dev.inspect.incident.outcome.escaped": "Эвакуация",
   "dev.inspect.incident.outcome.enRoute": "Гибель на маршруте",
   "dev.inspect.incident.outcome.shelter": "Гибель в укрытии",

@@ -13,7 +13,9 @@ import { createKeypadScreen } from "../ui/screens/keypad-screen";
 import { createReadableScreen } from "../ui/screens/readable-screen";
 import type { Screen, ScreenStack } from "../ui/screens/screen-stack";
 import { createTerminalScreen } from "../ui/screens/terminal-screen";
+import type { AnimateTerminalText } from "../ui/screens/terminal-screen";
 import { createTradeScreen } from "../ui/screens/trade-screen";
+import { createWorldScreen } from "../ui/screens/world-screen";
 import type { InspectedFloor } from "./dungeon-inspection";
 
 export interface InspectionFeedback {
@@ -27,6 +29,7 @@ export function createDungeonPreviewActions(
   content: ContentRegistry,
   text: Translator,
   update: (feedback?: InspectionFeedback) => void,
+  animate?: AnimateTerminalText,
 ) {
   const actor = game.state.core.playerId;
   let overlay:
@@ -48,7 +51,15 @@ export function createDungeonPreviewActions(
         screen = createReadableScreen(game, content, text, submit);
         break;
       case "terminal":
-        screen = createTerminalScreen(game, content, text, submit);
+        screen = createTerminalScreen(
+          game,
+          content,
+          text,
+          submit,
+          animate,
+          undefined,
+          createWorldScreen(stack, game, content, text, { dev: true }).surveillanceDisplay,
+        );
         break;
       case "keypad":
         screen = createKeypadScreen(game, text, submit);
@@ -78,6 +89,9 @@ export function createDungeonPreviewActions(
     const result = game.execute(command);
     if (!result.ok) {
       update({ label: text.t(result.messageKey ?? result.reason), error: true });
+      return result;
+    }
+    if (command.type === "cameraTurn" && game.state.core.interaction?.kind === "terminal") {
       return result;
     }
     const after = game.state.core.log.at(-1);

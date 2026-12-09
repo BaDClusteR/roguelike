@@ -481,9 +481,24 @@ export function createInventoryScreen({
         } else if (action.kind === "click") {
           scrollDescription(scrollClick?.(action.cell) ?? 0);
         }
-      } else if (action.type === "move") {
+      } else if (action.type === "move" || action.type === "panCamera") {
         if (action.direction === "north" || action.direction === "south") {
-          list.move(action.direction === "north" ? -1 : 1, area.height);
+          const delta = action.direction === "north" ? -1 : 1;
+          if (action.type === "panCamera") {
+            const starts = ground
+              ? [0]
+              : current.flatMap((row, index) => ("group" in row ? [index + 1] : []));
+            if (starts.length) {
+              const following = starts.findIndex((start) => start > list.selected);
+              const group = (following < 0 ? starts.length : following) - 1;
+              const next = (group + delta + starts.length) % starts.length;
+              const index =
+                delta === 1 ? starts[next]! : (starts[next + 1] ?? current.length + 1) - 2;
+              list.select(index, area.height);
+            }
+          } else {
+            list.move(delta, area.height, true);
+          }
           selection = selectedRow(current)?.item.id;
         }
       } else if (

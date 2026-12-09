@@ -1,11 +1,14 @@
 import type { Translator } from "../i18n";
 import type { ContentRegistry } from "../sim/templates";
 import type { RememberedPower } from "../sim/world/power-memory";
+import { isRoomLightCircuit } from "../sim/world/facility";
 import { facilitySwitchAppearance } from "./facility-switch";
 
 export const terminalGlyph = "¤";
 
 export const powerChangeColor = (on: boolean) => (on ? "ok" : "warn");
+export const powerCircuitLabel = (circuit: string) =>
+  isRoomLightCircuit(circuit) ? "facility.zone.roomLight" : `facility.zone.${circuit}`;
 
 export function powerDescription(text: Translator, circuit: string, change?: boolean): string {
   const key =
@@ -14,7 +17,7 @@ export function powerDescription(text: Translator, circuit: string, change?: boo
       : change
         ? "ui.power.changedOn"
         : "ui.power.changedOff";
-  return text.t(key, { circuit: `facility.zone.${circuit}` });
+  return text.t(key, { circuit: powerCircuitLabel(circuit) });
 }
 
 export function powerDeviceName(
@@ -27,7 +30,9 @@ export function powerDeviceName(
     case "object":
       return content.objects?.[device.object]?.nameKey;
     case "switch":
-      return "facility.object.switch";
+      return isRoomLightCircuit(device.circuit)
+        ? "facility.object.roomLightSwitch"
+        : "facility.object.switch";
     case "door":
     case "exit":
       return undefined;

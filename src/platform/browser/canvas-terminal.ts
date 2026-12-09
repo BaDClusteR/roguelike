@@ -14,6 +14,7 @@ interface Cell {
   readonly haze?: Tint;
   readonly struck?: true;
   readonly layers?: readonly Tint[];
+  readonly overlay?: { ch: string; fg: ColorId; opacity: number };
 }
 
 function sameLayers(a: readonly Tint[] | undefined, b: readonly Tint[] | undefined): boolean {
@@ -149,6 +150,14 @@ export class CanvasTerminal implements Terminal {
     }
   }
 
+  overlayGlyph(x: number, y: number, ch: string, fg: ColorId, opacity: number): void {
+    if (x >= 0 && x < this.cols && y >= 0 && y < this.rows) {
+      const index = y * this.cols + x;
+      const base = this.current[index] ?? { ch: " ", fg: "text", bg: "background" };
+      this.current[index] = { ...base, overlay: { ch, fg, opacity } };
+    }
+  }
+
   tint(area: CellArea, layers: readonly Tint[]): void {
     for (let y = area.y; y < area.y + area.height; y += 1) {
       for (let x = area.x; x < area.x + area.width; x += 1) {
@@ -196,6 +205,9 @@ export class CanvasTerminal implements Terminal {
         next?.fg === previous?.fg &&
         next?.bg === previous?.bg &&
         next?.opacity === previous?.opacity &&
+        next?.overlay?.ch === previous?.overlay?.ch &&
+        next?.overlay?.fg === previous?.overlay?.fg &&
+        next?.overlay?.opacity === previous?.overlay?.opacity &&
         next?.haze?.color === previous?.haze?.color &&
         next?.haze?.opacity === previous?.haze?.opacity &&
         sameLayers(next?.layers, previous?.layers)
@@ -299,6 +311,7 @@ export class CanvasTerminal implements Terminal {
       }
     }
     this.drawGlyph(x, y, width, height, cell);
+    this.drawGlyph(x, y, width, height, cell?.overlay);
     if (cell?.struck) {
       context.fillStyle = this.theme[cell.fg];
       context.fillRect(x, y + Math.floor(height / 2), width, Math.max(1, Math.round(this.dpr)));
@@ -310,7 +323,13 @@ export class CanvasTerminal implements Terminal {
     }
   }
 
-  private drawGlyph(x: number, y: number, width: number, height: number, cell?: Cell): void {
+  private drawGlyph(
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    cell?: Pick<Cell, "ch" | "fg" | "opacity">,
+  ): void {
     if (!cell || cell.ch === " ") {
       return;
     }

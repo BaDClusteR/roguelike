@@ -1,4 +1,5 @@
 import { placeTraces } from "./place-traces";
+import { furnishSurveillance } from "./surveillance-site";
 import { chebyshevDistance } from "../../core/geometry";
 import { cellIndex, cellPoint } from "../../core/grid";
 import type { TemplateId } from "../../core/ids";
@@ -56,6 +57,7 @@ export interface GenerationTheme {
       readonly generic: string;
     };
     readonly terminalRoles?: readonly string[];
+    readonly lightSwitch?: ObjectId;
     readonly diningRole?: string;
     readonly shift?: {
       readonly technicianJobs: readonly string[];
@@ -71,6 +73,18 @@ export interface GenerationTheme {
       };
       readonly mutantPercent?: number;
       readonly narrative?: true;
+      readonly outbreakOrigin?: true;
+      readonly security?: {
+        readonly journal: TerminalId;
+        readonly monitor: TerminalId;
+        readonly camera: ObjectId;
+        readonly doorCircuit: string;
+        readonly lockerLoot: readonly {
+          readonly item: ItemTemplateId;
+          readonly chance: number;
+          readonly count?: number;
+        }[];
+      };
     };
   };
   readonly containment?: ContainmentIncident;
@@ -170,7 +184,10 @@ function generateDungeonAttempt(
   const reserved = new Set(anchors.map((point) => cellIndex(point, width)));
   const extendedLab = source.kind === "facility" && usesLaboratoryBsp(source);
   const rockBorder = theme.laboratoryTerrain?.rockBorder ?? 0;
-  const entryRoom = extendedLab && depth === 1 ? theme.entryRoom : undefined;
+  const entryRoom =
+    extendedLab && (depth === 1 || theme.laboratoryAmenities?.shift?.security)
+      ? theme.entryRoom
+      : undefined;
   const layout =
     source.kind === "facility"
       ? extendedLab
@@ -448,13 +465,17 @@ function generateDungeonAttempt(
             },
           };
           const seed = furnishing.plan.levels[definition.id]!.seed;
+          const amenities = theme.laboratoryAmenities;
+          if (amenities?.shift?.security) {
+            furnishSurveillance(site, amenities, theme.lever, spawn);
+          }
           return theme.containmentAftermath
             ? generateContainmentAftermath(
                 incident,
                 theme.containmentAftermath,
                 site,
                 createRngState(deriveSeed(seed, "containment-aftermath")),
-                theme.laboratoryAmenities?.shift,
+                amenities?.shift,
                 theme.laboratoryAmenities?.terminalRoles,
               )
             : simulateContainment(
@@ -578,7 +599,7 @@ function generateDungeonAttempt(
   const remainingBudget = Math.max(0, dangerBudget - incidentDanger);
   let dangerLeft = remainingBudget;
   const boss = theme.boss;
-  if (boss && depth >= boss.minDepth && boss.cost <= dangerLeft) {
+  if (boss && depth >= boss.minDepth && boss.cost <= dangerBudget) {
     const cell = take(pool, (cell) => section(cell) === farthestRoom) ?? take(pool, () => true);
     if (cell !== undefined) {
       spawn(cell, { templateId: boss.id, actor: { nextActAt: 0 }, activity: "guard" });

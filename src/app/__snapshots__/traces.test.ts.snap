@@ -3,7 +3,7 @@
 exports[`records a whole story in any discovery order and preserves the read screen in a save > PDA 1`] = `
 "┌─ ПОСЛЕДНЕЕ ОТКЛЮЧЕНИЕ ────────────────────────────────────────────── ПАМЯТЬ КПК ─┐
 │                                                                                  │
-│  Радио. Для Веры Рыбиной.                                                        │
+│  Радио. Для Ильи Савина.                                                         │
 │  У нас темно. Открыли дверь вручную, теперь не можем её закрыть. По проходу      │
 │  больше не ходи.                                                                 │
 │                                                                                  │
@@ -59,7 +59,7 @@ exports[`records a whole story in any discovery order and preserves the read scr
 exports[`records a whole story in any discovery order and preserves the read screen in a save > paper 1`] = `
 "┌─ ПОСЛЕДНЕЕ ОТКЛЮЧЕНИЕ ──────────────────────────────────────────────── ДОКУМЕНТ ─┐
 │                                                                                  │
-│  На полях схемы: «Не ищите Веру Рыбину у щитка. Я видел, как аварийная лампа     │
+│  На полях схемы: «Не ищите Илью Савина у щитка. Я видел, как аварийная лампа     │
 │  горела ещё час после того, как оттуда перестали отвечать».                      │
 │                                                                                  │
 │                                                                                  │
@@ -84,6 +84,6 @@ exports[`records a whole story in any discovery order and preserves the read scr
 └──────────────────────────────────────────────────────────────────────────────────┘"
 `;
 
-exports[`shows the badge on remains and on a former employee during inspection > former 1`] = `"│          [9, 40] Под курсором: Вооружённый мутант — угроза · здоров · Маргарита Астахова · ID 298 · ЗДР 22/22… │"`;
+exports[`shows the badge on remains and on a former employee during inspection > former 1`] = `"│                       [33, 5] Под курсором: Мутант — угроза · здоров · Наталья Игнатьева · ID 300 · ЗДР 22/22… │"`;
 
-exports[`shows the badge on remains and on a former employee during inspection > remains 1`] = `"│                                       [9, 94] Под курсором: Останки сотрудника · Илья Волков, дежурный инженер │"`;
+exports[`shows the badge on remains and on a former employee during inspection > remains 1`] = `"│  Генераторная. Щит ещё цел. Може…   [40, 93] Под курсором: Останки сотрудника · Антон Волков, дежурный инженер │"`;

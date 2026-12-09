@@ -2,7 +2,7 @@ import type { ContentRegistry } from "../sim/templates";
 import type { TerminalId } from "../sim/terminal/types";
 import type { DungeonDefinition, GenerationTheme } from "../sim/world/generators/dungeon";
 import type { LocationExit } from "../sim/world/world";
-import { deepResearchZones, laboratoryTerrain } from "./facilities";
+import { containmentResearchZones, deepResearchZones, laboratoryTerrain } from "./facilities";
 import { lightTiles } from "./lighting";
 import { supportJobs } from "./traces";
 
@@ -109,7 +109,7 @@ const laboratoryAmenities = {
   terminalRoles: ["office", "laboratory", "server", "guard"],
   diningRole: "mess",
   shift: {
-    technicianJobs: ["junior", "researcher", "senior", "lead", "chemist", "engineer"].map(
+    technicianJobs: ["junior", "researcher", "senior", "lead", "chemist", "engineer", "medic"].map(
       (job) => `trace.shift.job.${job}`,
     ),
     guardJobs: [1, 2, 3, 4].map((depth) => `trace.shift.guard.${depth}`),
@@ -149,6 +149,44 @@ const maintenance = {
     },
   },
 } as const;
+
+const security = {
+  journal: "terminal.incidentJournal",
+  monitor: "terminal.surveillance",
+  camera: "object.surveillanceCamera",
+  doorCircuit: "securityPost",
+  lockerLoot: [
+    { item: "item.ammo", chance: 55, count: 5 },
+    { item: "item.baton", chance: 32 },
+    { item: "item.pistol", chance: 7 },
+    { item: "item.helmet", chance: 8 },
+    { item: "item.vest", chance: 6 },
+  ],
+} as const;
+
+const incidentShift = { ...maintenance.laboratoryAmenities.shift, narrative: true } as const;
+const supervisedFacility = {
+  ...shiftRooms,
+  ...maintenance,
+  entryRoom: {
+    role: "guard",
+    plan: [".........", ".........", "....L....", ".........", "........."],
+  },
+  roomRoleCaps: { ...shiftRooms.roomRoleCaps, guard: 1 },
+  laboratoryAmenities: {
+    ...maintenance.laboratoryAmenities,
+    shift: { ...incidentShift, security },
+  },
+} as const satisfies GenerationTheme;
+const interconnectedFacility = {
+  ...supervisedFacility,
+  facilityZones: { 3: containmentResearchZones, 4: deepResearchZones },
+  containmentAftermath: { ...shiftRooms.containmentAftermath, mutants: 3 },
+  laboratoryAmenities: {
+    ...supervisedFacility.laboratoryAmenities,
+    lightSwitch: "object.roomLightSwitch",
+  },
+} as const satisfies GenerationTheme;
 
 export const generationThemes = {
   sewer: {
@@ -203,7 +241,7 @@ export const generationThemes = {
     ...maintenance,
     laboratoryAmenities: {
       ...maintenance.laboratoryAmenities,
-      shift: { ...maintenance.laboratoryAmenities.shift, narrative: true },
+      shift: incidentShift,
     },
   },
   researchWithIncidentBreach: {
@@ -211,8 +249,26 @@ export const generationThemes = {
     ...maintenance,
     laboratoryAmenities: {
       ...maintenance.laboratoryAmenities,
-      shift: { ...maintenance.laboratoryAmenities.shift, narrative: true },
+      shift: incidentShift,
     },
+    containmentAftermath: researchWithContainmentBreach.containmentAftermath,
+  },
+  researchWithSecurity: supervisedFacility,
+  researchWithInterconnectedFloors: interconnectedFacility,
+  researchWithInterconnectedBreach: {
+    ...interconnectedFacility,
+    containmentAftermath: researchWithContainmentBreach.containmentAftermath,
+  },
+  researchWithContainmentOrigin: {
+    ...interconnectedFacility,
+    laboratoryAmenities: {
+      ...interconnectedFacility.laboratoryAmenities,
+      shift: { ...interconnectedFacility.laboratoryAmenities.shift, outbreakOrigin: true },
+    },
+    containmentAftermath: researchWithContainmentBreach.containmentAftermath,
+  },
+  researchWithSecurityBreach: {
+    ...supervisedFacility,
     containmentAftermath: researchWithContainmentBreach.containmentAftermath,
   },
   ship: {
@@ -315,6 +371,8 @@ const facility = {
   population: [],
 } as const;
 const facilityEntry = { x: 2 + rockBorder, y: 3 + rockBorder };
+export const researchEntryFromDepot = { x: 9, y: 6 };
+export const depotResearchStairs = { x: 5, y: 17 };
 const shipEntry = { x: 2, y: 15 };
 const sewerEntry = { x: 1, y: 1 };
 const labSize = (depth: number) => [100, 115, 130, 150][depth - 1]!;
@@ -353,6 +411,13 @@ export const generatedDungeons: readonly DungeonDefinition[] = [
         destination: labId(depth - 1),
         arrival: labDown(depth - 1),
       });
+    } else {
+      exits.push({
+        kind: "up",
+        position: researchEntryFromDepot,
+        destination: "location.depot",
+        arrival: depotResearchStairs,
+      });
     }
     if (depth < labDepths.length) {
       exits.push({
@@ -371,7 +436,12 @@ export const generatedDungeons: readonly DungeonDefinition[] = [
       source: {
         ...facility,
         layout: "laboratory",
-        theme: depth === 1 ? "researchWithIncidentBreach" : "researchWithIncident",
+        theme:
+          depth === 1
+            ? "researchWithInterconnectedBreach"
+            : depth === 3
+              ? "researchWithContainmentOrigin"
+              : "researchWithInterconnectedFloors",
         depth,
         width: labSize(depth),
         height: labSize(depth),

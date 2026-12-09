@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { depotContent } from "../content/depot";
 import { lightTiles } from "../content/lighting";
+import { settlementFireRoom } from "../content/world";
 import { createTranslator } from "../i18n";
 import { ruLexicon } from "../locale/ru/lexicon";
 import { ruMessages } from "../locale/ru/messages";
@@ -21,12 +22,15 @@ import type { Lighting } from "../sim/rules/light";
 import { decodeSave, encodeSave } from "../sim/save/codec";
 import fixture from "../sim/save/examples/v17.json?raw";
 import wallFixture from "../sim/save/examples/v18.json?raw";
+import roomFixture from "../sim/save/examples/v35.json?raw";
 import { bloodFacing } from "../sim/state/blood";
 import { replayScenario } from "../sim/testing/replay";
 import { asciiStart, stateHash } from "../sim/testing/scenario";
+import { buildLocation } from "../sim/world/build-location";
 import { MemoryTerminal } from "../ui/memory-terminal";
 import { ScreenStack } from "../ui/screens/screen-stack";
 import { createWorldScreen } from "../ui/screens/world-screen";
+import { fixtureLight, fluorescentStart } from "../ui/fixture-light";
 import { createDepotGame } from "./new-game";
 import { upgradeDepotSave } from "./upgrade-depot-save";
 
@@ -52,6 +56,128 @@ function map(rows: readonly string[], lighting: Lighting = "dark") {
   start.location.lighting = lighting;
   return start;
 }
+
+it("halves a cast shadow for each light with a clear path to it", () => {
+  const start = map([".........", ".........", ".F.@.....", ".........", "........."]);
+  const at = cellIndex({ x: 5, y: 2 }, 9);
+  const shade = () =>
+    lightField(depotContent, start.location, 0, undefined, undefined, undefined, () => 1).shadow![
+      at
+    ]!;
+  const first = shade();
+  expect(first).toBeGreaterThan(0.1);
+  start.location.entities[2] = {
+    id: 2,
+    position: { x: 6, y: 1 },
+    lightSource: { radius: 5, intensity: 100, kind: "fire" },
+  };
+  expect(shade()).toBeCloseTo(first / 2);
+  start.location.entities[3] = {
+    id: 3,
+    position: { x: 5, y: 4 },
+    lightSource: { radius: 5, intensity: 100, kind: "fire" },
+  };
+  expect(shade()).toBeCloseTo(first / 4);
+  expect(lightField(depotContent, start.location, 0).shadow).toBeUndefined();
+});
+
+it.each(["L", "W", "F"])("casts a shadow behind an NPC lit by %s", (source) => {
+  const start = map([".........", ".........", `.${source}.r.....`, ".........", "........@"]);
+  const at = cellIndex({ x: 4, y: 2 }, 9);
+  const shade = () =>
+    lightField(depotContent, start.location, 0, undefined, undefined, undefined, () => 1).shadow![
+      at
+    ];
+  expect(shade()).toBeGreaterThan(0);
+  delete start.location.entities[2];
+  expect(shade()).toBe(0);
+});
+
+it("brightens terminal light and deepens its cast shadow", () => {
+  const { location } = map([".........", "...r.....", "........@"]);
+  const position = { x: 1, y: 1 };
+  const nearby = cellIndex({ x: 2, y: 1 }, location.width);
+  const behind = cellIndex({ x: 4, y: 1 }, location.width);
+  const source = depotContent.lighting.terminal;
+  const field = () =>
+    lightField(depotContent, location, 0, undefined, undefined, undefined, () => 1);
+  location.entities[3] = { id: 3, position, lightSource: source };
+  const standard = field();
+  location.entities[3] = {
+    id: 3,
+    position,
+    terminal: "terminal.warehouse",
+    powered: { circuit: "work" },
+  };
+  location.power = { work: true };
+  const terminal = field();
+  expect(terminal.kind[nearby]).toBe(lightTone.terminal);
+  expect(Math.abs(terminal.glow[nearby]! - standard.glow[nearby]! * 1.5)).toBeLessThanOrEqual(1);
+  expect(terminal.shadow![behind]).toBeCloseTo(standard.shadow![behind]! * 1.5);
+  location.power.work = false;
+  expect(field().glow[nearby]).toBe(0);
+  expect(field().shadow![behind]).toBe(0);
+});
+
+it("briefly blinks a visible lamp and turns the whole fluorescent light on or off", () => {
+  const point = { x: 0, y: 0 };
+  expect(fixtureLight(point, lightTone.warm, false, 0.332)).toBeLessThan(0.5);
+  expect(fixtureLight(point, lightTone.warm, true, 0.332)).toBe(1);
+  expect(fixtureLight(point, lightTone.warm, false, 0.44)).toBe(1);
+  expect([0, 0.22, 0.44, 0.6, 0.7, 1].map(fluorescentStart)).toEqual([0, 1, 0, 1, 0, 1]);
+});
+
+it("dims the marked lamp itself for a brief flash without spending a turn", () => {
+  const game = createGame({ start: map(["@L..."]), content: depotContent, seed: "lamp-blink" });
+  const term = new MemoryTerminal(80, 25);
+  const stack = new ScreenStack(term, (draw) => draw());
+  let flicker: ((progress: number) => void) | undefined;
+  stack.push(
+    createWorldScreen(stack, game, depotContent, text, {
+      animateFire(paint) {
+        flicker = paint;
+        return () => {
+          flicker = undefined;
+        };
+      },
+    }),
+  );
+  const rows = term.toText().split("\n");
+  const y = rows.findIndex((line) => line.includes("@"));
+  const x = rows[y]!.indexOf("@") + 1;
+  expect(term.cellAt(x, y)?.opacity).toBeUndefined();
+  const time = game.state.core.time;
+  flicker?.(0.5995);
+  expect(term.cellAt(x, y)?.opacity).toBeCloseTo(0.18);
+  expect(game.state.core.time).toBe(time);
+});
+
+it("uses both the series switch and room supply and saves the new light setting", () => {
+  const decoded = decodeSave(roomFixture, depotContent);
+  if (!decoded.ok) {
+    throw new Error(decoded.reason);
+  }
+  const game = loadGame(decoded.value.snapshot, depotContent);
+  const lamp = { x: 6, y: 1 };
+  const glow = () =>
+    lightField(depotContent, game.state.location, game.state.core.time).glow[
+      cellIndex(lamp, game.state.location.width)
+    ];
+  const before = glow() ?? 0;
+  run(game, { type: "interact", ...player, target: 3 });
+  expect(glow()).toBeGreaterThan(before);
+  const next = decodeSave(encodeSave("Lit room", game.snapshot()), depotContent);
+  expect(next).toMatchObject({ ok: true, value: { snapshot: game.snapshot() } });
+
+  const dark = decoded.value.snapshot;
+  dark.locations[0]!.power!["deck"] = false;
+  const restored = loadGame(dark, depotContent);
+  expect(restored.execute({ type: "interact", ...player, target: 3 })).toMatchObject({
+    ok: false,
+    reason: "command.lightNoPower",
+  });
+  expect(restored.state.location.power?.["light.room.0"]).toBe(false);
+});
 
 function run(game: Game, command: Command) {
   const result = game.execute(command);
@@ -486,6 +612,49 @@ it("installs lighting in a visited older map without rebuilding tiles changed by
   expect(loaded.state.location.lighting).toBe("outdoor");
   expect(loaded.state.location.tiles[fire]).toBe(lightTiles.fire);
   expect(loaded.state.location.tiles[damaged]).toBe(5);
+  expect(upgradeDepotSave(upgraded)).toBe(upgraded);
+});
+
+it("adds the two-fire room to old saves while keeping the entrance fire and terrain changes", () => {
+  const game = createDepotGame("settlement-fire-room", { allowDevCommands: true });
+  run(game, { type: "dev.goto", ...player, location: "location.settlement" });
+  const snapshot = game.snapshot();
+  const entry = snapshot.core.world!.locations["location.settlement"]!;
+  if (entry.source.kind !== "map") {
+    throw new Error("Expected an authored settlement.");
+  }
+  const { door, features } = settlementFireRoom;
+  const map = entry.source.map;
+  const saved = snapshot.locations.find(({ id }) => id === entry.id)!;
+  const index = ({ x, y }: { x: number; y: number }) => cellIndex({ x, y }, map.width);
+  const fires = () => Array.from(game.state.location.tiles).filter((id) => id === lightTiles.fire);
+  expect(fires()).toHaveLength(3);
+  expect(game.state.location.tiles[index({ x: 7, y: 11 })]).toBe(lightTiles.fire);
+  expect(game.state.location.tiles[index({ x: 11, y: 9 })]).toBe(0);
+  expect(game.state.location.doors?.[index(door.position)]?.open).toBe(false);
+  const before = {
+    ...map,
+    features: [
+      ...map.features.filter(
+        (feature) => !features.some(({ x, y }) => feature.x === x && feature.y === y),
+      ),
+      { x: 11, y: 13, tile: lightTiles.fire },
+      { x: 11, y: 9, tile: lightTiles.fire },
+    ],
+    doors: map.doors?.filter(({ tag }) => tag !== door.tag),
+  };
+  snapshot.core.world!.locations[entry.id] = { ...entry, source: { kind: "map", map: before } };
+  const previous = buildLocation(before);
+  saved.tiles = previous.tiles;
+  saved.doors = previous.doors;
+  const changed = index({ x: 10, y: 12 });
+  saved.tiles[changed] = 5;
+  const upgraded = upgradeDepotSave(snapshot);
+  const loaded = loadGame(upgraded, depotContent).state.location;
+  expect(loaded.tiles[index({ x: 11, y: 9 })]).toBe(0);
+  expect(loaded.tiles[index({ x: 15, y: 15 })]).toBe(lightTiles.fire);
+  expect(loaded.tiles[changed]).toBe(5);
+  expect(loaded.doors?.[index(door.position)]?.tag).toBe(door.tag);
   expect(upgradeDepotSave(upgraded)).toBe(upgraded);
 });
 

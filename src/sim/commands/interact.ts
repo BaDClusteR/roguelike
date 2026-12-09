@@ -3,7 +3,7 @@ import { chebyshevDistance } from "../core/geometry";
 import type { Point } from "../core/geometry";
 import { cellIndex } from "../core/grid";
 import type { GameEvent } from "../events/event";
-import { powered, powerFailure } from "../world/facility";
+import { isRoomLightCircuit, powered, powerFailure } from "../world/facility";
 import { doorAt } from "../rules/terrain";
 import { checkCondition, runEffects } from "../script/effects";
 import type { ScriptContext } from "../script/effects";
@@ -45,7 +45,13 @@ export function prepareInteraction(
   }
   const supply = entity?.powered ?? door?.powered;
   if (!powered(location, supply, core.world)) {
-    return { ok: false, reason: powerFailure(supply) };
+    return {
+      ok: false,
+      reason:
+        entity?.controls && isRoomLightCircuit(entity.controls.circuit)
+          ? "command.lightNoPower"
+          : powerFailure(supply),
+    };
   }
   if (actor.id === core.playerId && entity?.container) {
     return {

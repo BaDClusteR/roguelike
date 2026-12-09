@@ -270,7 +270,7 @@ export async function start(
         );
       },
       animateBreak: (paint) => animate(REST_ANIMATION_MS, paint),
-      animateFire: (paint) => animate(8000, paint, true),
+      animateFire: (paint) => animate(24000, paint, true),
       scheduleKeypad: schedule,
       keypadBlinks: () => !reducedMotion.matches,
       scheduleSoundCue: schedule,

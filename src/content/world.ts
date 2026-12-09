@@ -2,7 +2,7 @@ import type { Point } from "../sim/core/geometry";
 import type { LocationMap } from "../sim/world/build-location";
 import type { GeneratorParams, LocationDefinition, LocationExit } from "../sim/world/world";
 import { depot, doorTiles } from "./depot";
-import { generatedDungeons } from "./dungeons";
+import { depotResearchStairs, generatedDungeons, researchEntryFromDepot } from "./dungeons";
 import { questTags } from "./quests";
 import { basementTags } from "./objects";
 import { terminalFlags } from "./terminals";
@@ -28,6 +28,17 @@ const caveDown = { x: 46, y: 28 };
 const labUp = { x: 5, y: 5 };
 const labDown = { x: 49, y: 27 };
 
+export const settlementFireRoom = {
+  features: [
+    ...[10, 11, 12, 13, 14, 15, 16].flatMap((x) => [12, 16].map((y) => ({ x, y, tile: wall }))),
+    ...[13, 15].flatMap((y) => [10, 16].map((x) => ({ x, y, tile: wall }))),
+    { x: 16, y: 14, tile: wall },
+    { x: 11, y: 13, tile: lightTiles.fire },
+    { x: 15, y: 15, tile: lightTiles.fire },
+  ],
+  door: { position: { x: 10, y: 14 }, ...doorTiles, open: false, tag: "settlement.fireRoom" },
+};
+
 const settlement: LocationMap = {
   id: "location.settlement",
   lighting: "outdoor",
@@ -41,6 +52,7 @@ const settlement: LocationMap = {
   ],
   features: [
     { x: 7, y: 11, tile: lightTiles.fire },
+    ...settlementFireRoom.features,
     { x: 21, y: 10, tile: lightTiles.lamp },
     { x: 25, y: 17, tile: lightTiles.lamp },
     { x: 11, y: 5, tile: wall },
@@ -56,6 +68,7 @@ const settlement: LocationMap = {
     ...[20, 21, 23].map((x) => ({ x, y: 13, tile: wall })),
   ],
   doors: [
+    settlementFireRoom.door,
     { position: { x: 17, y: 10 }, ...doorTiles, open: false },
     { position: { x: 11, y: 6 }, ...doorTiles, open: false, locked: true },
     { position: { x: 29, y: 6 }, ...doorTiles, open: false, locked: true, tag: warehouseGateTag },
@@ -343,6 +356,7 @@ const lab = {
 export const depotWorld = [
   authored(depot, "settlement", depot.player.position, [
     exit("exit", depotExit, settlement.id, settlementDepot),
+    exit("down", depotResearchStairs, "location.research.1", researchEntryFromDepot),
   ]),
   authored(settlement, "settlement", settlementDepot, [
     exit("exit", settlementDepot, depot.id, depotExit),

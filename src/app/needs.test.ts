@@ -265,8 +265,8 @@ it("shows needs only when relevant in the HUD and keeps both gauges on the chara
       spend: (attribute) => game.execute({ type: "spendSkillPoint", ...player, attribute }),
     }),
   );
-  expect(terminal.toText()).toMatch(/Сытость.*75%/u);
-  expect(terminal.toText()).toMatch(/Бодрость.*40%/u);
+  expect(terminal.toText()).toMatch(/Сытость.*Лёгкий голод/u);
+  expect(terminal.toText()).toMatch(/Бодрость.*Лёгкая усталость/u);
   expect(terminal.toText()).not.toMatch(/Голод.*\d+ с/u);
 });
 

@@ -8,7 +8,7 @@ import type { DeepReadonly } from "../sim/state/readonly";
 import type { Entity } from "../sim/state/state";
 import { creatureTemplate } from "../sim/templates";
 import type { ContentRegistry } from "../sim/templates";
-import { MAIN_CIRCUIT } from "../sim/world/facility";
+import { isRoomLightCircuit, MAIN_CIRCUIT } from "../sim/world/facility";
 import type { DungeonPreviewFloor } from "../sim/world/generators/preview";
 import { reachableCells } from "../sim/world/generators/sections";
 import type { ExitKind } from "../sim/world/world";
@@ -70,7 +70,8 @@ function placedEntity(
   const template = creature || object || item;
   const glyph = template && template.glyph;
   const color = glyph ? glyph.fg : undefined;
-  const toggle = entity.controls && facilitySwitchAppearance(live);
+  const toggle =
+    entity.controls && facilitySwitchAppearance(live, isRoomLightCircuit(entity.controls.circuit));
   const label = terminal
     ? terminal.nameKey
     : (toggle?.nameKey ?? ((template && template.nameKey) || "dev.inspect.entity"));

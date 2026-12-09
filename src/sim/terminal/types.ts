@@ -34,6 +34,8 @@ export interface TerminalAction extends Script {
 
 export interface TerminalTemplate {
   readonly nameKey: string;
+  readonly surveillance?: true;
+  readonly chronological?: true;
   readonly protection?: TerminalProtection;
   readonly access?: Condition;
   readonly deniedKey?: string;

@@ -10,6 +10,7 @@ export type Needs = Record<NeedGauge, number>;
 export interface NeedStage {
   readonly atMost: number;
   readonly effect: EffectId;
+  readonly statusKey?: string;
 }
 
 interface NeedTrack {

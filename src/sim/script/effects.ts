@@ -1,4 +1,4 @@
-import { MAIN_CIRCUIT, powered } from "../world/facility";
+import { isRoomLightCircuit, MAIN_CIRCUIT, powered } from "../world/facility";
 import { generatorNoise } from "../commands/facility";
 import { searchSurrendered } from "../commands/parley";
 import { changeParty } from "../commands/party-turn";
@@ -110,7 +110,7 @@ export const effectHandlers = {
     const generator = Object.values(location.entities).find(
       ({ controls, position }) => position && controls?.circuit === circuit,
     );
-    if (on && generator) {
+    if (on && generator && !isRoomLightCircuit(circuit)) {
       events.push(generatorNoise(generator, core.time));
     }
     return events;

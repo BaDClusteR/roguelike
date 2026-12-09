@@ -76,8 +76,8 @@ it("opens the breach replay, plays turns and scrubs without changing the inspect
     ...depotContent,
     generationThemes: {
       ...generationThemes,
-      researchWithIncident: generationThemes.researchWithDistantGuard,
-      researchWithIncidentBreach: {
+      researchWithInterconnectedFloors: generationThemes.researchWithDistantGuard,
+      researchWithInterconnectedBreach: {
         ...generationThemes.researchWithRoomMazesBreach,
         containmentAftermath: undefined,
         laboratoryLayout: undefined,
@@ -199,6 +199,40 @@ function clickMap(
     ...(doubleClick ? { doubleClick: true } : {}),
   });
 }
+
+it("uses the surveillance terminal from the floor inspector without changing the live game", () => {
+  let paint: ((progress: number) => void) | undefined;
+  const { term, stack, game, command } = mount("alpha", true, depotContent, undefined, {
+    now: () => 0,
+    animate: (_duration, frame) => {
+      paint = frame;
+      return () => {
+        paint = undefined;
+      };
+    },
+  });
+  const before = game.snapshot();
+  command("gen view lab");
+  const floor = prepareDungeonPreviews(depotContent, generatedDungeons, "lab", "alpha").floor(1)!;
+  const source = floor.definition.source;
+  const station = Object.values(floor.entities).find(
+    ({ terminal }) => terminal === "terminal.surveillance",
+  )!;
+  clickMap(term, stack, source, cellIndex(station.position!, source.width), true);
+  expect(term.toText()).toContain("Видеонаблюдение");
+  expect(term.toText()).toContain("Распознавание");
+  paint?.(0.5);
+  expect(term.toText()).toContain("Подключена");
+  expect(term.toText()).not.toContain("Подключена камера 1.");
+  paint?.(1);
+  expect(term.toText()).toContain("Подключена камера 1.");
+  stack.handle({ type: "move", direction: "east" });
+  stack.handle({ type: "cancel" });
+  expect(term.toText()).toContain("Видеонаблюдение");
+  stack.handle({ type: "cancel" });
+  expect(term.toText()).toContain("ОСМОТР ГЕНЕРАЦИИ");
+  expect(game.snapshot()).toEqual(before);
+});
 
 it("opens a seeded whole-floor map and follows a trace dependency in either direction", () => {
   const { term, stack, game, command } = mount("alpha");
@@ -409,7 +443,15 @@ it("reads the actual PDA and terminal mail and uses the code keypad in a private
 });
 
 it("honors access cards and displays a creature's in-game color and health", () => {
-  const candidates = ["alpha", "beta", "gamma", "delta"].flatMap((seed) => {
+  const candidates = [
+    "alpha",
+    "beta",
+    "gamma",
+    "delta",
+    "epsilon",
+    "facility-card",
+    "preview-card",
+  ].flatMap((seed) => {
     const previews = prepareDungeonPreviews(depotContent, generatedDungeons, "lab", seed);
     return previews.depths.map((depth) => {
       const raw = previews.floor(depth)!;
@@ -429,7 +471,7 @@ it("honors access cards and displays a creature's in-game color and health", () 
   const candidate = candidates.find(
     ({ dependency, raw }) =>
       dependency &&
-      Object.values(raw.entities).some(({ templateId }) => templateId === "creature.rat"),
+      Object.values(raw.entities).some(({ templateId }) => templateId === "creature.mutant"),
   )!;
   const { raw, depth, seed } = candidate;
   const grid = raw.definition.source;
@@ -438,8 +480,8 @@ it("honors access cards and displays a creature's in-game color and health", () 
     ...depotContent,
     creatures: {
       ...depotContent.creatures,
-      "creature.rat": {
-        ...depotContent.creatures["creature.rat"]!,
+      "creature.mutant": {
+        ...depotContent.creatures["creature.mutant"]!,
         startingItems: [{ templateId: "item.bandage", count: 2 }],
       },
     },
@@ -457,10 +499,12 @@ it("honors access cards and displays a creature's in-game color and health", () 
   clickMap(term, stack, grid, dependency.barrier, true);
   expect(term.toText()).toContain("Открытая дверь");
 
-  const rat = Object.values(raw.entities).find(({ templateId }) => templateId === "creature.rat")!;
-  const ratCell = cellIndex(rat.position!, grid.width);
-  clickMap(term, stack, grid, ratCell);
-  expect(term.toText()).toContain("Крыса");
+  const mutant = Object.values(raw.entities).find(
+    ({ templateId }) => templateId === "creature.mutant",
+  )!;
+  const mutantCell = cellIndex(mutant.position!, grid.width);
+  clickMap(term, stack, grid, mutantCell);
+  expect(term.toText()).toContain("Мутант");
   expect(term.toText()).toContain("Здоровье");
   expect(term.toText()).toContain("Рюкзак");
   expect(term.toText()).toContain("Бинт ×2");
@@ -468,6 +512,6 @@ it("honors access cards and displays a creature's in-game color and health", () 
   const glyph = term
     .toText()
     .split("\n")
-    .flatMap((row, y) => [...row].flatMap((ch, x) => (ch === "r" ? [term.cellAt(x, y)] : [])));
+    .flatMap((row, y) => [...row].flatMap((ch, x) => (ch === "m" ? [term.cellAt(x, y)] : [])));
   expect(glyph).toContainEqual(expect.objectContaining({ fg: "hostile", bg: "selection" }));
 });

@@ -1,5 +1,9 @@
 import type { Translator } from "../../i18n";
-import type { TerminalCommand } from "../../sim/commands/command";
+import type { CameraCommand, TerminalCommand } from "../../sim/commands/command";
+import type { Point } from "../../sim/core/geometry";
+import { step } from "../../sim/core/geometry";
+import { calendarAt } from "../../sim/core/calendar";
+import { cellIndex, isInBounds } from "../../sim/core/grid";
 import type { Game } from "../../sim/game";
 import { hackGranted, hackLockedUntil } from "../../sim/security/rules";
 import { TICKS_PER_SECOND } from "../../sim/core/time";
@@ -13,6 +17,10 @@ import {
   visibleMail,
 } from "../../sim/terminal/terminal";
 import type { TerminalAction, TerminalMail } from "../../sim/terminal/types";
+import { cameraFeeds, surveillanceVision } from "../../sim/terminal/surveillance";
+import type { SurveillanceView } from "../../sim/terminal/surveillance";
+import { facilityRoomAt } from "../../sim/world/facility";
+import type { InputAction } from "../input/input";
 import { formatGameDate } from "../game-time";
 import { dispatchSender, scriptText, staffName } from "../script-text";
 import type { ColorId, Terminal } from "../terminal";
@@ -24,7 +32,8 @@ import { print, printRight, wrapText } from "../widgets/text";
 import { drawTerminalKeys } from "../widgets/terminal-keys";
 import type { Screen } from "./screen-stack";
 
-type TerminalInput = TerminalCommand | { type: "endInteraction" | "hackStart"; actor: number };
+type TerminalInput =
+  TerminalCommand | CameraCommand | { type: "endInteraction" | "hackStart"; actor: number };
 export type AnimateTerminalText = (
   ms: number,
   paint: (progress: number | undefined) => void,
@@ -33,6 +42,11 @@ export type BlinkTerminalCursor = (
   halfPeriod: number,
   paint: (visible: boolean) => void,
 ) => () => void;
+
+export interface SurveillanceDisplay {
+  draw(term: Terminal, area: Rect, origin: Point, feed: SurveillanceView): void;
+  describe(point: Point, width: number, feed: SurveillanceView): string;
+}
 
 const PASSWORD_CURSOR_HALF_PERIOD_MS = 500;
 const accessPopupStyle = {
@@ -58,11 +72,16 @@ export function createTerminalScreen(
   execute: (command: TerminalInput) => ReturnType<Game["execute"]>,
   animate?: AnimateTerminalText,
   blinkCursor?: BlinkTerminalCursor,
+  display?: SurveillanceDisplay,
 ): Screen {
   let panel: "mail" | "body" | "actions" = "mail";
   let mailIndex = 0;
   let actionIndex = 0;
-  let hovered: { panel: "mail" | "actions"; index: number } | undefined;
+  let pointer: Point | undefined;
+  let watching = false;
+  let recognizing = false;
+  let recognized: Point | undefined;
+  let cameraFrame: { area: Rect; origin: Point; feed: SurveillanceView } | undefined;
   let bodyOffset = 0;
   let bodyPage = 1;
   let bodyMax = 0;
@@ -134,6 +153,29 @@ export function createTerminalScreen(
     const context = { content, state, subject: location.entities[core.playerId] };
     const id = interaction.terminalId;
     const allowed = terminalAccess(id, terminal, context);
+    const cameras = allowed && terminal.surveillance ? cameraFeeds(location) : [];
+    const actions =
+      allowed && !terminal.surveillance
+        ? terminal.actions.filter((action) => terminalActionState(id, action, context) !== "done")
+        : [];
+    const mail = allowed
+      ? visibleMail(id, terminal, context).filter((letter) => !letter.personal || !!device?.staff)
+      : [];
+    const journal = terminal.chronological
+      ? mail
+          .filter(({ id }) => id.startsWith("incident.log."))
+          .sort((a, b) => mailOrder(a.date) - mailOrder(b.date))
+      : [];
+    const last = journal.at(-1);
+    if (last) {
+      const personal = mail.filter(({ id }) => !id.startsWith("incident.log."));
+      mail.splice(0, mail.length, ...personal, {
+        ...last,
+        senderKey: "incident.system",
+        subjectKey: "incident.systemLog",
+        date: calendarAt(last.date, 4 * 60 * TICKS_PER_SECOND),
+      });
+    }
     return {
       terminal,
       id,
@@ -143,14 +185,12 @@ export function createTerminalScreen(
       passwordLocked: !allowed && terminal.protection?.password === true,
       canHack: !!terminal.protection && !hackGranted(id, context),
       lockTicks: Math.max(0, hackLockedUntil(id, core) - core.time),
-      mail: allowed
-        ? visibleMail(id, terminal, context)
-            .filter((mail) => !mail.personal || !!device?.staff)
-            .sort((a, b) => mailOrder(b.date) - mailOrder(a.date))
-        : [],
-      actions: allowed
-        ? terminal.actions.filter((action) => terminalActionState(id, action, context) !== "done")
-        : [],
+      mail: mail.sort(
+        (a, b) => (terminal.chronological ? 1 : -1) * (mailOrder(a.date) - mailOrder(b.date)),
+      ),
+      journal: last ? { id: last.id, entries: journal } : undefined,
+      actions,
+      cameras,
     };
   }
   type Current = NonNullable<ReturnType<typeof data>>;
@@ -174,18 +214,25 @@ export function createTerminalScreen(
     }
   }
 
-  function setStatus(key: string | undefined, error = false) {
+  function paintStatus(label: string | undefined, error = false) {
+    const next = label ? { label, error } : undefined;
+    status = next;
     cancelStatus?.();
     cancelStatus = undefined;
-    status = key ? { label: text.t(key), error } : undefined;
     statusCount = Infinity;
-    if (status && animate) {
-      const length = [...status.label].length;
+    if (next && animate) {
+      const length = [...next.label].length;
       statusCount = 0;
       cancelStatus = animate(Math.min(820, 17 * length), (progress) => {
-        statusCount = progress === undefined ? Infinity : Math.ceil(length * progress);
+        if (status === next) {
+          statusCount = progress === undefined ? Infinity : Math.ceil(length * progress);
+        }
       });
     }
+  }
+
+  function setStatus(key: string | undefined, error = false) {
+    paintStatus(key && text.t(key), error);
   }
 
   function send(command: TerminalInput): boolean {
@@ -257,8 +304,95 @@ export function createTerminalScreen(
     }
   }
 
+  function cameraCommand(current: Current, turn: CameraCommand["turn"]): boolean {
+    const camera = current.cameras[mailIndex];
+    if (!camera || !display) {
+      return false;
+    }
+    const result = execute({ type: "cameraTurn", actor: current.actor, camera: camera.id, turn });
+    if (!result.ok) {
+      setStatus(result.messageKey ?? result.reason, true);
+      return false;
+    }
+    if (turn === "observe") {
+      paintStatus(text.t("surveillance.connected", { channel: camera.channel }));
+    } else if (turn === 0) {
+      setStatus("surveillance.frame");
+    }
+    return true;
+  }
+
+  function selectCamera(current: Current, index: number, show = watching): void {
+    if (!current.cameras[index]) {
+      return;
+    }
+    mailIndex = index;
+    revealMail = true;
+    if (show) {
+      watching = cameraCommand(current, "observe");
+      recognized = undefined;
+    }
+  }
+
+  function cameraInput(current: Current, action: InputAction): boolean {
+    if (action.type === "move" && !recognizing) {
+      pointer = undefined;
+      if (action.direction === "north" || action.direction === "south") {
+        selectCamera(current, mailIndex + (action.direction === "north" ? -1 : 1));
+      } else if (watching && (action.direction === "west" || action.direction === "east")) {
+        cameraCommand(current, action.direction === "west" ? -1 : 1);
+      }
+      return true;
+    }
+    if (watching && action.type === "wait") {
+      cameraCommand(current, 0);
+      return true;
+    }
+    if (watching && action.type === "inspect") {
+      recognizing = !recognizing;
+      recognized = undefined;
+      setStatus(recognizing ? "surveillance.recognitionOn" : "surveillance.recognitionOff");
+      return true;
+    }
+    const frame = cameraFrame;
+    if (!recognizing || !frame || !display) {
+      return false;
+    }
+    const point =
+      action.type === "move" || action.type === "panCamera"
+        ? step(recognized ?? frame.feed.origin, action.direction)
+        : action.type === "pointer" &&
+            (action.kind === "move" || action.kind === "click") &&
+            contains(frame.area, action.cell)
+          ? {
+              x: frame.origin.x + action.cell.x - frame.area.x,
+              y: frame.origin.y + action.cell.y - frame.area.y,
+            }
+          : undefined;
+    if (!point) {
+      return false;
+    }
+    if (
+      !isInBounds(game.state.location, point) ||
+      !contains(frame.area, {
+        x: point.x - frame.origin.x + frame.area.x,
+        y: point.y - frame.origin.y + frame.area.y,
+      })
+    ) {
+      return true;
+    }
+    if (point.x !== recognized?.x || point.y !== recognized?.y) {
+      recognized = point;
+      const label = display.describe(point, frame.area.width, frame.feed);
+      paintStatus(label || undefined);
+    }
+    return true;
+  }
+
   function activate(current: Current) {
-    if (panel === "mail") {
+    if (current.terminal.surveillance) {
+      selectCamera(current, mailIndex, true);
+    } else if (panel === "mail") {
       selectMail(current, mailIndex, "body");
     } else if (panel === "actions") {
       const action = current.actions[actionIndex];
@@ -290,6 +424,12 @@ export function createTerminalScreen(
   function exit(current: Current) {
     if (confirmation) {
       confirmation = undefined;
+    } else if (watching) {
+      watching = false;
+      recognizing = false;
+      recognized = undefined;
+      cameraFrame = undefined;
+      setStatus(undefined);
     } else if (panel === "body") {
       panel = "mail";
     } else {
@@ -315,7 +455,14 @@ export function createTerminalScreen(
       return acceptsPassword(data());
     },
     crt: true,
-    onEnter: restartCursor,
+    onEnter() {
+      const current = data();
+      if (current?.cameras.length) {
+        selectCamera(current, 0, true);
+      } else {
+        restartCursor();
+      }
+    },
     onCover: stopCursor,
     onReveal: restartCursor,
     onExit() {
@@ -390,6 +537,12 @@ export function createTerminalScreen(
       if (!current.allowed) {
         return;
       }
+      if (action.type === "pointer" && action.kind !== "wheel") {
+        pointer = action.kind === "leave" ? undefined : action.cell;
+      }
+      if (current.terminal.surveillance && cameraInput(current, action)) {
+        return;
+      }
       if (action.type === "confirm") {
         activate(current);
       } else if (confirmation) {
@@ -403,7 +556,7 @@ export function createTerminalScreen(
         action.type === "move" &&
         (action.direction === "north" || action.direction === "south")
       ) {
-        hovered = undefined;
+        pointer = undefined;
         const delta = action.direction === "north" ? -1 : 1;
         if (panel === "mail") {
           if (delta > 0 && mailIndex + 1 >= current.mail.length && current.actions.length) {
@@ -426,7 +579,6 @@ export function createTerminalScreen(
           mailOffset += action.delta * (action.line ? 1 : mailArea.height);
         }
       } else if (action.type === "pointer") {
-        hovered = undefined;
         if (action.kind === "leave") {
           return;
         }
@@ -447,16 +599,16 @@ export function createTerminalScreen(
           const index = visibleMailRows[cell.y - mailArea.y];
           if (action.kind === "wheel") {
             mailOffset += action.delta * 3;
-          } else if (index !== undefined) {
-            hovered = { panel: "mail", index };
-            if (action.kind === "click") {
+          } else if (index !== undefined && action.kind === "click") {
+            if (current.terminal.surveillance) {
+              selectCamera(current, index, true);
+            } else {
               selectMail(current, index, "mail");
             }
           }
         } else if (actionsArea && contains(actionsArea, cell)) {
           const index = actionStart + cell.y - actionsArea.y;
           if (current.actions[index]) {
-            hovered = { panel: "actions", index };
             if (action.kind === "click") {
               panel = "actions";
               actionIndex = index;
@@ -477,7 +629,8 @@ export function createTerminalScreen(
       if (!current || term.cols < 44 || term.rows < 15) {
         return;
       }
-      const { terminal, id, context, mail, actions } = current;
+      const { terminal, id, context, mail, actions, cameras } = current;
+      const hasList = mail.length > 0 || terminal.surveillance;
       const { cols, rows } = term;
       const footer = rows - 4;
       acknowledgeArea = undefined;
@@ -510,9 +663,24 @@ export function createTerminalScreen(
         if ((mail.length && actions.length) || panel === "body") {
           addKey("Tab", "ui.terminal.keyPanel", () => switchPanel(current));
         }
-        if (panel !== "body" && (actions.length || mail.length)) {
-          addKey("Enter", panel === "mail" ? "ui.terminal.keyRead" : "ui.terminal.keyRun", () =>
-            activate(current),
+        if (terminal.surveillance && watching) {
+          if (!recognizing) {
+            addKey("←/→", "surveillance.turn", () => cameraCommand(current, 1));
+            addKey("↑/↓", "surveillance.switch", () =>
+              selectCamera(current, (mailIndex + 1) % cameras.length),
+            );
+          }
+          addKey("Пробел", "surveillance.wait", () => cameraInput(current, { type: "wait" }));
+          addKey("X", "surveillance.inspect", () => cameraInput(current, { type: "inspect" }));
+        } else if (panel !== "body" && (actions.length || mail.length || cameras.length)) {
+          addKey(
+            "Enter",
+            terminal.surveillance
+              ? "surveillance.open"
+              : panel === "mail"
+                ? "ui.terminal.keyRead"
+                : "ui.terminal.keyRun",
+            () => activate(current),
           );
         }
       } else if (current.passwordLocked && current.lockTicks === 0) {
@@ -526,8 +694,10 @@ export function createTerminalScreen(
           send({ type: "hackStart", actor: current.actor }),
         );
       }
-      addKey("Esc", panel === "body" ? "ui.terminal.keyBack" : "ui.terminal.keyExit", () =>
-        exit(current),
+      addKey(
+        "Esc",
+        watching || panel === "body" ? "ui.terminal.keyBack" : "ui.terminal.keyExit",
+        () => exit(current),
       );
       shortcuts = drawTerminalKeys(
         term,
@@ -596,23 +766,24 @@ export function createTerminalScreen(
         return;
       }
 
-      mailIndex = Math.max(0, Math.min(mailIndex, mail.length - 1));
+      mailIndex = Math.max(0, Math.min(mailIndex, Math.max(mail.length, cameras.length) - 1));
       actionIndex = Math.max(0, Math.min(actionIndex, actions.length - 1));
       if (!actions.length && panel === "actions") {
         panel = "mail";
       }
-      const left = mail.length ? Math.floor(cols * 0.43) : cols - 1;
+      const left = hasList ? Math.floor(cols * 0.43) : cols - 1;
       const split = mail.length && actions.length ? Math.floor(footer * 0.59) : footer;
       const actionsY = mail.length ? split + 3 : 3;
       const leftWidth = left - 3;
       const mailRows = Math.max(1, split - 3);
       const actionRows = Math.max(1, footer - actionsY);
       actionStart = Math.min(actionIndex, Math.max(actionStart, actionIndex - actionRows + 1));
-      mailArea = mail.length ? { x: 1, y: 3, width: left - 1, height: mailRows } : undefined;
+      mailArea = hasList ? { x: 1, y: 3, width: left - 1, height: mailRows } : undefined;
       actionsArea = actions.length
         ? { x: 2, y: actionsY, width: leftWidth, height: actionRows }
         : undefined;
       bodyArea = undefined;
+      cameraFrame = undefined;
       scrollClick = undefined;
       mailScroll = undefined;
       visibleMailRows = [];
@@ -627,7 +798,9 @@ export function createTerminalScreen(
         put(
           2,
           1,
-          text.t("ui.terminal.inbox", { count: mail.length }),
+          text.t(terminal.surveillance ? "surveillance.sources" : "ui.terminal.inbox", {
+            count: mail.length,
+          }),
           panel === "mail" ? "tech" : "techDim",
         );
       }
@@ -639,32 +812,50 @@ export function createTerminalScreen(
           panel === "actions" ? "tech" : "techDim",
         );
       }
-      if (!mail.length && !actions.length) {
-        put(2, 3, text.t("ui.terminal.noActions"), "techDim");
+      if (!mail.length && !actions.length && !cameras.length) {
+        put(
+          2,
+          3,
+          text.t(terminal.surveillance ? "surveillance.empty" : "ui.terminal.noActions"),
+          "techDim",
+        );
       }
       if (mailArea) {
         const area = mailArea;
         const lines: ({ index: number; value: string; metadata: boolean } | undefined)[] = [];
         let activeStart = 0;
         let activeEnd = 0;
-        mail.forEach((letter, index) => {
+        const { location } = game.state;
+        const entries = terminal.surveillance
+          ? cameras.map(({ channel, position }) => ({
+              header: text.t("surveillance.channel", { channel }),
+              title: text.t(
+                content.roomRoles?.[
+                  facilityRoomAt(location, cellIndex(position, location.width))?.role ?? ""
+                ]?.nameKey ?? "surveillance.passage",
+              ),
+            }))
+          : mail.map((letter) => {
+              const { day, month } = letter.date;
+              const date = `${String(day).padStart(2, "0")}.${String(month).padStart(2, "0")}`;
+              const unread = game.state.core.flags?.[terminalFlag(id, "mail", letter.id)] !== true;
+              const subject = text.t(letter.subjectKey);
+              return {
+                header: `${date}  ${correspondent(letter).name}`,
+                title: unread ? `${text.t("ui.terminal.unread")} ${subject}` : subject,
+              };
+            });
+        entries.forEach(({ header, title }, index) => {
           if (index > 0) {
             lines.push(undefined);
           }
           if (index === mailIndex) {
             activeStart = lines.length;
           }
-          const { day, month } = letter.date;
-          const date = `${String(day).padStart(2, "0")}.${String(month).padStart(2, "0")}`;
-          const header = [...`${date}  ${correspondent(letter).name}`];
+          const chars = [...header];
           const value =
-            header.length > leftWidth
-              ? `${header.slice(0, leftWidth - 1).join("")}…`
-              : header.join("");
+            chars.length > leftWidth ? `${chars.slice(0, leftWidth - 1).join("")}…` : header;
           lines.push({ index, value, metadata: true });
-          const unread = game.state.core.flags?.[terminalFlag(id, "mail", letter.id)] !== true;
-          const subject = text.t(letter.subjectKey);
-          const title = unread ? `${text.t("ui.terminal.unread")} ${subject}` : subject;
           for (const line of wrapText(title, leftWidth)) {
             lines.push({ index, value: line, metadata: false });
           }
@@ -683,14 +874,21 @@ export function createTerminalScreen(
         mailOffset = Math.max(0, Math.min(lines.length - area.height, mailOffset));
         const visible = lines.slice(mailOffset, mailOffset + area.height);
         visibleMailRows = visible.map((line) => line?.index);
+        const hovered =
+          pointer && contains(area, pointer)
+            ? (lines[mailOffset + pointer.y - area.y] ?? lines[mailOffset + pointer.y - area.y - 1])
+                ?.index
+            : undefined;
+        const pointingAtAction = pointer && actionsArea && contains(actionsArea, pointer);
         visible.forEach((line, row) => {
           if (!line) {
             return;
           }
           const y = area.y + row;
-          const selected = hovered
-            ? hovered.panel === "mail" && hovered.index === line.index
-            : panel === "mail" && line.index === mailIndex;
+          const selected =
+            hovered !== undefined
+              ? hovered === line.index
+              : !pointingAtAction && panel === "mail" && line.index === mailIndex;
           const tone = mail[line.index]?.tone;
           const foreground = selected
             ? "techBg"
@@ -719,12 +917,20 @@ export function createTerminalScreen(
       actions.slice(actionStart, actionStart + actionRows).forEach((entry, row) => {
         const index = actionStart + row;
         const y = actionsY + row;
-        const selected = hovered
-          ? hovered.panel === "actions" && hovered.index === index
-          : panel === "actions" && index === actionIndex;
-        const progress = terminalActionState(id, entry, context);
-        const door = terminalDoor(entry, context)?.[1];
-        const label = entry.doorSwitch
+        const pointed =
+          pointer && actionsArea && contains(actionsArea, pointer)
+            ? actionStart + pointer.y - actionsArea.y
+            : undefined;
+        const pointingAtMail = pointer && mailArea && contains(mailArea, pointer);
+        const selected =
+          pointed !== undefined && actions[pointed]
+            ? pointed === index
+            : !pointingAtMail && panel === "actions" && index === actionIndex;
+        const action = entry;
+        const name = text.t(entry.nameKey);
+        const progress = terminalActionState(id, action, context);
+        const door = terminalDoor(action, context)?.[1];
+        const label = action?.doorSwitch
           ? text.t(
               door
                 ? door.open
@@ -743,7 +949,7 @@ export function createTerminalScreen(
         put(
           2,
           y,
-          `${selected ? "› " : "  "}${text.t(entry.nameKey)}`,
+          `${selected ? "› " : "  "}${name}`,
           fg,
           leftWidth - (label ? label.length + 1 : 0),
           bg,
@@ -754,12 +960,39 @@ export function createTerminalScreen(
             left - 2,
             y,
             label,
-            entry.doorSwitch ? (door?.open ? "techDim" : "terminalError") : fg,
-            entry.doorSwitch ? "techBg" : bg,
+            action?.doorSwitch ? (door?.open ? "techDim" : "terminalError") : fg,
+            action?.doorSwitch ? "techBg" : bg,
           );
         }
       });
 
+      if (terminal.surveillance && watching && display) {
+        const { location, core } = game.state;
+        const camera = cameras[mailIndex];
+        const source = camera && location.entities[camera.id];
+        const feed = source && surveillanceVision(content, location, source, core.time);
+        if (feed) {
+          const area = { x: left + 2, y: 1, width: cols - left - 3, height: footer - 1 };
+          const origin = {
+            x: feed.origin.x - Math.floor(area.width / 2),
+            y: feed.origin.y - Math.floor(area.height / 2),
+          };
+          cameraFrame = { area, origin, feed };
+          display.draw(term, area, origin, feed);
+          const cursor = recognizing ? (recognized ?? feed.origin) : undefined;
+          if (cursor) {
+            const cell = {
+              x: area.x + cursor.x - origin.x,
+              y: area.y + cursor.y - origin.y,
+            };
+            if (contains(area, cell)) {
+              term.tint({ ...cell, width: 1, height: 1 }, [
+                { color: "tech", opacity: 0.4, backgroundOnly: true },
+              ]);
+            }
+          }
+        }
+      }
       const reading = mail[mailIndex];
       if (reading) {
         const right = left + 2;
@@ -802,13 +1035,34 @@ export function createTerminalScreen(
         const caption = panel === "body" ? ` ${text.t("ui.terminal.reading")} ` : "";
         put(right, divider, caption.padEnd(width, "─"), panel === "body" ? "tech" : "techDim");
         const named = correspondent(reading);
-        const lines = wrapText(
+        let lines = wrapText(
           scriptText(text, content, game.state, {
             ...reading,
             params: { ...reading.params, ...named.params },
           }),
           width - 1,
         );
+        if (reading.id === current.journal?.id) {
+          lines = [];
+          let day = "";
+          for (const entry of current.journal.entries) {
+            const { day: number, month, year, time } = formatGameDate(0, entry.date);
+            const heading = text.t("incident.journal.day", {
+              day: number,
+              month: `ui.calendar.month.${month}`,
+              year: String(year),
+            });
+            if (day !== heading) {
+              lines.push(heading, "");
+              day = heading;
+            }
+            const message = scriptText(text, content, game.state, {
+              ...entry,
+              textKey: entry.textKey.replace("incident.phase.", "incident.journal."),
+            });
+            lines.push(...wrapText(`${time}  ${message}`, width - 1));
+          }
+        }
         if (reading.quote) {
           lines.push(
             "",

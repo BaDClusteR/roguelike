@@ -46,6 +46,8 @@ it("opens the document with and without points and lets the player confirm or ca
   const { game, term, stack, run } = setup();
   stack.handle({ type: "openCharacter" });
   expect(term.toText()).toContain("ЛИЧНОЕ ДЕЛО");
+  expect(term.toText()).toMatch(/Сытость\s+Сыт\s/u);
+  expect(term.toText()).toMatch(/Бодрость\s+Не устал/u);
   expect(term.toText()).toContain("Свободные очки  0");
   expect(term.toText()).toMatchSnapshot("without points");
   expect(term.toColorMap()).toMatchSnapshot("colors");

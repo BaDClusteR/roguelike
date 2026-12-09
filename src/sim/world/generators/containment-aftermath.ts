@@ -14,11 +14,13 @@ import { protectedIncidentDoor } from "./containment";
 import type { ContainmentIncident, IncidentSite } from "./containment";
 import type { StaffMember } from "../traces";
 import type { IncidentRoute } from "../incident";
+import { incidentMinute, shiftCallout } from "../incident";
 import type { GenerationTheme } from "./dungeon";
 import { containmentFlow, UNREACHABLE } from "./containment-flow";
 import { containmentFronts } from "./containment-fronts";
 import { incidentRoutes } from "./incident-routes";
 import { placeIncidentCorrespondence } from "./incident-correspondence";
+import { cardinalCells } from "./sections";
 
 interface PopulationRange {
   readonly min: number;
@@ -83,9 +85,11 @@ export function generateContainmentAftermath(
           open,
           escape,
           (cell) => points.has(cell),
-          history && history.scenario === "service"
-            ? (content.traces?.incident?.serviceRoles ?? incident.rooms)
-            : incident.rooms,
+          shift?.outbreakOrigin
+            ? ["cells"]
+            : history && history.scenario === "service"
+              ? (content.traces?.incident?.serviceRoles ?? incident.rooms)
+              : incident.rooms,
           flow,
           rng,
         );
@@ -215,18 +219,14 @@ export function generateContainmentAftermath(
     person?: StaffMember,
     route?: IncidentRoute,
   ): void {
-    const wounded = route?.events.find(({ kind }) => kind === "wound");
     const lost = route?.events.find(({ kind }) => kind === "loss");
-    if (wounded) {
-      blood(wounded.cell, id, 3);
-    }
-    if (lost && guard && guardGun) {
-      addFloorItem(lost.cell, {
-        id: 0,
-        templateId: guardGun.templateId,
-        count: 1,
-        loaded: 1,
-      });
+    for (const event of route?.events ?? []) {
+      if (event.kind === "wound") {
+        blood(event.cell, id, 3);
+      }
+      if (event === lost && guard && guardGun) {
+        addFloorItem(event.cell, { id: 0, templateId: guardGun.templateId, count: 1, loaded: 1 });
+      }
     }
     if (route?.outcome === "escaped") {
       return;
@@ -347,12 +347,14 @@ export function generateContainmentAftermath(
   const isGuard = (person: StaffMember) =>
     shift?.guardJobs.includes(jobs?.[Number(person.job)]?.title ?? "");
   const routeRandom = new Rng(createRngState(deriveSeed(plan.levels[location.id]!.seed, "routes")));
+  const out = new Set(history?.pairs.filter(shiftCallout).map(({ first }) => first));
+  const onShift = staffHere.filter(({ id }) => !out.has(id));
   const narrative =
-    history && staffHere.length
+    history && onShift.length
       ? incidentRoutes(
           history,
-          staffHere,
-          new Set(staffHere.filter(isGuard).map(({ id }) => id)),
+          onShift,
+          new Set(onShift.filter(isGuard).map(({ id }) => id)),
           site,
           exits,
           open,
@@ -362,8 +364,72 @@ export function generateContainmentAftermath(
         )
       : undefined;
   if (history && narrative) {
+    const hunters = new Rng(createRngState(deriveSeed(plan.levels[location.id]!.seed, "hunts")));
+    const invasion = incidentMinute(history, location.id, "intrusion");
+    const victims = narrative.routes.filter(({ at }) => at > invasion);
+    const encounterCells = new Set(victims.map(({ end }) => end));
+    const hunted = new Set<string>();
+    for (let i = 0; i < Math.min(3, Math.ceil(counts.mutants / 3)); i += 1) {
+      const options = victims.filter(({ staff }) => !hunted.has(staff));
+      if (!options.length) {
+        break;
+      }
+      const selected = hunters.pick(options);
+      const unreachable =
+        selected.outcome === "escaped" ||
+        selected.outcome === "shelter" ||
+        selected.events.some(({ kind }) => kind === "trapped");
+      const alternatives = options.filter(
+        (route) =>
+          route !== selected &&
+          route.outcome !== "escaped" &&
+          route.outcome !== "shelter" &&
+          chebyshevDistance(point(route.end), point(selected.end)) < 20,
+      );
+      const target = unreachable ? alternatives.length && hunters.pick(alternatives) : selected;
+      if (!target || !hunters.chance(68)) {
+        continue;
+      }
+      hunted.add(target.staff);
+      const person = onShift.find(({ id }) => id === target.staff)!;
+      if (isGuard(person) && hunters.chance(28)) {
+        const nearby = cardinalCells(location, target.end).filter(
+          (near) => points.has(near) && !encounterCells.has(near) && !used.has(near),
+        );
+        if (nearby.length) {
+          const cell = hunters.pick(nearby);
+          used.add(cell);
+          corpses.push({ position: point(cell), templateId: incident.intruder.id });
+          blood(cell, incident.intruder.id, BLOOD_POOL_MIN);
+          continue;
+        }
+      }
+      const previous = target.events.find(
+        ({ kind, minute }) => kind === "wound" && minute >= invasion,
+      );
+      const cell = previous?.cell ?? target.start;
+      const minute = previous?.minute ?? Math.max(invasion, target.at - 2);
+      const fatal =
+        target.outcome !== "turned" &&
+        !encounterCells.has(cell) &&
+        !used.has(cell) &&
+        hunters.chance(45);
+      if (fatal) {
+        encounterCells.add(cell);
+      }
+      const events = target.events.filter((event) => !fatal || event.minute <= minute);
+      if (!previous) {
+        events.push({ kind: "wound", cell, minute });
+        events.sort((a, b) => a.minute - b.minute);
+      }
+      narrative.routes[narrative.routes.indexOf(target)] = {
+        ...target,
+        ...(fatal && { end: cell, at: minute }),
+        events,
+      };
+    }
     for (const [index, route] of narrative.routes.entries()) {
-      const person = staffHere[index]!;
+      const person = onShift[index]!;
       const guard = isGuard(person) === true;
       scene(guard ? incident.guard : incident.technician, cells, guard, person, route);
     }
@@ -380,23 +446,24 @@ export function generateContainmentAftermath(
       addFloorItem,
       logCell,
       routeRandom,
+      shift?.security?.journal,
     );
     for (const route of narrative.routes) {
-      const loss = route.events.find(({ kind }) => kind === "loss");
-      if (!loss || !content.traces?.materials.loot) {
-        continue;
-      }
-      const at = loss.cell;
-      const present = Object.values(arena.entities).some(
-        (entity) => entity.item && entity.position && cellIndex(entity.position, width) === at,
-      );
-      if (!present) {
-        addFloorItem(at, {
-          id: 0,
-          templateId: content.traces.materials.loot,
-          count: 1,
-          staff: { facility: plan.id, id: route.staff },
-        });
+      for (const { kind, cell } of route.events) {
+        if (kind !== "loss" || !content.traces?.materials.loot) {
+          continue;
+        }
+        const present = Object.values(arena.entities).some(
+          (entity) => entity.item && entity.position && cellIndex(entity.position, width) === cell,
+        );
+        if (!present) {
+          addFloorItem(cell, {
+            id: 0,
+            templateId: content.traces.materials.loot,
+            count: 1,
+            staff: { facility: plan.id, id: route.staff },
+          });
+        }
       }
     }
   } else {

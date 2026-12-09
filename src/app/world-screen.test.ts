@@ -83,6 +83,81 @@ it("shows a facility switch's position on the map, under the pointer and in insp
   expect(game.state.location.entities[1]?.position).toEqual({ x: 1, y: 1 });
 });
 
+it("logs fixtures, their current state and scenery when stepping onto their cells", () => {
+  const start = asciiStart(["@/..."], {
+    ".": { tile: 0 },
+    "/": { tile: 8 },
+    "@": { tile: 0, creature: "creature.courier", player: true },
+  });
+  const controls = { circuit: "work" };
+  start.location.power = { work: false };
+  start.location.doors = { 1: { open: true, closedTile: 7, openTile: 8 } };
+  start.location.entities[2] = {
+    id: 2,
+    position: { x: 2, y: 0 },
+    object: "object.facilitySwitch",
+    controls,
+  };
+  start.location.entities[3] = {
+    id: 3,
+    position: { x: 3, y: 0 },
+    object: "object.facilityTank",
+  };
+  const game = createGame({ content: depotContent, seed: "walk-over-fixtures", start });
+  const term = new MemoryTerminal(80, 25);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(createWorldScreen(stack, game, depotContent, text));
+  const expectSighting = (name: string, tone: string) => {
+    const report = `Вы видите: ${name}.`;
+    const { x, y } = findText(term, report);
+    expect(term.cellAt(x + "Вы видите: ".length, y)?.fg).toBe(tone);
+  };
+  stack.handle({ type: "move", direction: "east" });
+  expectSighting("Открытая дверь", "warn");
+  stack.handle({ type: "move", direction: "east" });
+  expectSighting("Рубильник (выкл.)", "warn");
+  stack.handle({ type: "move", direction: "east" });
+  expectSighting("Бак", "text");
+  expect(game.execute({ type: "interact", actor: 1, target: 2 }).ok).toBe(true);
+  stack.handle({ type: "move", direction: "west" });
+  expectSighting("Рубильник (вкл.)", "warn");
+});
+
+it("keeps the current room description on the left above the HUD alongside hover text", () => {
+  const start = asciiStart([".......", ".@.....", "......."], {
+    ".": { tile: 0 },
+    "@": { tile: 0, creature: "creature.courier", player: true },
+  });
+  const roomCell = cellIndex({ x: 1, y: 1 }, 7);
+  const byCell = new Uint16Array(start.location.tiles.length);
+  byCell[roomCell] = 1;
+  start.location.facility = {
+    id: "research",
+    rooms: [{ id: 0, zone: "containment", role: "cells", cells: [roomCell], doors: [], score: 0 }],
+    byCell,
+    signs: {},
+    lamps: {},
+    revealed: {},
+    spoken: {},
+  };
+  const game = createGame({ content: depotContent, seed: "room-hud", start });
+  const term = new MemoryTerminal(100, 25);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(createWorldScreen(stack, game, depotContent, text));
+  const label = "Камеры содержания. Вдоль стен видны крепления для оборудования.";
+  const hud = findText(term, label);
+  expect(hud).toEqual({ x: 3, y: term.rows - 4 });
+  expect(term.cellAt(hud.x, hud.y)?.fg).toBe("dim");
+  const hero = heroCell(term);
+  stack.handle({ type: "pointer", kind: "move", cell: { x: hero.x + 2, y: hero.y } });
+  expect(findText(term, label)).toEqual(hud);
+  const hover = findText(term, "Под курсором: Пол");
+  expect(hover.y).toBe(hud.y);
+  expect(hover.x + "Под курсором: Пол".length).toBe(term.cols - 2);
+  stack.handle({ type: "move", direction: "east" });
+  expect(term.toText()).not.toContain(label);
+});
+
 it("marks power changes on both maps until the player sees the device or restores its remembered state", () => {
   const row = "#@...#....+.....#...#";
   const wall = "#".repeat(row.length);
@@ -824,6 +899,36 @@ it("selects an inventory item and updates its card on hover", () => {
   expect(player?.inventory?.items.find(({ id }) => id === player.equipment?.body)?.templateId).toBe(
     "item.jacket",
   );
+});
+
+it("wraps item navigation and jumps to the end or start of adjacent inventory groups", () => {
+  const { term, game, stack } = setupWorld(80, 25, true);
+  for (const templateId of ["item.knife", "item.jacket", "item.ammo", "item.flashlight"] as const) {
+    expect(game.execute({ type: "dev.give", actor: 1, templateId, count: 1 }).ok).toBe(true);
+  }
+  stack.handle({ type: "openInventory" });
+  const selected = (name: string) => {
+    const row = term
+      .toText()
+      .split("\n")
+      .find((line) => line.startsWith("│›"));
+    expect(row?.slice(0, 48)).toContain(name);
+  };
+  selected("Нож");
+  stack.handle({ type: "move", direction: "north" });
+  selected("Фонарь");
+  stack.handle({ type: "move", direction: "south" });
+  selected("Нож");
+  stack.handle({ type: "panCamera", direction: "north" });
+  selected("Фонарь");
+  stack.handle({ type: "panCamera", direction: "south" });
+  selected("Нож");
+  stack.handle({ type: "panCamera", direction: "south" });
+  selected("Куртка");
+  stack.handle({ type: "panCamera", direction: "south" });
+  selected("Патрон");
+  stack.handle({ type: "panCamera", direction: "north" });
+  selected("Куртка");
 });
 
 it("activates the double-clicked inventory item like Enter", () => {

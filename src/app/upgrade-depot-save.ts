@@ -8,7 +8,7 @@ import {
 import { generatedDungeons } from "../content/dungeons";
 import { depot, depotContent, depotTools, depotWeapons } from "../content/depot";
 import { lightTiles } from "../content/lighting";
-import { basementExit, basementLocation, depotWorld } from "../content/world";
+import { basementExit, basementLocation, depotWorld, settlementFireRoom } from "../content/world";
 import { warehouseGateTag } from "../content/security";
 import { basementTags } from "../content/objects";
 import { cellIndex, cellPoint, neighbors } from "../sim/core/grid";
@@ -157,6 +157,57 @@ function addRooms(
     tiles[index] = door.open ? door.openTile : door.closedTile;
   }
   return { tiles, doors };
+}
+
+function addSettlementFireRoom(snapshot: GameSnapshot): GameSnapshot {
+  const world = snapshot.core.world;
+  const entry = world?.locations["location.settlement"];
+  const { door, features } = settlementFireRoom;
+  if (
+    !world ||
+    entry?.source.kind !== "map" ||
+    entry.source.map.doors?.some(({ tag }) => tag === door.tag)
+  ) {
+    return snapshot;
+  }
+  const old = entry.source.map;
+  const retiredFire = { x: 11, y: 9, tile: lightTiles.fire };
+  const isRetiredFire = ({ x, y, tile }: LocationMap["features"][number]) =>
+    x === retiredFire.x && y === retiredFire.y && tile === retiredFire.tile;
+  const withoutRetiredFire = old.features.filter((feature) => !isRetiredFire(feature));
+  const base = { ...old, features: withoutRetiredFire };
+  const removed = old.features.length !== withoutRetiredFire.length;
+  const restored = removed ? buildLocation(base) : undefined;
+  const map = {
+    ...base,
+    features: [
+      ...base.features.filter(
+        (feature) => !features.some(({ x, y }) => feature.x === x && feature.y === y),
+      ),
+      ...features,
+    ],
+    doors: [...(old.doors ?? []), door],
+  };
+  return {
+    core: {
+      ...snapshot.core,
+      world: {
+        ...world,
+        locations: { ...world.locations, [entry.id]: { ...entry, source: { kind: "map", map } } },
+      },
+    },
+    locations: snapshot.locations.map((location) => {
+      if (location.id !== entry.id) {
+        return location;
+      }
+      const room = addRooms(location, location.entities, old, [door], features);
+      const cell = cellIndex(retiredFire, location.width);
+      if (restored && room.tiles[cell] === retiredFire.tile) {
+        room.tiles[cell] = restored.tiles[cell]!;
+      }
+      return { ...location, ...room };
+    }),
+  };
 }
 
 function addDepotTools(snapshot: GameSnapshot): GameSnapshot {
@@ -559,7 +610,9 @@ export function upgradeDepotSave(original: GameSnapshot): GameSnapshot {
     };
   }
   return addOverworld(
-    updateBasementGuard(updateHabitsContent(addLighting(addBlastContent(snapshot)))),
+    updateBasementGuard(
+      updateHabitsContent(addLighting(addSettlementFireRoom(addBlastContent(snapshot)))),
+    ),
   );
 }
 
@@ -837,7 +890,12 @@ function addLighting(snapshot: GameSnapshot): GameSnapshot {
     const mode = old.lighting ?? newest.lighting;
     const oldMap = old.source.kind === "map" ? old.source.map : undefined;
     const blueprint = newest.source.kind === "map" ? newest.source.map : undefined;
-    const removedLamps = oldMap?.features.filter(({ tile }) => tile === lightTiles.whiteLamp) ?? [];
+    const legacyCeilingLamp = ({ x, y, tile }: LocationMap["features"][number]) =>
+      tile === lightTiles.whiteLamp &&
+      !blueprint?.features.some(
+        (feature) => feature.x === x && feature.y === y && feature.tile === tile,
+      );
+    const removedLamps = oldMap?.features.filter(legacyCeilingLamp) ?? [];
     const removeGeneratedLamps =
       old.source.kind === "rooms" &&
       old.source.lamp === lightTiles.whiteLamp &&
@@ -879,7 +937,7 @@ function addLighting(snapshot: GameSnapshot): GameSnapshot {
     const authored = oldMap && {
       ...oldMap,
       ...(mode ? { lighting: mode } : {}),
-      features: [...oldMap.features.filter(({ tile }) => tile !== lightTiles.whiteLamp), ...lamps],
+      features: [...oldMap.features.filter((feature) => !legacyCeilingLamp(feature)), ...lamps],
       actors: oldMap.actors?.map((spawn) => {
         const lightSource = carriers.find(({ id }) => id === spawn.id)?.lightSource;
         return lightSource ? { ...spawn, lightSource } : spawn;

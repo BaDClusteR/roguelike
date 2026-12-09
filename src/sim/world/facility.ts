@@ -13,6 +13,20 @@ export const MAIN_CIRCUIT = "main";
 
 export interface Powered {
   readonly circuit: string;
+  readonly roomCircuit?: string;
+}
+
+export const roomLightCircuit = (room: number) => `light.room.${room}`;
+export const isRoomLightCircuit = (circuit: string) => /^light\.room\.\d+$/u.test(circuit);
+
+export function facilitySwitchName(on: boolean, lamp = false): string {
+  return lamp
+    ? on
+      ? "facility.object.roomLightOn"
+      : "facility.object.roomLightOff"
+    : on
+      ? "facility.object.switchOn"
+      : "facility.object.switchOff";
 }
 
 export interface FurnitureRule {
@@ -213,7 +227,10 @@ export function powered(
     const id = location.facility?.id;
     return !!id && world?.facilities?.[id]?.mainOn === true;
   }
-  return location.power?.[circuit] === true;
+  return (
+    location.power?.[circuit] === true &&
+    (component.roomCircuit === undefined || location.power[component.roomCircuit] === true)
+  );
 }
 
 export function powerFailure(component: Powered | undefined) {

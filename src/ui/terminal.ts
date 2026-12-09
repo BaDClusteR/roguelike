@@ -37,6 +37,7 @@ export interface Terminal {
     opacity?: number,
     haze?: Tint,
   ): void;
+  overlayGlyph(x: number, y: number, ch: string, fg: ColorId, opacity: number): void;
   strike(x: number, y: number, width: number): void;
   tint(area: CellArea, layers: readonly Tint[]): void;
   clear(): void;

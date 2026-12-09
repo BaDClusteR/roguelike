@@ -14,6 +14,8 @@ import { validateTrade } from "./trade/validate";
 import { executeDialog } from "./commands/dialog-turn";
 import { validateDialogs } from "./dialog/validate";
 import { validateTerminals } from "./terminal/validate";
+import { terminalAccess, terminalAt } from "./terminal/terminal";
+import { CAMERA_TURN_DEGREES, rememberSurveillance } from "./terminal/surveillance";
 import { executeTerminal } from "./commands/terminal-turn";
 import { executeSecurity } from "./commands/security-turn";
 import { initializeDoorCodes } from "./security/rules";
@@ -1737,6 +1739,53 @@ function bindGame(
       delete core.interaction;
       advanceToPlayer();
       return { ok: true, events: [] };
+    }
+    if (command.type === "cameraTurn") {
+      const interaction = core.interaction;
+      const device =
+        interaction?.kind === "terminal" ? location.entities[interaction.entityId] : undefined;
+      const monitor = terminalAt(content, device);
+      const source = location.entities[command.camera];
+      const camera = source?.camera;
+      const nearby = () =>
+        !!actor.position &&
+        !!device?.position &&
+        chebyshevDistance(actor.position, device.position) <= 1;
+      if (
+        interaction?.kind !== "terminal" ||
+        !monitor?.surveillance ||
+        !camera ||
+        !source?.position ||
+        !nearby() ||
+        !powered(location, device?.powered, core.world) ||
+        !terminalAccess(interaction.terminalId, monitor, { state, content, subject: actor }) ||
+        ![-1, 0, 1, "observe"].includes(command.turn)
+      ) {
+        return { ok: false, reason: "command.terminalUnavailable" };
+      }
+      if (command.turn === "observe") {
+        rememberSurveillance(content, location, source, core.time);
+        return { ok: true, events: [] };
+      }
+      const result = performTurn(actor, { type: "wait", actor: actor.id });
+      if (!result.ok) {
+        return result;
+      }
+      if (!result.events.some(({ type }) => type === "actorStaggered")) {
+        camera.angle = (camera.angle + command.turn * CAMERA_TURN_DEGREES + 360) % 360;
+      }
+      advanceToPlayer(result.events);
+      if (
+        !location.entities[actor.id] ||
+        !nearby() ||
+        !location.entities[interaction.entityId] ||
+        !powered(location, device?.powered, core.world)
+      ) {
+        delete core.interaction;
+      } else if (location.entities[source.id]) {
+        rememberSurveillance(content, location, source, core.time);
+      }
+      return result;
     }
     const terminalCommand =
       command.type === "terminalReadMail" ||

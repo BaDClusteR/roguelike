@@ -166,19 +166,37 @@ export function assignStaff(
       zone?: string,
     ): number {
       const options = jobs.flatMap((job, index) => (titles.includes(job.title) ? [index] : []));
+      const specialists =
+        content.traces?.incident?.workstations?.flatMap(({ job, terminal }) => {
+          const index = options.find((index) => jobs[index]?.title === job);
+          const station = Object.values(level.entities).find(
+            (entity) => entity.terminal === terminal,
+          );
+          const room =
+            station?.position && level.facility?.byCell[cellIndex(station.position, level.width)];
+          return index !== undefined && room ? [{ index, room: room - 1 }] : [];
+        }) ?? [];
       let added = 0;
       for (let member = 0; member < headcount && options.length; member += 1) {
-        const index = random.pick(options);
+        const specialist = specialists[member];
+        const preferred = options.filter((index) =>
+          jobs[index]?.workRoles.some((role) =>
+            local.some(({ room }) => (!zone || room.zone === zone) && room.role === role),
+          ),
+        );
+        const index = specialist?.index ?? random.pick(preferred.length ? preferred : options);
         const job = jobs[index]!;
         const posts = local.filter(
           ({ room }) => (!zone || room.zone === zone) && job.workRoles.includes(room.role),
         );
-        const cabin = cabins.pop() ?? (group === "guard" ? personnel.pop() : undefined);
+        const cabin =
+          cabins.pop() ??
+          (group === "guard" && !amenities?.shift?.security ? personnel.pop() : undefined);
         const name = cabin && shifts.pop();
         if (!cabin || !name) {
           break;
         }
-        const post = posts.length ? random.pick(posts).room.id : cabin.room;
+        const post = specialist?.room ?? (posts.length ? random.pick(posts).room.id : cabin.room);
         staff.push({
           ...name,
           id: `shift-${depth + 1}-${group}-${member + 1}`,
@@ -660,6 +678,13 @@ export function placeTraces({
               },
             ]
           : [];
+        if (room.role === amenities.shift.guardRoom) {
+          for (const { item, chance, count } of amenities.shift.security?.lockerLoot ?? []) {
+            if (rotation.chance(chance)) {
+              loot.push({ id: 0, templateId: item, count: count ?? 1 });
+            }
+          }
+        }
         spawn(cell, {
           object: amenities.locker,
           staff,

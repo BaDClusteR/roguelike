@@ -50,15 +50,23 @@ import { BLOOD_POOL_MIN, bloodFacing } from "../../sim/state/blood";
 import { siteAt } from "../../sim/world/overworld";
 import { createSitesScreen, siteGlyph } from "./sites-screen";
 import { createMinimapScreen } from "./minimap-screen";
-import { facilityRoomAt, MAIN_CIRCUIT, powered } from "../../sim/world/facility";
+import {
+  facilityRoomAt,
+  isRoomLightCircuit,
+  MAIN_CIRCUIT,
+  powered,
+} from "../../sim/world/facility";
 import { rememberedPowerChange } from "../../sim/world/power-memory";
 import type { ExitKind } from "../../sim/world/world";
 import type { ContentRegistry } from "../../sim/templates";
 import { creatureTemplate } from "../../sim/templates";
 import { terminalAt } from "../../sim/terminal/terminal";
+import { CAMERA_RANGE } from "../../sim/terminal/surveillance";
+import type { SurveillanceView } from "../../sim/terminal/surveillance";
 import { gameDateLabel } from "../game-time";
 import type { ColorId, Terminal, Tint } from "../terminal";
 import { facilitySwitchAppearance } from "../facility-switch";
+import { fixtureLight, fluorescentStart } from "../fixture-light";
 import {
   powerChangeColor,
   powerDescription,
@@ -84,6 +92,7 @@ import { createInventoryScreen } from "./inventory-screen";
 import { createLogScreen } from "./log-screen";
 import { createPsiScreen } from "./psi-screen";
 import { createTerminalScreen } from "./terminal-screen";
+import type { SurveillanceDisplay } from "./terminal-screen";
 import type { AnimateTerminalText, BlinkTerminalCursor } from "./terminal-screen";
 import type { WeatherKind } from "../../sim/world/weather";
 import { localWeather, weatherSight } from "../../sim/world/weather";
@@ -101,6 +110,7 @@ const STATUS_ROWS = 2;
 const HORIZONTAL_INSET = 2;
 const VERTICAL_INSET = 1;
 const lightBackground: Readonly<Partial<Record<number, ColorId>>> = {
+  [lightTone.terminal]: "glow",
   [lightTone.ordinary]: "glow",
   [lightTone.psi]: "psiGlow",
   [lightTone.warm]: "warmGlow",
@@ -165,6 +175,7 @@ export interface WorldScreen extends Screen {
   isAwaitingNotice(): boolean;
   isInteractionTop(): boolean;
   notify(key: string): void;
+  readonly surveillanceDisplay: SurveillanceDisplay;
 }
 
 function glyphColor(color: string | undefined, fallback: ColorId): ColorId {
@@ -255,7 +266,8 @@ export function createWorldScreen(
   let restDisplay: { elapsed: number; progress: number } | undefined;
   let restAnimation = 0;
   let covered = false;
-  let fireGlow = 1;
+  let lightPhase: number | undefined;
+  const lampStarts = new Map<string, { cancel?: () => void; scale: number }>();
   let stopFire: (() => void) | undefined;
   let soundCue: { point: Point; at: number } | undefined;
   let clearCue: (() => void) | undefined;
@@ -278,20 +290,16 @@ export function createWorldScreen(
   function updateFire(visible: boolean): void {
     if (visible && !covered && animateFire) {
       stopFire ??= animateFire((progress) => {
-        const phase = progress === undefined ? 0 : Math.floor(progress * 80) / 80;
-        const glow =
-          progress === undefined
-            ? 1
-            : 0.87 + 0.1 * Math.sin(14 * Math.PI * phase) + 0.05 * Math.sin(26 * Math.PI * phase);
-        if (glow !== fireGlow) {
-          fireGlow = glow;
+        const phase = progress === undefined ? undefined : Math.floor(progress * 900) / 900;
+        if (phase !== lightPhase) {
+          lightPhase = phase;
           stack.requestRender();
         }
       });
     } else {
       stopFire?.();
       stopFire = undefined;
-      fireGlow = 1;
+      lightPhase = undefined;
     }
   }
 
@@ -483,6 +491,11 @@ export function createWorldScreen(
     stack.replace(createDeathScreen(stack, text, messages, onLoad));
   }
 
+  const surveillanceDisplay: SurveillanceDisplay = {
+    draw: (term, area, origin, feed) => drawMap(term, area, origin, 1, feed),
+    describe: (point, width, feed) => describeCell(point, width, feed),
+  };
+
   function syncInteraction(): void {
     const kind = game.state.core.interaction?.kind;
     if (interactionScreen?.kind === kind) {
@@ -515,6 +528,7 @@ export function createWorldScreen(
             submit,
             animateTerminalText,
             blinkTerminalCursor,
+            surveillanceDisplay,
           );
           break;
         case "trade":
@@ -549,6 +563,15 @@ export function createWorldScreen(
   }
 
   function submit(command: Command, overlay?: "ground" | "inventory" | "aim" | "psi" | "rest") {
+    if (command.type === "cameraTurn") {
+      const result = game.execute(command);
+      syncLog();
+      syncInteraction();
+      if (!game.state.location.entities[game.state.core.playerId]) {
+        showDeath();
+      }
+      return result;
+    }
     const startTime = game.state.core.time;
     const frames: ActionFrame[] = [];
     const earlierSmoke = animateBlast ? structuredClone(game.state.location.smoke) : undefined;
@@ -1038,16 +1061,24 @@ export function createWorldScreen(
     }
   }
 
-  function drawMap(term: Terminal, area: Rect, origin: Point, opacity: number): void {
+  function drawMap(
+    term: Terminal,
+    area: Rect,
+    origin: Point,
+    opacity: number,
+    feed?: SurveillanceView,
+  ): void {
     const { core } = game.state;
-    const location = playback?.frame.location ?? game.state.location;
+    const location = feed ? game.state.location : (playback?.frame.location ?? game.state.location);
     const onOverworld = location.id === core.world?.overworld;
-    const distanceAt = playback?.frame.distanceAt ?? game.visionDistance;
+    const distanceAt = feed?.distanceAt ?? playback?.frame.distanceAt ?? game.visionDistance;
     const at = playback?.frame.at ?? core.time;
     const weather = localWeather(content, core, location, at);
     const wet = weather?.kind === "rain" || weather?.kind === "storm";
-    const rain = wet && !covered && !restDisplay && !playback && !!weatherAnimation?.();
-    updateRain(rain);
+    const rain = wet && !feed && !covered && !restDisplay && !playback && !!weatherAnimation?.();
+    if (!feed) {
+      updateRain(rain);
+    }
     const smoke = smokeField(content, location, at);
     const ignition = playback?.thrown;
     const illumination = lightField(
@@ -1059,6 +1090,13 @@ export function createWorldScreen(
         : undefined,
       undefined,
       weather,
+      (point, kind, ceiling) => {
+        const lamp = location.facility?.lamps[cellIndex(point, location.width)]?.roomCircuit;
+        return (
+          (lamp ? (lampStarts.get(lamp)?.scale ?? 1) : 1) *
+          fixtureLight(point, kind, ceiling, lightPhase)
+        );
+      },
     );
     const flares = activeFlares(content, location, at).map((flare) => {
       if (ignition && !ignition.flying && ignition.event.device === flare.id) {
@@ -1072,15 +1110,29 @@ export function createWorldScreen(
       return flare;
     });
     const hero = location.entities[core.playerId] ?? playback?.frame.observer;
-    const eye = hero?.position;
-    const radius = hero ? weatherSight(content, sightRadius(content, hero), weather) : 0;
+    const eye = feed?.origin ?? hero?.position;
+    const radius = feed
+      ? CAMERA_RANGE
+      : hero
+        ? weatherSight(content, sightRadius(content, hero), weather)
+        : 0;
     const geometry = playback?.frame.visible;
-    const visibilityAt = geometry
-      ? (point: Point) =>
-          hero && geometry(point)
-            ? lightVisibility(content, location, illumination, hero, point, radius, core.fullbright)
-            : "unseen"
-      : game.visibilityAt;
+    const visibilityAt = feed
+      ? (point: Point) => (feed.canSee(point) ? "visible" : "unseen")
+      : geometry
+        ? (point: Point) =>
+            hero && geometry(point)
+              ? lightVisibility(
+                  content,
+                  location,
+                  illumination,
+                  hero,
+                  point,
+                  radius,
+                  core.fullbright,
+                )
+              : "unseen"
+        : game.visibilityAt;
     const inView = (point: Point) => visibilityAt(point) !== "unseen";
     const visibleAt = (point: Point) => visibilityAt(point) === "visible";
     const surfaceAt = (point: Point) => surfaceLight(location, illumination, point, eye);
@@ -1089,7 +1141,7 @@ export function createWorldScreen(
     const silhouetteStart = Math.max(1, radius - VISION_SILHOUETTE_WIDTH);
     const warnings = new Set(
       Object.values(location.entities).flatMap((actor) =>
-        actor.position && visibleAt(actor.position)
+        !feed && actor.position && visibleAt(actor.position)
           ? (actor.combat?.preparation?.cells ?? []).map((point) =>
               cellIndex(point, location.width),
             )
@@ -1113,7 +1165,10 @@ export function createWorldScreen(
       } else if (glow >= 45 && (!tile?.light || tile.hiddenLight)) {
         if (kind === lightTone.white && (fg === "floor" || fg === "wall")) {
           fg = "whiteLight";
-        } else if (fg === "floor" && (kind === lightTone.ordinary || kind === lightTone.psi)) {
+        } else if (
+          fg === "floor" &&
+          (kind === lightTone.ordinary || kind === lightTone.terminal || kind === lightTone.psi)
+        ) {
           fg = "lit";
         }
       }
@@ -1152,10 +1207,18 @@ export function createWorldScreen(
       visibleAt(point) || (inView(point) && hasDarkOutline(content, location, point));
     const known = (point: Point) =>
       isInBounds(location, point) &&
-      (terrainInView(point) || !!location.explored[cellIndex(point, location.width)]);
+      (terrainInView(point) ||
+        (feed
+          ? feed.remembered(point) !== undefined
+          : !!location.explored[cellIndex(point, location.width)]));
     const observedTile = (point: Point) => {
+      if (feed && !visibleAt(point)) {
+        const previous = feed.remembered(point);
+        return previous === undefined ? undefined : content.tiles[previous];
+      }
       const index = cellIndex(point, location.width);
       const remembered =
+        !feed &&
         isInBounds(location, point) &&
         location.explored[index] &&
         (!terrainInView(point) || (location.rememberedPower?.[index] && !visibleAt(point)))
@@ -1179,7 +1242,7 @@ export function createWorldScreen(
         const rememberedGlyph = memory && powerDeviceGlyph(content, memory);
         const memoryColor =
           change !== undefined ? powerChangeColor(change) : rememberedGlyph ? "memory" : undefined;
-        const link = exitAt(location, point);
+        const link = !feed || visible ? exitAt(location, point) : undefined;
         const transition = link?.kind === "site" ? undefined : link;
         const warning = visible && warnings.has(index);
         const glyph =
@@ -1195,6 +1258,10 @@ export function createWorldScreen(
           const live = device ? visible && powered(location, device, core.world) : !!door?.codeLock;
           const light =
             visible && (!tile?.light || tile.hiddenLight) ? lightAt(distanceAt(point)) : 1;
+          const lampPulse =
+            visible && tile?.light?.kind === "warm" && !tile.hiddenLight
+              ? fixtureLight(point, lightTone.warm, false, lightPhase)
+              : 1;
           const colors = visible
             ? terrainColors(point)
             : onOverworld
@@ -1221,7 +1288,7 @@ export function createWorldScreen(
                         ? "item"
                         : colors.fg)),
             warning ? "selection" : live ? "techBg" : colors.bg,
-            light * opacity * (onOverworld && !visible ? 0.5 : 1),
+            light * lampPulse * opacity * (onOverworld && !visible ? 0.5 : 1),
             colors.haze,
           );
           if (rain && visible && !warning && !transition && tile?.passable) {
@@ -1242,7 +1309,7 @@ export function createWorldScreen(
       }
     }
 
-    if (location.id === core.world?.overworld) {
+    if (!feed && location.id === core.world?.overworld) {
       for (const site of Object.values(core.world.sites ?? {})) {
         const { position, kind, known } = site;
         const cell = { x: area.x + position.x - origin.x, y: area.y + position.y - origin.y };
@@ -1269,8 +1336,9 @@ export function createWorldScreen(
       controls,
       templateId,
       container,
+      camera: fixtureCamera,
     } of entities) {
-      if (!position || !inView(position) || (templateId && container)) {
+      if (fixtureCamera || !position || !inView(position) || (templateId && container)) {
         continue;
       }
       const cell = { x: area.x + position.x - origin.x, y: area.y + position.y - origin.y };
@@ -1292,7 +1360,10 @@ export function createWorldScreen(
         );
       } else if (object) {
         const glyph = controls
-          ? facilitySwitchAppearance(powered(location, controls, core.world))
+          ? facilitySwitchAppearance(
+              powered(location, controls, core.world),
+              isRoomLightCircuit(controls.circuit),
+            )
           : content.objects?.[object]?.glyph;
         if (!glyph) {
           continue;
@@ -1334,7 +1405,10 @@ export function createWorldScreen(
     }
     for (const { position } of Object.values(location.scheduled ?? {})) {
       const cell = { x: area.x + position.x - origin.x, y: area.y + position.y - origin.y };
-      if (contains(area, cell) && (geometry ? geometry(position) : game.inSight(position))) {
+      if (
+        contains(area, cell) &&
+        (feed ? feed.canSee(position) : geometry ? geometry(position) : game.inSight(position))
+      ) {
         term.put(cell.x, cell.y, "!", "warn", "selection", opacity);
       }
     }
@@ -1381,7 +1455,17 @@ export function createWorldScreen(
         drawVisibleGlyph(cell, position, ch, sleeping ? "dim" : role);
       }
     }
-    let fireVisible = false;
+    for (const { camera, object, position } of entities) {
+      const glyph = camera && object && content.objects?.[object]?.glyph;
+      if (!glyph || !position || !visibleAt(position)) {
+        continue;
+      }
+      const cell = { x: area.x + position.x - origin.x, y: area.y + position.y - origin.y };
+      if (contains(area, cell)) {
+        term.overlayGlyph(cell.x, cell.y, glyph.ch, glyphColor(glyph.fg, "tech"), 0.3 * opacity);
+      }
+    }
+    let movingLightVisible = false;
     for (let y = 0; y < area.height; y += 1) {
       for (let x = 0; x < area.width; x += 1) {
         const point = { x: origin.x + x, y: origin.y + y };
@@ -1390,20 +1474,30 @@ export function createWorldScreen(
         }
         const { glow, kind } = surfaceAt(point);
         const color = lightBackground[kind];
+        const tile = tileAt(content, location, point);
+        movingLightVisible ||=
+          !!tile?.light &&
+          !tile.hiddenLight &&
+          (tile.light.kind === "fire" || tile.light.kind === "warm");
+        const cell = { x: area.x + x, y: area.y + y, width: 1, height: 1 };
         if (glow > 0 && color) {
-          const fire = kind === lightTone.fire;
-          fireVisible ||= fire;
-          term.tint({ x: area.x + x, y: area.y + y, width: 1, height: 1 }, [
+          term.tint(cell, [
             {
               color,
-              opacity: (glow / MAX_LIGHT) * opacity * (fire ? 0.86 * fireGlow : 0.68),
+              opacity: (glow / MAX_LIGHT) * opacity * (kind === lightTone.fire ? 0.86 : 0.68),
               backgroundOnly: true,
             },
           ]);
         }
+        const shade = illumination.shadow?.[cellIndex(point, location.width)] ?? 0;
+        if (shade > 0.01) {
+          term.tint(cell, [{ color: "background", opacity: opacity * shade }]);
+        }
       }
     }
-    updateFire(fireVisible);
+    if (!feed) {
+      updateFire(movingLightVisible);
+    }
     if (flares.length) {
       for (let y = 0; y < area.height; y += 1) {
         for (let x = 0; x < area.width; x += 1) {
@@ -1426,7 +1520,7 @@ export function createWorldScreen(
         }
       }
     }
-    if (!playback) {
+    if (!playback && !feed) {
       const focus = tacticsActor?.();
       const tactics = focus === undefined ? undefined : game.tacticsOverlay(focus);
       const onScreen = (point: Point) => ({
@@ -1839,22 +1933,30 @@ export function createWorldScreen(
   }
 
   function hoverMessage(area: Rect, origin: Point, width: number): string {
-    const point = inspection ?? pointedCell(area, origin);
+    return describeCell(inspection ?? pointedCell(area, origin), width);
+  }
+
+  function describeCell(point: Point | undefined, width: number, feed?: SurveillanceView): string {
     const { location, core } = game.state;
     if (!point || !isInBounds(location, point)) {
       return "";
     }
     const index = cellIndex(point, location.width);
-    const field = showNoise?.() ? game.lastNoise() : undefined;
+    const field = !feed && showNoise?.() ? game.lastNoise() : undefined;
     const coordinates = dev ? text.t("ui.world.cursor", { x: point.x, y: point.y }) : undefined;
     const noise =
       dev && field?.location === location.id
         ? text.t("ui.world.noiseMeasure", { loudness: field.levels[index] ?? 0 })
         : undefined;
     const prefix = (hint?: string) => [coordinates, hint].filter(Boolean).join(" ");
-    const visible = game.isVisible(point);
-    const grade = game.visibilityAt(point);
-    const memory = location.rememberedPower?.[index];
+    if (feed && !feed.canSee(point)) {
+      const remembered = feed.remembered(point);
+      const name = remembered === undefined ? undefined : content.tiles[remembered]?.nameKey;
+      return name ? prefix(text.t("ui.world.hover", { name })) : "";
+    }
+    const visible = !!feed || game.isVisible(point);
+    const grade = feed ? "visible" : game.visibilityAt(point);
+    const memory = feed ? undefined : location.rememberedPower?.[index];
     const tile =
       (grade === "unseen" || (memory && !visible)) && location.rememberedTiles
         ? content.tiles[location.rememberedTiles[index]!]
@@ -1877,7 +1979,7 @@ export function createWorldScreen(
     }
     const surface: string[] = [];
     const at = game.state.core.time;
-    if (game.inSight(point)) {
+    if (feed || game.inSight(point)) {
       const fuse = Object.values(location.scheduled ?? {}).find(
         ({ position }) => distanceSquared(position, point) === 0,
       );
@@ -1906,7 +2008,7 @@ export function createWorldScreen(
       ) {
         surface.push(text.t("ui.world.surface.soot"));
       }
-      const eye = location.entities[game.state.core.playerId]?.position;
+      const eye = feed?.origin ?? location.entities[game.state.core.playerId]?.position;
       const stain = bloodFacing(location.blood?.[index], point, eye);
       if (stain && tile?.stainSurface) {
         const key =
@@ -1946,7 +2048,7 @@ export function createWorldScreen(
     if (grade === "outline" && game.silhouetteAt(point)) {
       return lines(text.t("ui.world.silhouette"));
     }
-    if (!location.explored[index]) {
+    if (!feed && !location.explored[index]) {
       return lines();
     }
     if (memory) {
@@ -2025,6 +2127,7 @@ export function createWorldScreen(
           if (fixture?.controls) {
             return facilitySwitchAppearance(
               powered(location, fixture.controls, game.state.core.world),
+              isRoomLightCircuit(fixture.controls.circuit),
             ).nameKey;
           }
           const door = doorAt(location, point);
@@ -2041,7 +2144,7 @@ export function createWorldScreen(
         const max = entity && maximumHealth(content, entity);
         let hint = text.t(hostile ? "ui.world.hoverHostile" : "ui.world.hover", { name });
         const hero = location.entities[game.state.core.playerId];
-        const trained = hero && hasPerk(content, hero, "trainedEye");
+        const trained = !feed && hero && hasPerk(content, hero, "trainedEye");
         if (hostile && hp !== undefined && max !== undefined) {
           const condition = text.t(conditionKey(hp, max), {
             actor: { kind: "nounKey", key: name },
@@ -2147,6 +2250,7 @@ export function createWorldScreen(
   }
 
   return {
+    surveillanceDisplay,
     notify(key) {
       if (!playback) {
         syncLog();
@@ -2171,6 +2275,10 @@ export function createWorldScreen(
       unsubscribeSounds?.();
       clearCue?.();
       updateFire(false);
+      for (const start of lampStarts.values()) {
+        start.cancel?.();
+      }
+      lampStarts.clear();
       updateRain(false);
       restAnimation += 1;
       pointer = undefined;
@@ -2205,6 +2313,33 @@ export function createWorldScreen(
         if (events.some(({ type }) => type === "locationEntered")) {
           soundCue = undefined;
           clearCue?.();
+          for (const start of lampStarts.values()) {
+            start.cancel?.();
+          }
+          lampStarts.clear();
+        }
+        for (const event of events) {
+          if (event.type !== "powerChanged" || !isRoomLightCircuit(event.circuit)) {
+            continue;
+          }
+          const circuit = event.circuit;
+          lampStarts.get(circuit)?.cancel?.();
+          lampStarts.delete(circuit);
+          if (event.on && animateTerminalText) {
+            const start: { cancel?: () => void; scale: number } = { scale: 0 };
+            lampStarts.set(circuit, start);
+            start.cancel = animateTerminalText(920, (progress) => {
+              if (lampStarts.get(circuit) !== start) {
+                return;
+              }
+              if (progress === undefined) {
+                lampStarts.delete(circuit);
+              } else {
+                start.scale = fluorescentStart(progress);
+              }
+              stack.requestRender();
+            });
+          }
         }
         const heard = events.filter((event) => event.type === "noiseHeard" && event.marker).at(-1);
         if (heard?.type === "noiseHeard" && heard.marker) {
@@ -2264,6 +2399,20 @@ export function createWorldScreen(
       if (inspection) {
         if (action.type === "cancel" || action.type === "inspect") {
           inspection = undefined;
+        } else if (
+          action.type === "pointer" &&
+          (action.kind === "move" || action.kind === "click")
+        ) {
+          pointer = action.cell;
+          const point = viewport && viewOrigin && pointedCell(viewport, viewOrigin);
+          if (
+            point &&
+            isInBounds(game.state.location, point) &&
+            (game.inSight(point) ||
+              game.state.location.explored[cellIndex(point, game.state.location.width)])
+          ) {
+            inspection = point;
+          }
         } else if (action.type === "move") {
           const next = step(inspection, action.direction);
           const { location } = game.state;
@@ -2627,12 +2776,44 @@ export function createWorldScreen(
         );
       }
       if (!playback) {
-        const characters = [...hoverMessage(area, origin, messageWidth)];
-        const shown = characters.slice(0, messageWidth - 1).join("");
+        const room =
+          hero?.position && facilityRoomAt(location, cellIndex(hero.position, location.width));
+        const role = room && room.role !== "empty" ? content.roomRoles?.[room.role] : undefined;
+        const description = room && (room.remark ?? role?.descriptionKey);
+        const roomName = role ? text.t(role.nameKey) : "";
+        const roomText =
+          roomName && [roomName, description && text.t(description)].filter(Boolean).join(". ");
+        const roomCharacters = [...roomText];
+        const hover = hoverMessage(area, origin, messageWidth);
+        const hoverLength = [...hover].length;
+        const gap = roomCharacters.length && hoverLength ? 2 : 0;
+        const roomWidth = gap
+          ? Math.min(
+              roomCharacters.length,
+              Math.max(
+                Math.min([...roomName].length, Math.floor(messageWidth / 2)),
+                messageWidth - gap - hoverLength,
+              ),
+            )
+          : messageWidth;
+        const hoverWidth = gap ? messageWidth - roomWidth - gap : messageWidth;
+        if (roomText) {
+          const label =
+            roomCharacters.length <= roomWidth
+              ? roomText
+              : [...roomName].length === roomWidth
+                ? roomName
+                : `${roomCharacters.slice(0, roomWidth - 1).join("")}…`;
+          print(term, messageX, statusY, label, "dim", "background", roomWidth);
+        }
+        const characters = [
+          ...(hoverLength > hoverWidth ? hoverMessage(area, origin, hoverWidth) : hover),
+        ];
+        const shown = characters.slice(0, hoverWidth - 1).join("");
         const separator = shown.lastIndexOf(" · ");
         const hint =
-          characters.length > messageWidth
-            ? `${separator > messageWidth / 2 ? shown.slice(0, separator) : shown}…`
+          characters.length > hoverWidth
+            ? `${separator > hoverWidth / 2 ? shown.slice(0, separator) : shown}…`
             : characters.join("");
         printRight(term, area.x + area.width - 1, statusY, hint, "dim", "background");
       }

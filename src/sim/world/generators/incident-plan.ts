@@ -6,6 +6,8 @@ import type { ContentRegistry } from "../../templates";
 import type { IncidentPlan } from "../incident";
 import type { StaffJob, StaffMember } from "../traces";
 import type { GenerationTheme } from "./dungeon";
+import type { Door } from "../world";
+import { isRoomLightCircuit, MAIN_CIRCUIT } from "../facility";
 
 export function planIncident(
   content: ContentRegistry,
@@ -16,6 +18,7 @@ export function planIncident(
     id: string;
     amenities?: GenerationTheme["laboratoryAmenities"];
     entities: Record<number, Entity>;
+    doors?: Record<number, Door>;
   }[],
 ): IncidentPlan | undefined {
   const rules = content.traces?.incident;
@@ -37,11 +40,13 @@ export function planIncident(
   const entry = floors[0]!.id;
   const switches = floors.flatMap(({ id, entities }) =>
     Object.values(entities).flatMap(({ controls }) =>
-      controls && controls.circuit !== "main" ? [{ level: id, circuit: controls.circuit }] : [],
+      controls && controls.circuit !== MAIN_CIRCUIT && !isRoomLightCircuit(controls.circuit)
+        ? [{ level: id, circuit: controls.circuit }]
+        : [],
     ),
   );
   const cuts = rng.shuffle(switches).slice(0, 2);
-  const events: IncidentPlan["events"] = [
+  let events: IncidentPlan["events"] = [
     { phase: "intrusion", minute: 0, level: entry },
     { phase: "alarm", minute: rng.int(1, 3), level: entry },
     { phase: "defense", minute: rng.int(4, 6), level: entry },
@@ -53,6 +58,54 @@ export function planIncident(
     { phase: "evacuation", minute: rng.int(19, 24), level: entry },
     { phase: "signal", minute: rng.int(26, 34), level: entry },
   ];
+  if (floors.some(({ amenities }) => amenities?.shift?.security)) {
+    const clock = new Rng(createRngState(deriveSeed(seed, "power history")));
+    const origin = Math.max(
+      0,
+      floors.findIndex(({ amenities }) => amenities?.shift?.outbreakOrigin),
+    );
+    const ends: number[] = [];
+    const stages: IncidentPlan["events"][number][] = floors.flatMap(({ id, doors }, index) => {
+      const distance = Math.abs(index - origin);
+      const alarm = distance === 0 ? 2 : 3 + 5 * (distance - 1);
+      const intrusion = distance === 0 ? 0 : alarm + 3;
+      const defense = Math.max(alarm, intrusion) + 3;
+      const evacuation = defense + clock.int(12, 16);
+      ends.push(evacuation + 6);
+      const affected = new Set(Object.values(doors ?? {}).map(({ powered }) => powered?.circuit));
+      const local = clock
+        .shuffle(switches.filter(({ level }) => level === id))
+        .sort((a, b) => Number(affected.has(b.circuit)) - Number(affected.has(a.circuit)));
+      return [
+        { phase: "intrusion" as const, minute: intrusion, level: id },
+        { phase: "alarm" as const, minute: alarm, level: id },
+        { phase: "defense" as const, minute: defense, level: id },
+        ...local.slice(0, 2).map((cut, slot) => ({
+          ...cut,
+          phase: "power" as const,
+          minute: defense + 3 + slot * 5,
+        })),
+        { phase: "evacuation" as const, minute: evacuation, level: id },
+        { phase: "signal" as const, minute: evacuation + 6, level: id },
+      ];
+    });
+    const main = floors.find(({ entities }) =>
+      Object.values(entities).some(({ controls }) => controls?.circuit === MAIN_CIRCUIT),
+    );
+    const finalSignal = Math.max(...ends);
+    if (main) {
+      const when = clock.pick([finalSignal + 2, finalSignal + 8, 60 * 24 * clock.int(60, 280)]);
+      stages.push({ phase: "mainPower", minute: when, level: main.id });
+    }
+    stages.push(
+      ...floors.map(({ id }) => ({
+        phase: "economy" as const,
+        minute: finalSignal + 5,
+        level: id,
+      })),
+    );
+    events = stages.sort((a, b) => a.minute - b.minute);
+  }
   const pairs: IncidentPlan["pairs"][number][] = [];
   const people: Record<string, IncidentPlan["people"][string]> = {};
   const gender = (person: StaffMember) =>

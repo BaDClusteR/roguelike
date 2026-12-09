@@ -6,7 +6,7 @@ import type { CommandResult, Game } from "../../sim/game";
 import { combatSummary, hasPerk, maximumHealth } from "../../sim/rules/combat";
 import { slotItem } from "../../sim/rules/items";
 import { progressionSummary } from "../../sim/rules/progression";
-import { needGauges, needPercent, needStage } from "../../sim/rules/needs";
+import { needGauges, needStage } from "../../sim/rules/needs";
 import { psiMaximum } from "../../sim/rules/psi";
 import { attitude } from "../../sim/rules/relations";
 import { bodyZones, sightRadius, woundsOf } from "../../sim/rules/wounds";
@@ -188,15 +188,8 @@ export function createCharacterScreen({
             : (penalty.healthRecovery ?? penalty.psiRecovery ?? 100) <= 45
               ? "danger"
               : "warn";
-          heading(left, y, `ui.needs.${gauge}`);
-          drawBar(term, left + 12, y, 10, needs[gauge], needsRules[gauge].maximum, tone);
-          print(
-            term,
-            left + 24,
-            y,
-            text.t("ui.character.percent", { value: needPercent(needsRules, needs, gauge) }),
-            tone,
-          );
+          const status = stage?.statusKey ?? penalty?.nameKey ?? `ui.needs.${gauge}.normal`;
+          field(left, y, `ui.needs.${gauge}`, text.t(status), 12, tone);
         });
       }
       field(

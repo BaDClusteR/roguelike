@@ -5,8 +5,8 @@ exports[`lists unlocked perks and the nearest locked perk for each attribute 1`]
 │                                                                              │
 │  Позывной    Курьер                      Уровень     1                       │
 │  Занятие     Доставка, частный подряд    Опыт        ━━━━━━━━━━━━━━          │
-│  Сытость     ━━━━━━━━━━  100%            0 опыта · ещё 50 до уровня          │
-│  Бодрость    ━━━━━━━━━━  100%                                                │
+│  Сытость     Сыт                         0 опыта · ещё 50 до уровня          │
+│  Бодрость    Не устал                                                        │
 ├───────────────────────────────────────┬──────────────────────────────────────┤
 │  ПЕРКИ                                │  СОСТОЯНИЕ                           │
 │  Сила                                 │  Здоровье    ━━━━━━━━━━━  32/32      │
@@ -33,8 +33,8 @@ exports[`opens the document with and without points and lets the player confirm 
 faint/background 78*. faint/background
 faint/background 2*. 8*dim/background 4*. 6*text/background 22*. 7*dim/background 5*. text/background 23*. faint/background
 faint/background 2*. 7*dim/background 5*. 24*text/background 4*. 4*dim/background 8*. 14*faint/background 10*. faint/background
-faint/background 2*. 7*dim/background 5*. 10*ok/background 2*. 4*ok/background 12*. 26*dim/background 10*. faint/background
-faint/background 2*. 8*dim/background 4*. 10*ok/background 2*. 4*ok/background 48*. faint/background
+faint/background 2*. 7*dim/background 5*. 3*ok/background 25*. 26*dim/background 10*. faint/background
+faint/background 2*. 8*dim/background 4*. 8*ok/background 56*. faint/background
 80*faint/background
 faint/background 2*. 14*dim/background 23*. faint/background 2*. 9*dim/background 27*. faint/background
 faint/background 4*. 4*text/background 14*. hero/background 4*. 6*text/background 4*faint/background 2*. faint/background 2*. 8*dim/background 4*. 11*ok/background 2*. 5*text/background 6*. faint/background
@@ -61,8 +61,8 @@ exports[`opens the document with and without points and lets the player confirm 
 │                                                                              │
 │  Позывной    Курьер                      Уровень     2                       │
 │  Занятие     Доставка, частный подряд    Опыт        ━━━━━━━━━━━━━━          │
-│  Сытость     ━━━━━━━━━━  100%            50 опыта · ещё 80 до уровня         │
-│  Бодрость    ━━━━━━━━━━  100%                                                │
+│  Сытость     Сыт                         50 опыта · ещё 80 до уровня         │
+│  Бодрость    Не устал                                                        │
 ├───────────────────────────────────────┬──────────────────────────────────────┤
 │  ХАРАКТЕРИСТИКИ                       │  СОСТОЯНИЕ                           │
 │  › Сила              6    ━━━━━━━━━━  │  Здоровье    ━━━━━━━━━━━  32/32      │
@@ -89,8 +89,8 @@ exports[`opens the document with and without points and lets the player confirm 
 │                                                                              │
 │  Позывной    Курьер                      Уровень     1                       │
 │  Занятие     Доставка, частный подряд    Опыт        ━━━━━━━━━━━━━━          │
-│  Сытость     ━━━━━━━━━━  100%            0 опыта · ещё 50 до уровня          │
-│  Бодрость    ━━━━━━━━━━  100%                                                │
+│  Сытость     Сыт                         0 опыта · ещё 50 до уровня          │
+│  Бодрость    Не устал                                                        │
 ├───────────────────────────────────────┬──────────────────────────────────────┤
 │  ХАРАКТЕРИСТИКИ                       │  СОСТОЯНИЕ                           │
 │    Сила              6    ━━━━━━━━━━  │  Здоровье    ━━━━━━━━━━━  32/32      │
@@ -117,8 +117,8 @@ exports[`shows equipped items and scrolls through effects with their duration an
 │                                                                              │
 │  Позывной    Курьер                      Уровень     1                       │
 │  Занятие     Доставка, частный подряд    Опыт        ━━━━━━━━━━━━━━          │
-│  Сытость     ━━━━━━━━━━  100%            0 опыта · ещё 50 до уровня          │
-│  Бодрость    ━━━━━━━━━━  100%                                                │
+│  Сытость     Сыт                         0 опыта · ещё 50 до уровня          │
+│  Бодрость    Не устал                                                        │
 ├───────────────────────────────────────┬──────────────────────────────────────┤
 │  ХАРАКТЕРИСТИКИ                       │  СОСТОЯНИЕ                           │
 │    Сила              6    ━━━━━━━━━━  │  Здоровье    ━━━━━━━━━━━  32/32      │
@@ -145,8 +145,8 @@ exports[`shows equipped items and scrolls through effects with their duration an
 │                                                                              │
 │  Позывной    Курьер                      Уровень     1                       │
 │  Занятие     Доставка, частный подряд    Опыт        ━━━━━━━━━━━━━━          │
-│  Сытость     ━━━━━━━━━━  100%            0 опыта · ещё 50 до уровня          │
-│  Бодрость    ━━━━━━━━━━  100%                                                │
+│  Сытость     Сыт                         0 опыта · ещё 50 до уровня          │
+│  Бодрость    Не устал                                                        │
 ├───────────────────────────────────────┬──────────────────────────────────────┤
 │  ХАРАКТЕРИСТИКИ                       │  СОСТОЯНИЕ                           │
 │    Сила              6    ━━━━━━━━━━  │  Здоровье    ━━━━━━━━━━━  32/32      │

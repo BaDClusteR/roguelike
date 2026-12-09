@@ -355,9 +355,9 @@ exports[`renders help from the binding table and closes it without taking a turn
 
 exports[`renders the start and the next room at 80×25 > next room 1`] = `
 "┌─ СТАРЫЙ СКЛАД ───────────────────────────────────────────────────────────────┐
-│  Вы видите: Обломок трубы.                                                   │
 │  Вы видите: Дробовой патрон.                                                 │
 │  Вы видите: Обрез.                                                           │
+│  Вы видите: Открытая дверь.                                                  │
 │                                                                              │
 │     ══════════════════════╗         ╔══════════════                          │
 │    .......................║         ║...............                         │
@@ -383,9 +383,9 @@ exports[`renders the start and the next room at 80×25 > next room 1`] = `
 
 exports[`renders the start and the next room at 80×25 > next room colors 1`] = `
 "2*faint/background 14*hero/background 64*faint/background
-faint/background . text/panel 11*faint/panel 13*item/panel faint/panel 50*text/panel . faint/background
 faint/background . text/panel 11*faint/panel 15*item/panel faint/panel 48*text/panel . faint/background
 faint/background . text/panel 11*faint/panel 5*item/panel faint/panel 58*text/panel . faint/background
+faint/background . text/panel 11*faint/panel 14*warn/panel faint/panel 49*text/panel . faint/background
 faint/background 78*. faint/background
 faint/background 5*. 23*memory/background 9*. 9*wall/background 3*memory/background 3*wall/background 26*. faint/background
 faint/background 4*. 24*memory/background 9*. wall/background 7*floor/background 4*memory/background 4*floor/background 25*. faint/background
@@ -451,14 +451,14 @@ faint/background 3*. wall/background 8*floor/background . metal/background 4*flo
 faint/background 3*. wall/background 8*floor/background wall/background 4*floor/background wall/background 7*floor/background 53*. faint/background
 faint/background 3*. wall/background 9*floor/background item/background 11*floor/background 53*. faint/background
 faint/background 3*. wall/background 8*floor/background tech/background 3*item/background 9*floor/background 53*. faint/background
-faint/background 3*. wall/background 9*floor/background hero/background item/background floor/background metal/background item/background metal/background 7*floor/background 52*. faint/background
-faint/background 3*. wall/background 6*floor/background dim/background 2*floor/background item/background 11*floor/background 53*. faint/background
-faint/background 3*. wall/background 6*floor/background 2*dim/background floor/background danger/background 11*floor/background 53*. faint/background
-faint/background 3*. wall/background 21*floor/background 53*. faint/background
-faint/background 3*. wall/background 8*floor/background wall/background 4*floor/background wall/background 7*floor/background 53*. faint/background
-faint/background 3*. wall/background 8*floor/background . 5*floor/background . 5*floor/background 54*. faint/background
-faint/background 3*. wall/background 7*floor/background 2*. 6*floor/background . 4*floor/background 54*. faint/background
-faint/background 4*. 7*floor/background 2*. 7*floor/background . 2*floor/background 55*. faint/background
+faint/background 3*. wall/background floor/background 5*whiteLight/background 3*floor/background hero/background item/background floor/background metal/background item/background metal/background 7*floor/background 52*. faint/background
+faint/background 3*. wall/background 6*whiteLight/background dim/background 2*floor/background item/background 11*floor/background 53*. faint/background
+faint/background 3*. 7*whiteLight/background 2*dim/background floor/background danger/background 11*floor/background 53*. faint/background
+faint/background 3*. 9*whiteLight/background 13*floor/background 53*. faint/background
+faint/background 3*. 9*whiteLight/background wall/background 4*floor/background wall/background 7*floor/background 53*. faint/background
+faint/background 3*. 9*whiteLight/background . 5*floor/background . 5*floor/background 54*. faint/background
+faint/background 3*. 8*whiteLight/background 2*. 6*floor/background . 4*floor/background 54*. faint/background
+faint/background 4*. 7*whiteLight/background 2*. 7*floor/background . 2*floor/background 55*. faint/background
 faint/background 78*. faint/background
 faint/background . text/panel 3*dim/panel text/panel 7*ok/panel 8*text/panel 3*dim/panel text/panel 7*psi/panel 7*text/panel 7*dim/panel 18*text/panel 4*dim/panel 9*text/panel . faint/background
 faint/background . text/panel 21*dim/panel 43*text/panel 10*dim/panel text/panel . faint/background
@@ -467,9 +467,9 @@ faint/background . text/panel 21*dim/panel 43*text/panel 10*dim/panel text/panel
 
 exports[`renders the start and the next room at 120×40 > next room 1`] = `
 "┌─ СТАРЫЙ СКЛАД ───────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│  Вы видите: Обломок трубы.                                                                                           │
 │  Вы видите: Дробовой патрон.                                                                                         │
 │  Вы видите: Обрез.                                                                                                   │
+│  Вы видите: Открытая дверь.                                                                                          │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
@@ -510,9 +510,9 @@ exports[`renders the start and the next room at 120×40 > next room 1`] = `
 
 exports[`renders the start and the next room at 120×40 > next room colors 1`] = `
 "2*faint/background 14*hero/background 104*faint/background
-faint/background . text/panel 11*faint/panel 13*item/panel faint/panel 90*text/panel . faint/background
 faint/background . text/panel 11*faint/panel 15*item/panel faint/panel 88*text/panel . faint/background
 faint/background . text/panel 11*faint/panel 5*item/panel faint/panel 98*text/panel . faint/background
+faint/background . text/panel 11*faint/panel 14*warn/panel faint/panel 89*text/panel . faint/background
 faint/background 118*. faint/background
 faint/background 118*. faint/background
 faint/background 118*. faint/background
@@ -610,15 +610,15 @@ faint/background 3*. wall/background 8*floor/background . metal/background 4*flo
 faint/background 3*. wall/background 8*floor/background wall/background 4*floor/background wall/background 7*floor/background 93*. faint/background
 faint/background 3*. wall/background 9*floor/background item/background 11*floor/background 93*. faint/background
 faint/background 3*. wall/background 8*floor/background tech/background 3*item/background 9*floor/background 93*. faint/background
-faint/background 3*. wall/background 9*floor/background hero/background item/background floor/background metal/background item/background metal/background 7*floor/background 92*. faint/background
-faint/background 3*. wall/background 6*floor/background dim/background 2*floor/background item/background 11*floor/background 93*. faint/background
-faint/background 3*. wall/background 6*floor/background 2*dim/background floor/background danger/background 11*floor/background 93*. faint/background
-faint/background 3*. wall/background 21*floor/background 93*. faint/background
-faint/background 3*. wall/background 8*floor/background wall/background 4*floor/background wall/background 7*floor/background 93*. faint/background
-faint/background 3*. wall/background 8*floor/background . 5*floor/background . 5*floor/background 94*. faint/background
-faint/background 3*. wall/background 7*floor/background 2*. 6*floor/background . 4*floor/background 94*. faint/background
-faint/background 4*. 7*floor/background 2*. 7*floor/background . 2*floor/background 95*. faint/background
-faint/background 5*. 6*floor/background . 9*floor/background 97*. faint/background
+faint/background 3*. wall/background floor/background 5*whiteLight/background 3*floor/background hero/background item/background floor/background metal/background item/background metal/background 7*floor/background 92*. faint/background
+faint/background 3*. wall/background 6*whiteLight/background dim/background 2*floor/background item/background 11*floor/background 93*. faint/background
+faint/background 3*. 7*whiteLight/background 2*dim/background floor/background danger/background 11*floor/background 93*. faint/background
+faint/background 3*. 9*whiteLight/background 13*floor/background 93*. faint/background
+faint/background 3*. 9*whiteLight/background wall/background 4*floor/background wall/background 7*floor/background 93*. faint/background
+faint/background 3*. 9*whiteLight/background . 5*floor/background . 5*floor/background 94*. faint/background
+faint/background 3*. 8*whiteLight/background 2*. 6*floor/background . 4*floor/background 94*. faint/background
+faint/background 4*. 7*whiteLight/background 2*. 7*floor/background . 2*floor/background 95*. faint/background
+faint/background 5*. 5*whiteLight/background floor/background . 9*floor/background 97*. faint/background
 faint/background 6*. 5*wall/background . 7*wall/background door/background wall/background 97*. faint/background
 faint/background 118*. faint/background
 faint/background 118*. faint/background

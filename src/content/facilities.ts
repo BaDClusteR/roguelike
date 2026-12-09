@@ -120,6 +120,17 @@ const work = zone(
 );
 const technical = zone("technical", 22, ["generator"], ["switchboard", "storage", "ventilation"]);
 export const deepResearchZones = [living, work, technical];
+export const containmentResearchZones = [
+  living,
+  zone(
+    "containment",
+    34,
+    ["cells", "laboratory", "switchboard"],
+    ["cells", "laboratory", "server"],
+  ),
+  work,
+  technical,
+];
 const devices = {
   switch: "object.facilitySwitch",
   schematic: "object.facilitySchematic",
@@ -176,6 +187,16 @@ export const facilities = [
 ] as const satisfies readonly FacilityTemplate[];
 
 export const facilityObjects = {
+  "object.roomLightSwitch": {
+    nameKey: "facility.object.roomLightSwitch",
+    glyph: { ch: "/", fg: "metal" },
+    do: [],
+  },
+  "object.surveillanceCamera": {
+    nameKey: "surveillance.camera",
+    glyph: { ch: "◈", fg: "tech" },
+    do: [],
+  },
   "object.facilitySwitch": {
     nameKey: "facility.object.switch",
     glyph: { ch: "/", fg: "metal" },

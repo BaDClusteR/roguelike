@@ -7,6 +7,7 @@ import { terminalAt } from "../sim/terminal/terminal";
 import type { ColorId } from "../ui/terminal";
 import { healthColor } from "../ui/widgets/bar";
 import { formatGameDate } from "../ui/game-time";
+import { powerCircuitLabel } from "../ui/facility-power";
 import type { InspectedFloor, MapEndpoint, MapLink } from "./dungeon-inspection";
 import { sameEndpoint } from "./dungeon-inspection";
 import type { InspectionFeedback } from "./dungeon-preview-actions";
@@ -146,7 +147,7 @@ export function inspectionCard(
   if (circuit) {
     push(
       text.t(floor.hasPower(circuit) ? "log.powerOn" : "log.powerOff", {
-        circuit: `facility.zone.${circuit}`,
+        circuit: powerCircuitLabel(circuit),
       }),
       "tech",
     );

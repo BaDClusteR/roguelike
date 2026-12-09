@@ -15,9 +15,9 @@ export const needs = {
     awake: -2,
     sleeping: -1,
     stages: [
-      { atMost: 0, effect: "effect.starving" },
-      { atMost: 24 * satiety, effect: "effect.emaciated" },
-      { atMost: 57 * satiety, effect: "effect.hungry" },
+      { atMost: 0, effect: "effect.starving", statusKey: "ui.needs.starving" },
+      { atMost: 24 * satiety, effect: "effect.emaciated", statusKey: "effect.hungry.name" },
+      { atMost: 57 * satiety, effect: "effect.hungry", statusKey: "ui.needs.lightHunger" },
     ],
   },
   rest: {
@@ -26,8 +26,8 @@ export const needs = {
     sleeping: 10,
     stages: [
       { atMost: 0, effect: "effect.exhausted" },
-      { atMost: 8 * hour, effect: "effect.drowsy" },
-      { atMost: 27 * hour, effect: "effect.tired" },
+      { atMost: 8 * hour, effect: "effect.drowsy", statusKey: "effect.fatigue.name" },
+      { atMost: 27 * hour, effect: "effect.tired", statusKey: "ui.needs.lightFatigue" },
     ],
   },
 } as const satisfies NeedsRules;

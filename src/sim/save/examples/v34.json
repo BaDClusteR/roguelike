@@ -1,0 +1,53 @@
+{
+  "saveVersion": 34,
+  "name": "Surveillance",
+  "snapshot": {
+    "core": {
+      "meta": { "worldSeed": "surveillance" },
+      "time": 100,
+      "rng": [1083817765, 3410298821, 2773773411, 3452084695],
+      "nextId": 4,
+      "playerId": 1,
+      "activeLocationId": "test",
+      "log": [],
+      "interaction": {
+        "kind": "terminal",
+        "entityId": 2,
+        "terminalId": "terminal.surveillance"
+      }
+    },
+    "locations": [
+      {
+        "id": "test",
+        "width": 3,
+        "height": 1,
+        "tiles": { "$array": "u16", "data": "AAAAAAAA" },
+        "explored": { "$array": "u8", "data": "AQEB" },
+        "entities": {
+          "1": {
+            "id": 1,
+            "templateId": "creature.courier",
+            "position": { "x": 0, "y": 0 },
+            "actor": { "nextActAt": 100 },
+            "health": { "hp": 32 },
+            "faction": "faction.courier",
+            "psi": { "points": 20, "recovery": 0 },
+            "needs": { "satiety": 51840000, "rest": 23400000 },
+            "progression": { "xp": 0, "allocation": [], "visited": ["test"] }
+          },
+          "2": {
+            "id": 2,
+            "position": { "x": 1, "y": 0 },
+            "terminal": "terminal.surveillance"
+          },
+          "3": {
+            "id": 3,
+            "position": { "x": 2, "y": 0 },
+            "object": "object.surveillanceCamera",
+            "camera": { "angle": 75, "channel": 1, "seen": { "2": 0 } }
+          }
+        }
+      }
+    ]
+  }
+}

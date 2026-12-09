@@ -14,6 +14,7 @@ import { decodeSave, encodeSave } from "../sim/save/codec";
 import { prepareFacilityPlan, prepareLocation } from "../sim/world/generate-location";
 import { reachableCells } from "../sim/world/generators/sections";
 import { assignWorldTraces } from "../sim/world/traces";
+import { shiftCallout } from "../sim/world/incident";
 import { validateTraces } from "../sim/world/validate-traces";
 import { MemoryTerminal } from "../ui/memory-terminal";
 import { ScreenStack } from "../ui/screens/screen-stack";
@@ -93,6 +94,9 @@ function verifyStorySeeds(from: number): void {
         }
         const people = Object.values(location.entities);
         const beds = people.filter(({ object }) => object === content.traces?.materials.bed);
+        const inTown = new Set(
+          plan.traces.incident?.pairs.filter(shiftCallout).map(({ first }) => first),
+        );
         for (const member of plan.traces.staff) {
           if (member.cabin.level === id) {
             const room = facility.rooms[member.cabin.room]!;
@@ -128,7 +132,7 @@ function verifyStorySeeds(from: number): void {
               ({ staff, actor, object }) =>
                 staff?.id === member.id && (actor || object === content.traces?.materials.remains),
             );
-            expect(witnesses.length).toBe(member.fate === "left" ? 0 : 1);
+            expect(witnesses.length).toBe(member.fate === "left" || inTown.has(member.id) ? 0 : 1);
           }
         }
         for (const scene of actual.scenes) {

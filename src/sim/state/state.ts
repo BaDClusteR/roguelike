@@ -88,6 +88,7 @@ export interface Entity {
   readonly object?: ObjectId;
   soot?: true;
   readonly terminal?: TerminalId;
+  camera?: { angle: number; readonly channel: number; seen?: Record<number, number> };
   recordedMail?: readonly import("../world/incident").IncidentDispatch[];
   readonly schedule?: ScheduleId;
   readonly lightSource?: LightSource;

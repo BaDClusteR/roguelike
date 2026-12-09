@@ -2,10 +2,11 @@ import type { Point } from "../core/geometry";
 import { TICKS_PER_SECOND } from "../core/time";
 import { isEffectId, isPsiAbilityId } from "../state/effects";
 import { itemsOnFloor } from "../rules/items";
+import { doorAt, tileAt } from "../rules/terrain";
 import type { Entity, GameView } from "../state/state";
 import type { ContentRegistry } from "../templates";
 import { creatureTemplate } from "../templates";
-import { MAIN_CIRCUIT } from "../world/facility";
+import { facilitySwitchName, isRoomLightCircuit, MAIN_CIRCUIT, powered } from "../world/facility";
 import type { Combatant, GameEvent } from "./event";
 
 export type LogParam =
@@ -99,6 +100,14 @@ export function logEvent(
       break;
     }
     case "powerChanged": {
+      if (isRoomLightCircuit(event.circuit)) {
+        appendLog(log, {
+          key: event.on ? "log.roomLightOn" : "log.roomLightOff",
+          at: event.at,
+          params: {},
+        });
+        break;
+      }
       if (event.circuit === MAIN_CIRCUIT) {
         appendLog(log, {
           key: event.on ? "log.mainPowerOn" : "log.mainPowerOff",
@@ -594,10 +603,51 @@ export function logEvent(
     }
     case "actorMoved": {
       if (event.actor === playerId) {
-        const item = itemsOnFloor(state.location, event.to)[0];
+        const { location, core } = state;
+        const item = itemsOnFloor(location, event.to)[0];
         const name = item && content.items?.[item.templateId]?.nameKey;
         if (name) {
           appendLog(log, { key: "log.itemSeen", at: event.at, params: { item: name } });
+        }
+        if (doorAt(location, event.to)?.open) {
+          const door = tileAt(content, location, event.to)?.nameKey ?? "tile.openDoor.name";
+          appendLog(log, { key: "log.fixtureSeen", at: event.at, params: { fixture: door } });
+        }
+        for (const fixture of Object.values(location.entities)) {
+          if (
+            fixture.position?.x !== event.to.x ||
+            fixture.position.y !== event.to.y ||
+            (!fixture.object && !fixture.terminal && !fixture.schematic)
+          ) {
+            continue;
+          }
+          const object = fixture.object && content.objects?.[fixture.object];
+          const controls = fixture.controls;
+          const label = controls
+            ? facilitySwitchName(
+                powered(location, controls, core.world),
+                isRoomLightCircuit(controls.circuit),
+              )
+            : (fixture.terminal && content.terminals?.[fixture.terminal]?.nameKey) ||
+              (object && object.nameKey);
+          if (label) {
+            const interactive =
+              fixture.terminal ||
+              controls ||
+              fixture.schematic ||
+              fixture.container ||
+              fixture.readable ||
+              (object &&
+                (object.bed ||
+                  object.bump ||
+                  object.pushStrength !== undefined ||
+                  object.do.length));
+            appendLog(log, {
+              key: interactive ? "log.fixtureSeen" : "log.decorationSeen",
+              at: event.at,
+              params: { fixture: label },
+            });
+          }
         }
       }
       break;

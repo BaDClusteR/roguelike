@@ -132,6 +132,13 @@ export type TerminalCommand =
       readonly confirmed?: true;
     };
 
+export type CameraCommand = {
+  readonly type: "cameraTurn";
+  readonly actor: EntityId;
+  readonly camera: EntityId;
+  readonly turn: -1 | 0 | 1 | "observe";
+};
+
 export type DevTerminalCommand = {
   readonly type: "dev.terminal";
   readonly actor: EntityId;
@@ -311,6 +318,7 @@ export type Command =
   | DialogCommand
   | TradeCommand
   | TerminalCommand
+  | CameraCommand
   | SecurityCommand
   | ReadQuestCommand
   | DevCommand;
@@ -408,6 +416,7 @@ export type RejectReason =
   | "command.noArrival"
   | "command.cannotRegenerate"
   | "command.noPower"
+  | "command.lightNoPower"
   | "command.noMainPower"
   | "command.noDoor"
   | "command.noInteraction"

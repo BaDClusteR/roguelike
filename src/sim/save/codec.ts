@@ -211,8 +211,13 @@ function cellBlood(value: unknown): boolean {
   return bloodStain(value);
 }
 
-function powerRef(value: unknown): value is { circuit: string } {
-  return record(value) && isScriptKey(value.circuit);
+function powerRef(value: unknown): value is { circuit: string; roomCircuit?: string } {
+  return (
+    record(value) &&
+    isScriptKey(value.circuit) &&
+    (value.roomCircuit === undefined ||
+      (typeof value.roomCircuit === "string" && /^light\.room\.\d+$/u.test(value.roomCircuit)))
+  );
 }
 
 function validPowerMemory(value: unknown, content: ContentRegistry): boolean {
@@ -277,8 +282,20 @@ function facilityMap(
   const definition =
     typeof map.id === "string" && record(world.locations) ? world.locations[map.id] : undefined;
   const zones = new Set((zoneOverride(content, definition) ?? level.zones).map(({ id }) => id));
+  const source = record(definition) && record(definition.source) ? definition.source : undefined;
+  const guardCircuit =
+    source?.kind === "facility" && typeof source.theme === "string"
+      ? content.generationThemes?.[source.theme]?.laboratoryAmenities?.shift?.security?.doorCircuit
+      : undefined;
   if (
-    !Object.entries(map.power).every(([zone, on]) => zones.has(zone) && typeof on === "boolean")
+    !Object.entries(map.power).every(
+      ([zone, on]) =>
+        (zones.has(zone) ||
+          zone === guardCircuit ||
+          (/^light\.room\.\d+$/u.test(zone) &&
+            Number(zone.slice(11)) < (layout.rooms as unknown[]).length)) &&
+        typeof on === "boolean",
+    )
   ) {
     return false;
   }
@@ -320,7 +337,10 @@ function facilityMap(
     cells(
       layout.lamps,
       length,
-      (ref) => powerRef(ref) && Object.hasOwn(map.power as object, ref.circuit),
+      (ref) =>
+        powerRef(ref) &&
+        Object.hasOwn(map.power as object, ref.circuit) &&
+        (ref.roomCircuit === undefined || Object.hasOwn(map.power as object, ref.roomCircuit)),
     ) &&
     record(layout.revealed) &&
     Object.entries(layout.revealed).every(([zone, known]) => zones.has(zone) && known === true) &&
@@ -509,7 +529,7 @@ function validIncident(
         !record(event) ||
         !incidentPhases.some((phase) => phase === event.phase) ||
         !integer(event.minute) ||
-        event.minute <= previous ||
+        event.minute < previous ||
         !level(event.level)
       ) {
         return false;
@@ -575,6 +595,7 @@ function dispatches(value: unknown, world: unknown, content: ContentRegistry): b
         isScriptKey(entry.subjectKey) &&
         historicDate(entry.date) &&
         (entry.sender === undefined || staffRef(entry.sender, world)) &&
+        (entry.recipient === undefined || staffRef(entry.recipient, world)) &&
         (entry.informal === undefined || (entry.informal === true && entry.sender !== undefined)) &&
         (entry.quote === undefined || line(entry.quote)),
     )
@@ -671,7 +692,10 @@ function validTraceLevel(
             route.events.every(
               (event) =>
                 record(event) &&
-                (event.kind === "wound" || event.kind === "loss") &&
+                (event.kind === "wound" ||
+                  event.kind === "loss" ||
+                  event.kind === "trapped" ||
+                  event.kind === "reroute") &&
                 cell(event.cell) &&
                 integer(event.minute) &&
                 integer(route.at) &&
@@ -1276,6 +1300,23 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
         (entity.readable !== undefined && !readable(entity.readable, world, content)) ||
         (entity.recordedMail !== undefined &&
           (!entity.terminal || !dispatches(entity.recordedMail, world, content))) ||
+        (entity.camera !== undefined &&
+          (!entity.object ||
+            !!actor ||
+            !record(entity.camera) ||
+            !integer(entity.camera.channel, 1) ||
+            !integer(entity.camera.angle) ||
+            entity.camera.angle >= 360 ||
+            (entity.camera.seen !== undefined &&
+              (!record(entity.camera.seen) ||
+                Object.entries(entity.camera.seen).some(
+                  ([cell, tile]) =>
+                    String(Number(cell)) !== cell ||
+                    !integer(Number(cell)) ||
+                    Number(cell) >= explored.length ||
+                    !integer(tile) ||
+                    !content.tiles[tile],
+                ))))) ||
         (entity.container !== undefined &&
           (entity.container !== true || !!actor || !entity.object || !record(entity.inventory))) ||
         (entity.tetherZone !== undefined && (!actor || !isScriptKey(entity.tetherZone)))
@@ -2233,6 +2274,10 @@ const migrations: Readonly<Record<number, (value: unknown, content: ContentRegis
     30: (snapshot) => snapshot,
     // Older facilities have no recorded chronology or communications.
     31: (snapshot) => snapshot,
+    // Earlier locations have no control-room cameras or timed route branches.
+    32: (snapshot) => snapshot,
+    33: (snapshot) => snapshot,
+    34: (snapshot) => snapshot,
   };
 
 export function checkSnapshot(

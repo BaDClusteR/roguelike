@@ -1,0 +1,177 @@
+{
+  "saveVersion": 35,
+  "name": "Room lighting",
+  "snapshot": {
+    "core": {
+      "meta": {
+        "worldSeed": "facility-traces-save"
+      },
+      "time": 0,
+      "rng": [1083817765, 3410298821, 2773773411, 3452084695],
+      "nextId": 4,
+      "playerId": 1,
+      "activeLocationId": "location.ship",
+      "log": [
+        {
+          "key": "log.locationEntered",
+          "params": {
+            "location": "location.ship.name"
+          },
+          "at": 0
+        }
+      ],
+      "world": {
+        "locations": {
+          "location.ship": {
+            "id": "location.ship",
+            "nameKey": "location.ship.name",
+            "kind": "dungeon",
+            "entry": {
+              "x": 1,
+              "y": 1
+            },
+            "exits": [],
+            "generated": true,
+            "revision": 0,
+            "source": {
+              "kind": "map",
+              "map": {
+                "id": "location.ship",
+                "width": 7,
+                "height": 3,
+                "background": 0,
+                "areas": [],
+                "features": []
+              }
+            }
+          }
+        },
+        "facilities": {
+          "ship": {
+            "id": "ship",
+            "legacy": [],
+            "mainOn": false,
+            "levels": {
+              "location.ship": {
+                "seed": "powered-memory",
+                "off": []
+              }
+            }
+          }
+        }
+      }
+    },
+    "locations": [
+      {
+        "id": "location.ship",
+        "width": 7,
+        "height": 3,
+        "tiles": {
+          "$array": "u16",
+          "data": "AQABAAEAAQABAAEAAQABAAAAAQAAAAAAAAANAAEAAQABAAEAAQABAAEA"
+        },
+        "explored": {
+          "$array": "u8",
+          "data": "AQEBAQEBAQEBAQEBAQEBAQEBAQEB"
+        },
+        "rememberedTiles": {
+          "$array": "u16",
+          "data": "AQABAAEAAQABAAEAAQABAAAAAQAAAAAAAAABAAEAAQABAAEAAQABAAEA"
+        },
+        "rememberedPower": {
+          "12": {
+            "kind": "terminal",
+            "terminal": "terminal.facility.ship.records",
+            "circuit": "deck",
+            "on": false
+          }
+        },
+        "entities": {
+          "1": {
+            "id": 1,
+            "templateId": "creature.courier",
+            "position": {
+              "x": 3,
+              "y": 1
+            },
+            "actor": {
+              "nextActAt": 0
+            },
+            "health": {
+              "hp": 32
+            },
+            "faction": "faction.courier",
+            "psi": {
+              "points": 20,
+              "recovery": 0
+            },
+            "needs": {
+              "satiety": 51840000,
+              "rest": 23400000
+            },
+            "progression": {
+              "xp": 0,
+              "allocation": [],
+              "visited": ["location.ship"]
+            }
+          },
+          "2": {
+            "id": 2,
+            "position": {
+              "x": 5,
+              "y": 1
+            },
+            "terminal": "terminal.facility.ship.records",
+            "powered": {
+              "circuit": "deck"
+            }
+          },
+          "3": {
+            "id": 3,
+            "position": {
+              "x": 4,
+              "y": 1
+            },
+            "object": "object.roomLightSwitch",
+            "controls": {
+              "circuit": "light.room.0"
+            },
+            "powered": {
+              "circuit": "deck"
+            }
+          }
+        },
+        "facility": {
+          "id": "ship",
+          "rooms": [
+            {
+              "id": 0,
+              "zone": "deck",
+              "role": "office",
+              "cells": [8, 10, 11, 12, 13],
+              "doors": [],
+              "score": 0
+            }
+          ],
+          "byCell": {
+            "$array": "u16",
+            "data": "AAAAAAAAAAAAAAAAAAAAAAEAAAABAAEAAQABAAAAAAAAAAAAAAAAAAAA"
+          },
+          "signs": {},
+          "lamps": {
+            "13": {
+              "circuit": "deck",
+              "roomCircuit": "light.room.0"
+            }
+          },
+          "revealed": {},
+          "spoken": {}
+        },
+        "power": {
+          "deck": true,
+          "light.room.0": false
+        }
+      }
+    ]
+  }
+}

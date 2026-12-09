@@ -62,15 +62,28 @@ export function createDungeonPreviewScreen(
   let pointer: PointerCell | undefined;
   let drag: { from: Point; last: Point } | undefined;
   let feedback: InspectionFeedback | undefined;
-  const actions = createDungeonPreviewActions(stack, game, content, text, (message) => {
-    if (message) {
-      feedback = message;
-      scroll = 0;
-    }
-    const depth = floor.depth;
-    floors = inspect();
-    floor = floors.get(depth)!;
-  });
+  const animate = clock.animate;
+  const actions = createDungeonPreviewActions(
+    stack,
+    game,
+    content,
+    text,
+    (message) => {
+      if (message) {
+        feedback = message;
+        scroll = 0;
+      }
+      const depth = floor.depth;
+      floors = inspect();
+      floor = floors.get(depth)!;
+    },
+    animate &&
+      ((duration, paint) =>
+        animate(duration, (progress) => {
+          paint(progress);
+          stack.requestRender();
+        })),
+  );
 
   function select(point: MapEndpoint | undefined, follow = false): void {
     selected = point;

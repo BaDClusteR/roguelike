@@ -46,7 +46,7 @@ function visit(game: Game, site: "lab" | "settlement") {
     type: "dev.goto",
     location: lab ? basementLocation.id : "location.settlement",
   });
-  run(game, { ...hero, type: "dev.teleport", to: lab ? { x: 4, y: 6 } : { x: 13, y: 16 } });
+  run(game, { ...hero, type: "dev.teleport", to: lab ? { x: 4, y: 6 } : { x: 13, y: 18 } });
   const target = lab ? { x: 4, y: 7 } : { x: 13, y: 17 };
   run(game, { ...hero, type: "interact", target });
 }
@@ -438,6 +438,12 @@ it("clips only the sender in the inbox, wraps topics and highlights all rows of 
   stack.handle({ type: "pointer", kind: "move", cell: { x: 1, y: 8 } });
   expect(term.cellAt(2, 7)).toMatchObject({ fg: "techBg", bg: "tech" });
   expect(term.cellAt(33, 8)?.bg).toBe("tech");
+  stack.handle({ type: "pointer", kind: "move", cell: { x: 16, y: 9 } });
+  expect(term.cellAt(2, 7)?.bg).toBe("tech");
+  expect(term.cellAt(2, 3)?.bg).toBe("techBg");
+  stack.handle({ type: "pointer", kind: "move", cell: { x: 50, y: 9 } });
+  expect(term.cellAt(2, 3)?.bg).toBe("tech");
+  stack.handle({ type: "pointer", kind: "move", cell: { x: 15, y: 8 } });
   expect(term.toText()).toContain("Проверка аварийного оборудования");
   stack.handle({ type: "pointer", kind: "wheel", cell: { x: 5, y: 8 }, delta: 1 });
   expect(list().join("\n")).not.toContain("20.01");

@@ -51,7 +51,15 @@ export class SelectionList {
     return true;
   }
 
-  move(delta: -1 | 1, height: number): void {
+  select(index: number, height: number): void {
+    if (!this.items[index] || this.items[index].disabled) {
+      return;
+    }
+    this.index = index;
+    this.offset = Math.max(this.index - height + 1, Math.min(this.index, this.offset));
+  }
+
+  move(delta: -1 | 1, height: number, cyclic = false): void {
     if (this.index < 0) {
       return;
     }
@@ -60,12 +68,13 @@ export class SelectionList {
     while (this.items[next]?.disabled) {
       next += delta;
     }
-    if (!this.items[next]) {
-      return;
+    if (!this.items[next] && cyclic) {
+      next = delta > 0 ? 0 : this.items.length - 1;
+      while (this.items[next]?.disabled) {
+        next += delta;
+      }
     }
-
-    this.index = next;
-    this.offset = Math.max(this.index - height + 1, Math.min(this.index, this.offset));
+    this.select(next, height);
   }
 
   scroll(delta: -1 | 1, height: number): void {

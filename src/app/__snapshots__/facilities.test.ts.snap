@@ -1,47 +1,47 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`prints an overlay of lab alpha floor 1 1`] = `
-"location.research.1 | 119x104 | 286 sections | seed alpha
+"location.research.1 | 119x104 | 268 sections | seed alpha
 ████████████████████████████████████████████████████████████
 █###########################################################
 █###########################################################
 █###########################################################
-█###################################XXXXXXXXXXXXXXXXXXXXXXXX
-█###XXX!############################XBBBBBBBBBBB!BBBBBBBBBBB
-█###X@X%XXXXXXXXXXXXXXXXXXXXXXXXXXXXXOXXXXXXXXXXXXXXXXXXXXXB
-█###X?!!AAAAAAAAAAOAAA!AAAAAAA?!OBBBBOBBBBBBBBBBXBeBBBBBX#XB
-█###X=XXXXXAXXXXXAXXXAXXXAXXX+XXXXXBXXXXXXXXXXXBXBBBBBBOX#XB
-█###XAX###XAX###XAX#XAX#XAXOOAOOOOXBXOBBBBBBBOXBMB*XBBBBX#XB
-█###XAX###XeX###XAX#XAX#XAXe!*AAA!XBXBBBBBBBBBXXXBBOOBBBX#XX
-█###X!X###XAX###XAX#XAX#XAXOAAXAAOXBXBBBBBBBBBX#XBBBXBBBX###
-█###X!XXXXXHXXXXXAX#XAX#XAX!AAA*AOXBXBBBBBBBBBX#XOBBBBBBX###
-█###XOXAAAAA!AAAXAX#XAX#XAXTOOOOAOXBXBBBB*BBBBX#XOBBBBBBX###
-█###XAXAAAAAAAAAXAX#XAX#XAXXXXXXXXXBXBBBBBBBBBX#XXXXXXXXX###
-█###XAXAAA*AAAAAXAX#XAX#XAAAAAX###XBXBBBBBBBBBX#############
-█###XAXAAAAXAAAAXAX#XAXXXXXXXAX###X!XBBBOBBBBBX#############
-█###XAXOAAAXAAAAXAX#XAXAAOAAXAX###XBXBBBBBOBBOX#############"
+█###########################################################
+█###XXX!XXX#################################################
+█###X@X%X<XXXXXXXXXXXXXXXXXXXXXXXXXXXXX#####################
+█###X?!AA!AAAAAAAAAAAAAAA!AA!e!AAAAAAAX#####################
+█###X=XXXXXXXXXXXAXAXAXXXAXXXHXXXXXXXAXXXXXXXXXXXXXXXXXXXXX#
+█###XAX#########XAXAXAX#XAXOAAOTOOAOXAAAeAAAA!AAAA!AAAAAAAX#
+█###XAX#########XAXAXAX#XAXAAO!O!eAOXXXXXXXAXXXXXXXXXXXXXAXX
+█###X!X#########XAXAXAX#XAXOAA!*X!AOX#####XAXAAAAAAAX###XAAA
+█###X!XXXXXXXXXXXAX!XAX#XAXAAAAAAAAAX#####XAXAAAAAAAX###XXXA
+█###XOXAAAAAAAAAXAXAXAX#XAXOOOAOAATAX#####XAXAAAA*AAX#####XA
+█###XAXeAAAAAAAAXAXAXAX#XAXXXXXXXXXXX#####XAXOAAXAAAX#####XA
+█###XAXAAA*AAAAAMAXAXAX#XAX###############XAXA!AAAAAX#####XA
+█###XAXAAAAXAAAAXXXAXAX#XAXXXXXXXXXXX#####XAXAAAAAAAX#####XA
+█###XAXAAAAAAAAAX#XAXAX#XAAAAAAAAAAAX#####XAXAAAAAAAX#####XA"
 `;
 
 exports[`prints an overlay of lab beta floor 4 1`] = `
-"location.research.4 | 113x109 | 287 sections | seed beta
+"location.research.4 | 113x109 | 264 sections | seed beta
 ████████████████████████████████████████████████████████████
 █###########################################################
 █###########################################################
 █###########################################################
-█###XXXXXXXXXXXXX###########################################
-█###X?!AA!!AAAAAX###########################################
-█###X@XXXXXXXXXAXXX###########XXXXXXXXXXX###################
-█###X!AAAAAAAAAAAAX###########XAAAAAAAAAX###################
-█###X%XXXXXXXXXXXAXXXXX#XXXXXXXAXXXXXXXHXXX#################
-█####!##########X!AA!AX#XAAAAAAAX###XAAAAAX#################
-█###############XXXXXAXXXAXXXXXXX###X!AAAOX#################
-█###################XAAAAAX#########XAAAAAX#################
-█#####XXXXXXX#XXXXXXXXXAXAXXXXXXXXX#XXXXXXX#################
-█#####XAAAAOX#XAAAAAAAXAAAXAAOAAAAX#########################
-█###XXXAAAAAX#XAAAAAAAX!XAXAAAAAAAXXX#XXXXXXXXX#############
-█###XA+AAA*AX#XAAAAAAAXAXAX!AAAAAAKAX#XOAAAOAAX#############
-█###XAXAAOXAX#XAAOOAAAXAXAXAAAAAAAXAX#XAAAA*AAX#############
-█###XAXAXOAAX#XAAOOAAOXOXAXAAAO*AAXAX#XAAAXAAAX#############"
+█###################X~X#####################################
+█###XXX#############XAX#####################################
+█###X@XXXXXXXXXXXXXXXAXXXXXXXXXXXXXXXXXXXXX###############XX
+█###X?!!AA!O!!AAAAAAAAAAAAOAAAAAAAA!AAAAAAX###############XC
+█###X%XXXAXXXXXXXXXXXXXXX!XAXXX+XXXXXXXXXAXXXXX#########XXXH
+█####!##XAX#############XAAAXAOeAAAOOAX#XAXOAAX#########XCCC
+█#######XAX###XXXXXXXXXXXAXAXAAAAXAAAAX#XAX/OOX#########XCCC
+█#######XAX###XOAAAAAAAAXAXAXAAAA*AAAAX#XA+AAAX#########XeCC
+█#######XAX###XAAAAAAAAAXAXAXAAAA!A!AOX#XAXAAAX#########XCCC
+█#######XAX###XAAA*AAAAAXAXAXAOOATAOATX#XAXAAAX#########XCCC
+█#######XAX###XAAAAAAAAAXAXAXXXXXXXXXXX#XAXXXXXXXXXXXXXXXCCC
+█#######XAX###XAAAAAAAAA+AXAX###########XAAAAAAAAAAAAAAAXCCC
+█#######XAX###XAAAAAAAAAXAXAX###########XXXAXXXXXXXXXXXAXCCX
+█#######XAX###XOOOOOAAAAXAXAX#############XAX#########XAXCCC"
 `;
 
 exports[`prints an overlay of ship gamma floor 1 1`] = `
@@ -131,20 +131,20 @@ event looting · #27
 
 exports[`reads only the selected schematic and inspects remembered terrain without issuing a turn > inspection 1`] = `
 "┌─ ИССЛЕДОВАТЕЛЬСКИЙ КОМПЛЕКС · УРОВЕНЬ 2 ─────────────────────────────────────┐
-│  Вы вошли в локацию «Старый склад».                                          │
 │  Вы вошли в локацию «Исследовательский комплекс · уровень 2».                │
+│  Вы видите: Схема этажа.                                                     │
 │  Схема добавлена на мини-карту · рабочий блок.                               │
 │  Стрелки — курсор · X / Esc — выйти                                          │
 │                                                                              │
 │                                                                              │
 │                                                                              │
-│                                   ║                                          │
-│                                   ║                                          │
-│                                   ║                                          │
 │                                                                              │
-│                                      .╚═                                     │
-│                                      .@.                                     │
-│                                      ═══                                     │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                           ║.╚                                                │
+│                           ║@.                                                │
+│                           ║.║                                                │
 │                                                                              │
 │                                                                              │
 │                                                                              │
@@ -168,17 +168,17 @@ exports[`reads only the selected schematic and inspects remembered terrain witho
 │                                                                              │
 │                                                                              │
 │                                                                              │
-│                                                                              │
-│                                                                              │
-│                                               ▀▀▀ ▀▀▀                        │
-│                                              ▀▀ ▀▀▀▀▀                        │
-│                                        ▀▀▀▀▀ ▀▀▀▀▀▀▀▀                        │
-│                                         ▀▀▀▀▀▀▀▀▀▀▀▀▀                        │
-│                                         ▀▀▀▀▀▀▀▀▀▀▀▀▀                        │
-│                                       ▀▀▀▀▀▀▀▀▀▀▀▀▀                          │
-│                                       ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                        │
-│                                       ▀▀▀▀▀▀▀▀▀  ▀▀▀▀                        │
-│                                         ▀▀       ▀▀▀                         │
+│                                              ▀                               │
+│                            ▀▀▀▀▀            ▀▀▀   ▀▀▀▀                       │
+│                         ▀▀▀ ▀▀▀▀      ▀▀▀▀▀▀▀▀▀▀▀ ▀▀▀▀                       │
+│                         ▀▀▀▀▀▀▀▀▀▀▀   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                       │
+│                      ▀▀▀▀▀▀▀▀▀ ▀▀▀▀    ▀▀▀▀▀▀▀▀▀▀▀▀▀                         │
+│                      ▀▀▀▀▀▀▀▀▀▀▀▀▀▀ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                        │
+│                      ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  ▀▀▀▀▀▀▀▀▀▀▀▀                       │
+│                     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                       │
+│                     ▀ ▀▀▀▀▀▀▀▀▀▀▀   ▀▀▀ ▀▀▀▀▀▀▀▀▀▀▀▀▀                        │
+│                     ▀ ▀▀ ▀▀▀▀▀▀▀▀   ▀▀▀   ▀▀▀▀▀▀▀▀▀▀▀▀                       │
+│                     ▀       ▀                     ▀▀                         │
 │                                                                              │
 │                                                                              │
 │                                                           F8 / Esc — закрыть │

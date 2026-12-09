@@ -8,6 +8,7 @@ interface Cell {
   readonly haze?: Tint;
   readonly struck?: true;
   readonly layers?: readonly Tint[];
+  readonly overlay?: { ch: string; fg: ColorId; opacity: number };
 }
 
 export class MemoryTerminal implements Terminal {
@@ -62,6 +63,14 @@ export class MemoryTerminal implements Terminal {
       if (cell) {
         this.cells[index] = { ...cell, struck: true };
       }
+    }
+  }
+
+  overlayGlyph(x: number, y: number, ch: string, fg: ColorId, opacity: number): void {
+    if (x >= 0 && x < this.cols && y >= 0 && y < this.rows) {
+      const index = y * this.cols + x;
+      const base = this.cells[index] ?? { ch: " ", fg: "text", bg: "background" };
+      this.cells[index] = { ...base, overlay: { ch, fg, opacity } };
     }
   }
 

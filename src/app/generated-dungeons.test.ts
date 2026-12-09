@@ -23,6 +23,7 @@ import { decodeSave, encodeSave } from "../sim/save/codec";
 import v26 from "../sim/save/examples/v26.json?raw";
 import v27 from "../sim/save/examples/v27.json?raw";
 import type { ContentRegistry } from "../sim/templates";
+import { shiftCallout } from "../sim/world/incident";
 import { generateDungeon } from "../sim/world/generators/dungeon";
 import { prepareDungeonPreviews } from "../sim/world/generators/preview";
 import type { GenerationTheme } from "../sim/world/generators/dungeon";
@@ -42,16 +43,22 @@ const simulationContent: ContentRegistry = {
   ...content,
   generationThemes: {
     ...themes,
-    researchWithIncident: generationThemes.researchWithDistantGuard,
-    researchWithIncidentBreach: {
+    researchWithInterconnectedFloors: generationThemes.researchWithDistantGuard,
+    researchWithInterconnectedBreach: {
       ...generationThemes.researchWithRoomMazesBreach,
       containmentAftermath: undefined,
       laboratoryLayout: undefined,
     },
+    researchWithContainmentOrigin: generationThemes.researchWithDistantGuard,
   },
 };
 const factory = (seed: string) => createDepotGame(seed, { allowDevCommands: true });
 const hero = { actor: 1 } as const;
+
+const simulationDungeons = generatedDungeons.map((definition) => ({
+  ...definition,
+  exits: definition.exits.filter(({ destination }) => destination !== "location.depot"),
+}));
 
 function run(game: Game, command: Command) {
   const result = game.execute(command);
@@ -63,7 +70,7 @@ function run(game: Game, command: Command) {
 
 it("reconstructs the containment breach from the same seed as the playable aftermath", () => {
   const seed = "beta";
-  const preview = prepareDungeonPreviews(simulationContent, generatedDungeons, "lab", seed, true);
+  const preview = prepareDungeonPreviews(simulationContent, simulationDungeons, "lab", seed, true);
   const floor = preview.floor(1)!;
   const { timeline } = floor;
   expect(timeline).toBeDefined();
@@ -127,7 +134,9 @@ it("reconstructs the containment breach from the same seed as the playable after
     content: simulationContent,
     seed,
     start: buildStart(depot),
-    world: depotWorld,
+    world: depotWorld.map(
+      (definition) => simulationDungeons.find(({ id }) => id === definition.id) ?? definition,
+    ),
     allowDevCommands: true,
   });
   run(game, { ...hero, type: "dev.goto", location: floor.definition.id });
@@ -317,18 +326,23 @@ it.each(["alpha", "beta", "gamma", "delta"])(
   },
 );
 
-it("sometimes leaves a dropped pistol along a trail of blood", () => {
+it("sometimes leaves a dropped pistol at the recorded place of its loss", () => {
   const found = ["alpha", "beta", "gamma", "delta"].some((seed) => {
     const floor = prepareDungeonPreviews(content, generatedDungeons, "lab", seed).floor(1)!;
     const { width } = floor.definition.source;
-    const bodies = new Set(floor.corpses?.map(({ position }) => cellIndex(position, width)));
+    const losses = new Set(
+      floor.facility?.traces?.routes?.flatMap(({ staff, events }) =>
+        staff.includes("-guard-")
+          ? events.filter(({ kind }) => kind === "loss").map(({ cell }) => cell)
+          : [],
+      ),
+    );
     return Object.values(floor.entities).some(({ item, position }) => {
       if (item?.templateId !== "item.pistol" || !position) {
         return false;
       }
       const cell = cellIndex(position, width);
-      const stain = floor.blood?.[cell];
-      return !bodies.has(cell) && !!stain && "amount" in stain && stain.amount < 4;
+      return losses.has(cell);
     });
   });
   expect(found).toBe(true);
@@ -355,7 +369,9 @@ it("searches the matching locker and remains of a named lab worker", () => {
   const game = factory("beta");
   run(game, { ...hero, type: "dev.goto", location: "location.research.1" });
   const { location } = game.state;
-  const roster = game.state.core.world!.facilities!.research!.traces!.staff.filter(
+  const assignment = game.state.core.world!.facilities!.research!.traces!;
+  const absent = new Set(assignment.incident?.pairs.filter(shiftCallout).map(({ first }) => first));
+  const roster = assignment.staff.filter(
     ({ id, work }) => id.startsWith("shift-") && work.level === location.id,
   );
   const objects = Object.values(location.entities);
@@ -370,7 +386,7 @@ it("searches the matching locker and remains of a named lab worker", () => {
       ({ object, staff, templateId }) =>
         object === "object.staffRemains" && staff?.id === person.id && templateId,
     );
-    expect(remains).toHaveLength(person.fate === "died" ? 1 : 0);
+    expect(remains).toHaveLength(person.fate === "died" && !absent.has(person.id) ? 1 : 0);
   }
   const body = objects.find(
     (entity) => entity.object === "object.staffRemains" && entity.templateId && entity.staff,
@@ -803,6 +819,17 @@ it("adds the new sites to a version 26 atlas and retains explored terrain", () =
     list.filter(({ destination }) => !ids.has(destination));
   const atlas = world.locations[overworld.id]!;
   world.locations[overworld.id] = { ...atlas, exits: omitNewExits(atlas.exits) };
+  const depotDefinition = world.locations["location.depot"]!;
+  world.locations[depotDefinition.id] = {
+    ...depotDefinition,
+    exits: omitNewExits(depotDefinition.exits),
+  };
+  const savedDepot = snapshot.locations.find(({ id }) => id === depotDefinition.id);
+  if (savedDepot) {
+    savedDepot.exits = Object.fromEntries(
+      Object.entries(savedDepot.exits ?? {}).filter(([, { destination }]) => !ids.has(destination)),
+    );
+  }
   const map = snapshot.locations.find(({ id }) => id === overworld.id)!;
   map.exits = Object.fromEntries(
     Object.entries(map.exits ?? {}).filter(([, { destination }]) => !ids.has(destination)),

@@ -2,6 +2,7 @@ import type { CalendarStart } from "../core/calendar";
 import type { DialogLine } from "../dialog/types";
 import type { ItemTemplateId } from "../state/items";
 import type { StaffRef } from "./traces";
+import type { TerminalId } from "../terminal/types";
 
 export const incidentPhases = [
   "intrusion",
@@ -10,6 +11,8 @@ export const incidentPhases = [
   "power",
   "evacuation",
   "signal",
+  "economy",
+  "mainPower",
 ] as const;
 export const incidentRelations = ["friends", "colleagues", "supervision"] as const;
 export const incidentIntents = ["escape", "locker", "arm", "hide", "help", "hold"] as const;
@@ -22,6 +25,7 @@ export interface IncidentDispatch extends DialogLine {
   readonly id: string;
   readonly senderKey: string;
   readonly sender?: StaffRef;
+  readonly recipient?: StaffRef;
   readonly informal?: true;
   readonly subjectKey: string;
   readonly date: CalendarStart;
@@ -47,6 +51,23 @@ export interface IncidentPlan {
   }[];
 }
 
+export function incidentMinute(
+  history: IncidentPlan,
+  level: string,
+  phase: (typeof incidentPhases)[number],
+): number {
+  return (
+    (
+      history.events.find((event) => event.level === level && event.phase === phase) ??
+      history.events.find((event) => event.phase === phase)
+    )?.minute ?? 0
+  );
+}
+
+export function shiftCallout(pair: IncidentPlan["pairs"][number]): boolean {
+  return pair.everyday === "sickShift" || pair.everyday === "coverShift";
+}
+
 export interface IncidentRoute {
   readonly staff: string;
   readonly intent: IncidentIntent;
@@ -56,7 +77,7 @@ export interface IncidentRoute {
   readonly end: number;
   readonly at: number;
   readonly events: readonly {
-    readonly kind: "wound" | "loss";
+    readonly kind: "wound" | "loss" | "trapped" | "reroute";
     readonly cell: number;
     readonly minute: number;
   }[];
@@ -79,4 +100,13 @@ export interface IncidentContent {
   readonly everyday: readonly IncidentTopic[];
   readonly emergency: readonly IncidentTopic[];
   readonly aid: ItemTemplateId;
+  readonly workstations?: readonly {
+    readonly terminal: TerminalId;
+    readonly roles: readonly string[];
+    readonly zone?: string;
+    readonly job: string;
+    readonly subject: string;
+    readonly records: readonly string[];
+    readonly reports?: true;
+  }[];
 }

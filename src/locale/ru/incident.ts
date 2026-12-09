@@ -383,6 +383,101 @@ export const ruIncident: Catalog = {
   "incident.phase.power": "{level:key}. Отключён контур «{circuit}».",
   "incident.phase.evacuation": "{level:key}. Последняя группа вышла через служебный выход.",
   "incident.phase.signal": "{level:key}. Последний сигнал с поста охраны.",
+  "incident.securityJournal": "Журнал поста охраны",
+  "incident.systemLog": "Системный журнал",
+  "incident.journal.day": "{day} {month:key} {year}",
+  "incident.journal.intrusion.breach": "Прорыв из блока содержания.",
+  "incident.journal.intrusion.service": "Служебный проход вскрыт. Замечено движение.",
+  "incident.journal.intrusion.spread": "Вторжение на этаж подтверждено.",
+  "incident.journal.alarm": "Объявлена тревога.",
+  "incident.journal.defense": "Охрана заняла коридор.",
+  "incident.journal.power": "Отключён контур «{circuit}».",
+  "incident.journal.evacuation": "Последняя группа вышла через служебный выход.",
+  "incident.journal.signal": "Последний сигнал с поста охраны.",
+  "incident.journal.economy": "Включён аварийный режим энергосбережения.",
+  "incident.journal.mainPower": "Главный контур питания отключён.",
+  "incident.system": "Система",
+  "incident.phase.intrusion.spread": "{level:key}. Вторжение на этаж подтверждено.",
+  "incident.substitute.panic":
+    "{recipient}, у нас сирена. Они выбрались из камер. Из коридора слышны выстрелы, кто-то зовёт охрану.",
+  "incident.substitute.trapped":
+    "{recipient}, дверь обесточена. Я в помещении «{room}» и не могу выйти.",
+  "incident.substitute.both":
+    "{recipient}, из блока содержания кто-то вырвался. В коридоре стреляют. Я в помещении «{room}», дверь заперта.",
+  "incident.substitute.reply.0":
+    "{recipient}, я с тобой. Отключи звук. Напиши, кто рядом и видишь ли запасной выход.",
+  "incident.substitute.reply.1":
+    "{recipient}, набираю охрану, там никто не берёт. Я всё равно буду звонить. Напиши хоть точку, если сможешь.",
+  "incident.substitute.reply.2":
+    "{recipient}, если слышишь шаги, не зови. Отойди от двери. Я передам дежурным, где тебя искать.",
+  "incident.ping.0": "{recipient}?",
+  "incident.ping.1": "Ты там?",
+  "incident.spread.0":
+    "{recipient}, слышишь сирену? На другом этаже стреляют. С учениями нас бы предупредили.",
+  "incident.spread.1":
+    "{recipient}, кто-нибудь ответил из блока содержания? С лестницы слышно, как там воют.",
+  "incident.spread.2":
+    "{recipient}, внизу тревога и выстрелы. Помнишь, что было на последней проверке клеток?",
+  "incident.spread.reply": "Слышу. Подальше от лестницы. Я попробую дозвониться до поста.",
+  "incident.engineering": "Инженерный терминал",
+  "incident.engineering.subject": "Диагностика оборудования",
+  "incident.engineering.0":
+    "Проверка резервного питания. Два реле одного контура зарегистрировали команду на отключение с интервалом 0,4 с. Источник команды не указан.",
+  "incident.engineering.1":
+    "Контроллер замков восстановлен из резерва. Контрольные суммы основного и резервного профиля не совпадают. Данные калибровки сохранены.",
+  "incident.engineering.2":
+    "При повторном тесте датчик закрытия прошёл проверку. Предыдущий отказ не воспроизводится. До осмотра использовать ручное подтверждение.",
+  "incident.medical": "Терминал медпункта",
+  "incident.medical.subject": "Обращение в медпункт",
+  "incident.medical.0":
+    "Добрый день. После ночного дежурства звенит в ушах. Запишите меня, пожалуйста, на осмотр после обеда.",
+  "incident.medical.1":
+    "Температура спала, повязка сухая. Если до вечера состояние не изменится, зайду на контроль завтра.",
+  "incident.medical.2":
+    "Можно взять холодный компресс? Прищемило кисть створкой, пальцы сгибаются, но болят.",
+  "incident.stock": "Складской терминал",
+  "incident.stock.subject": "Запасы и заявки",
+  "incident.stock.0":
+    "К первой смене привезли четыре короба расходников. Два на стеллаже, два оставили для техников.",
+  "incident.stock.1":
+    "Выдано шесть пар перчаток и два комплекта фильтров. Следующая поставка в четверг.",
+  "incident.stock.2": "Оставьте один комплект прокладок для медпункта. Заберём после обеда.",
+  "incident.guard.subject": "Служебное сообщение",
+  "incident.guard.handover.0":
+    "Завтра к началу смены приедут поверять датчики. Пропустите двоих по списку, инструменты у них в опечатанном ящике.",
+  "incident.guard.handover.1":
+    "На проверке сирена сработала дважды с разным кодом. Стенд давно сняли с тестового режима. Просьба сверить запись на посту.",
+  "incident.guard.handover.2":
+    "У грузового входа нашли коробку без накладной. Внутрь пока не заносили. Если кто-то её ждёт, сообщите на пост.",
+  "incident.log.intrusion": "Нарушение периметра",
+  "incident.log.alarm": "Тревога",
+  "incident.log.defense": "Развёртывание охраны",
+  "incident.log.power": "Отключение местного контура",
+  "incident.log.evacuation": "Завершение эвакуации",
+  "incident.log.signal": "Последний сигнал",
+  "incident.log.economy": "Аварийное энергосбережение",
+  "incident.log.mainPower": "Отключение главного контура",
+  "incident.phase.economy": "{level:key}. Включён аварийный режим энергосбережения.",
+  "incident.phase.mainPower": "{level:key}. Главный контур питания отключён.",
+  "incident.trapped.subject": "Запертая дверь",
+  "incident.trapped.guard.0":
+    "Пост охраны, ответьте! Я в помещении «{room}». После отключения дверь не открывается. Пришлите кого-нибудь!",
+  "incident.trapped.guard.1":
+    "Срочно. Помещение «{room}». Замок обесточен, изнутри открыть не могу. В коридоре кто-то есть.",
+  "incident.trapped.guard.2":
+    "Пожалуйста, откройте дверь в помещение «{room}». Свет моргнул, замок погас. Я всё ещё здесь!",
+  "incident.trapped.friend.0":
+    "{recipient}, я в помещении «{room}». Дверь щёлкнула и больше не открывается. У меня руки трясутся.",
+  "incident.trapped.friend.1":
+    "{recipient}, ты на связи? Меня заперло в помещении «{room}». Скажи, что ты видишь охрану.",
+  "incident.trapped.friend.2":
+    "{recipient}, я за дверью в помещении «{room}». Замок погас. Пожалуйста, ответь!",
+  "incident.trapped.reply.0":
+    "{recipient}, я здесь. Выключи звук на КПК и отойди от двери. Я попробую связаться с охраной.",
+  "incident.trapped.reply.1":
+    "{recipient}, не знаю, где охрана. Здесь тоже погас свет. Пожалуйста, продолжай писать.",
+  "incident.trapped.reply.2":
+    "{recipient}, слышу тебя. Не стучи в дверь. Как только найду охрану, скажу, где ты.",
   ...Object.fromEntries(
     Object.entries(subjects).map(([key, value]) => [`incident.subject.${key}`, value]),
   ),

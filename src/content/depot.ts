@@ -294,6 +294,7 @@ export const depot = {
   ],
   features: [
     { x: 20, y: 36, tile: lightTiles.psi },
+    { x: 6, y: 14, tile: lightTiles.whiteLamp },
     { x: 26, y: 9, tile: weakWall },
     { x: 23, y: 19, tile: weakWall },
     { x: 26, y: 10, tile: doorway },
