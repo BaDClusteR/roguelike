@@ -565,7 +565,11 @@ it("shows the predicted attack with Trained Eye, marks the leap, saves it, then 
   expect(game.state.location.entities[2]?.combat?.exposed).toBe(true);
   expect(game.state.location.entities[1]?.health?.hp).toBe(32);
   expect(stateHash(restore.state)).toBe(stateHash(game.state));
-  expect(replayScenario(factory, recording.replay()).hash).toBe(stateHash(game.state));
+  const { core } = game.state;
+  expect(core.statistics.saves).toBe(1);
+  expect(replayScenario(factory, recording.replay()).hash).toBe(
+    stateHash({ ...game.state, core: { ...core, statistics: { ...core.statistics, saves: 0 } } }),
+  );
   const exposed = game.state.location.entities[2]!;
   const hero = game.state.location.entities[1]!;
   const weapon = meleeWeapon(depotContent, hero);

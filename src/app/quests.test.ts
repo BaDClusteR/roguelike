@@ -365,3 +365,25 @@ it("adds the quest contacts to visited maps from before quests without resetting
     ).toBeDefined();
   }
 });
+
+it("shows the short settlement name and a green requirement for the parcel in hand", () => {
+  const game = factory();
+  const run = scenario(game);
+  run.goto("location.settlement");
+  run.wakeSettlers();
+  run.talk("creature.medic");
+  const term = new MemoryTerminal(80, 25);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(createWorldScreen(stack, game, depotContent, text));
+  expect(term.toText()).toContain("ФЕЛЬДШЕР · Перевал");
+  run.leave();
+  run.acceptDelivery();
+  run.goto("location.wastes");
+  run.talk("creature.contact");
+  const second = new ScreenStack(term, (draw) => draw());
+  second.push(createWorldScreen(second, game, depotContent, text));
+  const rows = term.toText().split("\n");
+  const y = rows.findIndex((row) => row.includes("Вот твоя посылка."));
+  expect(rows[y]).toContain("Посылка");
+  expect(term.cellAt(rows[y]!.indexOf("Посылка"), y)?.fg).toBe("ok");
+});

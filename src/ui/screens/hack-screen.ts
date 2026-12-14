@@ -87,7 +87,7 @@ export function createHackScreen(
         send({ type: "hackEdit", actor });
       } else if (action.type === "move" && focus === "programs") {
         const delta = action.direction === "north" ? -1 : action.direction === "south" ? 1 : 0;
-        selected = Math.max(0, Math.min(programs.length - 1, selected + delta));
+        selected = programs.length ? (selected + delta + programs.length) % programs.length : 0;
       } else if (action.type === "confirm") {
         if (focus === "guess") {
           send({ type: "hackGuess", actor, guess: session.entered });

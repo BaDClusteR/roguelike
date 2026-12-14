@@ -418,6 +418,7 @@ export async function start(
     },
     () => screens.wantsText,
     () => screens.wantsPaste,
+    () => screens.nativePanRepeat,
   );
   screens.push(menu());
   void refreshLatest().catch((error: unknown) => status(errorKey(error)));

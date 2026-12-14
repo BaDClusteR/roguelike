@@ -53,9 +53,6 @@ it("opens the laboratory from the depot and presents the floor log as a single s
   const stack = new ScreenStack(term, (draw) => draw());
   stack.push(createWorldScreen(stack, game, content, text));
   expect(term.toText()).toContain("Системный журнал");
-  for (const _ of journal.recordedMail ?? []) {
-    stack.handle({ type: "move", direction: "south" });
-  }
   expect(term.toText()).toContain("ОТ: Система");
   expect(term.toText()).toMatch(/\d\d:\d\d +Объявлена тревога/u);
   expect(term.toText()).toMatch(/\d\d:\d\d +Вторжение на этаж/u);
@@ -76,7 +73,7 @@ it("uses one seeded chronology and leaves consistent route evidence across the c
     const history = plan.incident!;
     scenarios.add(history.scenario);
     expect(content.calendar!.year - history.start.year).toBeGreaterThanOrEqual(1);
-    expect(content.calendar!.year - history.start.year).toBeLessThanOrEqual(3);
+    expect(content.calendar!.year - history.start.year).toBeLessThanOrEqual(26);
     expect(history.events[0]).toMatchObject({
       phase: "intrusion",
       level: "location.research.3",
@@ -234,8 +231,19 @@ it("reads dispatches and quoted terminal replies and preserves the opened PDA an
   const game = createDepotGame("beta", { allowDevCommands: true });
   run(game, { type: "dev.goto", actor: 1, location: "location.research.1" });
   const state = game.state;
-  const devices = Object.values(state.location.entities);
-  const terminal = devices.find(({ recordedMail }) => recordedMail?.some(({ quote }) => quote))!;
+  const entities = () => Object.values(game.state.location.entities);
+  let terminal = entities().find(({ recordedMail }) => recordedMail?.some(({ quote }) => quote));
+  for (const level of [2, 3, 4]) {
+    if (terminal) {
+      break;
+    }
+    run(game, { type: "dev.goto", actor: 1, location: `location.research.${level}` });
+    terminal = entities().find(({ recordedMail }) => recordedMail?.some(({ quote }) => quote));
+  }
+  if (!terminal) {
+    throw new Error("The complex has no quoted reply.");
+  }
+  const devices = entities();
   const reply = terminal.recordedMail!.find(({ quote }) => quote)!;
   expect(dispatchSender(text, content, state, reply)).not.toMatch(/incident\.|trace\./u);
   expect(scriptText(text, content, state, reply.quote!)).not.toMatch(
@@ -256,13 +264,42 @@ it("reads dispatches and quoted terminal replies and preserves the opened PDA an
   );
   run(game, { type: "endInteraction", actor: 1 });
 
-  const pda = devices.find(({ item }) => item?.readable?.template === "incidentPda")!;
-  run(game, { type: "dev.teleport", actor: 1, to: pda.position! });
+  const pdaOnGround = devices.find(({ item }) => item?.readable?.template === "incidentPda");
+  const body = devices.find(
+    ({ container, inventory }) =>
+      container && inventory?.items.some(({ readable }) => readable?.template === "incidentPda"),
+  );
+  const pda =
+    pdaOnGround?.item ??
+    body?.inventory?.items.find(({ readable }) => readable?.template === "incidentPda");
+  if (!pda) {
+    throw new Error("The floor has no readable PDA.");
+  }
+  run(game, { type: "dev.teleport", actor: 1, to: (pdaOnGround ?? body)!.position! });
+  if (!pdaOnGround) {
+    run(game, { type: "interact", actor: 1, target: body!.id });
+    run(game, {
+      type: "transferItems",
+      actor: 1,
+      target: body!.id,
+      buy: [{ item: pda.id, count: 1 }],
+      sell: [],
+    });
+    run(game, { type: "endInteraction", actor: 1 });
+  }
   run(game, { type: "read", actor: 1, target: pda.id });
   const view = new MemoryTerminal(92, 26);
   createReadableScreen(game, content, text, (command) => game.execute(command)).render(view);
   view.flush();
-  expect(view.toText().toLocaleLowerCase("ru")).toContain("переписка смены");
+  expect(view.toText()).toContain("ПРИВАТНЫЙ ЧАТ");
+  expect(view.toText()).toMatch(/КПК · [А-ЯЁа-яё-]+ [А-ЯЁ]\.[А-ЯЁ]\./u);
+  expect(view.toText()).toContain("Данные повреждены, не могу прочитать всю переписку");
+  expect(view.toText()).toContain("нет сети");
+  expect(pda.readable?.device?.owner).toEqual(pda.staff);
+  const charge = pda.readable!.device!.charge;
+  expect(charge).toBeGreaterThanOrEqual(1);
+  expect(charge).toBeLessThanOrEqual(20);
+  expect(view.toText()).toContain(`заряд ${charge}%`);
   expect(view.toText()).toMatch(/\d\d:\d\d/u);
   expect(view.toText()).not.toMatch(/trace\.|incident\.|\{[^}]+\}/u);
 
@@ -270,9 +307,71 @@ it("reads dispatches and quoted terminal replies and preserves the opened PDA an
   const decoded = decodeSave(saved, content);
   expect(decoded.ok).toBe(true);
   if (decoded.ok) {
-    expect(loadGame(decoded.value.snapshot, content).snapshot()).toEqual(game.snapshot());
+    const restored = loadGame(decoded.value.snapshot, content);
+    expect(restored.snapshot()).toEqual(game.snapshot());
+    run(restored, { type: "endInteraction", actor: 1 });
+    run(restored, { type: "read", actor: 1, target: pda.id });
+    const reopened = new MemoryTerminal(92, 26);
+    createReadableScreen(restored, content, text, (command) => restored.execute(command)).render(
+      reopened,
+    );
+    reopened.flush();
+    expect(reopened.toText()).toEqual(view.toText());
   }
   expect(decodeSave(saved.replace('"phase":"alarm"', '"phase":"impossible"'), content).ok).toBe(
     false,
   );
+});
+
+it("leaves later raiders' complete threads with their bodies or their changed owners", () => {
+  let found = 0;
+  for (const seed of Array.from({ length: 20 }, (_, index) => `raiders-${index}`)) {
+    const previews = prepareDungeonPreviews(content, generatedDungeons, "lab", seed);
+    for (const depth of previews.depths) {
+      const floor = previews.floor(depth)!;
+      const history = floor.plan?.traces?.incident;
+      if (!history) {
+        continue;
+      }
+      for (const entity of Object.values(floor.entities)) {
+        expect(entity.item?.readable?.template).not.toBe("raiderPda");
+        for (const { readable } of entity.inventory?.items ?? []) {
+          if (readable?.template !== "raiderPda") {
+            continue;
+          }
+          found += 1;
+          expect(entity.container || entity.actor).toBeTruthy();
+          expect(readable.dispatches).toHaveLength(5);
+          expect(
+            readable.dispatches?.some(({ senderKey }) => senderKey === readable.device?.owner),
+          ).toBe(true);
+          if (entity.container) {
+            const body = floor.corpses?.find(
+              ({ position }) =>
+                position.x === entity.position?.x && position.y === entity.position.y,
+            );
+            const visit = readable.dispatches![0]!.date;
+            const today = content.calendar;
+            const age =
+              today.year -
+              visit.year -
+              Number(
+                today.month < visit.month || (today.month === visit.month && today.day < visit.day),
+              );
+            expect(body).toBeDefined();
+            expect(!!body?.skeleton).toBe(age >= 5);
+          }
+          for (const dispatch of readable.dispatches!) {
+            expect(dispatch.date.year - history.start.year).toBeGreaterThanOrEqual(5);
+            expect(text.t(dispatch.senderKey)).not.toContain("incident.");
+            expect(text.t(dispatch.textKey)).not.toContain("incident.");
+          }
+        }
+      }
+    }
+    if (found) {
+      break;
+    }
+  }
+  expect(found).toBeGreaterThan(0);
 });

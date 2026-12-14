@@ -69,6 +69,7 @@ export function prepareThrow(
           source: actor.id,
           position: { ...positionAtImpact },
           blast: { ...template.explosion },
+          item: item.templateId,
         };
       } else if (effect && effect.kind !== "noise") {
         (location.devices ??= {})[id] = {

@@ -1,3 +1,4 @@
+import { countedRussianNoun } from "./numbers";
 import { ruStaffNames } from "./traces";
 import type { Lexicon } from "../../i18n";
 
@@ -11,6 +12,7 @@ function itemNoun(
 }
 
 export const ruLexicon = {
+  countedNoun: countedRussianNoun,
   nouns: {
     ...ruStaffNames,
     "incident.item.tools": itemNoun(
@@ -211,6 +213,7 @@ export const ruLexicon = {
       },
     },
     "creature.labGuard.name": {
+      plural: { nom: "охранники лаборатории", gen: "охранников лаборатории" },
       kind: "noun",
       gender: "masculine",
       animate: true,
@@ -539,6 +542,7 @@ export const ruLexicon = {
       },
     },
     "creature.cyborg.name": {
+      plural: { nom: "киборги", gen: "киборгов" },
       kind: "noun",
       gender: "masculine",
       animate: true,
@@ -578,6 +582,7 @@ export const ruLexicon = {
       },
     },
     "creature.rat.name": {
+      plural: { nom: "крысы", gen: "крыс" },
       kind: "noun",
       gender: "feminine",
       animate: true,
@@ -591,6 +596,7 @@ export const ruLexicon = {
       },
     },
     "creature.cat.name": {
+      plural: { nom: "дикие кошки", gen: "диких кошек" },
       kind: "noun",
       gender: "feminine",
       animate: true,
@@ -604,6 +610,7 @@ export const ruLexicon = {
       },
     },
     "creature.grenadier.name": {
+      plural: { nom: "гренадёры", gen: "гренадёров" },
       kind: "noun",
       gender: "masculine",
       animate: true,
@@ -617,6 +624,7 @@ export const ruLexicon = {
       },
     },
     "creature.bandit.name": {
+      plural: { nom: "бандиты", gen: "бандитов" },
       kind: "noun",
       gender: "masculine",
       animate: true,
@@ -630,6 +638,7 @@ export const ruLexicon = {
       },
     },
     "creature.mutant.name": {
+      plural: { nom: "мутанты", gen: "мутантов" },
       kind: "noun",
       gender: "masculine",
       animate: true,

@@ -52,6 +52,30 @@ function setupWorld(
   return { term, game, stack };
 }
 
+it("uses the equipped body item's color for the courier and restores it on removal", () => {
+  const { term, game, stack } = setupWorld(80, 25, true);
+  const heroColor = () => {
+    const cell = heroCell(term);
+    return term.cellAt(cell.x, cell.y)?.fg;
+  };
+  expect(heroColor()).toBe("hero");
+  for (const [templateId, color] of [
+    ["item.jacket", "item"],
+    ["item.vest", "metal"],
+  ] as const) {
+    expect(game.execute({ type: "dev.give", actor: 1, templateId, count: 1 }).ok).toBe(true);
+    const item = game.state.location.entities[1]!.inventory!.items.find(
+      (item) => item.templateId === templateId,
+    )!;
+    expect(game.execute({ type: "equip", actor: 1, item: item.id, slot: "body" }).ok).toBe(true);
+    stack.requestRender();
+    expect(heroColor()).toBe(color);
+  }
+  expect(game.execute({ type: "unequip", actor: 1, slot: "body" }).ok).toBe(true);
+  stack.requestRender();
+  expect(heroColor()).toBe("hero");
+});
+
 it("shows a facility switch's position on the map, under the pointer and in inspection", () => {
   const start = asciiStart([".......", ".@.....", "......."], {
     ".": { tile: 0 },
@@ -123,6 +147,126 @@ it("logs fixtures, their current state and scenery when stepping onto their cell
   expectSighting("Рубильник (вкл.)", "warn");
 });
 
+it("distinguishes remains by body type, age and searchable items other than badges", () => {
+  const start = asciiStart(["@......"], {
+    ".": { tile: 0 },
+    "@": { tile: 0, creature: "creature.courier", player: true },
+  });
+  const bodies = [
+    ["creature.settler", false, "item.staffBadge", "†", "corpse"],
+    ["creature.mutant", false, "item.bandage", "†", "corpseLoot"],
+    ["creature.cat", false, undefined, ",", "corpse"],
+    ["creature.rat", true, "item.bandage", ",", "skeletonLoot"],
+    ["creature.cyborg", false, undefined, "&", "wreck"],
+    ["creature.heavyCyborg", false, "item.bandage", "&", "wreckLoot"],
+  ] as const;
+  start.location.corpses = {};
+  for (const [i, [templateId, old, item]] of bodies.entries()) {
+    const position = { x: i + 1, y: 0 };
+    start.location.corpses[i + 2] = { templateId, position, ...(old && { skeleton: true }) };
+    if (item) {
+      start.location.entities[i + 10] = {
+        id: i + 10,
+        position,
+        templateId,
+        object: "object.corpse",
+        container: true,
+        inventory: { items: [{ id: i + 20, count: 1, templateId: item }] },
+      };
+    }
+  }
+  const game = createGame({ content: depotContent, seed: "remains", start });
+  const term = new MemoryTerminal(80, 25);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(createWorldScreen(stack, game, depotContent, text));
+  const hero = heroCell(term);
+  for (const [i, [, , , ch, fg]] of bodies.entries()) {
+    expect(term.cellAt(hero.x + i + 1, hero.y)).toMatchObject({ ch, fg });
+  }
+});
+
+it("dims a skeleton immediately after the last item other than its badge is taken", () => {
+  const start = asciiStart(["@."], {
+    ".": { tile: 0 },
+    "@": { tile: 0, creature: "creature.courier", player: true },
+  });
+  const position = { x: 1, y: 0 };
+  const templateId = "creature.labTechnician";
+  start.location.corpses = { 2: { position, templateId, skeleton: true } };
+  start.location.entities[3] = {
+    id: 3,
+    position,
+    templateId,
+    object: "object.staffRemains",
+    container: true,
+    inventory: {
+      items: [
+        { id: 4, count: 1, templateId: "item.staffBadge" },
+        { id: 5, count: 1, templateId: "item.bandage" },
+      ],
+    },
+  };
+  const game = createGame({ content: depotContent, seed: "bones", start });
+  const term = new MemoryTerminal(80, 25);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(createWorldScreen(stack, game, depotContent, text));
+  const hero = heroCell(term);
+  const body = () => term.cellAt(hero.x + 1, hero.y);
+  expect(body()).toMatchObject({ ch: "†", fg: "skeletonLoot" });
+  expect(game.execute({ type: "interact", actor: 1, target: 2 }).ok).toBe(true);
+  expect(
+    game.execute({
+      type: "transferItems",
+      actor: 1,
+      target: 3,
+      buy: [{ item: 5, count: 1 }],
+      sell: [],
+    }).ok,
+  ).toBe(true);
+  expect(game.execute({ type: "endInteraction", actor: 1 }).ok).toBe(true);
+  stack.requestRender();
+  expect(body()).toMatchObject({ ch: "†", fg: "skeleton" });
+});
+
+it("reports whose remains the player steps on and whether they lie in a blood pool", () => {
+  const start = asciiStart(["@..."], {
+    ".": { tile: 0 },
+    "@": { tile: 0, creature: "creature.courier", player: true },
+  });
+  const dry = { x: 1, y: 0 };
+  const wet = { x: 2, y: 0 };
+  start.location.corpses = {
+    2: { position: dry, templateId: "creature.settler" },
+    3: { position: wet, templateId: "creature.cat" },
+  };
+  start.location.blood = {
+    1: { color: "blood.red", amount: 3 },
+    2: { color: "blood.red", amount: 4 },
+  };
+  start.location.entities[4] = {
+    id: 4,
+    position: wet,
+    object: "object.staffRemains",
+    container: true,
+  };
+  const game = createGame({ content: depotContent, seed: "corpse-sighting", start });
+  const term = new MemoryTerminal(80, 25);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(createWorldScreen(stack, game, depotContent, text));
+  stack.handle({ type: "move", direction: "east" });
+  const expectSighting = (description: string, name: string, tone: "hostile" | "neutral") => {
+    const prefix = "Вы видите: ";
+    const { x, y } = findText(term, `${prefix}${description} (${name}).`);
+    expect(term.cellAt(x, y)?.fg).toBe("text");
+    expect(term.cellAt(x + prefix.length, y)?.fg).toBe("warn");
+    expect(term.cellAt(x + prefix.length + description.length + 2, y)?.fg).toBe(tone);
+  };
+  expectSighting("останки", "Поселенец", "neutral");
+  stack.handle({ type: "move", direction: "east" });
+  expectSighting("останки в луже крови", "Дикая кошка", "hostile");
+  expect(term.toText()).not.toContain("Вы видите: Останки сотрудника.");
+});
+
 it("keeps the current room description on the left above the HUD alongside hover text", () => {
   const start = asciiStart([".......", ".@.....", "......."], {
     ".": { tile: 0 },
@@ -149,11 +293,11 @@ it("keeps the current room description on the left above the HUD alongside hover
   expect(hud).toEqual({ x: 3, y: term.rows - 4 });
   expect(term.cellAt(hud.x, hud.y)?.fg).toBe("dim");
   const hero = heroCell(term);
-  stack.handle({ type: "pointer", kind: "move", cell: { x: hero.x + 2, y: hero.y } });
+  stack.handle({ type: "pointer", kind: "move", cell: hero });
   expect(findText(term, label)).toEqual(hud);
-  const hover = findText(term, "Под курсором: Пол");
+  const hover = findText(term, "Курьер");
   expect(hover.y).toBe(hud.y);
-  expect(hover.x + "Под курсором: Пол".length).toBe(term.cols - 2);
+  expect(hover.x + "Курьер".length).toBe(term.cols - 2);
   stack.handle({ type: "move", direction: "east" });
   expect(term.toText()).not.toContain(label);
 });
@@ -280,7 +424,7 @@ it("enters a new location with Enter and opens or closes its door", () => {
   for (let step = 0; step < 9; step += 1) {
     stack.handle({ type: "move", direction: "west" });
   }
-  expect(term.toText()).toContain("Enter / V — перейти");
+  expect(term.toText()).toContain("Enter / E — перейти");
   stack.handle({ type: "confirm" });
   expect(term.toText().split("\n")[0]).toContain("ПОСЕЛЕНИЕ");
   expect(term.toText()).toContain("Вы вошли в локацию");
@@ -359,6 +503,78 @@ it("uses the exit before an adjacent door or an item underfoot", () => {
   expect(game.locations.get(map.id)?.entities[id]?.item).toBeDefined();
 });
 
+it("reads a PDA, announces a pile and opens it with the universal action", () => {
+  const start = asciiStart(["@..", "..."], {
+    "@": { tile: 0, creature: "creature.courier", player: true },
+    ".": { tile: 0 },
+  });
+  const position = { x: 0, y: 0 };
+  const pile = { x: 1, y: 0 };
+  const document = { id: "test-pda", template: "incidentPda" };
+  start.location.entities[2] = {
+    id: 2,
+    position,
+    item: { id: 2, templateId: "item.dutyPda", count: 1, readable: document },
+  };
+  start.location.entities[3] = {
+    id: 3,
+    position: pile,
+    item: { id: 3, templateId: "item.ammo", count: 1 },
+  };
+  start.location.entities[4] = {
+    id: 4,
+    position: { x: 0, y: 1 },
+    object: "object.facilityConsole",
+  };
+  start.location.entities[5] = {
+    id: 5,
+    position: pile,
+    item: { id: 5, templateId: "item.pipe", count: 1 },
+  };
+  const game = createGame({ content: depotContent, seed: "pda-underfoot", start });
+  const term = new MemoryTerminal(80, 25);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(createWorldScreen(stack, game, depotContent, text));
+  stack.handle({ type: "interact" });
+  expect(game.state.core.interaction).toEqual({ kind: "readable", document });
+  expect(term.toText()).toContain("КПК");
+  expect(game.state.core.time).toBe(0);
+  expect(itemsOnFloor(game.state.location, position)).toHaveLength(1);
+  stack.handle({ type: "cancel" });
+  stack.handle({ type: "move", direction: "east" });
+  expect(term.toText()).toContain("Вы видите кучу вещей.");
+  expect(term.toText()).not.toContain("Вы видите:");
+  stack.handle({ type: "interact" });
+  expect(game.state.core.interaction).toEqual({ kind: "transfer", npcId: 5, pile: true });
+  expect(term.toText()).toContain("› Обломок трубы");
+  stack.handle({ type: "panCamera", direction: "south" });
+  expect(term.toText()).toContain("› Патрон");
+  stack.handle({ type: "panCamera", direction: "north" });
+  expect(term.toText()).toContain("› Обломок трубы");
+});
+
+it("logs repeated bumps into one wall only once until the player tries another cell", () => {
+  const start = asciiStart(["###", "#@.", "###"], {
+    "@": { tile: 0, creature: "creature.courier", player: true },
+    ".": { tile: 0 },
+    "#": { tile: 1 },
+  });
+  const game = createGame({ content: depotContent, seed: "wall-bump", start });
+  const term = new MemoryTerminal(80, 25);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(createWorldScreen(stack, game, depotContent, text));
+  const count = () => term.toText().match(/Там преграда\./gu)?.length ?? 0;
+  stack.handle({ type: "move", direction: "north" });
+  stack.handle({ type: "move", direction: "north", repeat: true });
+  stack.handle({ type: "move", direction: "north" });
+  expect(count()).toBe(1);
+  stack.handle({ type: "move", direction: "south" });
+  expect(count()).toBe(2);
+  stack.handle({ type: "move", direction: "east" });
+  stack.handle({ type: "move", direction: "southWest" });
+  expect(count()).toBe(3);
+});
+
 it("renders an empty inventory", () => {
   const { term, game, stack } = setupWorld();
   stack.handle({ type: "openInventory" });
@@ -415,7 +631,7 @@ it("describes hostile health and includes exact values and map coordinates in de
       stack.requestRender();
       expect(term.toText()).toContain(`Бандит — угроза · ${condition}`);
       if (term === debug.term) {
-        expect(term.toText()).toContain("[14, 10] Под курсором: Бандит");
+        expect(term.toText()).toContain("[14, 10] Бандит");
         expect(term.toText()).toContain(`ID 4 · ЗДР ${hp}/16`);
       } else {
         expect(term.toText()).not.toContain("ID 4");
@@ -642,7 +858,7 @@ it("keeps the blood pool under loot and highlights small tracks with a red glyph
   stack.handle({ type: "pointer", kind: "move", cell: body });
   expect(term.cellAt(body.x, body.y)).toMatchObject({ ch: "|", fg: "metal", bg: "bloodPool" });
   expect(term.toText()).toContain("Останки · Бандит");
-  expect(term.toText()).toContain("лужа крови");
+  expect(term.toText()).toContain("в луже крови");
   expect(game.execute({ type: "dev.teleport", actor: 1, to: { x: 20, y: 10 } }).ok).toBe(true);
   expect(game.execute({ type: "dev.setHealth", actor: 1, target: 1, hp: 8 }).ok).toBe(true);
   stack.requestRender();
@@ -769,11 +985,22 @@ it("draws loot on a blocked-in corpse and stains the glyph as well as the puddle
   stack.requestRender();
   const hero = heroCell(term);
   expect(term.cellAt(hero.x + 1, hero.y)).toMatchObject({ ch: "/", fg: "item" });
+  expect(term.cellAt(hero.x + 1, hero.y)?.struck).toBeUndefined();
   expect(term.cellAt(hero.x - 1, hero.y)).toMatchObject({ ch: ".", fg: "danger", bg: "bloodPool" });
   stack.handle({ type: "move", direction: "east" });
   stack.handle({ type: "pickUp" });
   stack.handle({ type: "move", direction: "west" });
-  expect(term.cellAt(hero.x + 1, hero.y)?.ch).toBe("†");
+  expect(term.cellAt(hero.x + 1, hero.y)).toMatchObject({ ch: "†", fg: "corpse" });
+  expect(term.cellAt(hero.x + 1, hero.y)?.struck).toBeUndefined();
+  stack.handle({ type: "interact" });
+  const interaction = game.state.core.interaction;
+  expect(interaction?.kind).toBe("transfer");
+  expect(term.toText()).toContain("ОБЫСК · ОСТАНКИ");
+  expect(term.toText()).toContain("Пусто");
+  expect(decodeSave(encodeSave("corpse", game.snapshot()), depotContent).ok).toBe(true);
+  stack.handle({ type: "cancel" });
+  stack.handle({ type: "interact" });
+  expect(game.state.core.interaction).toEqual(interaction);
 });
 
 it("scrolls to a selected item without changing game time", () => {
@@ -798,8 +1025,8 @@ it("scrolls to a selected item without changing game time", () => {
 it("chooses among ground items, equips the knife and updates the HUD", () => {
   const { term, game, stack } = setupWorld();
   stack.handle({ type: "pickUp" });
-  expect(term.toText()).toContain("НА ПОЛУ");
-  expect(term.toText()).toMatch(/Патрон +8 +0,16/);
+  expect(term.toText()).toContain("КУЧА ВЕЩЕЙ");
+  expect(term.toText()).toMatch(/Патрон +8/);
   expect(term.toText()).toMatchSnapshot("ground");
   expect(term.toColorMap()).toMatchSnapshot("ground colors");
   expect(game.state.core.time).toBe(0);
@@ -813,15 +1040,15 @@ it("chooses among ground items, equips the knife and updates the HUD", () => {
   stack.handle({ type: "cancel" });
   expect(term.toText()).toContain("В руках Нож");
   expect(term.toText()).toContain("Вы экипировали нож.");
-  expect(game.state.core.time).toBe(90);
+  expect(game.state.core.time).toBe(60);
 });
 
-it("draws the top floor item under the hero and drops a partial stack through the count control", () => {
+it("draws the pile under the hero and drops a partial stack through the count control", () => {
   const { term, game, stack } = setupWorld();
   const origin = heroCell(term);
   expect(term.cellAt(origin.x, origin.y)?.ch).toBe("@");
   stack.handle({ type: "move", direction: "west" });
-  expect(term.cellAt(origin.x, origin.y)?.ch).toBe("/");
+  expect(term.cellAt(origin.x, origin.y)?.ch).toBe("≡");
   stack.handle({ type: "move", direction: "east" });
   stack.handle({ type: "pickUp" });
   stack.handle({ type: "move", direction: "south" });
@@ -998,9 +1225,9 @@ it("ages ordinary entries with turns and uses the same tones in the journal", ()
       const { x, y } = findText(term, label);
       return term.cellAt(x, y)?.fg;
     });
-  expect(visibleColors()).toEqual(["faint", "dim", "text", "item"]);
+  expect(visibleColors()).toEqual(["dim", "dim", "text", "item"]);
   stack.handle({ type: "openLog" });
-  expect(visibleColors()).toEqual(["faint", "dim", "text", "item"]);
+  expect(visibleColors()).toEqual(["dim", "dim", "text", "item"]);
 });
 
 it("pauses on an emerging hostile and ignores held keys before and after acknowledgement", () => {
@@ -1084,7 +1311,11 @@ it("uses an item's special tone on the map and in the cargo manifest", () => {
   const game = createGame({
     content,
     seed: "item-tone",
-    start: buildStart({ ...depot, actors: [] }),
+    start: buildStart({
+      ...depot,
+      actors: [],
+      floorItems: depot.floorItems?.filter(({ templateId }) => templateId !== "item.ammo"),
+    }),
   });
   stack.push(createWorldScreen(stack, game, content, text));
   const hero = heroCell(term);
@@ -1120,7 +1351,7 @@ it("looks up visible and explored tiles, and leaves unknown cells blank", () => 
   const origin = heroCell(term);
   const hover = (cell: Point) => stack.handle({ type: "pointer", kind: "move", cell });
   hover(origin);
-  expect(term.toText()).toContain("Под курсором: Курьер");
+  expect(term.toText().split("\n")[term.rows - 4]).toContain("Курьер");
 
   const unknown = { x: 70, y: origin.y };
   hover(unknown);
@@ -1132,7 +1363,7 @@ it("looks up visible and explored tiles, and leaves unknown cells blank", () => 
   }
   hover(origin);
   expect(term.cellAt(origin.x, origin.y)).toMatchObject({ ch: ".", fg: "memory" });
-  expect(term.toText()).toContain("Пол (разведано)");
+  expect(term.toText()).not.toContain("Пол (разведано)");
   stack.handle({ type: "pointer", kind: "leave" });
   expect(term.toText()).not.toContain("Под курсором");
 });
@@ -1186,6 +1417,9 @@ it("leaves turn and state untouched on a wall and scrolls back to earlier journa
   }
   expect(game.state).toEqual(state);
   expect(term.toText()).toContain(text.t("command.blockedTile"));
+  for (let entry = 0; entry < 28; entry += 1) {
+    stack.handle({ type: "pickUp" });
+  }
   stack.handle({ type: "openLog" });
   expect(term.toText()).toContain(text.t("ui.log.title").toUpperCase());
   expect(term.toText()).not.toContain("Вы вошли в локацию");
@@ -1304,7 +1538,13 @@ it("shows the death screen and returns to the main menu on Enter", () => {
     stack.handle({ type: "wait" });
   }
   expect(term.toText()).toContain(text.t("ui.death.title"));
+  expect(term.toText()).toContain("Причина смерти: Крыса");
   expect(term.toText()).toMatch(/Крыса (укусила вас|задела вас|наносит вам критический удар)/u);
+  expect(game.state.core.statistics.damageTaken).toBe(1);
+  stack.handle({ type: "showStatistics" });
+  expect(term.toText()).toContain("Причина смерти: Крыса");
+  expect(term.toText()).toContain("получено 1");
+  stack.handle({ type: "cancel" });
   stack.handle({ type: "confirm" });
   expect(term.toText()).toContain(text.t("ui.menu.newGame"));
 });
@@ -1398,7 +1638,7 @@ function walkingWorld(map: readonly string[]) {
   let scheduled = 0;
   const screen = createWorldScreen(stack, game, depotContent, text, {
     scheduleWalk(delay, next) {
-      expect(delay).toBe(275);
+      expect(delay).toBe(185);
       const id = ++scheduled;
       queue.set(id, next);
       return () => {
@@ -1425,10 +1665,7 @@ it("previews on Shift and walks one scheduled step at a time, even after releasi
   const hero = heroCell(term);
   const cell = { x: hero.x + 4, y: hero.y };
   stack.handle({ type: "pointer", kind: "move", cell });
-  const hover = findText(term, "Под курсором: Пол");
-  expect(hover.y).toBe(term.rows - 4);
-  expect(hover.x + "Под курсором: Пол".length - 1).toBe(term.cols - 3);
-  expect(term.cellAt(hover.x, hover.y)?.bg).toBe("background");
+  expect(term.toText().split("\n")[term.rows - 4]?.slice(1, -1).trim()).toBe("");
   expect(term.toText().split("\n")[4]?.slice(1, -1).trim()).toBe("");
   expect(term.cellAt(cell.x, cell.y)?.ch).not.toBe("○");
   stack.handle({ type: "shift", pressed: true });

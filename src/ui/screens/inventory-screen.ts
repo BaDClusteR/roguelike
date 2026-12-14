@@ -22,6 +22,7 @@ import type { MarqueeAnimation } from "../widgets/marquee";
 import { createMarquee } from "../widgets/marquee";
 import { SelectionList } from "../widgets/selection-list";
 import { field, print, printRight, shortcut, wrapText } from "../widgets/text";
+import { drawPicture, pictureSize } from "../widgets/picture";
 import { drawScrollbar } from "../widgets/scrollbar";
 import { badgeLabel } from "../script-text";
 import { createHelpScreen } from "./help-screen";
@@ -40,6 +41,8 @@ interface ItemScreenOptions {
 }
 
 const LIST_DIVIDER = 47;
+// The box a wide card keeps free for the item picture in its top right corner.
+const PICTURE = { width: 24, height: 6 } as const;
 const groups = ["equipped", "melee", "armor", "misc"] as const;
 type ItemGroup = (typeof groups)[number];
 
@@ -203,7 +206,22 @@ export function createInventoryScreen({
     const x = panel.x + LIST_DIVIDER + 2;
     const y = panel.y;
     const width = panel.x + panel.width - x - 2;
-    const divider = "─".repeat(width);
+    const tones = content.pictures?.tones;
+    const picture = term.supportsHalfBlocks ? content.pictures?.items[template.id] : undefined;
+    const size = picture && pictureSize(picture);
+    // A wide card shows the picture next to the properties; a narrow one below the description.
+    const beside = size !== undefined && width >= 2 * PICTURE.width + 12;
+    const rowWidth = (row: number) =>
+      beside && row <= y + PICTURE.height ? width - PICTURE.width - 2 : width;
+    if (beside && picture && tones) {
+      drawPicture(
+        term,
+        x + width - PICTURE.width + Math.floor((PICTURE.width - size.width) / 2),
+        y + 1 + Math.ceil((PICTURE.height - size.height) / 2),
+        picture,
+        tones,
+      );
+    }
     print(
       term,
       x,
@@ -211,10 +229,10 @@ export function createInventoryScreen({
       text.t(template.nameKey).toUpperCase(),
       template.tone ?? "hero",
       undefined,
-      width,
+      rowWidth(y + 1),
     );
     print(term, x, y + 2, text.t(`ui.inventory.kind.${template.kind}`), "dim");
-    print(term, x, y + 3, divider, "faint");
+    print(term, x, y + 3, "─".repeat(rowWidth(y + 3)), "faint");
     const valueX = x + 17;
     let line = y + 4;
     const property = (name: string, value: string) => {
@@ -330,7 +348,8 @@ export function createInventoryScreen({
       "ui.inventory.unitWeight",
       text.t("ui.inventory.kilograms", { value: template.weight / 1000 }),
     );
-    print(term, x, line++, divider, "faint");
+    print(term, x, line, "─".repeat(rowWidth(line)), "faint");
+    line += 1;
     if (descriptionItem !== selected.item.id) {
       descriptionItem = selected.item.id;
       descriptionOffset = 0;
@@ -344,6 +363,15 @@ export function createInventoryScreen({
     paragraphs
       .slice(descriptionOffset, descriptionOffset + height)
       .forEach((paragraph, index) => print(term, x, line + 1 + index, paragraph, "text"));
+    if (picture && tones && size && !beside && paragraphs.length + size.height < height) {
+      drawPicture(
+        term,
+        x + Math.floor((width - size.width) / 2),
+        line + 1 + height - size.height,
+        picture,
+        tones,
+      );
+    }
     scrollClick = drawScrollbar(
       term,
       { x: x + width - 1, y: line + 1 },
@@ -424,6 +452,7 @@ export function createInventoryScreen({
   }
 
   const screen: Screen = {
+    nativePanRepeat: true,
     onExit: marquee.stop,
     onAction(action) {
       if (action.type === "openHelp") {

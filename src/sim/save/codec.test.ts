@@ -7,6 +7,7 @@ import example from "./examples/v1.json?raw";
 import withSmoke from "./examples/v2.json?raw";
 import withCombat from "./examples/v3.json?raw";
 import withScript from "./examples/v5.json?raw";
+import statistics from "./examples/v36.json?raw";
 
 it("loads the version-one fixture and round-trips both kinds of typed array", () => {
   const result = decodeSave(example, testContent);
@@ -15,10 +16,23 @@ it("loads the version-one fixture and round-trips both kinds of typed array", ()
     throw new Error(result.reason);
   }
   const { name, snapshot } = result.value;
+  expect(snapshot.core.statistics).toMatchObject({ steps: 0, saves: 0 });
   const game = loadGame(snapshot, testContent);
   expect(game.snapshot()).toEqual(snapshot);
   expect(decodeSave(encodeSave(name, snapshot), testContent)).toEqual(result);
   expect(game.execute({ type: "move", actor: 1, direction: "east" }).ok).toBe(true);
+});
+
+it("restores recorded statistics and rejects invalid counters", () => {
+  const saved = decodeSave(statistics, testContent);
+  if (!saved.ok) {
+    throw new Error(saved.reason);
+  }
+  expect(saved.value.snapshot.core.statistics).toMatchObject({ steps: 1, saves: 2 });
+  expect(decodeSave(encodeSave(saved.value.name, saved.value.snapshot), testContent)).toEqual(
+    saved,
+  );
+  expect(decodeSave(statistics.replace('"saves": 2', '"saves": -1'), testContent).ok).toBe(false);
 });
 
 it.each([

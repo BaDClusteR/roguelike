@@ -1,9 +1,11 @@
+import { combatant } from "./actor-death";
 import type { GameEvent } from "../events/event";
 import { merchantTemplate, prepareTrade } from "../rules/trade";
-import type { Actor, GameView } from "../state/state";
+import type { Actor, Entity, GameView } from "../state/state";
 import type { ContentRegistry } from "../templates";
 import type { RejectedCommand, TradeCommand } from "./command";
 import { chebyshevDistance } from "../core/geometry";
+import { floorPile, placeItem } from "../rules/items";
 import { EQUIP_SLOTS } from "../state/items";
 
 export function executeTrade(
@@ -16,7 +18,15 @@ export function executeTrade(
   const interaction = core.interaction;
   const transferring = command.type === "transferItems";
   if (transferring) {
-    const companion = location.entities[command.target];
+    const target = location.entities[command.target];
+    const pile =
+      interaction?.kind === "transfer" && interaction.pile && target?.position
+        ? floorPile(location, target.position)
+        : undefined;
+    const companion: Entity | typeof pile = pile ?? target;
+    if (interaction?.kind === "transfer" && interaction.pile && !pile) {
+      return { ok: false, reason: "command.noCompanion" };
+    }
     if (
       (interaction && (interaction.kind !== "transfer" || interaction.npcId !== command.target)) ||
       (!companion?.container &&
@@ -29,13 +39,28 @@ export function executeTrade(
     ) {
       return { ok: false, reason: "command.noCompanion" };
     }
-    const deal = prepareTrade(content, core, player, companion, command, true);
+    const deal = prepareTrade(content, core, player, companion, command, true, !!pile);
     if (!deal.ok) {
       return { ok: false, reason: deal.reason };
     }
     player.inventory = { items: deal.player };
-    companion.inventory = { items: deal.merchant };
-    for (const entity of [player, companion]) {
+    if (pile) {
+      for (const { id } of pile.inventory.items) {
+        delete location.entities[id];
+      }
+      for (const item of deal.merchant) {
+        placeItem(content, location, pile.position, item);
+      }
+      const remaining = floorPile(location, pile.position);
+      if (remaining) {
+        core.interaction = { kind: "transfer", npcId: remaining.id, pile: true };
+      } else {
+        delete core.interaction;
+      }
+    } else if (target) {
+      target.inventory = { items: deal.merchant };
+    }
+    for (const entity of pile ? [player] : [player, target!]) {
       for (const slot of EQUIP_SLOTS) {
         if (
           entity.equipment?.[slot] !== undefined &&
@@ -50,10 +75,22 @@ export function executeTrade(
       }
     }
     core.nextId = deal.nextId;
-    return {
-      ok: true,
-      events: [{ type: "itemsTransferred", actor: player.id, at: core.time, target: companion.id }],
-    };
+    const issued = { actor: player.id, at: core.time };
+    const events: GameEvent[] = [{ type: "itemsTransferred", ...issued, target: companion.id }];
+    if (pile) {
+      const owner = combatant(player, player.position);
+      for (const line of command.buy) {
+        const item = pile.inventory.items.find(({ id }) => id === line.item)!;
+        events.push({
+          type: "itemPickedUp",
+          ...issued,
+          owner,
+          item: item.templateId,
+          count: line.count,
+        });
+      }
+    }
+    return { ok: true, events };
   }
   if (interaction?.kind === "transfer" && command.type === "endInteraction") {
     delete core.interaction;

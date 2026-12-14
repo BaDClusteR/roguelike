@@ -174,7 +174,12 @@ export function createJournalScreen(
         select(quests().findIndex(({ id }) => id === selected));
       } else if (action.type === "move") {
         if (action.direction === "north" || action.direction === "south") {
-          select(current + (action.direction === "north" ? -1 : 1));
+          if (items.length) {
+            select(
+              (Math.max(0, current) + (action.direction === "north" ? -1 : 1) + items.length) %
+                items.length,
+            );
+          }
         } else if (action.direction === "west" || action.direction === "east") {
           scroll(action.direction === "west" ? -1 : 1);
         }

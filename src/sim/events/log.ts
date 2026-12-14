@@ -1,7 +1,11 @@
 import type { Point } from "../core/geometry";
+import { cellIndex } from "../core/grid";
 import { TICKS_PER_SECOND } from "../core/time";
+import { BLOOD_POOL_MIN, bloodFacing } from "../state/blood";
 import { isEffectId, isPsiAbilityId } from "../state/effects";
 import { itemsOnFloor } from "../rules/items";
+import { corpseAt } from "../rules/corpses";
+import { areHostile } from "../rules/relations";
 import { doorAt, tileAt } from "../rules/terrain";
 import type { Entity, GameView } from "../state/state";
 import type { ContentRegistry } from "../templates";
@@ -15,7 +19,11 @@ export type LogParam =
   | boolean
   | { readonly kind: "player" }
   | { readonly kind: "nounKey"; readonly key: string }
-  | { readonly kind: "nounList"; readonly keys: readonly string[] };
+  | {
+      readonly kind: "nounList";
+      readonly keys: readonly string[];
+      readonly counts?: readonly number[];
+    };
 
 export interface LogEntry {
   readonly key: string;
@@ -346,13 +354,14 @@ export function logEvent(
     }
     case "threatSpotted": {
       const group = event.otherThreats?.length ? [event.threat, ...event.otherThreats] : undefined;
-      const names = (threats: readonly Combatant[]): LogParam => ({
-        kind: "nounList",
-        keys: threats.map(
-          ({ templateId }) =>
-            creatureTemplate(content, templateId)?.nameKey ?? "creature.unknown.name",
-        ),
-      });
+      const names = (threats: readonly Combatant[]): LogParam => {
+        const counts = new Map<string, number>();
+        for (const { templateId } of threats) {
+          const key = creatureTemplate(content, templateId)?.nameKey ?? "creature.unknown.name";
+          counts.set(key, (counts.get(key) ?? 0) + 1);
+        }
+        return { kind: "nounList", keys: [...counts.keys()], counts: [...counts.values()] };
+      };
       if (event.preparing?.length) {
         appendLog(log, {
           key: group ? "log.threatSpotted.groupPreparing" : "log.threatSpotted.preparing",
@@ -604,10 +613,39 @@ export function logEvent(
     case "actorMoved": {
       if (event.actor === playerId) {
         const { location, core } = state;
-        const item = itemsOnFloor(location, event.to)[0];
+        const items = itemsOnFloor(location, event.to);
+        const item = items[0];
         const name = item && content.items?.[item.templateId]?.nameKey;
-        if (name) {
+        if (items.length > 1) {
+          appendLog(log, { key: "log.pileSeen", at: event.at, params: {} });
+        } else if (name) {
           appendLog(log, { key: "log.itemSeen", at: event.at, params: { item: name } });
+        }
+        const remains = corpseAt(location, event.to);
+        if (remains) {
+          const tile = tileAt(content, location, event.to);
+          const stain = location.blood?.[cellIndex(event.to, location.width)];
+          const blood = bloodFacing(stain, event.to, event.from);
+          const pool = tile?.stainSurface === "floor" && blood && blood.amount >= BLOOD_POOL_MIN;
+          const creature = creatureTemplate(content, remains.corpse.templateId);
+          const hero = location.entities[playerId];
+          const hostile =
+            hero &&
+            areHostile(
+              content,
+              { id: remains.id, faction: creature?.faction },
+              hero,
+              core,
+              location.entities,
+            );
+          appendLog(log, {
+            key: hostile ? "log.hostileRemainsSeen" : "log.neutralRemainsSeen",
+            at: event.at,
+            params: {
+              name: creature?.nameKey ?? "creature.unknown.name",
+              remains: pool ? "log.remainsInPool" : "log.remains",
+            },
+          });
         }
         if (doorAt(location, event.to)?.open) {
           const door = tileAt(content, location, event.to)?.nameKey ?? "tile.openDoor.name";
@@ -617,6 +655,10 @@ export function logEvent(
           if (
             fixture.position?.x !== event.to.x ||
             fixture.position.y !== event.to.y ||
+            (remains &&
+              fixture.object &&
+              (fixture.object === content.traces?.materials.remains ||
+                fixture.object === content.traces?.materials.corpse)) ||
             (!fixture.object && !fixture.terminal && !fixture.schematic)
           ) {
             continue;

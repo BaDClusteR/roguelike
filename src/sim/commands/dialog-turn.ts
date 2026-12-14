@@ -110,5 +110,17 @@ export function executeDialog(
       events.push(end);
     }
   }
+  if (core.interaction?.kind === "dialog") {
+    const handover = events.find((event) => event.type === "parleyHandover");
+    const turn = {
+      node: nodeId,
+      choice: choice.id,
+      ...(handover && { handover: handover.items }),
+    };
+    core.interaction = {
+      ...core.interaction,
+      history: [...(interaction.history ?? []), turn],
+    };
+  }
   return { ok: true, events };
 }

@@ -1,0 +1,85 @@
+{
+  "saveVersion": 39,
+  "name": "dialog fixture",
+  "snapshot": {
+    "core": {
+      "meta": {
+        "worldSeed": "fixture"
+      },
+      "time": 0,
+      "rng": [1, 2, 3, 4],
+      "nextId": 3,
+      "playerId": 1,
+      "activeLocationId": "test",
+      "log": [],
+      "factions": {
+        "faction.settlers": 10
+      },
+      "interaction": {
+        "kind": "dialog",
+        "npcId": 2,
+        "dialogId": "dialog.settler",
+        "nodeId": "directions",
+        "history": [
+          {
+            "node": "hello",
+            "choice": "directions"
+          }
+        ]
+      },
+      "statistics": {
+        "steps": 1,
+        "saves": 2,
+        "damageDealt": 0,
+        "damageTaken": 0,
+        "shots": {},
+        "kills": {},
+        "itemsUsed": {}
+      }
+    },
+    "locations": [
+      {
+        "id": "test",
+        "width": 2,
+        "height": 1,
+        "tiles": {
+          "$array": "u16",
+          "data": "AAAAAA=="
+        },
+        "explored": {
+          "$array": "u8",
+          "data": "AQE="
+        },
+        "entities": {
+          "1": {
+            "id": 1,
+            "actor": {
+              "nextActAt": 200
+            },
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "templateId": "creature.courier",
+            "needs": {
+              "rest": 23400000,
+              "satiety": 51840000
+            }
+          },
+          "2": {
+            "id": 2,
+            "actor": {
+              "nextActAt": 0
+            },
+            "position": {
+              "x": 1,
+              "y": 0
+            },
+            "templateId": "creature.settler",
+            "talker": "dialog.settler"
+          }
+        }
+      }
+    ]
+  }
+}

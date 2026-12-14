@@ -88,6 +88,7 @@ export interface FacilityTemplate {
     readonly top: Point;
     readonly bottom: Point;
     readonly sealedRooms: number;
+    readonly rewardPercent?: number;
   };
 }
 

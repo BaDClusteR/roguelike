@@ -8,6 +8,7 @@ import { logEvent } from "./log";
 import { merchantEvents } from "../trade/stock";
 import { reputationEvents } from "./reputation";
 import { progressionEvents } from "./progression";
+import { recordStatistics } from "./statistics";
 
 interface ReactorContext extends EventContext {
   readonly reputationHandled?: (event: GameEvent) => boolean;
@@ -26,6 +27,7 @@ type Reactor = (
 ) => GameEvent[] | void;
 
 const reactors: readonly Reactor[] = [
+  ({ core }, event) => recordStatistics(core, event),
   logEvent,
   progressionEvents,
   (state, event, context) =>

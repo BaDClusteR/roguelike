@@ -121,6 +121,7 @@ export function createConsoleScreen(stack: ScreenStack, options: ConsoleOptions)
         case "showWounds":
         case "focusAttack":
         case "showPerks":
+        case "showStatistics":
         case "cycleTarget":
         case "reload":
         case "unload":

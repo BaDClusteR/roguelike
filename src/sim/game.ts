@@ -1,4 +1,5 @@
 import { validateTraces } from "./world/validate-traces";
+import type { BlastCause } from "./state/statistics";
 import { zoneContains } from "./world/facility";
 import { readDocument } from "./commands/readable";
 import { assignWorldTraces } from "./world/traces";
@@ -158,7 +159,7 @@ export interface Game {
   visionDistance(point: Point): number;
   execute(command: Command, observeAction?: ActionObserver): CommandResult;
   snapshot(): GameSnapshot;
-  markSaved(versions: Readonly<Record<string, number>>): void;
+  markSaved(versions: Readonly<Record<string, number>>, saves: number): void;
   subscribe(listener: Listener): () => void;
 }
 
@@ -700,7 +701,13 @@ function bindGame(
     });
   }
 
-  function blastAt(location: LocationState, actor: EntityId, position: Point, blast: BlastProfile) {
+  function blastAt(
+    location: LocationState,
+    actor: EntityId,
+    position: Point,
+    blast: BlastProfile,
+    explosive?: BlastCause["explosive"],
+  ) {
     const source = location.entities[actor] ?? state.location.entities[actor] ?? { id: actor };
     const active = location === state.location;
     if (active) {
@@ -715,6 +722,7 @@ function bindGame(
           new Rng(state.core.rng),
           present,
           handleImpact,
+          { cause: { kind: "blast", ...(explosive && { explosive }) } },
         ),
       );
     }
@@ -728,6 +736,9 @@ function bindGame(
       position,
       blast,
       new Rng(state.core.rng),
+      undefined,
+      undefined,
+      { cause: { kind: "blast", ...(explosive && { explosive }) } },
     );
     locations.markDirty(location.id);
     invalidateLighting(location);
@@ -813,7 +824,7 @@ function bindGame(
         if (!Object.keys(location.scheduled).length) {
           delete location.scheduled;
         }
-        events.push(...blastAt(location, entry.source, entry.position, entry.blast));
+        events.push(...blastAt(location, entry.source, entry.position, entry.blast, entry.item));
       }
     }
     return events;
@@ -2105,7 +2116,8 @@ function bindGame(
         locations: locations.ids().map((id) => locations.get(id)!),
       });
     },
-    markSaved(versions) {
+    markSaved(versions, saves) {
+      state.core.statistics.saves = saves;
       for (const [id, version] of Object.entries(versions)) {
         if (locations.version(id) === version) {
           locations.clearDirty(id);

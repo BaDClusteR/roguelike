@@ -1,4 +1,12 @@
-import type { CellArea, ColorId, PointerCell, Terminal, Theme, Tint } from "../../ui/terminal";
+import type {
+  CellArea,
+  ColorId,
+  CrtMode,
+  PointerCell,
+  Terminal,
+  Theme,
+  Tint,
+} from "../../ui/terminal";
 import { CrtDisplay, crtSourcePoint } from "./crt-display";
 import { boxRectangles } from "./box-drawing";
 import { calculateGrid, gridCellAt } from "./grid-layout";
@@ -83,7 +91,7 @@ export class CanvasTerminal implements Terminal {
     return this.layout?.rows ?? 0;
   }
 
-  setCrt(enabled: boolean): void {
+  setCrt(enabled: CrtMode): void {
     this.crt.setEnabled(enabled);
   }
 
@@ -116,7 +124,7 @@ export class CanvasTerminal implements Terminal {
     }
     const x = ((clientX - bounds.left) * layout.width) / bounds.width;
     const y = ((clientY - bounds.top) * layout.height) / bounds.height;
-    const source = this.crt.active ? crtSourcePoint(layout.width, layout.height, x, y) : { x, y };
+    const source = this.crt.curved ? crtSourcePoint(layout.width, layout.height, x, y) : { x, y };
     const cell = gridCellAt(layout, source.x, source.y);
     if (!cell) {
       return;

@@ -537,12 +537,21 @@ function applyAttack(
   }
 
   damage = defender.invulnerable ? 0 : damage;
+  const hpLost = Math.min(health.hp, damage);
+  const held = special ? undefined : slotItem(actor, "hand");
+  const heldTemplate = held && content.items?.[held.templateId];
+  const weaponId =
+    held && heldTemplate && "weapon" in heldTemplate && heldTemplate.weapon === weapon
+      ? held.templateId
+      : undefined;
   health.hp = Math.max(0, health.hp - damage);
   const events: GameEvent[] = [
     {
       type: "damageTaken",
       ...participants,
       amount: damage,
+      hpLost,
+      ...(weaponId && { weapon: weaponId }),
       verbKey: weapon.verbKey,
       quality,
       ...(zone ? { zone: { id: zone.id, nameKey: zone.nameKey } } : {}),
@@ -570,7 +579,15 @@ function applyAttack(
     shedDebris(state, content, defender.templateId, to.position, from.position, damage, rng);
   }
   if (health.hp === 0) {
-    events.push(...removeActor(state, content, spatial, to, rng, actor.id));
+    events.push(
+      ...removeActor(state, content, spatial, to, rng, actor.id, {
+        cause: {
+          kind: "attack",
+          ...(from.templateId && { creature: from.templateId }),
+          ...(weaponId && { weapon: weaponId }),
+        },
+      }),
+    );
   } else {
     const maxHp = zone?.injury && maximumHealth(content, defender);
     const severity =
@@ -641,8 +658,28 @@ function applyShot(
       impact: `dev.trace.combat.impact.${line.impact.kind}`,
     },
   }));
-  const shot: ShotFired = { type: "shotFired", actor: actor.id, at, shooter, ...line };
+  const shot: ShotFired = {
+    type: "shotFired",
+    actor: actor.id,
+    at,
+    shooter,
+    weapon: gun.templateId,
+    ...line,
+  };
   const events: GameEvent[] = [shot];
+  function finishShot(): GameEvent[] {
+    if (
+      events.some(
+        (event) =>
+          event.actor === actor.id &&
+          ((event.type === "damageTaken" && event.target.id !== actor.id) ||
+            (event.type === "blastDamage" && event.subject.id !== actor.id && event.amount > 0)),
+      )
+    ) {
+      events[0] = { ...shot, hit: true };
+    }
+    return events;
+  }
   if (
     actor.combat?.aim &&
     (line.impact.kind !== "actor" || actor.combat.aim.target !== line.impact.target)
@@ -662,10 +699,10 @@ function applyShot(
         rng,
         present,
         impact,
-        shot,
+        { shot, cause: { kind: "blast", explosive: weapon.ammo, weapon: gun.templateId } },
       ),
     );
-    return events;
+    return finishShot();
   }
   present?.(state.location, { kind: "shot", shot });
   if (content.noise && (line.impact.kind === "terrain" || line.impact.kind === "object")) {
@@ -724,11 +761,12 @@ function applyShot(
             rng,
             present,
             impact,
+            { cause: { kind: "blast", explosive: damage.event.object, weapon: gun.templateId } },
           ),
         );
       }
     }
-    return events;
+    return finishShot();
   }
   const defender =
     line.impact.kind === "actor" ? state.location.entities[line.impact.target] : undefined;
@@ -751,7 +789,7 @@ function applyShot(
     );
     events.push(...(impact?.(hit) ?? hit));
   }
-  return events;
+  return finishShot();
 }
 
 function apply(
@@ -807,7 +845,7 @@ function apply(
       }
       spatial.move(actor.id, from, to);
       const events: GameEvent[] = [
-        { type: "actorMoved", actor: actor.id, at, from: { ...from }, to: { ...to } },
+        { type: "actorMoved", actor: actor.id, at, from: { ...from }, to: { ...to }, walked: true },
       ];
       events.push(...enterFacilityRoom(state, actor));
       if (push) {
@@ -834,7 +872,7 @@ function apply(
         }
       }
       return [
-        { type: "actorMoved", actor: actor.id, at, from, to },
+        { type: "actorMoved", actor: actor.id, at, from, to, walked: true },
         { type: "actorMoved", actor: follower.id, at, from: to, to: from },
         ...enterFacilityRoom(state, actor),
       ];
@@ -874,6 +912,7 @@ function apply(
                     rng,
                     present,
                     impact,
+                    { cause: { kind: "blast", explosive: damage.event.object } },
                   )
                 : []),
             ]

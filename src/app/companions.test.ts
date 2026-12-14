@@ -405,7 +405,6 @@ it("shows the group, opens a price-free exchange, and keeps the interaction in a
   expect(term.toText()).toMatchSnapshot();
   stack.handle({ type: "move", direction: "east" });
   stack.handle({ type: "confirm" });
-  stack.handle({ type: "commitTrade" });
   expect(term.toText()).toContain("Вещи переданы.");
   expect(decodeSave(encodeSave("exchange", game.snapshot()), depotContent)).toMatchObject({
     ok: true,

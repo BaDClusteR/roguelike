@@ -54,16 +54,22 @@ export interface LightField {
   readonly levels: Uint8Array;
   readonly glow: Uint8Array;
   readonly kind: Uint8Array;
+  readonly glowScale?: Float32Array;
   readonly faces: ReadonlyMap<number, FaceLight>;
   readonly shadow?: Float32Array;
 }
 
-export type LightAppearance = (point: Point, kind: number, ceiling: boolean) => number;
+export type LightAppearance = (
+  point: Point,
+  kind: number,
+  ceiling: boolean,
+) => number | { readonly glowScale: number };
 
 interface FaceLight {
   readonly levels: Uint8Array;
   readonly glow: Uint8Array;
   readonly kind: Uint8Array;
+  readonly glowScale?: Float32Array;
 }
 
 interface Source {
@@ -114,22 +120,25 @@ export function surfaceLight(
       level: field.levels[index] ?? 0,
       glow: field.glow[index] ?? 0,
       kind: field.kind[index] ?? 0,
+      glowScale: field.glowScale?.[index] ?? 1,
     };
   }
   const sides = cellFaceMask(point, eye);
   let level = field.ambient;
   let glow = 0;
   let kind = 0;
+  let glowScale = 1;
   for (let side = 0; side < CELL_FACES.length; side += 1) {
     if (sides & (1 << side)) {
       level = Math.max(level, surface.levels[side]!);
       if (surface.glow[side]! > glow) {
         glow = surface.glow[side]!;
         kind = surface.kind[side]!;
+        glowScale = surface.glowScale?.[side] ?? 1;
       }
     }
   }
-  return { level, glow, kind };
+  return { level, glow, kind, glowScale };
 }
 
 export function invalidateLighting(location: DeepReadonly<LocationState>): void {
@@ -263,7 +272,7 @@ export function lightField(
         moving.push({
           ...source(position, rules.terminal),
           kind: lightTone.terminal,
-          intensity: Math.round(rules.terminal.intensity * 1.5),
+          intensity: Math.round(rules.terminal.intensity * 2),
         });
       }
       if (entity.actor) {
@@ -297,6 +306,7 @@ export function lightField(
       levels: new Uint8Array(size).fill(ambient),
       glow: new Uint8Array(size),
       kind: new Uint8Array(size),
+      glowScale: visual && new Float32Array(size),
       faces: new Map<number, FaceLight>(),
     };
     const smoke = smokeField(content, map, at);
@@ -323,8 +333,10 @@ export function lightField(
       }
       const falloff = (light.radius + 1) * SIGHT_UNITS_PER_CELL;
       const appearance = light.kind !== lightTone.flashlight;
-      const shadowStrength = light.ceiling ? 2 : light.kind === lightTone.terminal ? 2.25 : 1.5;
-      const scale = visual?.(light.point, light.kind, light.ceiling === true) ?? 1;
+      const shadowStrength = light.ceiling ? 2.4 : light.kind === lightTone.terminal ? 2.7 : 1.8;
+      const style = visual?.(light.point, light.kind, light.ceiling === true) ?? 1;
+      const scale = typeof style === "number" ? style : 1;
+      const glowScale = typeof style === "number" ? 1 : style.glowScale;
       const shadows = blockers.filter((blocker) => {
         const distance = distanceSquared(blocker, light.point);
         return distance > 0 && distance < light.radius ** 2;
@@ -375,6 +387,7 @@ export function lightField(
             levels: new Uint8Array(CELL_FACES.length),
             glow: new Uint8Array(CELL_FACES.length),
             kind: new Uint8Array(CELL_FACES.length),
+            glowScale: visual && new Float32Array(CELL_FACES.length),
           };
           for (let side = 0; side < CELL_FACES.length; side += 1) {
             if (faces & (1 << side)) {
@@ -382,6 +395,9 @@ export function lightField(
               if (appearance && value > sides.glow[side]!) {
                 sides.glow[side] = value;
                 sides.kind[side] = light.kind;
+                if (sides.glowScale) {
+                  sides.glowScale[side] = glowScale;
+                }
               }
             }
           }
@@ -391,6 +407,9 @@ export function lightField(
         if (appearance && value > field.glow[index]!) {
           field.glow[index] = value;
           field.kind[index] = light.kind;
+          if (field.glowScale) {
+            field.glowScale[index] = glowScale;
+          }
         }
       }
     }

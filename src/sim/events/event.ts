@@ -13,6 +13,7 @@ import type { TerminalId } from "../terminal/types";
 import type { NeedGauge } from "../rules/needs";
 import type { NoiseKind, NoiseSource } from "../rules/noise";
 import type { BlastProfile } from "../templates";
+import type { BlastCause, DamageCause } from "../state/statistics";
 import type { WeatherKind } from "../world/weather";
 
 interface TerminalEvent {
@@ -298,6 +299,8 @@ export type GameEvent =
       readonly at: number;
       readonly subject: Combatant;
       readonly cause: EffectId | PsiAbilityId | ItemTemplateId;
+      readonly source?: EntityId;
+      readonly hpLost?: number;
       readonly amount: number;
     }
   | {
@@ -320,6 +323,8 @@ export type GameEvent =
       readonly actor: EntityId;
       readonly at: number;
       readonly shooter: Combatant;
+      readonly weapon: ItemTemplateId;
+      readonly hit?: true;
     })
   | {
       readonly type: "explosion";
@@ -335,6 +340,8 @@ export type GameEvent =
       readonly at: number;
       readonly subject: Combatant;
       readonly amount: number;
+      readonly cause: BlastCause;
+      readonly hpLost?: number;
     }
   | {
       readonly type: "terrainDestroyed";
@@ -389,6 +396,7 @@ export type GameEvent =
       readonly at: number;
       readonly from: Point;
       readonly to: Point;
+      readonly walked?: true;
     }
   | { readonly type: "actorWaited"; readonly actor: EntityId; readonly at: number }
   | {
@@ -414,6 +422,8 @@ export type GameEvent =
       readonly type: "damageTaken";
       readonly amount: number;
       readonly verbKey: string;
+      readonly weapon?: ItemTemplateId;
+      readonly hpLost?: number;
       readonly quality: HitQuality;
       readonly zone?: { readonly id: ZoneId; readonly nameKey: string };
     })
@@ -458,6 +468,8 @@ export type GameEvent =
       readonly actor: EntityId;
       readonly at: number;
       readonly fallen: Combatant;
+      readonly cause?: DamageCause;
+      readonly maximumHealth?: number;
       readonly killer?: EntityId;
       readonly creditedTo?: EntityId;
       readonly partyLeader?: EntityId;

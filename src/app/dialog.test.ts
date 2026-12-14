@@ -1,3 +1,4 @@
+import transcriptFixture from "../sim/save/examples/v39.json?raw";
 import dialogFixture from "../sim/save/examples/v6.json?raw";
 import { expect, it } from "vitest";
 import { depot, depotContent } from "../content/depot";
@@ -19,6 +20,7 @@ import { replayScenario } from "../sim/testing/replay";
 import { stateHash } from "../sim/testing/scenario";
 import { buildStart } from "../sim/world/build-location";
 import { MemoryTerminal } from "../ui/memory-terminal";
+import { replyRows } from "../ui/screens/dialog-lines";
 import { ScreenStack } from "../ui/screens/screen-stack";
 import { createWorldScreen } from "../ui/screens/world-screen";
 import { createMemorySaveStorage } from "./memory-save-storage";
@@ -245,4 +247,161 @@ it("validates graph destinations, reachability and unconditional exits", () => {
   );
   expect(() => check({ hello: root, unreachable: root })).toThrow(/unreachable node/u);
   expect(check({ hello: { ...root, choices: [{ ...choice, next: "hello" }] } })).toHaveLength(1);
+});
+
+function showDialog(game: Game, cols = 80, rows = 25) {
+  const term = new MemoryTerminal(cols, rows);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(createWorldScreen(stack, game, depotContent, text));
+  function cell(value: string) {
+    const lines = term.toText().split("\n");
+    const y = lines.findIndex((row) => row.includes(value));
+    expect(y, value).toBeGreaterThanOrEqual(0);
+    const x = lines[y]!.indexOf(value);
+    return { x, y, color: term.cellAt(x, y)?.fg };
+  }
+  return { term, stack, cell };
+}
+
+it("shows the medic's checks, archives both speakers and retains the exchange across saves", () => {
+  const game = factory();
+  run(game, talk(3));
+  const { term, stack, cell } = showDialog(game);
+  expect(cell("Интеллект 5").color).toBe("ok");
+  expect(cell("Пси 12").color).toBe("psi");
+  expect(cell("нейтрален").color).toBe("faint");
+  expect(cell("уйти").color).toBe("dim");
+  expect(cell("Покажи руки").color).toBe("hero");
+  expect(cell("вытирает руки").color).toBe("dim");
+  const option = cell("На халате кровь.");
+  stack.handle({ type: "pointer", kind: "click", cell: option });
+  expect(cell("КУРЬЕР").color).toBe("dim");
+  expect(cell("На халате кровь.").color).toBe("dim");
+  expect(cell("Покажи руки").color).toBe("dim");
+  expect(cell("вытирает руки").color).toBe("faint");
+  expect(cell("След ведёт").color).toBe("tech");
+  expect(term.toText()).toMatchSnapshot("medical clue");
+  const loaded = decodeSave(encodeSave("dialog", game.snapshot()), depotContent);
+  if (!loaded.ok) {
+    throw new Error(loaded.reason);
+  }
+  expect(showDialog(loadGame(loaded.value.snapshot, depotContent)).term.toText()).toBe(
+    term.toText(),
+  );
+  stack.handle({ type: "confirm" });
+  expect(cell("След ведёт").color).toBe("ok");
+  stack.handle({ type: "cancel" });
+  run(game, talk(3));
+  expect(showDialog(game).term.toText()).not.toContain("КУРЬЕР");
+});
+
+it("uses effective stats and remaining psi to filter replies in both the engine and the menu", () => {
+  const game = factory();
+  run(game, { ...player, type: "dev.setStat", attribute: "intelligence", value: 4 });
+  run(game, { ...player, type: "dev.setPsi", points: 11 });
+  run(game, talk(3));
+  const { term } = showDialog(game);
+  expect(term.toText()).not.toMatch(/Интеллект|Пси 12|На халате кровь/u);
+  for (const id of ["blood", "echo"]) {
+    expect(game.execute(reply("hello", id))).toMatchObject({
+      ok: false,
+      reason: "command.dialogChoiceUnavailable",
+    });
+  }
+});
+
+it("lets Tab scroll a long conversation without choosing replies or advancing time", () => {
+  const game = factory();
+  run(game, talk(3));
+  const { term, stack } = showDialog(game, 80, 16);
+  expect(stack.wantsTab).toBe(true);
+  stack.handle({ type: "selectNumber", number: 3 });
+  expect(game.state.core.interaction).toMatchObject({ nodeId: "echo" });
+  expect(game.state.location.entities[1]?.psi?.points).toBe(20);
+  stack.handle({ type: "confirm" });
+  expect(term.toText()).toContain("↓");
+  const latest = term.toText();
+  const before = game.snapshot();
+  stack.handle({ type: "switchPanel" });
+  stack.handle({ type: "move", direction: "north" });
+  expect(term.toText()).not.toBe(latest);
+  stack.handle({ type: "scrollText", delta: -1 });
+  stack.handle({ type: "scrollText", delta: -1 });
+  expect(term.toText()).toContain("Покажи руки");
+  expect(game.snapshot()).toEqual(before);
+  stack.handle({ type: "switchPanel" });
+  expect(term.toText()).toBe(latest);
+});
+
+it("validates the path of the saved conversation before displaying its transcript", () => {
+  const saved = decodeSave(transcriptFixture, depotContent);
+  if (!saved.ok) {
+    throw new Error(saved.reason);
+  }
+  expect(saved.value.snapshot.core.interaction).toMatchObject({
+    history: [{ node: "hello", choice: "directions" }],
+  });
+  for (const choice of ["bye", "unknown"]) {
+    const broken = transcriptFixture.replace('"choice": "directions"', `"choice": "${choice}"`);
+    expect(decodeSave(broken, depotContent)).toEqual({ ok: false, reason: "save.invalid" });
+  }
+});
+
+it("labels trading and reflects faction standing in the header", () => {
+  const game = factory();
+  run(game, { ...player, type: "dev.teleport", to: { x: 12, y: 11 } });
+  run(game, { ...player, type: "dev.reputation", faction: "faction.settlers", value: 30 });
+  run(game, talk(4));
+  const { cell } = showDialog(game);
+  expect(cell("торговля").color).toBe("dim");
+  expect(cell("дружелюбен").color).toBe("ok");
+});
+
+it("rejects a saved conversation whose current node is not a declared line", () => {
+  const broken = dialogFixture.replace('"nodeId": "directions"', '"nodeId": "constructor"');
+  expect(decodeSave(broken, depotContent)).toEqual({ ok: false, reason: "save.invalid" });
+});
+
+it("wraps the selection across multiple lines and accepts clicks on a continuation", () => {
+  const game = factory();
+  run(game, talk(2));
+  run(game, reply("hello", "directions"));
+  const { stack, term, cell } = showDialog(game, 42, 12);
+  stack.handle({ type: "move", direction: "north" });
+  expect(term.toText()).toContain("› 3. До встречи.");
+  stack.handle({ type: "move", direction: "south" });
+  stack.handle({ type: "pointer", kind: "click", cell: cell("у фельдшера?") });
+  expect(game.state.core.interaction).toMatchObject({ nodeId: "help" });
+});
+
+it("marks a psi item in violet and omits conditions from inactive branches", () => {
+  const game = factory();
+  run(game, { ...player, type: "dev.give", templateId: "item.parcel", count: 1 });
+  const content = {
+    ...depotContent,
+    items: {
+      ...depotContent.items,
+      "item.parcel": { ...depotContent.items["item.parcel"], tone: "psi" as const },
+    },
+  };
+  const rows = replyRows(
+    [
+      {
+        id: "deliver",
+        textKey: "dialog.contact.deliver",
+        next: "received",
+        if: {
+          type: "any",
+          of: [
+            { type: "stat", stat: "intelligence", atLeast: 10 },
+            { type: "hasItem", item: "item.parcel" },
+          ],
+        },
+      },
+    ],
+    { state: game.state, subject: game.state.location.entities[1], content },
+    text,
+    70,
+  );
+  expect(rows[0]?.labels).toEqual([{ value: "Посылка", color: "psi" }]);
 });

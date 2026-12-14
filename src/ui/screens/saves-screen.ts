@@ -6,7 +6,7 @@ import { createMarquee } from "../widgets/marquee";
 import { gameDateLabel } from "../game-time";
 import { contains, highlightRow, titledFrame } from "../widgets/box";
 import type { Rect } from "../widgets/box";
-import { print } from "../widgets/text";
+import { print, printRight } from "../widgets/text";
 import type { Screen, ScreenStack } from "./screen-stack";
 import { createTextPrompt } from "./text-prompt";
 
@@ -125,7 +125,11 @@ export function createSavesScreen(
       } else if (!confirmation) {
         const entry = entries[selected - newRow];
         if (action.type === "move") {
-          move(action.direction === "north" ? -1 : action.direction === "south" ? 1 : 0);
+          const count = entries.length + newRow;
+          if (count) {
+            const delta = action.direction === "north" ? -1 : action.direction === "south" ? 1 : 0;
+            selected = (selected + delta + count) % count;
+          }
         } else if (action.type === "scrollText") {
           move(action.delta * (area?.height ?? 1));
         } else if (action.type === "pointer" && action.kind === "wheel") {
@@ -145,7 +149,7 @@ export function createSavesScreen(
           confirmation = entry;
         } else if ((action.type === "exportSave" || action.type === "inspect") && entry) {
           perform(() => actions.export(entry.id), false);
-        } else if (action.type === "importSave") {
+        } else if (action.type === "importSave" || action.type === "openMinimap") {
           perform(actions.import);
         }
       }
@@ -231,9 +235,19 @@ export function createSavesScreen(
           "dim",
         );
       }
-      const location = entries[selected - newRow]?.summary.location;
-      if (location) {
-        print(term, 3, term.rows - 3, text.t(location), "dim", undefined, width);
+      const summary = entries[selected - newRow]?.summary;
+      if (summary) {
+        const saves = text.t("ui.statistics.saves", { value: summary.saves ?? 0 });
+        print(
+          term,
+          3,
+          term.rows - 3,
+          text.t(summary.location),
+          "dim",
+          undefined,
+          width - saves.length - 2,
+        );
+        printRight(term, term.cols - 3, term.rows - 3, saves, "dim");
       }
       print(term, 3, term.rows - 2, text.t("ui.save.controls"), "dim", undefined, width);
     },

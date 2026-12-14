@@ -1,9 +1,11 @@
 import { openDocument } from "./readable";
 import { chebyshevDistance } from "../core/geometry";
 import type { Point } from "../core/geometry";
-import { cellIndex } from "../core/grid";
+import { corpseContainer } from "../rules/corpses";
+import { floorPile } from "../rules/items";
+import { cellIndex, cellPoint, neighbors } from "../core/grid";
 import type { GameEvent } from "../events/event";
-import { isRoomLightCircuit, powered, powerFailure } from "../world/facility";
+import { isRoomLightCircuit, powered, powerFailure, zoneContains } from "../world/facility";
 import { doorAt } from "../rules/terrain";
 import { checkCondition, runEffects } from "../script/effects";
 import type { ScriptContext } from "../script/effects";
@@ -32,10 +34,18 @@ export function prepareInteraction(
     content,
   } = context;
   const { target } = command;
+  const corpse =
+    typeof target === "number" && !location.entities[target]
+      ? location.corpses?.[target]
+      : undefined;
   const entity =
-    typeof target === "number" ? location.entities[target] : objectAt(location, target);
+    typeof target === "number"
+      ? corpse
+        ? corpseContainer(location, corpse)
+        : location.entities[target]
+      : objectAt(location, target);
   const door = typeof target === "number" ? undefined : doorAt(location, target);
-  const position = typeof target === "number" ? entity?.position : target;
+  const position = typeof target === "number" ? (entity?.position ?? corpse?.position) : target;
   const object = entity?.object ?? (door?.locked && door.interaction);
   if (!actor.position || !position) {
     return { ok: false, reason: "command.noInteraction" };
@@ -63,6 +73,37 @@ export function prepareInteraction(
       },
     };
   }
+  const corpseObject = content.traces?.materials.corpse ?? content.traces?.materials.remains;
+  if (actor.id === core.playerId && corpse && corpseObject) {
+    return {
+      ok: true,
+      cost: 0,
+      apply() {
+        const id = core.nextId++;
+        location.entities[id] = {
+          id,
+          position: { ...position },
+          object: corpseObject,
+          templateId: corpse.templateId,
+          container: true,
+          inventory: { items: [] },
+        };
+        core.interaction = { kind: "transfer", npcId: id };
+        return [];
+      },
+    };
+  }
+  const pile = (!entity || entity.item) && floorPile(location, position);
+  if (actor.id === core.playerId && pile) {
+    return {
+      ok: true,
+      cost: 0,
+      apply() {
+        core.interaction = { kind: "transfer", npcId: pile.id, pile: true };
+        return [];
+      },
+    };
+  }
   const readable = entity?.readable ?? entity?.item?.readable;
   if (actor.id === core.playerId && readable) {
     return { ok: true, cost: 0, apply: () => openDocument(readable, context) };
@@ -84,11 +125,30 @@ export function prepareInteraction(
       ok: true,
       apply: () => {
         const map = location.facility!;
-        if (map.revealed[zone]) {
-          return [];
-        }
+        const firstRead = !map.revealed[zone];
         map.revealed[zone] = true;
-        return [{ type: "schematicRead", actor: actor.id, at: core.time, zone }];
+        const memory = (location.rememberedTiles ??= Uint16Array.from(
+          location.tiles,
+          (tile, index) => (location.explored[index] ? tile : 0),
+        ));
+        for (const [cell, tile] of location.tiles.entries()) {
+          if (location.explored[cell]) {
+            continue;
+          }
+          const position = cellPoint(cell, location.width);
+          const door = location.doors?.[cell];
+          const exit = location.exits?.[cell];
+          const wall = content.tiles[tile]?.glyph?.fg === "wall";
+          if (
+            (door || exit || wall) &&
+            (zoneContains(location, zone, position) ||
+              neighbors(location, position).some((point) => zoneContains(location, zone, point)))
+          ) {
+            location.explored[cell] = 1;
+            memory[cell] = door?.closedTile ?? tile;
+          }
+        }
+        return firstRead ? [{ type: "schematicRead", actor: actor.id, at: core.time, zone }] : [];
       },
     };
   }

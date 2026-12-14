@@ -74,7 +74,7 @@ export const ruFacilities = {
   "facility.object.switchOff": "Рубильник (выкл.)",
   "facility.object.schematic": "Схема этажа",
   "facility.object.tank": "Бак",
-  "facility.object.console": "Пульт",
+  "facility.object.console": "Стойка с оборудованием",
   "facility.object.locker": "Шкафчик",
   "facility.object.crate": "Ящик",
   "facility.object.unusedLocker": "Пустой шкафчик",

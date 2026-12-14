@@ -119,6 +119,7 @@ export interface TracesContent {
   readonly materials: {
     readonly sign: ObjectId;
     readonly remains: ObjectId;
+    readonly corpse?: ObjectId;
     readonly locker: ObjectId;
     readonly safe: ObjectId;
     readonly wreckage: ObjectId;
@@ -161,7 +162,18 @@ export interface FacilityTracesPlan {
   readonly commonOnly?: true;
 }
 
+export interface PdaDevice {
+  readonly charge: number;
+  readonly owner?: StaffRef | string;
+}
+
+export function pdaDevice(seed: string, id: string, owner?: PdaDevice["owner"]): PdaDevice {
+  const rng = new Rng(createRngState(deriveSeed(seed, "pda battery", id)));
+  return { charge: rng.int(1, 20), ...(owner && { owner }) };
+}
+
 export interface TraceDocument {
+  readonly device?: PdaDevice;
   readonly id: string;
   readonly template: string;
   readonly params?: DialogLine["params"];
@@ -218,6 +230,23 @@ export function traceStaff(
       Number(person.job)
     ];
   return person && job ? { person, job } : undefined;
+}
+
+export function staffPatronymic(
+  content: ContentRegistry,
+  person: StaffMember,
+  plan: import("../state/readonly").DeepReadonly<FacilityTracesPlan>,
+): string | undefined {
+  const assigned = plan.incident?.people[person.id]?.patronymic;
+  if (assigned) {
+    return assigned;
+  }
+  // Authored employees outside the incident roster still sign their devices with initials.
+  const names = content.traces?.names.findIndex(({ first }) => first.includes(person.name));
+  const pool = content.traces?.incident?.patronymics[names ?? -1];
+  if (pool?.length) {
+    return new Rng(createRngState(deriveSeed(plan.seed, "patronymic", person.id))).pick(pool);
+  }
 }
 
 export function traceTargets(

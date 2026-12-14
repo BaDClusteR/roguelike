@@ -50,6 +50,7 @@ export const conditionHandlers = {
       (total, entry) => total + (entry.templateId === item ? entry.count : 0),
       0,
     ) ?? 0) >= count,
+  psi: ({ atLeast }, { subject }) => !!subject?.psi && subject.psi.points >= atLeast,
   stat: ({ stat, atLeast }, { content, subject }) =>
     !!subject && effectiveStats(content, subject)[stat] >= atLeast,
   all: ({ of }, context) => of.every((child) => evaluateCondition(child, context)),

@@ -30,6 +30,7 @@ export type InputAction =
   | { readonly type: "showWounds" }
   | { readonly type: "focusAttack" }
   | { readonly type: "showPerks" }
+  | { readonly type: "showStatistics" }
   | { readonly type: "cycleTarget"; readonly delta: -1 | 1 }
   | { readonly type: "reload" }
   | { readonly type: "unload" }
@@ -83,6 +84,7 @@ export interface InputSource {
     receive: (action: InputAction) => void,
     wantsText: () => boolean,
     wantsPaste?: () => boolean,
+    nativePanRepeat?: () => boolean,
   ): () => void;
 }
 

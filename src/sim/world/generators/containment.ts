@@ -1,4 +1,5 @@
 import type { BodyCommand, TurnCommand } from "../../commands/command";
+import { freshStatistics } from "../../state/statistics";
 import type { ActionObserver, ActionVisual } from "../../commands/blast";
 import { detonate } from "../../commands/blast";
 import { executeTurn } from "../../commands/turn";
@@ -14,6 +15,7 @@ import { lineOfFire } from "../../rules/line-of-fire";
 import { distanceMap, findPath } from "../../rules/pathfinding";
 import { doorAt, tileAt } from "../../rules/terrain";
 import type { GameEvent } from "../../events/event";
+import type { Corpse } from "../../state/blood";
 import { initializeActor } from "../../state/actor";
 import { SpatialIndex } from "../../state/spatial-index";
 import type { Actor, GameView, LocationState } from "../../state/state";
@@ -232,6 +234,7 @@ export function simulateContainment(
   };
   const state: GameView = {
     core: {
+      statistics: freshStatistics(),
       activeLocationId: arena.id,
       playerId: 0,
       nextId: 1,
@@ -946,11 +949,13 @@ export function simulateContainment(
         ]
       : [],
   );
-  const corpses = Object.values(arena.corpses ?? {}).map(({ position, templateId, charred }) => ({
-    position,
-    templateId,
-    ...(charred ? { charred } : {}),
-  }));
+  const corpses: Corpse[] = Object.values(arena.corpses ?? {}).map(
+    ({ position, templateId, charred }) => ({
+      position,
+      templateId,
+      ...(charred ? { charred } : {}),
+    }),
+  );
 
   return {
     breaches: fronts.map(({ door, room }) => ({ cell: door, room: room.id })),

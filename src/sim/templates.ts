@@ -88,6 +88,7 @@ export interface CreatureTemplate {
   readonly xp?: number;
   readonly specialAttack?: SpecialAttack;
   readonly body?: BodyId;
+  readonly remains?: "human" | "small" | "machine";
 }
 
 export interface WeaponAccuracy {
@@ -269,7 +270,15 @@ export interface BrainProfile {
   };
 }
 
+/** Pictures drawn with half blocks: two dot rows fill one terminal row. */
+export interface PictureSet {
+  /** A letter of a picture row mapped to a color role; any other character is an empty dot. */
+  readonly tones: Readonly<Record<string, string>>;
+  readonly items: Readonly<Partial<Record<ItemTemplateId, readonly string[]>>>;
+}
+
 export interface ContentRegistry {
+  readonly pictures?: PictureSet;
   readonly traces?: TracesContent;
   readonly facilities?: readonly FacilityTemplate[];
   readonly roomRoles?: Readonly<Record<string, RoomRole>>;

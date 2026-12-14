@@ -1,12 +1,13 @@
 import type { InputAction } from "../input/input";
-import type { Terminal } from "../terminal";
+import type { CrtMode, Terminal } from "../terminal";
 
 export interface Screen {
   readonly transparent?: boolean;
   readonly acceptsText?: boolean;
   readonly acceptsPaste?: boolean;
   readonly acceptsTab?: boolean;
-  readonly crt?: boolean;
+  readonly nativePanRepeat?: boolean;
+  readonly crt?: CrtMode;
   onAction(action: InputAction): void;
   render(term: Terminal): void;
   onEnter?(): void;
@@ -44,7 +45,11 @@ export class ScreenStack {
     return this.screens.at(-1)?.acceptsTab ?? false;
   }
 
-  get showsCrt(): boolean {
+  get nativePanRepeat(): boolean {
+    return this.screens.at(-1)?.nativePanRepeat ?? false;
+  }
+
+  get showsCrt(): CrtMode {
     return this.screens.at(-1)?.crt ?? false;
   }
 

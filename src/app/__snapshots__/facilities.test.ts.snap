@@ -9,17 +9,17 @@ exports[`prints an overlay of lab alpha floor 1 1`] = `
 █###########################################################
 █###XXX!XXX#################################################
 █###X@X%X<XXXXXXXXXXXXXXXXXXXXXXXXXXXXX#####################
-█###X?!AA!AAAAAAAAAAAAAAA!AA!e!AAAAAAAX#####################
+█###X?!A!!!AAAAAAAAAAAAAAA!AA!AAAAA!AAX#####################
 █###X=XXXXXXXXXXXAXAXAXXXAXXXHXXXXXXXAXXXXXXXXXXXXXXXXXXXXX#
-█###XAX#########XAXAXAX#XAXOAAOTOOAOXAAAeAAAA!AAAA!AAAAAAAX#
-█###XAX#########XAXAXAX#XAXAAO!O!eAOXXXXXXXAXXXXXXXXXXXXXAXX
-█###X!X#########XAXAXAX#XAXOAA!*X!AOX#####XAXAAAAAAAX###XAAA
-█###X!XXXXXXXXXXXAX!XAX#XAXAAAAAAAAAX#####XAXAAAAAAAX###XXXA
+█###XAX#########XAXAXAX#XAXOAAOTOOOOXAAAAAAAAAAA!AAAAAA!AAX#
+█###XAX#########XAXAXAX#X!XAAAAAAeAOXXXXXXXAXXXXXXXXXXXXXAXX
+█###X!X#########XAXAXAX#XAXOAAA*XAAOX#####XAXAAAAAAAX###XAAA
+█###X!XXXXXXXXXXXAXAXAX#XAXAOAAAAAOAX#####XAXAAAAOAAX###XXXA
 █###XOXAAAAAAAAAXAXAXAX#XAXOOOAOAATAX#####XAXAAAA*AAX#####XA
 █###XAXeAAAAAAAAXAXAXAX#XAXXXXXXXXXXX#####XAXOAAXAAAX#####XA
-█###XAXAAA*AAAAAMAXAXAX#XAX###############XAXA!AAAAAX#####XA
-█###XAXAAAAXAAAAXXXAXAX#XAXXXXXXXXXXX#####XAXAAAAAAAX#####XA
-█###XAXAAAAAAAAAX#XAXAX#XAAAAAAAAAAAX#####XAXAAAAAAAX#####XA"
+█###XAXAAA*AAAAAMAXAXAX#XAX###############XAXAAAAAAAX#####XA
+█###XAXAAAAXAAAAXXXAX!X#XAXXXXXXXXXXX#####XAXAAAAAAAX#####XA
+█###XAXAAAAAAAAAX#XAXAX#XAA!AAAAAAAAX#####XAXAAAAAAAX#####XA"
 `;
 
 exports[`prints an overlay of lab beta floor 4 1`] = `
@@ -31,17 +31,17 @@ exports[`prints an overlay of lab beta floor 4 1`] = `
 █###################X~X#####################################
 █###XXX#############XAX#####################################
 █###X@XXXXXXXXXXXXXXXAXXXXXXXXXXXXXXXXXXXXX###############XX
-█###X?!!AA!O!!AAAAAAAAAAAAOAAAAAAAA!AAAAAAX###############XC
-█###X%XXXAXXXXXXXXXXXXXXX!XAXXX+XXXXXXXXXAXXXXX#########XXXH
-█####!##XAX#############XAAAXAOeAAAOOAX#XAXOAAX#########XCCC
-█#######XAX###XXXXXXXXXXXAXAXAAAAXAAAAX#XAX/OOX#########XCCC
-█#######XAX###XOAAAAAAAAXAXAXAAAA*AAAAX#XA+AAAX#########XeCC
-█#######XAX###XAAAAAAAAAXAXAXAAAA!A!AOX#XAXAAAX#########XCCC
-█#######XAX###XAAA*AAAAAXAXAXAOOATAOATX#XAXAAAX#########XCCC
-█#######XAX###XAAAAAAAAAXAXAXXXXXXXXXXX#XAXXXXXXXXXXXXXXXCCC
-█#######XAX###XAAAAAAAAA+AXAX###########XAAAAAAAAAAAAAAAXCCC
-█#######XAX###XAAAAAAAAAXAXAX###########XXXAXXXXXXXXXXXAXCCX
-█#######XAX###XOOOOOAAAAXAXAX#############XAX#########XAXCCC"
+█###X?!AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAX###############XA
+█###X%XXXAXXXXXXXXXXXXXXXAXAXXX+XXXXXXXXXAXXXXX#########XXX+
+█####!##X!X#############XAAAXOAeOAAOTOX#XAXAAAX#########XAAO
+█#######X!X###XXXXXXXXXXXAXOXAAAAXAAAAX#XAXAAAX#########XAAA
+█#######XAX###XOOOOAAAAAXAXAXAAAA*AAATX#XA+AAAX#########XAAA
+█#######XAX###XAAAAAAAAAXAXAXAAAAAAAAAX#XAXOAAX#########XAAO
+█#######XAX###XAAA*AAAAAXAXAXOAOAAOOAAX#XAX/OAX#########XAAO
+█#######XAX###XAAAAAAAAAXAXAXXXXXXXXXXX#XAXXXXXXXXXXXXXXXAAA
+█#######XAX###XAAAAAOAAA+AXAX###########XAAAAAAAAAAAAAAAXAAA
+█#######XAX###XAAAAAAAAAX?XAX###########XXXAXXXXXXXXXXXAXAAX
+█#######XAX###XAAAAAAAAAXCXAX#############XAX#########XAXAAA"
 `;
 
 exports[`prints an overlay of ship gamma floor 1 1`] = `
@@ -52,22 +52,22 @@ exports[`prints an overlay of ship gamma floor 1 1`] = `
 #XAX###########################################################
 #XAX###########################################################
 #XAX###########################################################
-#X!X########################XXXXXXX############################
+#XAX########################XXXXXXX############################
 #XAX############XXXXXXX#####XBBBBBX####XXXXXXX#################
-#XAX###XXXXXXXX#XAAA!AX#####XXT!BBX####XCCCCOX#XXXXXXXXX#######
+#XAX###XXXXXXXX#XAAAAAX#####XXTBBBX####XCCCCOX#XXXXXXXXX#######
 #XAX###X!AAAAAX#XAOeAAX#####XBBBBBX####XCXCCCX#XO/CCCTOX#######
 #XAX###XAAAAAAX#XAXXTAX#####XXBBBBX####XeCCCCX#XCCCC*CCX#######
-#XAX###X!AX*AAX#XAA*AAX#####XBBB*BX####XCCXCCX#XCCCCCCCX#######
-#XAX###XAAAAAOX#XAAAAAX#####XBBBBBX####XCCC*CX#XCCCCCOCX#######
+#XAX###XAAX*AAX#XAA*AAX#####XBB!*BX####XCCXCCX#XCCCCCCCX#######
+#XAX###XAAAAAOX#XAAA!AX#####XBBBBBX####XCCC*CX#XCCCCCOCX#######
 #XAX###XAAAAA/X#XAAAOeX#####XBBBXBX####XOC!CCX#XCOCCCCeX#######
 #X?XXXXXX+XXXXXXXXXXHXXXXXXXXXXLXXXXXXXXXKXXXXXXX+XXXXXXXXXXX##
 #X@A+!OAAAAAAAAA+AAAA/?BBB+BBBBBBBBB+BBBB?CCCC+eCCCCCCCCCCC+CX#
 #XAXXXXXX+XXXXXXXXXXOXXXXXXXXXXHXXXXXXXXX+XXXXXXX+XXXXXXXXXXX##
 #XA%!##XOOXAAOX#XAAAOAX#####XOBBBBX####X!CCCCX#X!CCCCCOX#######
-#XAX###XOAOAAAX#XAAAAAX#####XBBBBBX####XCCC*CX#XCTCCCOCX#######
-#XAX###XAAX*OOX#XAA*XTX#####XBBB*BX####XCCXC!X#XCCCCCCCX#######
-#XAX###XA/AAAAX#XAAXAAX#####XBBBBBX####XCCCCCX#XCCCC*CCX#######
-#XAX###XOAXAXOX#XAOAOAX#####XBBBBBX####X/XCCCX#XOCCCCCCX#######
+#XAX###XOAOAAAX#XAAAAAX#####XBBBBBX####XCCC*CX#XCTCC!OCX#######
+#XAX###XAAX*OOX#XAA*XTX#####XBBB*BX####XCCXCCX#XCCCCCCCX#######
+#XAX###XA/!AAAX#XAAXAAX#####XBBBBBX####XCCCCCX#XCCCC*CCX#######
+#XAX###XOAXAXOX#XAOAOAX#####XBBBBBX####X/X!CCX#XOCCCCCCX#######
 #XAX###XXXXXXXX#XAAAAAX#####XB!BOXX####XOCCCCX#XXXXXXXXX#######
 #XAX############XXXXXXX#####XBBBXXX####XXXXXXX#################
 #XAX########################XXXXXXX############################
@@ -134,7 +134,6 @@ exports[`reads only the selected schematic and inspects remembered terrain witho
 │  Вы вошли в локацию «Исследовательский комплекс · уровень 2».                │
 │  Вы видите: Схема этажа.                                                     │
 │  Схема добавлена на мини-карту · рабочий блок.                               │
-│  Стрелки — курсор · X / Esc — выйти                                          │
 │                                                                              │
 │                                                                              │
 │                                                                              │
@@ -142,16 +141,17 @@ exports[`reads only the selected schematic and inspects remembered terrain witho
 │                                                                              │
 │                                                                              │
 │                                                                              │
-│                           ║.╚                                                │
-│                           ║@.                                                │
-│                           ║.║                                                │
 │                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                    Под курсором: Схема этажа │
+│                           ║.╚═══════╗                                        │
+│                           ║@.       ║                                        │
+│                           ║.║ ╔════+╚═╗                                   ╔═ │
+│                           ║ ║ ║       ║                                   ║  │
+│                 ╔═════╗   ║ ║ ║       ║                           ╔═════╦═╝  │
+│                 ║     ║   ║ ║ ║       ║                           ║     ║ +  │
+│               ╔═╝+══╗ ╚═╗ ║ ║ ║       ║                   ╔═══════╝+══╗ ║ ║  │
+│               ║     ║   ║ ║ ║ ║       ║                   ║           ║   ║  │
+│               ║     ╠═╗ ║ ║ ║ ║       ║                   ║           ║ ║ ║  │
+│                                                                  Схема этажа │
 │  ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках кулаки           Груз 0/15 кг  │
 │  20 июля, 03:28 · ночь                                         F1 — справка  │
 └──────────────────────────────────────────────────────────────────────────────┘"
@@ -169,18 +169,18 @@ exports[`reads only the selected schematic and inspects remembered terrain witho
 │                                                                              │
 │                                                                              │
 │                                              ▀                               │
-│                            ▀▀▀▀▀            ▀▀▀   ▀▀▀▀                       │
-│                         ▀▀▀ ▀▀▀▀      ▀▀▀▀▀▀▀▀▀▀▀ ▀▀▀▀                       │
-│                         ▀▀▀▀▀▀▀▀▀▀▀   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                       │
+│                            ▀▀▀▀▀           ▀▀▀▀▀  ▀▀▀▀                       │
+│                        ▀▀▀▀▀▀▀▀▀      ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                       │
+│                        ▀▀▀▀▀▀▀▀▀▀▀▀   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                       │
 │                      ▀▀▀▀▀▀▀▀▀ ▀▀▀▀    ▀▀▀▀▀▀▀▀▀▀▀▀▀                         │
 │                      ▀▀▀▀▀▀▀▀▀▀▀▀▀▀ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                        │
-│                      ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  ▀▀▀▀▀▀▀▀▀▀▀▀                       │
-│                     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                       │
-│                     ▀ ▀▀▀▀▀▀▀▀▀▀▀   ▀▀▀ ▀▀▀▀▀▀▀▀▀▀▀▀▀                        │
-│                     ▀ ▀▀ ▀▀▀▀▀▀▀▀   ▀▀▀   ▀▀▀▀▀▀▀▀▀▀▀▀                       │
-│                     ▀       ▀                     ▀▀                         │
+│                      ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ ▀▀▀▀▀▀▀▀▀▀▀▀▀                       │
+│                     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                       │
+│                     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                       │
+│                     ▀▀▀▀ ▀▀▀▀▀▀▀▀▀  ▀▀▀▀ ▀▀▀▀▀▀▀▀▀▀▀▀▀                       │
+│                     ▀▀   ▀▀▀▀▀▀▀▀    ▀▀▀       ▀▀▀▀▀▀▀                       │
 │                                                                              │
 │                                                                              │
-│                                                           F8 / Esc — закрыть │
+│                                                            M / Esc — закрыть │
 └──────────────────────────────────────────────────────────────────────────────┘"
 `;

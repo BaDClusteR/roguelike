@@ -63,7 +63,14 @@ it("moves, updates occupancy and costs the same for a cardinal and a diagonal st
   expect(move).toEqual({
     ok: true,
     events: [
-      { type: "actorMoved", actor: 1, at: 0, from: { x: 1, y: 1 }, to: { x: 2, y: 1 } },
+      {
+        type: "actorMoved",
+        actor: 1,
+        at: 0,
+        from: { x: 1, y: 1 },
+        to: { x: 2, y: 1 },
+        walked: true,
+      },
       { type: "actorWaited", actor: 2, at: 0 },
     ],
   });

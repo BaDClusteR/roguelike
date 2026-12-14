@@ -151,7 +151,7 @@ export const facilities = [
       { id: "location.research.4", zones: [technical] },
     ],
     offPercent: 38,
-    lift: { top: { x: 2, y: 5 }, bottom: { x: 2, y: 58 }, sealedRooms: 1 },
+    lift: { top: { x: 2, y: 5 }, bottom: { x: 2, y: 58 }, sealedRooms: 1, rewardPercent: 50 },
   },
   {
     ...devices,

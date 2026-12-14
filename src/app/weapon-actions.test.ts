@@ -120,6 +120,18 @@ it("traces each shot through the world left by the previous hit, including in re
     events.flatMap((event) => (event.type === "shotFired" ? [event.impact.kind] : [])),
   ).toEqual(["object", "actor", "cell"]);
   expect(beforeEachShot).toEqual([[1, 2, 3], [1, 2], [1]]);
+  expect(game.state.core.statistics).toMatchObject({
+    shots: { "item.machinePistol": { fired: 3, hit: 1 } },
+    kills: { "creature.rat": 1 },
+    damageDealt: 1,
+    strongest: { creature: "creature.rat" },
+    strongestHit: { amount: 1, cause: { weapon: "item.machinePistol" } },
+  });
+  const { stack, term } = screen(game);
+  stack.handle({ type: "openCharacter" });
+  stack.handle({ type: "showStatistics" });
+  expect(term.toText()).toContain("попаданий 1 (33%)");
+  expect(term.toText()).toContain("Любимое оружие");
   const replay = parseReplay(JSON.stringify(recording.replay()));
   expect(replay).toEqual(recording.replay());
   expect(replayScenario(make, replay!).hash).toBe(stateHash(game.state));

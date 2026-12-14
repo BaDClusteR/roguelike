@@ -22,6 +22,7 @@ import { drawBar, healthColor, loadColor } from "../widgets/bar";
 import { highlightRow, titledFrame } from "../widgets/box";
 import { print, printRight, shortcut, wrapText } from "../widgets/text";
 import type { Screen, ScreenStack } from "./screen-stack";
+import { createStatisticsScreen } from "./statistics-screen";
 
 const ATTRIBUTE_ROW = 8;
 const EFFECT_ROW = 16;
@@ -74,6 +75,8 @@ export function createCharacterScreen({
         } else {
           stack.pop();
         }
+      } else if (action.type === "showStatistics" && !pending) {
+        stack.push(createStatisticsScreen(stack, game, content, text));
       } else if (action.type === "showPerks" && !pending && content.perks?.length) {
         showPerks = !showPerks;
         showWounds = false;
@@ -544,6 +547,7 @@ export function createCharacterScreen({
           "W",
           text.t(showWounds ? "ui.character.perksBack" : "ui.character.woundsKey"),
         );
+        shortcut(term, middle - 1, footer + 3, "Shift+K", text.t("ui.statistics.shortcut"));
       }
       printRight(
         term,

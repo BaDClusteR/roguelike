@@ -32,6 +32,7 @@ import { buildStart } from "../sim/world/build-location";
 import { scriptText, staffLabel } from "../ui/script-text";
 import { createInventoryScreen } from "../ui/screens/inventory-screen";
 import { ScreenStack } from "../ui/screens/screen-stack";
+import { createWorldScreen } from "../ui/screens/world-screen";
 import { MemoryTerminal } from "../ui/memory-terminal";
 import { createDepotGame } from "./new-game";
 import { upgradeDepotSave } from "./upgrade-depot-save";
@@ -413,15 +414,56 @@ it("searches the matching locker and remains of a named lab worker", () => {
   run(game, { ...hero, type: "dev.teleport", to: stand });
   const search = resolveBump(game.state, content, game.actorAt, hero.actor, toward);
   expect(search).toEqual({ ...hero, type: "interact", target: locker.id });
-  run(game, search);
+  const term = new MemoryTerminal(80, 25);
+  const stack = new ScreenStack(term, (render) => render());
+  stack.push(createWorldScreen(stack, game, content, text));
+  const name = `${text.t(person.name)} ${text.t(person.surname)}`;
+  stack.handle({ type: "inspect" });
+  stack.handle({ type: "move", direction: toward });
+  const description = term
+    .toText()
+    .split("\n")
+    .find((line) => line.includes(`Личный шкафчик: ${name}`));
+  expect(description).toBeDefined();
+  expect(description).not.toContain(
+    text.t(content.facilities![0]!.traces!.staff![Number(person.job)]!.title),
+  );
+  stack.handle({ type: "inspect" });
+  stack.handle({ type: "move", direction: toward });
   expect(game.state.core.interaction).toEqual({ kind: "transfer", npcId: locker.id });
+  expect(term.toText().split("\n")[0]).toContain(`ЛИЧНЫЙ ШКАФЧИК: ${name.toUpperCase()}`);
   run(game, { ...hero, type: "endInteraction" });
   run(game, { ...hero, type: "dev.teleport", to: body.position! });
   run(game, { ...hero, type: "interact", target: body.id });
   expect(game.state.core.interaction).toEqual({ kind: "transfer", npcId: body.id });
-  expect(body.inventory?.items).toEqual([
+  expect(body.inventory?.items).toContainEqual(
     expect.objectContaining({ templateId: "item.staffBadge", staff: locker.staff }),
-  ]);
+  );
+  const badge = body.inventory!.items.find(({ templateId }) => templateId === "item.staffBadge")!;
+  run(game, {
+    ...hero,
+    type: "transferItems",
+    target: body.id,
+    buy: [{ item: badge.id, count: 1 }],
+    sell: [],
+  });
+  run(game, { ...hero, type: "endInteraction" });
+  run(game, { ...hero, type: "dev.teleport", to: stand });
+  run(game, { ...hero, type: "drop", item: badge.id, count: 1 });
+  const badgeText = `Бейдж сотрудника: ${label}`;
+  const badgeStack = new ScreenStack(term, (render) => render());
+  badgeStack.push(createWorldScreen(badgeStack, game, content, text));
+  badgeStack.handle({ type: "inspect" });
+  expect(term.toText()).toContain(badgeText);
+  badgeStack.handle({ type: "inspect" });
+  badgeStack.handle({ type: "interact" });
+  expect(game.state.core.interaction).toBeUndefined();
+  const logRows = term
+    .toText()
+    .split("\n")
+    .slice(1, 5)
+    .map((line) => line.slice(1, -1).trim());
+  expect(logRows).toContain(label);
 });
 
 it("keeps the maintenance roster and a former employee's badge through travel, death and saves", () => {
@@ -455,7 +497,9 @@ it("keeps the maintenance roster and a former employee's badge through travel, d
   const roster = game.state.core.world!.facilities!.research!.traces!.staff;
   const researchers = roster.filter(({ id }) => id.startsWith("shift-4-lab-"));
   const service = roster.filter(({ id }) => id.startsWith("shift-4-support-"));
-  expect(service.length).toBe(Math.round((researchers.length * area("technical")) / area("work")));
+  expect(service.length).toBe(
+    Math.round((researchers.length * area("technical") * 0.8) / area("work")),
+  );
   expect(service.length).toBeGreaterThan(0);
   for (const { id, cabin, work } of service) {
     expect(map.rooms[cabin.room]).toMatchObject({ zone: "technical", role: "serviceLockerRoom" });

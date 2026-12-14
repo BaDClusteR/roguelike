@@ -82,6 +82,13 @@ export function itemsOnFloor(
     .sort((a, b) => b.id - a.id);
 }
 
+export function floorPile(location: DeepReadonly<LocationState>, position: Point) {
+  const items = itemsOnFloor(location, position);
+  return items.length > 1
+    ? { id: items[0]!.id, position, container: true as const, inventory: { items } }
+    : undefined;
+}
+
 export function stashItem(
   content: ContentRegistry,
   inventory: ItemInstance[],

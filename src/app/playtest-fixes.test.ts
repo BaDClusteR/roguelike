@@ -309,6 +309,22 @@ it("keeps surrendered NPCs still, prevents repeat pocket loot, and remembers mer
   stack.push(createWorldScreen(stack, game, depotContent, text));
   stack.handle({ type: "selectNumber", number: 1 });
   const lines = term.toText().split("\n");
+  expect(lines[0]).toContain("испуган");
+  const savedDialog = decodeSave(encodeSave("parley", game.snapshot()), depotContent);
+  if (!savedDialog.ok) {
+    throw new Error(savedDialog.reason);
+  }
+  const restoredTerm = new MemoryTerminal(80, 25);
+  const restoredStack = new ScreenStack(restoredTerm, (draw) => draw());
+  restoredStack.push(
+    createWorldScreen(
+      restoredStack,
+      loadGame(savedDialog.value.snapshot, depotContent),
+      depotContent,
+      text,
+    ),
+  );
+  expect(restoredTerm.toText()).toEqual(term.toText());
   const index = lines.findIndex((line) => line.includes("отдал вам"));
   expect(index).toBeGreaterThan(1);
   const line = lines[index]!;

@@ -1,6 +1,8 @@
 import type { ColorId } from "./theme";
 export type { ColorId, Theme } from "./theme";
 
+export type CrtMode = boolean | "pda";
+
 export const MIN_COLUMNS = 80;
 export const MIN_ROWS = 25;
 

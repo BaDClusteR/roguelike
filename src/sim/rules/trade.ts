@@ -82,6 +82,7 @@ export function prepareTrade(
   npc: DeepReadonly<Entity>,
   baskets: Baskets,
   exchange = false,
+  onFloor = false,
 ): TradePreview {
   const settings = content.trade;
   const shop = exchange ? undefined : merchantTemplate(content, npc);
@@ -197,6 +198,7 @@ export function prepareTrade(
     inventoryWeight(content, { inventory: { items: playerItems } }) >
       carryingCapacity(content, player) ||
     (exchange &&
+      !onFloor &&
       inventoryWeight(content, { inventory: { items: merchantItems } }) >
         carryingCapacity(content, npc))
   ) {

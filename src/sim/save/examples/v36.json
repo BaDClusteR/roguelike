@@ -1,0 +1,41 @@
+{
+  "saveVersion": 36,
+  "name": "Run statistics",
+  "snapshot": {
+    "core": {
+      "meta": { "worldSeed": "fixture" },
+      "time": 100,
+      "rng": [1, 2, 3, 4],
+      "nextId": 2,
+      "playerId": 1,
+      "activeLocationId": "test",
+      "log": [],
+      "statistics": {
+        "steps": 1,
+        "saves": 2,
+        "damageDealt": 0,
+        "damageTaken": 0,
+        "shots": {},
+        "kills": {},
+        "itemsUsed": {}
+      }
+    },
+    "locations": [
+      {
+        "id": "test",
+        "width": 2,
+        "height": 1,
+        "tiles": { "$array": "u16", "data": "AAAAAA==" },
+        "explored": { "$array": "u8", "data": "AQE=" },
+        "entities": {
+          "1": {
+            "id": 1,
+            "actor": { "nextActAt": 100 },
+            "position": { "x": 1, "y": 0 },
+            "templateId": "creature.player"
+          }
+        }
+      }
+    ]
+  }
+}

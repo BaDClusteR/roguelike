@@ -19,6 +19,15 @@ const delivery: DialogChoice = {
 };
 
 const askSearch: DialogChoice = { id: "search", textKey: "dialog.medic.searchAsk", next: "search" };
+const observations: readonly DialogChoice[] = [
+  {
+    id: "blood",
+    textKey: "dialog.medic.bloodAsk",
+    next: "blood",
+    if: { type: "stat", stat: "intelligence", atLeast: 5 },
+  },
+  { id: "echo", textKey: "dialog.medic.echoAsk", next: "echo", if: { type: "psi", atLeast: 12 } },
+];
 const bye: DialogChoice = { id: "bye", textKey: "dialog.bye" };
 
 function shortDialog(lines: readonly string[]): DialogTemplate {
@@ -148,7 +157,11 @@ export const dialogs = {
           bye,
         ],
       },
-      parcel: { textKey: "dialog.settler.parcelReply", choices: [bye] },
+      parcel: {
+        textKey: "dialog.settler.parcelReply",
+        important: { textKey: "dialog.settler.parcelTaken" },
+        choices: [bye],
+      },
       help: {
         textKey: "dialog.settler.helpReply",
         choices: [{ id: "bye", textKey: "dialog.bye" }],
@@ -181,6 +194,7 @@ export const dialogs = {
     nodes: {
       hello: {
         textKey: "dialog.medic.hello",
+        action: { textKey: "dialog.medic.hands" },
         choices: [
           {
             id: "gift",
@@ -199,15 +213,29 @@ export const dialogs = {
             ],
           },
           askSearch,
+          ...observations,
           bye,
         ],
       },
+      blood: {
+        textKey: "dialog.medic.blood",
+        action: { textKey: "dialog.medic.cuff" },
+        important: { textKey: "dialog.medic.trail" },
+        choices: [askSearch, bye],
+      },
+      echo: {
+        textKey: "dialog.medic.echo",
+        action: { textKey: "dialog.medic.listen" },
+        important: { textKey: "dialog.medic.knock" },
+        choices: [askSearch, bye],
+      },
       gift: {
         textKey: "dialog.medic.gift",
+        important: { textKey: "dialog.medic.medkitTaken" },
         params: { item: { kind: "item", id: "item.medkit" } },
         choices: [{ id: "bye", textKey: "dialog.bye" }],
       },
-      thanks: { textKey: "dialog.medic.thanks", choices: [askSearch, bye] },
+      thanks: { textKey: "dialog.medic.thanks", choices: [askSearch, ...observations, bye] },
       search: {
         textKey: "dialog.medic.search",
         choices: [

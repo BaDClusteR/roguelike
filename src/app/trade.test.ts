@@ -280,16 +280,32 @@ it("restores an open shop and snapshots both baskets, the balances and a rejecte
   expect(headings.slice(0, 40)).toContain("ТОВАРЫ");
   expect(headings.slice(40)).toContain("ВАШИ ВЕЩИ");
   expect(term.toText()).toMatchSnapshot("empty");
+  const selected = () =>
+    term
+      .toText()
+      .split("\n")
+      .find((line) => line.includes("›"));
+  expect(selected()).toContain("› Нож");
+  stack.handle({ type: "panCamera", direction: "north" });
+  expect(selected()).toContain("› Банка консервов");
+  stack.handle({ type: "panCamera", direction: "south" });
+  expect(selected()).toContain("› Нож");
+  stack.handle({ type: "panCamera", direction: "south" });
+  expect(selected()).toContain("› Патрон");
   stack.handle({ type: "move", direction: "east" });
   stack.handle({ type: "confirm" });
   expect(term.toText()).toMatchSnapshot("money to receive");
   stack.handle({ type: "move", direction: "west" });
   stack.handle({ type: "confirm" });
   expect(term.toText()).toMatchSnapshot("money to pay");
-  stack.handle({ type: "pointer", kind: "click", cell: { x: 5, y: 4 } });
+  const ammoRow = term
+    .toText()
+    .split("\n")
+    .findIndex((line) => line.includes("› Патрон"));
+  stack.handle({ type: "pointer", kind: "click", cell: { x: 5, y: ammoRow } });
   expect(term.toText()).toMatchSnapshot("cannot afford");
   stack.handle({ type: "dropItem" });
-  stack.handle({ type: "commitTrade" });
+  stack.handle({ type: "aimShot" });
   expect(term.toText()).toContain("Сделка проведена");
   expect(restored.state.core.interaction?.kind).toBe("trade");
   stack.handle({ type: "cancel" });

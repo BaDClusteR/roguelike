@@ -1,3 +1,4 @@
+import type { TemplateId } from "../core/ids";
 import type { CalendarStart } from "../core/calendar";
 import type { DialogLine } from "../dialog/types";
 import type { ItemTemplateId } from "../state/items";
@@ -96,6 +97,7 @@ export interface IncidentTopic {
 
 export interface IncidentContent {
   readonly patronymics: readonly (readonly string[])[];
+  readonly raiders?: { readonly names: readonly string[]; readonly remains: TemplateId };
   readonly serviceRoles: readonly string[];
   readonly everyday: readonly IncidentTopic[];
   readonly emergency: readonly IncidentTopic[];

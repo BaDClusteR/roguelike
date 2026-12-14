@@ -5,7 +5,8 @@ exports[`shows the group, opens a price-free exchange, and keeps the interaction
 │                                                                              │
 │  ВЕЩИ СПУТНИКА                         ВАШИ ВЕЩИ                             │
 │                                  Кол.                                  Кол.  │
-│    Пусто                                 Пистолет                         1  │
+│    Пусто                                 В РУКАХ И НА ТЕЛЕ                   │
+│                                          Пистолет                         1  │
 │                                                                              │
 │                                                                              │
 │                                                                              │
@@ -23,7 +24,6 @@ exports[`shows the group, opens a price-free exchange, and keeps the interaction
 │                                                                              │
 │                                                                              │
 │                                                                              │
-│                                                                              │
-│  F6 — передать  Enter +1 · D −1 · 0–9 количество                 Esc — уйти  │
+│  Enter — перенести стопку                                        Esc — уйти  │
 └──────────────────────────────────────────────────────────────────────────────┘"
 `;

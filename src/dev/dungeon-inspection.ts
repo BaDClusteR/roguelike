@@ -10,11 +10,13 @@ import { creatureTemplate } from "../sim/templates";
 import type { ContentRegistry } from "../sim/templates";
 import { isRoomLightCircuit, MAIN_CIRCUIT } from "../sim/world/facility";
 import type { DungeonPreviewFloor } from "../sim/world/generators/preview";
+import { RETURN_VISIT } from "../sim/world/generators/route";
 import { reachableCells } from "../sim/world/generators/sections";
 import type { ExitKind } from "../sim/world/world";
 import type { ColorId } from "../ui/terminal";
 import { facilitySwitchAppearance } from "../ui/facility-switch";
 import { bloodTones, isColorId } from "../ui/theme";
+import { remainsGlyph } from "../ui/remains";
 import { terrainGlyph } from "../ui/screens/terrain-glyph";
 
 export interface MapCell {
@@ -68,7 +70,10 @@ function placedEntity(
   const object = entity.object && content.objects?.[entity.object];
   const terminal = entity.terminal && content.terminals?.[entity.terminal];
   const template = creature || object || item;
-  const glyph = template && template.glyph;
+  const glyph =
+    object && entity.object === content.traces?.materials.remains
+      ? remainsGlyph(content, entity, entity)
+      : template && template.glyph;
   const color = glyph ? glyph.fg : undefined;
   const toggle =
     entity.controls && facilitySwitchAppearance(live, isRoomLightCircuit(entity.controls.circuit));
@@ -172,7 +177,14 @@ export function inspectFloor(content: ContentRegistry, floor: DungeonPreviewFloo
       stain && tile?.stainSurface === "floor" && stain.amount >= BLOOD_POOL_MIN
         ? tone?.bg
         : undefined;
-    if (entity && !(corpses.has(cell) && entity.container && entity.templateId)) {
+    if (
+      entity &&
+      !(
+        corpses.has(cell) &&
+        entity.container &&
+        (entity.templateId || entity.object === content.traces?.materials.corpse)
+      )
+    ) {
       const hostile = !!hero && !!entity.actor && areHostile(content, entity, hero, core, entities);
       const supply = entity.controls ?? entity.powered;
       return {
@@ -182,9 +194,10 @@ export function inspectFloor(content: ContentRegistry, floor: DungeonPreviewFloo
     }
     const corpse = corpses.get(cell);
     if (corpse) {
+      const glyph = remainsGlyph(content, corpse, entity);
       return {
-        ch: "†",
-        color: corpse.charred ? "soot" : (stained ?? "dim"),
+        ch: glyph.ch,
+        color: glyph.fg,
         background,
         label: "dev.inspect.corpse",
         priority: 2,
@@ -309,4 +322,29 @@ export function dungeonLinks(
     }
     return links;
   });
+}
+
+const heat = [
+  "routeNear",
+  "routeLime",
+  "routeYellow",
+  "routeGold",
+  "routeOrange",
+  "routeEmber",
+  "routeFar",
+] as const;
+
+export function routeColor(cost: number, maximum: number): ColorId {
+  if (cost === RETURN_VISIT) {
+    return "routeReturn";
+  }
+  if (cost < 0) {
+    return "faint";
+  }
+  if (cost === 0) {
+    return "routeMain";
+  }
+  return heat[
+    Math.min(heat.length - 1, Math.floor(Math.sqrt(cost / Math.max(1, maximum)) * heat.length))
+  ]!;
 }

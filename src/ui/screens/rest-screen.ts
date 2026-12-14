@@ -54,7 +54,7 @@ export function createRestScreen(
         activate();
       } else if (action.type === "move") {
         const delta = action.direction === "north" ? -1 : action.direction === "south" ? 1 : 0;
-        selected = Math.max(0, Math.min(choices.length - 1, selected + delta));
+        selected = (selected + delta + choices.length) % choices.length;
       } else if (
         action.type === "pointer" &&
         action.kind === "click" &&

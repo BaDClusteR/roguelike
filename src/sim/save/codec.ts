@@ -1,5 +1,6 @@
+import { floorPile } from "../rules/items";
 import { merchantTemplate } from "../rules/trade";
-import { dialogNode, talkerFor } from "../dialog/dialog";
+import { talkerFor } from "../dialog/dialog";
 import type { DialogInteraction } from "../dialog/types";
 import { chebyshevDistance } from "../core/geometry";
 import { cellPoint } from "../core/grid";
@@ -25,7 +26,8 @@ import type { BloodStain } from "../state/blood";
 import { isEquipSlot, isItemTemplateId } from "../state/items";
 import { SAVE_VERSION } from "./types";
 import { bodyZones } from "../rules/wounds";
-import { isEffectId } from "../state/effects";
+import { isEffectId, isPsiAbilityId } from "../state/effects";
+import { freshStatistics } from "../state/statistics";
 import { initialNeeds, needGauges, needStage } from "../rules/needs";
 import { validLight } from "../rules/light";
 import type { LightSource } from "../rules/light";
@@ -602,12 +604,76 @@ function dispatches(value: unknown, world: unknown, content: ContentRegistry): b
   );
 }
 
+function validConversation(content: ContentRegistry, dialog: DialogInteraction): boolean {
+  const nodes = content.dialogs?.[dialog.dialogId]?.nodes;
+  if (!nodes || !Object.hasOwn(nodes, dialog.nodeId)) {
+    return false;
+  }
+  if (dialog.history === undefined) {
+    return true;
+  }
+  if (!Array.isArray(dialog.history)) {
+    return false;
+  }
+  let next = dialog.nodeId;
+  for (let index = dialog.history.length - 1; index >= 0; index -= 1) {
+    const turn: unknown = dialog.history[index];
+    if (!record(turn) || !isScriptKey(turn.node) || !Object.hasOwn(nodes, turn.node)) {
+      return false;
+    }
+    const choice = nodes[turn.node]!.choices.find(({ id }) => id === turn.choice);
+    if (!choice) {
+      return false;
+    }
+    const search = choice.do?.find((effect) => effect.type === "searchSurrendered");
+    if (next !== choice.next && next !== search?.found && next !== search?.empty) {
+      return false;
+    }
+    if (
+      turn.handover !== undefined &&
+      (next !== search?.found ||
+        !Array.isArray(turn.handover) ||
+        !turn.handover.length ||
+        !turn.handover.every(
+          (item: unknown) =>
+            record(item) &&
+            isItemTemplateId(item.id) &&
+            !!content.items?.[item.id] &&
+            integer(item.count, 1),
+        ))
+    ) {
+      return false;
+    }
+    next = turn.node;
+  }
+  return true;
+}
+
 function readable(value: unknown, world: unknown, content: ContentRegistry): boolean {
   if (!record(value) || !isScriptKey(value.id) || !isScriptKey(value.template)) {
     return false;
   }
   const template = content.traces?.documents[value.template];
   if (!template || (value.params !== undefined && !record(value.params))) {
+    return false;
+  }
+  const device = value.device;
+  if (
+    device !== undefined &&
+    (template.media !== "device" ||
+      !record(device) ||
+      !integer(device.charge, 1) ||
+      device.charge > 20 ||
+      (device.owner !== undefined &&
+        !staffRef(device.owner, world) &&
+        !(
+          isScriptKey(device.owner) &&
+          Array.isArray(value.dispatches) &&
+          value.dispatches.some(
+            (entry: unknown) => record(entry) && entry.senderKey === device.owner,
+          )
+        )))
+  ) {
     return false;
   }
   if (
@@ -970,6 +1036,91 @@ function validHack(
   });
 }
 
+function validDamageCause(value: unknown, content: ContentRegistry): boolean {
+  if (!record(value)) {
+    return false;
+  }
+  const item = (id: unknown) => isItemTemplateId(id) && !!content.items?.[id];
+  const weapon = value.weapon === undefined || item(value.weapon);
+  switch (value.kind) {
+    case "attack":
+      return (
+        weapon &&
+        (value.creature === undefined ||
+          (typeof value.creature === "string" && Object.hasOwn(content.creatures, value.creature)))
+      );
+    case "blast":
+      return (
+        weapon &&
+        (value.explosive === undefined ||
+          item(value.explosive) ||
+          (typeof value.explosive === "string" &&
+            !!content.objects &&
+            Object.hasOwn(content.objects, value.explosive)))
+      );
+    case "effect":
+      return (
+        item(value.id) ||
+        (isEffectId(value.id) && !!content.effects?.[value.id]) ||
+        (isPsiAbilityId(value.id) && !!content.psiAbilities?.[value.id])
+      );
+    default:
+      return false;
+  }
+}
+
+function validStatistics(value: unknown, content: ContentRegistry): boolean {
+  if (!record(value)) {
+    return false;
+  }
+  const {
+    steps,
+    saves,
+    damageDealt,
+    damageTaken,
+    shots,
+    itemsUsed,
+    kills,
+    strongest,
+    strongestHit,
+    death,
+  } = value;
+  const item = (id: string) => isItemTemplateId(id) && !!content.items?.[id];
+  return (
+    integer(steps) &&
+    integer(saves) &&
+    integer(damageDealt) &&
+    integer(damageTaken) &&
+    record(shots) &&
+    Object.entries(shots).every(
+      ([id, shot]) =>
+        isItemTemplateId(id) &&
+        content.items?.[id]?.kind === "ranged" &&
+        record(shot) &&
+        integer(shot.fired, 1) &&
+        integer(shot.hit) &&
+        shot.hit <= shot.fired,
+    ) &&
+    record(itemsUsed) &&
+    Object.entries(itemsUsed).every(([id, count]) => item(id) && integer(count, 1)) &&
+    record(kills) &&
+    Object.entries(kills).every(
+      ([id, count]) => Object.hasOwn(content.creatures, id) && integer(count, 1),
+    ) &&
+    (strongest === undefined ||
+      (record(strongest) &&
+        typeof strongest.creature === "string" &&
+        Object.hasOwn(kills, strongest.creature) &&
+        integer(strongest.health))) &&
+    (strongestHit === undefined ||
+      (record(strongestHit) &&
+        integer(strongestHit.amount, 1) &&
+        strongestHit.amount <= damageDealt &&
+        validDamageCause(strongestHit.cause, content))) &&
+    (death === undefined || validDamageCause(death, content))
+  );
+}
+
 function validSnapshot(value: unknown, content: ContentRegistry): value is GameSnapshot {
   if (!record(value) || !record(value.core) || !Array.isArray(value.locations)) {
     return false;
@@ -978,6 +1129,7 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
   const { time, playerId, nextId, activeLocationId, rng, meta, log, world } = core;
   if (
     !record(meta) ||
+    !validStatistics(core.statistics, content) ||
     (core.fullbright !== undefined && core.fullbright !== true) ||
     (core.factions !== undefined &&
       (!record(core.factions) ||
@@ -1190,6 +1342,8 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
             integer(action.source, 1) &&
             action.source < nextId &&
             point(action.position, width, height) &&
+            (action.item === undefined ||
+              (isItemTemplateId(action.item) && !!content.items?.[action.item]?.explosion)) &&
             record(action.blast) &&
             validBlast(action.blast as unknown as BlastProfile),
         ))
@@ -1605,6 +1759,7 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
             addId(Number(id)) &&
             record(corpse) &&
             point(corpse.position, width, height) &&
+            (corpse.skeleton === undefined || corpse.skeleton === true) &&
             (corpse.charred === undefined || corpse.charred === true) &&
             (corpse.leak === undefined ||
               (record(corpse.leak) &&
@@ -1965,14 +2120,22 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
       }
       const id = interaction.kind === "trade" ? interaction.merchantId : interaction.npcId;
       const npc = integer(id, 1) ? active?.entities[id] : undefined;
+      const pile = interaction.kind === "transfer" && interaction.pile === true;
+      if (
+        interaction.kind === "transfer" &&
+        interaction.pile !== undefined &&
+        (!pile || !active || !npc?.position || floorPile(active, npc.position)?.id !== id)
+      ) {
+        return false;
+      }
       if (
         !hero?.position ||
         !npc ||
-        (!npc.actor && !(interaction.kind === "transfer" && npc.container)) ||
+        (!npc.actor && !pile && !(interaction.kind === "transfer" && npc.container)) ||
         !npc.position ||
         npc.id === playerId ||
         chebyshevDistance(hero.position, npc.position) > 1 ||
-        (!npc.container && chebyshevDistance(hero.position, npc.position) === 0)
+        (!pile && !npc.container && chebyshevDistance(hero.position, npc.position) === 0)
       ) {
         return false;
       }
@@ -1982,13 +2145,13 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
           talkerFor(content, npc) !== interaction.dialogId ||
           !Object.hasOwn(content.dialogs ?? {}, interaction.dialogId) ||
           !isScriptKey(interaction.nodeId) ||
-          !dialogNode(content, interaction as unknown as DialogInteraction)
+          !validConversation(content, interaction as unknown as DialogInteraction)
         ) {
           return false;
         }
       } else if (
         interaction.kind === "transfer"
-          ? !npc.container && npc.companion?.leaderId !== playerId
+          ? !pile && !npc.container && npc.companion?.leaderId !== playerId
           : !merchantTemplate(content, npc)
       ) {
         return false;
@@ -2278,6 +2441,16 @@ const migrations: Readonly<Record<number, (value: unknown, content: ContentRegis
     32: (snapshot) => snapshot,
     33: (snapshot) => snapshot,
     34: (snapshot) => snapshot,
+
+    35: (snapshot) =>
+      record(snapshot) && record(snapshot.core) && snapshot.core.statistics === undefined
+        ? { ...snapshot, core: { ...snapshot.core, statistics: freshStatistics() } }
+        : snapshot,
+    36: (snapshot) => snapshot,
+    // Earlier bodies retain their appearance. Legacy PDAs derive their charge from the saved seed and ID.
+    37: (snapshot) => snapshot,
+    // Older conversations start their transcript at the restored node.
+    38: (snapshot) => snapshot,
   };
 
 export function checkSnapshot(

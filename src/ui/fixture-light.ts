@@ -2,16 +2,6 @@ import type { Point } from "../sim/core/geometry";
 import { lightTone } from "../sim/rules/light";
 
 export function fixtureLight(point: Point, kind: number, ceiling: boolean, phase?: number): number {
-  if (kind === lightTone.fire && phase !== undefined) {
-    const angle = phase * 2 * Math.PI;
-    const offset = point.x * 2.13 + point.y * 0.63;
-    return (
-      0.91 +
-      0.045 * Math.sin(31 * angle + offset) +
-      0.032 * Math.sin(67 * angle + 2 * offset) +
-      0.018 * Math.sin(103 * angle + offset)
-    );
-  }
   if (kind === lightTone.warm && !ceiling && phase !== undefined) {
     const offset = ((Math.imul(point.x, 731) ^ Math.imul(point.y, 919)) >>> 0) % 997;
     const pulse = (phase + offset / 997) % 1;
@@ -20,6 +10,20 @@ export function fixtureLight(point: Point, kind: number, ceiling: boolean, phase
     }
   }
   return 1;
+}
+
+export function campfireFlicker(point: Point, phase?: number): number {
+  if (phase === undefined) {
+    return 1;
+  }
+  const angle = phase * 2 * Math.PI;
+  const offset = point.x * 2.13 + point.y * 0.63;
+  return (
+    0.91 +
+    0.045 * Math.sin(31 * angle + offset) +
+    0.032 * Math.sin(67 * angle + 2 * offset) +
+    0.018 * Math.sin(103 * angle + offset)
+  );
 }
 
 export function fluorescentStart(progress: number): number {

@@ -1,14 +1,12 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`records a whole story in any discovery order and preserves the read screen in a save > PDA 1`] = `
-"┌─ ПОСЛЕДНЕЕ ОТКЛЮЧЕНИЕ ────────────────────────────────────────────── ПАМЯТЬ КПК ─┐
-│                                                                                  │
-│  Радио. Для Ильи Савина.                                                         │
-│  У нас темно. Открыли дверь вручную, теперь не можем её закрыть. По проходу      │
-│  больше не ходи.                                                                 │
-│                                                                                  │
-│                                                                                  │
-│                                                                                  │
+"┌─ КПК · Волков П.В. ──────────────────────────────────────── нет сети · заряд 6% ─┐
+│ ПОСЛЕДНЕЕ ОТКЛЮЧЕНИЕ                                                             │
+│──────────────────────────────────────────────────────────────────────────────────│
+│ Радио. Для Павла Волкова.                                                        │
+│ У нас темно. Открыли дверь вручную, теперь не можем её закрыть. По проходу       │
+│ больше не ходи.                                                                  │
 │                                                                                  │
 │                                                                                  │
 │                                                                                  │
@@ -24,7 +22,9 @@ exports[`records a whole story in any discovery order and preserves the read scr
 │                                                                                  │
 │                                                                                  │
 │                                                                                  │
-│                                                                  Esc — закончить │
+│                                                                                  │
+│──────────────────────────────────────────────────────────────────────────────────│
+│ ↑↓ Листать  Esc Закрыть                                                          │
 └──────────────────────────────────────────────────────────────────────────────────┘"
 `;
 
@@ -59,7 +59,7 @@ exports[`records a whole story in any discovery order and preserves the read scr
 exports[`records a whole story in any discovery order and preserves the read screen in a save > paper 1`] = `
 "┌─ ПОСЛЕДНЕЕ ОТКЛЮЧЕНИЕ ──────────────────────────────────────────────── ДОКУМЕНТ ─┐
 │                                                                                  │
-│  На полях схемы: «Не ищите Илью Савина у щитка. Я видел, как аварийная лампа     │
+│  На полях схемы: «Не ищите Павла Волкова у щитка. Я видел, как аварийная лампа   │
 │  горела ещё час после того, как оттуда перестали отвечать».                      │
 │                                                                                  │
 │                                                                                  │
@@ -84,6 +84,6 @@ exports[`records a whole story in any discovery order and preserves the read scr
 └──────────────────────────────────────────────────────────────────────────────────┘"
 `;
 
-exports[`shows the badge on remains and on a former employee during inspection > former 1`] = `"│                       [33, 5] Под курсором: Мутант — угроза · здоров · Наталья Игнатьева · ID 300 · ЗДР 22/22… │"`;
+exports[`shows the badge on remains and on a former employee during inspection > former 1`] = `"│  Кабинет.…   [48, 11] Вооружённый мутант — угроза · здоров · На одежде бейдж Антон Волков · ID 132 · ЗДР 22/22 │"`;
 
-exports[`shows the badge on remains and on a former employee during inspection > remains 1`] = `"│  Генераторная. Щит ещё цел. Може…   [40, 93] Под курсором: Останки сотрудника · Антон Волков, дежурный инженер │"`;
+exports[`shows the badge on remains and on a former employee during inspection > remains 1`] = `"│  Медпункт. На стенах остались крепления для медицинско…   [38, 59] Останки сотрудника · Лида Волкова, фельдшер │"`;

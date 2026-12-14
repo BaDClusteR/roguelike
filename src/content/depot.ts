@@ -4,6 +4,7 @@ import type { ContentRegistry, TileTemplate } from "../sim/templates";
 import type { LocationBlueprint } from "../sim/world/build-location";
 import { brains, creatures, relations } from "./creatures";
 import { items } from "./items";
+import { pictures } from "./pictures";
 import { effects, psiAbilities } from "./effects";
 import { needEffects, needs } from "./needs";
 import { fixtures, lighting, lightTiles } from "./lighting";
@@ -216,6 +217,7 @@ export const depotContent = {
   brains,
   relations,
   items: { ...items, ...traceItems },
+  pictures,
   needs,
   lighting,
   weather,

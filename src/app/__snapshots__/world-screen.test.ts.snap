@@ -1,58 +1,58 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`chooses among ground items, equips the knife and updates the HUD > ground 1`] = `
-"┌─ НА ПОЛУ ────────────────────────────────────┬───────────────────────────────┐
-│ №  наименование                  кол.     кг │ НОЖ                           │
-├──────────────────────────────────────────────┤ ближнее оружие                │
-│›01 Нож                              1    0,3 │ ───────────────────────────── │
-│ 02 Патрон                           8   0,16 │ Громкость        тихое        │
-│                                              │ Урон             1к10         │
-│                                              │ К попаданию      +8 п. п.     │
-│                                              │ Атака            быстрое      │
-│                                              │ Прицел           быстрое      │
-│                                              │ Мин. Сила        4            │
-│                                              │ Вес единицы      0,3 кг       │
-│                                              │ ───────────────────────────── │
-│                                              │                               │
-│                                              │ Влезает в карман. На складе   │
-│                                              │ за такой попросят половину    │
-│                                              │ аванса.                       │
-│                                              │                               │
-│                                              │                               │
-│                                              │                               │
-│                                              │                               │
-│                                              │                               │
-├──────────────────────────────────────────────┴───────────────────────────────┤
-│ Груз ━━━━━━━━━━━━━━━━━━━━ 0/15 кг                                            │
-│ ↑ ↓ — выбор   Enter — поднять   Esc — закрыть                                │
+"┌─ КУЧА ВЕЩЕЙ ─────────────────────────────────────────────────────────────────┐
+│                                                                              │
+│  СОДЕРЖИМОЕ                            ВАШИ ВЕЩИ                             │
+│                                  Кол.                                  Кол.  │
+│    ОРУЖИЕ                                Пусто                               │
+│  › Нож                              1                                        │
+│    ПАТРОНЫ                                                                   │
+│    Патрон                           8                                        │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│  Enter — перенести стопку                                        Esc — уйти  │
 └──────────────────────────────────────────────────────────────────────────────┘"
 `;
 
 exports[`chooses among ground items, equips the knife and updates the HUD > ground colors 1`] = `
-"2*faint/background 9*text/background 69*faint/background
-faint/background . dim/background 2*. 12*dim/background 18*. 4*dim/background 5*. 2*dim/background . faint/background . 3*hero/background 27*. faint/background
-48*faint/background . 14*dim/background 16*. faint/background
-faint/background hero/selection 2*dim/selection text/selection 3*hero/selection 39*text/selection faint/background . 29*faint/background . faint/background
-faint/background . 2*dim/background . 6*text/background 27*. text/background 3*. 4*text/background . faint/background . 9*dim/background 8*. 5*text/background 8*. faint/background
-faint/background 46*. faint/background . 4*dim/background 13*. 4*text/background 9*. faint/background
-faint/background 46*. faint/background . 11*dim/background 6*. 8*text/background 5*. faint/background
-faint/background 46*. faint/background . 5*dim/background 12*. 7*text/background 6*. faint/background
-faint/background 46*. faint/background . 6*dim/background 11*. 7*text/background 6*. faint/background
-faint/background 46*. faint/background . 9*dim/background 8*. text/background 12*. faint/background
-faint/background 46*. faint/background . 11*dim/background 6*. 6*text/background 7*. faint/background
-faint/background 46*. faint/background . 29*faint/background . faint/background
-faint/background 46*. faint/background 31*. faint/background
-faint/background 46*. faint/background . 27*text/background 3*. faint/background
-faint/background 46*. faint/background . 26*text/background 4*. faint/background
-faint/background 46*. faint/background . 7*text/background 23*. faint/background
-faint/background 46*. faint/background 31*. faint/background
-faint/background 46*. faint/background 31*. faint/background
-faint/background 46*. faint/background 31*. faint/background
-faint/background 46*. faint/background 31*. faint/background
-faint/background 46*. faint/background 31*. faint/background
-80*faint/background
-faint/background . 4*dim/background . 20*faint/background . 7*text/background 44*. faint/background
-faint/background . 3*text/background 8*dim/background 3*. 5*text/background 10*dim/background 3*. 3*text/background 10*dim/background 32*. faint/background
+"2*faint/background 12*text/background 66*faint/background
+faint/background 78*. faint/background
+faint/background 2*. 10*text/background 28*. 9*dim/background 29*. faint/background
+faint/background 34*. 4*dim/background 34*. 4*dim/background 2*. faint/background
+faint/background 4*. 6*dim/background 32*. 5*dim/background 31*. faint/background
+faint/background 2*. hero/selection 34*text/selection dim/selection 40*. faint/background
+faint/background 4*. 7*dim/background 67*. faint/background
+faint/background 4*. 6*text/background 27*. dim/background 40*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 78*. faint/background
+faint/background 2*. 24*text/background 40*. 10*text/background 2*. faint/background
 80*faint/background"
 `;
 
@@ -75,8 +75,8 @@ exports[`chooses among ground items, equips the knife and updates the HUD > sele
 │                                              │ аванса.                       │
 │                                              │                               │
 │                                              │                               │
-│                                              │                               │
-│                                              │                               │
+│                                              │    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀      │
+│                                              │    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀         │
 │                                              │                               │
 ├──────────────────────────────────────────────┴───────────────────────────────┤
 │ Груз ━━━━━━━━━━━━━━━━━━━━ 0,3/15 кг                         Shift+G — бросок │
@@ -174,8 +174,8 @@ exports[`renders groups, columns and a fixed-width inventory list next to an exp
 │                                              │ аванса.                       │
 │                                              │                               │
 │                                              │                               │
-│                                              │                               │
-│                                              │                               │
+│                                              │    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀      │
+│                                              │    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀         │
 │                                              │                               │
 ├──────────────────────────────────────────────┴───────────────────────────────┤
 │ Груз ━━━━━━━━━━━━━━━━━━━━ 1,42/15 кг                        Shift+G — бросок │
@@ -202,8 +202,8 @@ faint/background 46*. faint/background . 26*text/background 4*. faint/background
 faint/background 46*. faint/background . 7*text/background 23*. faint/background
 faint/background 46*. faint/background 31*. faint/background
 faint/background 46*. faint/background 31*. faint/background
-faint/background 46*. faint/background 31*. faint/background
-faint/background 46*. faint/background 31*. faint/background
+faint/background 46*. faint/background 4*. 7*background/metal background/faint 12*text/dim text/background 6*. faint/background
+faint/background 46*. faint/background 4*. 7*metal/background faint/background dim/faint 9*dim/background 9*. faint/background
 faint/background 46*. faint/background 31*. faint/background
 80*faint/background
 faint/background . 4*dim/background . 2*ok/background 18*faint/background . 10*text/background 24*. 7*text/background 9*dim/background . faint/background
@@ -215,8 +215,8 @@ exports[`renders groups, columns and a fixed-width inventory list next to an exp
 "┌─ ОПИСЬ ГРУЗА ────────────────────────────────┬─────────────────────────────────────────────────────────── форма К-2 ─┐
 │ №  наименование                  кол.     кг │ НОЖ                                                                   │
 ├──────────────────────────────────────────────┤ ближнее оружие                                                        │
-│ ОРУЖИЕ                                       │ ───────────────────────────────────────────────────────────────────── │
-│›01 Нож                              1    0,3 │ Громкость        тихое                                                │
+│ ОРУЖИЕ                                       │ ───────────────────────────────────────────   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   │
+│›01 Нож                              1    0,3 │ Громкость        тихое                        ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀      │
 │ БРОНЯ                                        │ Урон             1к10                                                 │
 │ 02 Куртка                           1    1,1 │ К попаданию      +8 п. п.                                             │
 │ ПРОЧЕЕ                                       │ Атака            быстрое                                              │
@@ -258,8 +258,8 @@ exports[`renders groups, columns and a fixed-width inventory list next to an exp
 "2*faint/background 13*text/background 105*faint/background
 faint/background . dim/background 2*. 12*dim/background 18*. 4*dim/background 5*. 2*dim/background . faint/background . 3*hero/background 67*. faint/background
 48*faint/background . 14*dim/background 56*. faint/background
-faint/background . 6*dim/background 39*. faint/background . 69*faint/background . faint/background
-faint/background hero/selection 2*dim/selection text/selection 3*hero/selection 39*text/selection faint/background . 9*dim/background 8*. 5*text/background 48*. faint/background
+faint/background . 6*dim/background 39*. faint/background . 43*faint/background 3*. 7*background/metal background/faint 12*text/dim text/background 3*. faint/background
+faint/background hero/selection 2*dim/selection text/selection 3*hero/selection 39*text/selection faint/background . 9*dim/background 8*. 5*text/background 24*. 7*metal/background faint/background dim/faint 9*dim/background 6*. faint/background
 faint/background . 5*dim/background 40*. faint/background . 4*dim/background 13*. 4*text/background 49*. faint/background
 faint/background . 2*dim/background . 6*text/background 27*. text/background 4*. 3*text/background . faint/background . 11*dim/background 6*. 8*text/background 45*. faint/background
 faint/background . 6*dim/background 39*. faint/background . 5*dim/background 12*. 7*text/background 46*. faint/background
@@ -302,17 +302,17 @@ exports[`renders help from the binding table and closes it without taking a turn
 faint/background 78*. faint/background
 faint/background . 3*dim/background 74*. faint/background
 faint/background . 31*text/background 9*. 15*dim/background 22*. faint/background
-faint/background . 31*text/background 9*. 16*dim/background 21*. faint/background
+faint/background . 29*text/background 11*. 16*dim/background 21*. faint/background
 faint/background . 8*text/background 32*. 14*dim/background 23*. faint/background
 faint/background . text/background 39*. 19*dim/background 18*. faint/background
 faint/background . 7*text/background 33*. 22*dim/background 15*. faint/background
 faint/background . text/background 39*. 16*dim/background 21*. faint/background
 faint/background . text/background 39*. 25*dim/background 12*. faint/background
 faint/background . text/background 39*. 34*dim/background 3*. faint/background
-faint/background . text/background 39*. 20*dim/background 17*. faint/background
 faint/background . text/background 39*. 31*dim/background 6*. faint/background
 faint/background . text/background 39*. 14*dim/background 23*. faint/background
 faint/background . 10*text/background 30*. 29*dim/background 8*. faint/background
+faint/background . text/background 39*. 36*dim/background . faint/background
 faint/background . text/background 39*. 31*dim/background 6*. faint/background
 faint/background . text/background 39*. 19*dim/background 18*. faint/background
 faint/background . 8*dim/background 69*. faint/background
@@ -330,17 +330,17 @@ exports[`renders help from the binding table and closes it without taking a turn
 │                                                                              │
 │ МИР                                                                          │
 │ Shift+↑ Shift+→ Shift+↓ Shift+←         Сдвинуть камеру                      │
-│ ↑ 8 → 6 ↓ 2 ← 4 Q 7 E 9 Z 1 C 3         Движение и выбор                     │
+│ ↑ 8 → 6 ↓ 2 ← 4 Q 7 9 Z 1 C 3           Движение и выбор                     │
 │ Пробел 5                                Пропустить ход                       │
 │ J                                       Отдохнуть до минуты                  │
 │ Shift+J                                 меню отдыха и ожидания               │
 │ X                                       Осмотреть клетку                     │
 │ A                                       Указать направление удара            │
 │ O                                       Открыть или закрыть соседнюю дверь   │
-│ N                                       Поговорить с соседом                 │
-│ V                                       Переход, действие рядом, подбор      │
+│ E                                       Переход, действие рядом, подбор      │
 │ L                                       Открыть журнал                       │
 │ Shift+KeyL                              Включить или выключить фонарь        │
+│ T                                       Поговорить с соседом / сменить цель  │
 │ P                                       Открыть список способностей Пси      │
 │ H                                       Открыть личное дело                  │
 │ СТРЕЛЬБА                                                                     │
@@ -653,11 +653,11 @@ faint/background . 2*dim/background . 3*text/background 30*. text/background 4*.
 faint/background . 2*dim/background . 3*text/background 30*. text/background 4*. 3*text/background . faint/background 31*. faint/background
 faint/background . 2*dim/background . 3*text/background 30*. text/background 4*. 3*text/background . faint/background 31*. faint/background
 faint/background . 2*dim/background . 3*text/background 30*. text/background 4*. 3*text/background . faint/background 31*. faint/background
-faint/background . 2*dim/background . 3*text/background 30*. text/background 4*. 3*text/background . faint/background 31*. faint/background
-faint/background . 2*dim/background . 3*text/background 30*. text/background 4*. 3*text/background . faint/background 31*. faint/background
-faint/background . 2*dim/background . 3*text/background 30*. text/background 4*. 3*text/background . faint/background 31*. faint/background
-faint/background . 2*dim/background . 3*text/background 30*. text/background 4*. 3*text/background . faint/background 31*. faint/background
-faint/background . 5*dim/background 40*. faint/background 31*. faint/background
+faint/background . 2*dim/background . 3*text/background 30*. text/background 4*. 3*text/background . faint/background 9*. 2*background/door 3*door/door 2*background/door 3*door/door 2*background/door 10*. faint/background
+faint/background . 2*dim/background . 3*text/background 30*. text/background 4*. 3*text/background . faint/background 7*. background/door 2*door/door door/background 4*door/door door/faint 4*door/door door/background door/door 2*background/door 7*. faint/background
+faint/background . 2*dim/background . 3*text/background 30*. text/background 4*. 3*text/background . faint/background 7*. 3*door/door . 4*door/door faint/faint 4*door/door . 3*door/door 7*. faint/background
+faint/background . 2*dim/background . 3*text/background 30*. text/background 4*. 3*text/background . faint/background 7*. 3*door/door . 4*door/door faint/faint 4*door/door . 3*door/door 7*. faint/background
+faint/background . 5*dim/background 40*. faint/background 11*. 4*door/metal faint/metal 4*door/metal 11*. faint/background
 faint/background hero/selection 2*dim/selection text/selection 6*hero/selection 36*text/selection faint/background 31*. faint/background
 80*faint/background
 faint/background . 4*dim/background . 10*ok/background 10*faint/background . 9*text/background 25*. 7*text/background 9*dim/background . faint/background
@@ -681,11 +681,11 @@ exports[`scrolls to a selected item without changing game time 1`] = `
 │ 16 Нож                              1    0,3 │                               │
 │ 17 Нож                              1    0,3 │                               │
 │ 18 Нож                              1    0,3 │                               │
-│ 19 Нож                              1    0,3 │                               │
-│ 20 Нож                              1    0,3 │                               │
-│ 21 Нож                              1    0,3 │                               │
-│ 22 Нож                              1    0,3 │                               │
-│ БРОНЯ                                        │                               │
+│ 19 Нож                              1    0,3 │         ▀▀▀▀▀▀▀▀▀▀▀▀          │
+│ 20 Нож                              1    0,3 │       ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀       │
+│ 21 Нож                              1    0,3 │       ▀▀▀ ▀▀▀▀▀▀▀▀▀ ▀▀▀       │
+│ 22 Нож                              1    0,3 │       ▀▀▀ ▀▀▀▀▀▀▀▀▀ ▀▀▀       │
+│ БРОНЯ                                        │           ▀▀▀▀▀▀▀▀▀           │
 │›23 Куртка                           1    1,1 │                               │
 ├──────────────────────────────────────────────┴───────────────────────────────┤
 │ Груз ━━━━━━━━━━━━━━━━━━━━ 7,7/15 кг                         Shift+G — бросок │

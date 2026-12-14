@@ -43,7 +43,7 @@ export const bindings: readonly Binding[] = [
   movement("south", "ArrowDown", "Numpad2"),
   movement("west", "ArrowLeft", "Numpad4"),
   movement("northWest", "KeyQ", "Numpad7"),
-  movement("northEast", "KeyE", "Numpad9"),
+  movement("northEast", "Numpad9"),
   movement("southWest", "KeyZ", "Numpad1"),
   movement("southEast", "KeyC", "Numpad3"),
   { codes: ["Space", "Numpad5"], section: "world", label: "wait", action: { type: "wait" } },
@@ -52,8 +52,7 @@ export const bindings: readonly Binding[] = [
   { codes: ["KeyX"], section: "world", label: "inspect", action: { type: "inspect" } },
   { codes: ["KeyA"], section: "world", label: "attack", action: { type: "aimAttack" } },
   { codes: ["KeyO"], section: "world", label: "door", action: { type: "aimDoor" } },
-  { codes: ["KeyN"], section: "world", label: "talk", action: { type: "talk" } },
-  { codes: ["KeyV"], section: "world", label: "interact", action: { type: "interact" } },
+  { codes: ["KeyE"], section: "world", label: "interact", action: { type: "interact" } },
   { codes: ["KeyL"], section: "world", label: "log", action: { type: "openLog" } },
   {
     codes: ["Shift+KeyL"],
@@ -65,13 +64,19 @@ export const bindings: readonly Binding[] = [
   { codes: ["KeyY"], section: "ranged", label: "aimZone", action: { type: "aimZone" } },
   { codes: ["KeyB"], section: "ranged", label: "focusAttack", action: { type: "focusAttack" } },
   { codes: ["KeyK"], section: "interface", label: "showPerks", action: { type: "showPerks" } },
+  {
+    codes: ["Shift+KeyK"],
+    section: "interface",
+    label: "showStatistics",
+    action: { type: "showStatistics" },
+  },
   { codes: ["KeyW"], section: "interface", label: "showWounds", action: { type: "showWounds" } },
   { codes: ["KeyR"], section: "ranged", label: "reload", action: { type: "reload" } },
   { codes: ["KeyU", "Shift+KeyR"], section: "ranged", label: "unload", action: { type: "unload" } },
   {
     codes: ["KeyT"],
-    section: "ranged",
-    label: "cycleTarget",
+    section: "world",
+    label: "talkOrTarget",
     action: { type: "cycleTarget", delta: 1 },
   },
   {
@@ -85,7 +90,7 @@ export const bindings: readonly Binding[] = [
   { codes: ["KeyH"], section: "world", label: "character", action: { type: "openCharacter" } },
   { codes: ["F3"], section: "interface", label: "journal", action: { type: "openJournal" } },
   { codes: ["F7"], section: "interface", label: "sites", action: { type: "openSites" } },
-  { codes: ["F8"], section: "interface", label: "minimap", action: { type: "openMinimap" } },
+  { codes: ["KeyM"], section: "interface", label: "minimap", action: { type: "openMinimap" } },
   { codes: ["F5"], section: "interface", label: "quickSave", action: { type: "quickSave" } },
   { codes: ["F9"], section: "interface", label: "quickLoad", action: { type: "quickLoad" } },
   {
@@ -168,12 +173,6 @@ export function resolveKey(
   }
   if (wantsText && event.shiftKey && (event.code === "ArrowUp" || event.code === "ArrowDown")) {
     return { type: "scrollText", delta: event.code === "ArrowUp" ? -1 : 1, line: true };
-  }
-  if (event.code === "KeyM") {
-    return { type: "importSave" };
-  }
-  if (event.code === "F6") {
-    return { type: "commitTrade" };
   }
   if (!event.shiftKey && /^Digit[0-9]$/u.test(event.code)) {
     return { type: "selectNumber", number: Number(event.code.slice(-1)) };

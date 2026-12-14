@@ -185,9 +185,7 @@ export function createTerminalScreen(
       passwordLocked: !allowed && terminal.protection?.password === true,
       canHack: !!terminal.protection && !hackGranted(id, context),
       lockTicks: Math.max(0, hackLockedUntil(id, core) - core.time),
-      mail: mail.sort(
-        (a, b) => (terminal.chronological ? 1 : -1) * (mailOrder(a.date) - mailOrder(b.date)),
-      ),
+      mail: mail.sort((a, b) => mailOrder(b.date) - mailOrder(a.date)),
       journal: last ? { id: last.id, entries: journal } : undefined,
       actions,
       cameras,
@@ -326,6 +324,13 @@ export function createTerminalScreen(
     if (!current.cameras[index]) {
       return;
     }
+    if (!watching || index !== mailIndex) {
+      recognizing = false;
+      recognized = undefined;
+    }
+    if (watching && index === mailIndex) {
+      return;
+    }
     mailIndex = index;
     revealMail = true;
     if (show) {
@@ -338,7 +343,13 @@ export function createTerminalScreen(
     if (action.type === "move" && !recognizing) {
       pointer = undefined;
       if (action.direction === "north" || action.direction === "south") {
-        selectCamera(current, mailIndex + (action.direction === "north" ? -1 : 1));
+        const count = current.cameras.length;
+        if (count) {
+          selectCamera(
+            current,
+            (mailIndex + (action.direction === "north" ? -1 : 1) + count) % count,
+          );
+        }
       } else if (watching && (action.direction === "west" || action.direction === "east")) {
         cameraCommand(current, action.direction === "west" ? -1 : 1);
       }
@@ -496,6 +507,10 @@ export function createTerminalScreen(
         }
       }
       if (action.type === "cancel") {
+        if (current.terminal.surveillance && recognizing) {
+          cameraInput(current, { type: "inspect" });
+          return;
+        }
         exit(current);
         return;
       }
@@ -562,15 +577,24 @@ export function createTerminalScreen(
           if (delta > 0 && mailIndex + 1 >= current.mail.length && current.actions.length) {
             panel = "actions";
             actionIndex = 0;
-          } else if (current.mail[mailIndex + delta]) {
-            selectMail(current, mailIndex + delta, "mail");
+          } else if (delta < 0 && mailIndex === 0 && current.actions.length) {
+            panel = "actions";
+            actionIndex = current.actions.length - 1;
+          } else if (current.mail.length) {
+            selectMail(
+              current,
+              (mailIndex + delta + current.mail.length) % current.mail.length,
+              "mail",
+            );
           }
         } else if (panel === "body") {
           scrollBody(delta);
         } else if (delta < 0 && actionIndex === 0 && current.mail.length) {
           selectMail(current, current.mail.length - 1, "mail");
-        } else {
-          actionIndex = Math.max(0, Math.min(current.actions.length - 1, actionIndex + delta));
+        } else if (delta > 0 && actionIndex === current.actions.length - 1 && current.mail.length) {
+          selectMail(current, 0, "mail");
+        } else if (current.actions.length) {
+          actionIndex = (actionIndex + delta + current.actions.length) % current.actions.length;
         }
       } else if (action.type === "scrollText") {
         if (panel === "body") {

@@ -107,10 +107,10 @@ function createMenu(
       }
       if (action.type === "move") {
         if (action.direction === "north") {
-          list.move(-1, items.length);
+          list.move(-1, items.length, true);
         }
         if (action.direction === "south") {
-          list.move(1, items.length);
+          list.move(1, items.length, true);
         }
       }
       if (

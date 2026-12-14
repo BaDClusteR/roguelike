@@ -1,3 +1,6 @@
+import { pdaDevice } from "../traces";
+import { RETURN_VISIT } from "./route";
+import { dungeonRoute } from "./dungeon-route";
 import { placeTraces } from "./place-traces";
 import { furnishSurveillance } from "./surveillance-site";
 import { chebyshevDistance } from "../../core/geometry";
@@ -6,7 +9,7 @@ import type { TemplateId } from "../../core/ids";
 import { createRngState, deriveSeed } from "../../core/rng";
 import type { Rng } from "../../core/rng";
 import type { ObjectId } from "../../script/types";
-import type { ItemTemplateId } from "../../state/items";
+import type { ItemInstance, ItemTemplateId } from "../../state/items";
 import type { LocationState } from "../../state/state";
 import type { TerminalId } from "../../terminal/types";
 import type { GeneratorParams, LocationDefinition } from "../world";
@@ -407,6 +410,7 @@ function generateDungeonAttempt(
       graph,
       locks,
       ...furnished,
+      route: undefined,
       danger: 0,
       timeline: undefined,
       corpses: undefined,
@@ -521,13 +525,17 @@ function generateDungeonAttempt(
     const materials = furnishing.content.traces?.materials;
     const template = furnishing.content.traces?.documents[theme.containment.report];
     if (outbreak.report !== undefined && outbreak.role !== undefined && materials && template) {
+      const id = `${definition.id}.containment`;
       spawn(outbreak.report, {
         item: {
           id: 0,
           templateId: materials.papers[template.media],
           count: 1,
           readable: {
-            id: `${definition.id}.containment`,
+            id,
+            ...(template.media === "device" && {
+              device: pdaDevice(furnishing.plan.levels[definition.id]!.seed, id),
+            }),
             template: theme.containment.report,
             params: { room: { kind: "room", role: outbreak.role } },
           },
@@ -538,7 +546,7 @@ function generateDungeonAttempt(
     for (const { position, item, container, staff, inventory, object, templateId } of Object.values(
       outbreak.arena.entities,
     )) {
-      if (position && container && staff) {
+      if (position && container && object && templateId) {
         spawn(cellIndex(position, width), { container, staff, inventory, object, templateId });
       }
       if (position && item) {
@@ -638,6 +646,18 @@ function generateDungeonAttempt(
     });
     dangerLeft -= enemy.cost;
   }
+  const route = dungeonRoute({
+    graph,
+    definition,
+    theme,
+    tiles,
+    doors,
+    entities,
+    locks,
+    furnishing,
+    facility: furnished?.facility,
+    power: furnished?.power,
+  });
   let ammo = theme.ammo;
   const lootCells = pool.filter((cell) => !occupied.has(cell));
   for (const loot of theme.loot) {
@@ -650,7 +670,51 @@ function generateDungeonAttempt(
       supplies -= loot.cost;
     }
   }
-  while (lootCells.length > 0) {
+  // Roll once per room, so a large hall or a wall of lockers gets no extra tickets.
+  const sites = graph.sections.map(({ id, role, deadEnd }) => ({
+    id,
+    role: furnished?.facility.rooms[id]?.role ?? role,
+    deadEnd,
+    cells: [] as number[],
+    lockers: [] as ItemInstance[][],
+  }));
+  const locker = theme.laboratoryAmenities?.locker;
+  for (const cell of lootCells) {
+    if (route.distance[cell] !== -1) {
+      sites[graph.byCell[cell]!]?.cells.push(cell);
+    }
+  }
+  if (locker) {
+    for (const entity of Object.values(entities)) {
+      if (
+        entity.object === locker &&
+        entity.position &&
+        entity.container &&
+        entity.inventory?.items.length === 0
+      ) {
+        const cell = cellIndex(entity.position, width);
+        if (route.distance[cell] !== -1) {
+          sites[graph.byCell[cell]!]?.lockers.push(entity.inventory.items);
+        }
+      }
+    }
+  }
+  const available = sites.filter(
+    (site) =>
+      (site.cells.length || site.lockers.length) &&
+      route.roomDistance[site.id] !== -1 &&
+      !sanitary.has(site.role ?? ""),
+  );
+  const roomsWithLoot = available.filter((site) => graph.sections[site.id]?.kind === "room");
+  const eligible = roomsWithLoot.length ? roomsWithLoot : available;
+  const candidates = eligible.filter((site) => route.roomDistance[site.id]! >= 0);
+  // Rooms opened from another floor get an independent chance, regardless of floor size.
+  const revisit = eligible.filter(
+    (site) =>
+      route.roomDistance[site.id] === RETURN_VISIT &&
+      rng.chance(furnishing?.template.lift?.rewardPercent ?? 50),
+  );
+  while (candidates.length || revisit.length) {
     const options = theme.loot.filter(
       ({ cost, count, minDepth = 1, ammo: rounds, reserved }) =>
         !reserved && depth >= minDepth && (rounds ? count <= ammo : cost <= supplies),
@@ -659,20 +723,32 @@ function generateDungeonAttempt(
       break;
     }
     const loot = rng.weightedPick(options.map((value) => ({ value, weight: value.weight })));
-    const cell =
-      take(lootCells, (cell) => !!fits(loot, cell)) ??
-      take(lootCells, (cell) => {
-        const area = section(cell);
-        return (
-          area?.deadEnd === true ||
-          (area?.role !== undefined && theme.lootRoles?.includes(area.role) === true)
-        );
-      }) ??
-      take(lootCells, () => true);
-    if (cell === undefined) {
-      break;
+    const site =
+      revisit.pop() ??
+      rng.weightedPick(
+        candidates.map((site) => {
+          const distance = route.roomDistance[site.id]!;
+          const room = furnished?.facility.rooms[site.id];
+          const preferred =
+            (site.role && loot.roles?.includes(site.role)) ||
+            (room && loot.zones?.includes(room.zone));
+          const bonus = preferred
+            ? 4
+            : site.deadEnd || (site.role && theme.lootRoles?.includes(site.role))
+              ? 2
+              : 1;
+          return { value: site, weight: (12 + distance) * bonus };
+        }),
+      );
+    const inLocker = site.lockers.length && (!site.cells.length || rng.chance(50));
+    if (inLocker) {
+      rng.pick(site.lockers).push({ id: 0, templateId: loot.id, count: loot.count });
+    } else {
+      item(rng.pick(site.cells), loot.id, loot.count);
     }
-    item(cell, loot.id, loot.count);
+    if (route.roomDistance[site.id] !== RETURN_VISIT) {
+      candidates.splice(candidates.indexOf(site), 1);
+    }
     if (loot.ammo) {
       ammo -= loot.count;
     } else {
@@ -686,6 +762,7 @@ function generateDungeonAttempt(
     graph,
     locks,
     ...furnished,
+    route,
     danger: incidentDanger + remainingBudget - dangerLeft,
     timeline: outbreak?.timeline,
     corpses: outbreak?.corpses,

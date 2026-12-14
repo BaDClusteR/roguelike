@@ -87,6 +87,7 @@ export class SaveService {
         location:
           core.world?.locations[core.activeLocationId]?.nameKey ?? `${core.activeLocationId}.name`,
         cheats: core.meta.cheats === true,
+        saves: core.statistics.saves,
       },
       saveVersion: SAVE_VERSION,
       core,
@@ -162,6 +163,8 @@ export class SaveService {
     );
     const operation = this.tail.then(async () => {
       const baseline = this.baselines.get(game);
+      const saves = game.state.core.statistics.saves + 1;
+      snapshot.core.statistics.saves = saves;
       const data = this.capture(snapshot, baseline?.playthroughId ?? this.id(), kind, name.trim());
       const saved = await this.write(data, snapshot, baseline, versions);
       this.baselines.set(game, {
@@ -169,7 +172,7 @@ export class SaveService {
         refs: saved.locationRefs,
         versions,
       });
-      game.markSaved(versions);
+      game.markSaved(versions, saves);
       return saved;
     });
     this.tail = operation.then(

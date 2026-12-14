@@ -3,6 +3,7 @@ import type { Point } from "../core/geometry";
 import type { EntityId } from "../core/ids";
 import type { DeepReadonly } from "../state/readonly";
 import type { Entity, LocationState } from "../state/state";
+import type { ItemTemplateId } from "../state/items";
 import type { BlastProfile, ContentRegistry } from "../templates";
 import { hasLineOfSight, tileAt } from "./terrain";
 
@@ -14,6 +15,7 @@ export interface ScheduledExplosion {
   readonly position: Point;
   readonly source: EntityId;
   readonly blast: BlastProfile;
+  readonly item?: ItemTemplateId;
 }
 
 export const MAX_BLAST_RADIUS = 24;

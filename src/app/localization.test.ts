@@ -108,10 +108,8 @@ it("shows missing keys and resolves nested label references", () => {
   expect(text.t("missing.key")).toBe("missing.key");
   expect(text.has("missing.key")).toBe(false);
   expect(text.t("constructor")).toBe("constructor");
-  expect(text.t("ui.world.hover", { name: "tile.wall.name" })).toBe("Под курсором: Стена");
-  expect(text.t("ui.world.hover", { name: "tile.unknown.name" })).toBe(
-    "Под курсором: tile.unknown.name",
-  );
+  expect(text.t("ui.world.hover", { name: "tile.wall.name" })).toBe("Стена");
+  expect(text.t("ui.world.hover", { name: "tile.unknown.name" })).toBe("tile.unknown.name");
 });
 
 it("formats actual combat messages with names, verbs, cases and gender", () => {
@@ -233,12 +231,26 @@ it("joins hostile names with uncolored Russian list punctuation", () => {
     },
   });
   expect(parts.map(({ text, tone }) => [text, tone])).toEqual([
-    ["Вы замечаете противников: ", undefined],
-    ["Бандит", "hostile"],
+    ["Вы видите ", undefined],
+    ["бандита", "hostile"],
     [", ", undefined],
-    ["Крыса", "hostile"],
+    ["крысу", "hostile"],
     [" и ", undefined],
-    ["Киборг", "hostile"],
+    ["киборга", "hostile"],
     [".", undefined],
   ]);
+});
+
+it.each([
+  [2, "двух крыс"],
+  [3, "трёх крыс"],
+  [21, "двадцать одну крысу"],
+  [22, "двадцать две крысы"],
+] as const)("counts %d identical threats in the accusative", (count, phrase) => {
+  const gameText = createTranslator("ru", ruMessages, ruLexicon);
+  expect(
+    gameText.t("log.threatSpotted.group", {
+      threats: { kind: "nounList", keys: ["creature.rat.name"], counts: [count] },
+    }),
+  ).toBe(`Вы видите ${phrase}.`);
 });

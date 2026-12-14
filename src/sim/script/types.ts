@@ -29,6 +29,7 @@ export type Condition =
   | { readonly type: "reputation"; readonly faction?: FactionId; readonly atLeast: number }
   | { readonly type: "flag"; readonly key: string; readonly equals: FlagValue }
   | { readonly type: "hasItem"; readonly item: ItemTemplateId; readonly count?: number }
+  | { readonly type: "psi"; readonly atLeast: number }
   | { readonly type: "stat"; readonly stat: Attribute; readonly atLeast: number }
   | { readonly type: "all" | "any"; readonly of: readonly Condition[] }
   | { readonly type: "not"; readonly of: Condition };

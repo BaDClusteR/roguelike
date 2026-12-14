@@ -8,7 +8,14 @@ import type { HackInteraction, KeypadInteraction } from "../security/types";
 
 export type DialogId = `dialog.${string}`;
 
+export interface DialogTurn {
+  readonly node: string;
+  readonly choice: string;
+  readonly handover?: readonly { readonly id: ItemTemplateId; readonly count: number }[];
+}
+
 export interface DialogInteraction {
+  readonly history?: readonly DialogTurn[];
   readonly kind: "dialog";
   readonly npcId: EntityId;
   readonly dialogId: DialogId;
@@ -22,7 +29,7 @@ export type Interaction =
   | TerminalInteraction
   | KeypadInteraction
   | HackInteraction
-  | { readonly kind: "transfer"; readonly npcId: EntityId };
+  | { readonly kind: "transfer"; readonly npcId: EntityId; readonly pile?: true };
 
 export type DialogParam =
   | { readonly kind: "hero" }
@@ -51,6 +58,8 @@ export interface DialogChoice extends DialogLine {
 }
 
 export interface DialogNode extends DialogLine {
+  readonly action?: DialogLine;
+  readonly important?: DialogLine;
   readonly choices: readonly DialogChoice[];
 }
 

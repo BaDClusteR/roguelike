@@ -9,7 +9,8 @@ import { healthColor } from "../ui/widgets/bar";
 import { formatGameDate } from "../ui/game-time";
 import { powerCircuitLabel } from "../ui/facility-power";
 import type { InspectedFloor, MapEndpoint, MapLink } from "./dungeon-inspection";
-import { sameEndpoint } from "./dungeon-inspection";
+import { RETURN_VISIT } from "../sim/world/generators/route";
+import { routeColor, sameEndpoint } from "./dungeon-inspection";
 import type { InspectionFeedback } from "./dungeon-preview-actions";
 
 export interface InspectionLine {
@@ -26,11 +27,13 @@ export function inspectionCard(
   selected: MapEndpoint | undefined,
   links: readonly MapLink[],
   feedback?: InspectionFeedback,
+  showRoute = false,
 ) {
   const lines: InspectionLine[] = [];
   const push = (value: string, color: ColorId = "dim", jump?: MapEndpoint) =>
     lines.push({ text: value, color, jump });
   const { facility, graph } = floor;
+  const route = showRoute ? floor.route : undefined;
   const coordinates = (point: MapEndpoint) => {
     const target = floors.get(point.floor)!;
     const { x, y } = cellPoint(point.cell, target.width);
@@ -56,6 +59,32 @@ export function inspectionCard(
       }),
     );
     push("");
+    if (route) {
+      const finish = route.path.at(-1);
+      if (finish === undefined) {
+        push(text.t("dev.inspect.route.blocked"), "warn");
+      } else {
+        push(
+          text.t("dev.inspect.route.length", {
+            count: route.path.length - 1 + route.controls.length,
+          }),
+          "routeMain",
+        );
+        site("dev.inspect.route.start", floor.on(route.path[0]!), "routeMain");
+        for (const cell of route.controls) {
+          site("dev.inspect.route.use", floor.on(cell), "routeMain");
+        }
+        site("dev.inspect.route.finish", floor.on(finish), "routeMain");
+      }
+      push("");
+      push(text.t("dev.inspect.route.near"), "routeNear");
+      push(text.t("dev.inspect.route.far", { count: route.maximum }), "routeFar");
+      if (route.distance.includes(RETURN_VISIT)) {
+        push(text.t("dev.inspect.route.return"), "routeReturn");
+      }
+      push(text.t("dev.inspect.route.note"));
+      return lines;
+    }
     push(text.t("dev.inspect.prompt"));
     for (const { id } of floor.zones) {
       push(
@@ -71,6 +100,20 @@ export function inspectionCard(
   const { cell } = selected;
   const tile = floor.cells[cell]!;
   push(`${text.t(tile.label)} ${coordinates(selected)}`, "text");
+  if (route) {
+    const cost = route.distance[cell]!;
+    const room = graph.byCell[cell]!;
+    const closest = route.roomDistance[room];
+    const label =
+      cost === 0 ? "main" : cost === RETURN_VISIT ? "return" : cost < 0 ? "none" : "cost";
+    push(text.t(`dev.inspect.route.${label}`, { count: cost }), routeColor(cost, route.maximum));
+    if (graph.sections[room]?.kind === "room" && closest !== undefined && closest >= 0) {
+      push(
+        text.t("dev.inspect.route.room", { count: closest }),
+        routeColor(closest, route.maximum),
+      );
+    }
+  }
   if (feedback) {
     push(feedback.label, feedback.error ? "warn" : "ok");
   }

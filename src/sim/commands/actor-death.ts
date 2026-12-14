@@ -10,7 +10,8 @@ import type { SpatialIndex } from "../state/spatial-index";
 import type { Entity, GameView } from "../state/state";
 import type { ContentRegistry } from "../templates";
 import { recordCorpse } from "./blood";
-import { victoryShare } from "../rules/combat";
+import { maximumHealth, victoryShare } from "../rules/combat";
+import type { DamageCause } from "../state/statistics";
 import { applyImpulse } from "./impulse";
 
 export function combatant(entity: Entity, position: Point): Combatant {
@@ -32,14 +33,17 @@ export function removeActor(
   {
     leaveCorpse = true,
     impulse,
+    cause,
   }: {
     leaveCorpse?: boolean;
     impulse?: { origin: Point; force: number };
+    cause?: DamageCause;
   } = {},
 ): GameEvent[] {
   const actor = fallen.id;
   const at = state.core.time;
   const entity = state.location.entities[actor];
+  const maximum = entity && maximumHealth(content, entity);
   const creditedTo =
     killer === undefined ? undefined : state.location.entities[killer]?.companion?.leaderId;
   const items = entity?.inventory?.items ?? [];
@@ -104,6 +108,8 @@ export function removeActor(
     actor,
     at,
     fallen,
+    ...(cause && { cause }),
+    ...(maximum && { maximumHealth: maximum }),
     ...(entity?.companion ? { partyLeader: entity.companion.leaderId } : {}),
     ...(entity?.faction ? { faction: entity.faction } : {}),
     ...(entity?.combat?.victoryAwarded

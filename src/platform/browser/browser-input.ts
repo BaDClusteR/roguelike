@@ -1,6 +1,8 @@
 import type { InputAction, InputSource, KeyBinding } from "../../ui/input/input";
 import type { CellPosition, PointerCell } from "../../ui/terminal";
 
+const MOVEMENT_REPEAT_MS = 185;
+
 export class BrowserInput implements InputSource {
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -12,11 +14,19 @@ export class BrowserInput implements InputSource {
     receive: (action: InputAction) => void,
     wantsText: () => boolean,
     wantsPaste: () => boolean = () => false,
+    nativePanRepeat: () => boolean = () => false,
   ): () => void {
     const { canvas } = this;
     const listeners = new AbortController();
     const signal = listeners.signal;
     let shift = false;
+    let movement: { code: string; timer: ReturnType<typeof setInterval> } | undefined;
+    const stopMovement = () => {
+      if (movement) {
+        clearInterval(movement.timer);
+        movement = undefined;
+      }
+    };
     const setShift = (pressed: boolean) => {
       if (pressed !== shift) {
         shift = pressed;
@@ -43,6 +53,30 @@ export class BrowserInput implements InputSource {
           return;
         }
         event.preventDefault();
+        if (action.type === "panCamera" && nativePanRepeat()) {
+          stopMovement();
+          receive(action);
+          return;
+        }
+        if (action.type === "move" || action.type === "panCamera") {
+          if (!event.repeat) {
+            stopMovement();
+            receive(action);
+            movement = {
+              code: event.code,
+              timer: setInterval(() => {
+                if (action.type === "move") {
+                  receive({ ...action, repeat: true });
+                } else if (nativePanRepeat()) {
+                  stopMovement();
+                } else {
+                  receive(action);
+                }
+              }, MOVEMENT_REPEAT_MS),
+            };
+          }
+          return;
+        }
         if (
           event.repeat &&
           (action.type === "openJournal" ||
@@ -54,11 +88,12 @@ export class BrowserInput implements InputSource {
             action.type === "selectNumber" ||
             action.type === "confirm" ||
             action.type === "reload" ||
+            action.type === "aimShot" ||
             action.type === "commitTrade")
         ) {
           return;
         }
-        if (event.repeat && (action.type === "move" || action.type === "wait")) {
+        if (event.repeat && action.type === "wait") {
           receive({ ...action, repeat: true });
         } else {
           receive(action);
@@ -66,8 +101,24 @@ export class BrowserInput implements InputSource {
       },
       { signal },
     );
-    canvas.addEventListener("keyup", (event) => setShift(event.shiftKey === true), { signal });
-    canvas.addEventListener("blur", () => setShift(false), { signal });
+    canvas.addEventListener(
+      "keyup",
+      (event) => {
+        if (movement?.code === event.code) {
+          stopMovement();
+        }
+        setShift(event.shiftKey === true);
+      },
+      { signal },
+    );
+    canvas.addEventListener(
+      "blur",
+      () => {
+        stopMovement();
+        setShift(false);
+      },
+      { signal },
+    );
     canvas.addEventListener(
       "paste",
       (event) => {
@@ -186,6 +237,9 @@ export class BrowserInput implements InputSource {
       { signal, passive: false },
     );
 
-    return () => listeners.abort();
+    return () => {
+      stopMovement();
+      listeners.abort();
+    };
   }
 }

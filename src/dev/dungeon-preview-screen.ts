@@ -15,14 +15,20 @@ import { print, wrapText } from "../ui/widgets/text";
 import type { InspectionLine } from "./dungeon-inspection-card";
 import { inspectionCard } from "./dungeon-inspection-card";
 import type { MapEndpoint } from "./dungeon-inspection";
-import { dungeonLinks, inspectFloor, linkEndpoints, sameEndpoint } from "./dungeon-inspection";
+import {
+  dungeonLinks,
+  inspectFloor,
+  linkEndpoints,
+  routeColor,
+  sameEndpoint,
+} from "./dungeon-inspection";
 import { dungeonProjection } from "./dungeon-projection";
 import type { InspectionFeedback } from "./dungeon-preview-actions";
 import { createContainmentReplayScreen } from "./containment-replay-screen";
 import type { IncidentPlaybackClock } from "./containment-replay-screen";
 import { createDungeonPreviewActions } from "./dungeon-preview-actions";
 
-const layers = ["entities", "zones", "reachable"] as const;
+const layers = ["entities", "zones", "reachable", "route"] as const;
 const zoneColors = ["tech", "psi", "warmLight", "regionRoad", "text", "metal"] as const;
 
 export function createDungeonPreviewScreen(
@@ -155,12 +161,19 @@ export function createDungeonPreviewScreen(
     for (let y = top; y < bottom; y += 1) {
       for (let x = left; x < right; x += 1) {
         const candidate = floor.at({ x, y });
+        const cost = layers[layer] === "route" ? floor.route?.distance[candidate] : undefined;
         const priority =
           selected?.cell === candidate
             ? 12
-            : marked.has(candidate)
+            : cost === 0
               ? 11
-              : floor.cells[candidate]!.priority;
+              : cost !== undefined
+                ? cost === -1
+                  ? 0
+                  : floor.cells[candidate]!.priority + 3
+                : marked.has(candidate)
+                  ? 11
+                  : floor.cells[candidate]!.priority;
         if (priority > best) {
           best = priority;
           cell = candidate;
@@ -174,7 +187,8 @@ export function createDungeonPreviewScreen(
     const { area, density, pixels } = view;
     const marked = endpointColors();
     const route = new Set<number>();
-    for (const { clue, holder, target } of selectedLinks) {
+    const heat = layers[layer] === "route" ? floor.route : undefined;
+    for (const { clue, holder, target } of heat ? [] : selectedLinks) {
       const chain = clue ? [clue, holder, target] : [holder, target];
       for (let i = 1; i < chain.length; i += 1) {
         const from = chain[i - 1]!;
@@ -214,6 +228,20 @@ export function createDungeonPreviewScreen(
         (source.kind === "maze" && floor.tiles[cell] === source.wall);
       const terrainColor =
         fit && info.priority === 0 ? (ground ? "background" : "faint") : info.color;
+      if (heat) {
+        const cost = heat.distance[cell]!;
+        const selectedCell = selected?.cell === cell;
+        return {
+          ch: info.ch,
+          color:
+            fit && selectedCell
+              ? ("hero" as const)
+              : cost === -1 && ground
+                ? ("background" as const)
+                : routeColor(cost, heat.maximum),
+          bg: selectedCell ? ("selection" as const) : cost === 0 ? ("techDim" as const) : undefined,
+        };
+      }
       const color = info.actor
         ? info.color
         : (marked.get(cell) ?? (linked ? "psi" : layerColor) ?? terrainColor);
@@ -247,7 +275,16 @@ export function createDungeonPreviewScreen(
   function drawCard(term: Terminal, rect: Rect): void {
     titledFrame(term, rect, text.t("dev.inspect.card"));
     cardTargets.clear();
-    const lines = inspectionCard(text, content, floors, floor, selected, selectedLinks, feedback);
+    const lines = inspectionCard(
+      text,
+      content,
+      floors,
+      floor,
+      selected,
+      selectedLinks,
+      feedback,
+      layers[layer] === "route",
+    );
     const width = rect.width - 4;
     const rows = lines.flatMap((line): InspectionLine[] =>
       wrapText(line.text, width).map((value) => ({ ...line, text: value })),
@@ -361,6 +398,7 @@ export function createDungeonPreviewScreen(
         changeFloor(action.number);
       } else if (action.type === "switchPanel") {
         layer = (layer + 1) % layers.length;
+        scroll = 0;
       } else if (action.type === "move" || action.type === "panCamera") {
         if (fit) {
           toggleFit(selected ? cellPoint(selected.cell, floor.width) : floor.definition.entry);

@@ -49,6 +49,7 @@ export interface Bleeding {
 export interface Corpse {
   position: Point;
   readonly templateId?: TemplateId;
+  readonly skeleton?: true;
   charred?: true;
   leak?: { readonly color: BloodColor; remaining: number; nextAt: number };
 }

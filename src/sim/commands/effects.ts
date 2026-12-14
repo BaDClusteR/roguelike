@@ -132,6 +132,7 @@ function harm(
   }
   const subject = combatant(target, target.position);
   const damage = target.invulnerable ? 0 : amount;
+  const hpLost = Math.min(target.health.hp, damage);
   target.health.hp = Math.max(0, target.health.hp - damage);
   const events: GameEvent[] = [
     {
@@ -141,10 +142,16 @@ function harm(
       subject,
       cause,
       amount: damage,
+      hpLost,
+      ...(sourceId !== undefined && { source: sourceId }),
     },
   ];
   if (target.health.hp === 0) {
-    events.push(...removeActor(state, content, spatial, subject, rng, sourceId));
+    events.push(
+      ...removeActor(state, content, spatial, subject, rng, sourceId, {
+        cause: { kind: "effect", id: cause },
+      }),
+    );
   }
   return events;
 }

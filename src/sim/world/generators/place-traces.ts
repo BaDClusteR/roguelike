@@ -1,3 +1,4 @@
+import { pdaDevice } from "../traces";
 import type { DialogParam } from "../../dialog/types";
 import { cellIndex } from "../../core/grid";
 import { createRngState, deriveSeed, Rng } from "../../core/rng";
@@ -217,7 +218,7 @@ export function assignStaff(
       "lab",
       shift.technicianJobs,
       losses,
-      losses + random.int(4, 8),
+      losses + random.int(3, 5),
       personnel,
     );
     if (support) {
@@ -225,7 +226,7 @@ export function assignStaff(
         local.reduce((size, { room }) => size + (room.zone === zone ? room.cells.length : 0), 0);
       const count = Math.min(
         supportSeats.length,
-        Math.round((research * area(support.zone)) / Math.max(1, area(support.researchZone))),
+        Math.round((research * area(support.zone) * 0.8) / Math.max(1, area(support.researchZone))),
       );
       addGroup(
         "support",
@@ -404,9 +405,13 @@ export function placeTraces({
         }
       }),
     );
+    const documentId = `${id}.${slot}`;
     return {
-      id: `${id}.${slot}`,
+      id: documentId,
       template: templateId,
+      ...(data!.documents[templateId]?.media === "device" && {
+        device: pdaDevice(traces!.seed, documentId, options.staff ?? (sources?.["staff"] && staff)),
+      }),
       ...(sources && { params }),
       ...(fragment && { fragment }),
     };
@@ -806,6 +811,7 @@ export function placeTraces({
         const saved =
           method === "code"
             ? document(twist === "changedCode" ? "codeChanged" : "code", `key.${patternId}`, {
+                staff,
                 codeKey: key,
                 oldCode: older,
               })

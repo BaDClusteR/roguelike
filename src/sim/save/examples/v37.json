@@ -1,0 +1,84 @@
+{
+  "saveVersion": 37,
+  "name": "Open floor pile",
+  "snapshot": {
+    "core": {
+      "meta": {
+        "worldSeed": "fixture"
+      },
+      "time": 100,
+      "rng": [1, 2, 3, 4],
+      "nextId": 4,
+      "playerId": 1,
+      "activeLocationId": "test",
+      "log": [],
+      "statistics": {
+        "steps": 1,
+        "saves": 2,
+        "damageDealt": 0,
+        "damageTaken": 0,
+        "shots": {},
+        "kills": {},
+        "itemsUsed": {}
+      },
+      "interaction": {
+        "kind": "transfer",
+        "npcId": 3,
+        "pile": true
+      }
+    },
+    "locations": [
+      {
+        "id": "test",
+        "width": 2,
+        "height": 1,
+        "tiles": {
+          "$array": "u16",
+          "data": "AAAAAA=="
+        },
+        "explored": {
+          "$array": "u8",
+          "data": "AQE="
+        },
+        "entities": {
+          "1": {
+            "id": 1,
+            "actor": {
+              "nextActAt": 100
+            },
+            "position": {
+              "x": 1,
+              "y": 0
+            },
+            "templateId": "creature.courier",
+            "needs": { "rest": 23400000, "satiety": 51840000 }
+          },
+          "2": {
+            "id": 2,
+            "position": {
+              "x": 1,
+              "y": 0
+            },
+            "item": {
+              "id": 2,
+              "templateId": "item.medkit",
+              "count": 2
+            }
+          },
+          "3": {
+            "id": 3,
+            "position": {
+              "x": 1,
+              "y": 0
+            },
+            "item": {
+              "id": 3,
+              "templateId": "item.bandage",
+              "count": 2
+            }
+          }
+        }
+      }
+    ]
+  }
+}

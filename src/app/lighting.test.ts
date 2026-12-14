@@ -112,7 +112,7 @@ it("brightens terminal light and deepens its cast shadow", () => {
   location.power = { work: true };
   const terminal = field();
   expect(terminal.kind[nearby]).toBe(lightTone.terminal);
-  expect(Math.abs(terminal.glow[nearby]! - standard.glow[nearby]! * 1.5)).toBeLessThanOrEqual(1);
+  expect(terminal.glow[nearby]).toBe(Math.min(100, standard.glow[nearby]! * 2));
   expect(terminal.shadow![behind]).toBeCloseTo(standard.shadow![behind]! * 1.5);
   location.power.work = false;
   expect(field().glow[nearby]).toBe(0);
@@ -159,13 +159,13 @@ it("uses both the series switch and room supply and saves the new light setting"
   }
   const game = loadGame(decoded.value.snapshot, depotContent);
   const lamp = { x: 6, y: 1 };
-  const glow = () =>
-    lightField(depotContent, game.state.location, game.state.core.time).glow[
+  const kind = () =>
+    lightField(depotContent, game.state.location, game.state.core.time).kind[
       cellIndex(lamp, game.state.location.width)
     ];
-  const before = glow() ?? 0;
+  expect(kind()).not.toBe(lightTone.white);
   run(game, { type: "interact", ...player, target: 3 });
-  expect(glow()).toBeGreaterThan(before);
+  expect(kind()).toBe(lightTone.white);
   const next = decodeSave(encodeSave("Lit room", game.snapshot()), depotContent);
   expect(next).toMatchObject({ ok: true, value: { snapshot: game.snapshot() } });
 
@@ -372,6 +372,16 @@ it("shows wall lighting only on the faces receiving it, even when differently co
   const both = lightField(depotContent, mixed, 0);
   expect(surfaceLight(mixed, both, wall, fromWest).kind).toBe(lightTone.warm);
   expect(surfaceLight(mixed, both, wall, fromEast).kind).toBe(lightTone.psi);
+  const tinted = lightField(depotContent, mixed, 0, undefined, undefined, undefined, (_, kind) =>
+    kind === lightTone.warm ? { glowScale: 0.5 } : 1,
+  );
+  expect(surfaceLight(mixed, tinted, wall, fromWest)).toEqual({
+    ...surfaceLight(mixed, both, wall, fromWest),
+    glowScale: 0.5,
+  });
+  expect(surfaceLight(mixed, tinted, wall, fromEast)).toEqual(
+    surfaceLight(mixed, both, wall, fromEast),
+  );
 });
 
 it("brightens terrain with a white lamp and preserves colored sources when the flashlight is on", () => {
@@ -392,7 +402,7 @@ it("brightens terrain with a white lamp and preserves colored sources when the f
   expect(term.cellAt(col + 2, row)?.layers).toBeUndefined();
   expect(term.cellAt(col + 3, row)).toMatchObject({ ch: ".", fg: "whiteLight", bg: "background" });
   stack.handle({ type: "pointer", kind: "move", cell: { x: col + 3, y: row } });
-  expect(term.toText()).toContain("Под курсором: Пол");
+  expect(term.toText().split("\n")[term.rows - 4]?.slice(1, -1).trim()).toBe("");
   expect(term.cellAt(col + 4, row)).toMatchObject({ ch: "■", fg: "whiteLight" });
   const lamp = () => term.cellAt(col + 4, row + 1);
   expect(lamp()?.layers?.some(({ color }) => color === "warmGlow")).toBe(true);
@@ -401,8 +411,13 @@ it("brightens terrain with a white lamp and preserves colored sources when the f
   expect(game.lightLevel({ x: 0, y: 0 })).toBe(100);
 });
 
-it("blocks a step into a campfire and animates only its glow without passing game time", () => {
-  const start = map(["@F.....", "..#....", "......."]);
+it("blocks a step into a campfire and flickers within a fixed light radius", () => {
+  const start = map(["@F.........", "...........", ".F........."], "lit");
+  start.location.entities[2] = {
+    id: 2,
+    position: { x: 8, y: 0 },
+    lightSource: { kind: "white", radius: 2, intensity: 12 },
+  };
   const game = createGame({ start, content: depotContent, seed: "campfire" });
   expect(nearCampfire(depotContent, game.state.location, { x: 0, y: 0 })).toBe(true);
   expect(nearCampfire(depotContent, game.state.location, { x: 3, y: 0 })).toBe(true);
@@ -428,11 +443,26 @@ it("blocks a step into a campfire and animates only its glow without passing gam
   const col = term.toText().split("\n")[row]!.indexOf("@");
   expect(term.cellAt(col + 1, row)?.fg).toBe("fireLight");
   const hash = stateHash(game.state);
-  const glow = () =>
-    term.cellAt(col + 1, row)?.layers?.find(({ color }) => color === "fireGlow")?.opacity;
-  const before = glow();
-  frame?.(0.15);
-  expect(glow()).not.toBe(before);
+  const glow = (x: number, y = 0) =>
+    term.cellAt(col + x, row + y)?.layers?.find(({ color }) => color === "fireGlow")?.opacity;
+  const steadyCenter = glow(1)!;
+  const steadyEdge = glow(8)!;
+  const steadyOtherFire = glow(1, 2)!;
+  expect(frame).toBeDefined();
+  const brightness = new Set<number>();
+  let independentFlicker = false;
+  for (const progress of [0, 0.01, 0.02, 0.03]) {
+    frame?.(progress);
+    expect(glow(1)).toBeGreaterThan(0);
+    expect(glow(8)).toBeGreaterThan(0);
+    expect(glow(9)).toBeUndefined();
+    const scale = glow(1)! / steadyCenter;
+    expect(glow(8)! / steadyEdge).toBeCloseTo(scale, 5);
+    brightness.add(scale);
+    independentFlicker ||= Math.abs(glow(1, 2)! / steadyOtherFire - scale) > 0.001;
+  }
+  expect(brightness.size).toBeGreaterThan(1);
+  expect(independentFlicker).toBe(true);
   expect(stateHash(game.state)).toBe(hash);
   stack.push({ onAction() {}, render() {} });
   expect(stop).toHaveBeenCalledOnce();

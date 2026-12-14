@@ -24,7 +24,7 @@ exports[`opens the whole minimap, distinguishes cell halves on hover and closes 
 │                                                                              │
 │                                                                              │
 │                                                                              │
-│                                                           F8 / Esc — закрыть │
+│                                                            M / Esc — закрыть │
 └──────────────────────────────────────────────────────────────────────────────┘"
 `;
 
@@ -52,7 +52,7 @@ faint/background 78*. faint/background
 faint/background 78*. faint/background
 faint/background 78*. faint/background
 faint/background 78*. faint/background
-faint/background 59*. 18*dim/background . faint/background
+faint/background 60*. 17*dim/background . faint/background
 80*faint/background"
 `;
 
@@ -80,7 +80,7 @@ exports[`redraws a large cave after resize and shows discovered locations on the
 │                                                                              │
 │                                                                              │
 │                                                                              │
-│                                                           F8 / Esc — закрыть │
+│                                                            M / Esc — закрыть │
 └──────────────────────────────────────────────────────────────────────────────┘"
 `;
 
@@ -108,7 +108,7 @@ faint/background 78*. faint/background
 faint/background 78*. faint/background
 faint/background 78*. faint/background
 faint/background 78*. faint/background
-faint/background 59*. 18*dim/background . faint/background
+faint/background 60*. 17*dim/background . faint/background
 80*faint/background"
 `;
 
@@ -136,6 +136,6 @@ exports[`redraws a large cave after resize and shows discovered locations on the
 │                                                                              │
 │                                                                              │
 │                                                                              │
-│                                                           F8 / Esc — закрыть │
+│                                                            M / Esc — закрыть │
 └──────────────────────────────────────────────────────────────────────────────┘"
 `;

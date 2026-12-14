@@ -128,23 +128,77 @@ it("reports a new hover when the pointer crosses into the lower half of a cell",
   ]);
 });
 
-it("preserves browser auto-repeat on movement and wait for notice acknowledgement", () => {
-  const target = new EventTarget();
-  const receive = vi.fn();
-  const input = new BrowserInput(
-    target as HTMLCanvasElement,
-    ({ code }) => (code === "Space" ? { type: "wait" } : { type: "move", direction: "east" }),
-    () => undefined,
-  );
-  input.subscribe(receive, () => false);
-  target.dispatchEvent(event("keydown", { code: "ArrowRight", repeat: true }));
-  target.dispatchEvent(event("keydown", { code: "Space", repeat: true }));
-  target.dispatchEvent(event("keydown", { code: "Space", repeat: false }));
-  expect(receive.mock.calls.flat()).toEqual([
-    { type: "move", direction: "east", repeat: true },
-    { type: "wait", repeat: true },
-    { type: "wait" },
-  ]);
+it("repeats movement on its own timer, stops on keyup, and preserves wait repeat", () => {
+  vi.useFakeTimers();
+  try {
+    const target = new EventTarget();
+    const receive = vi.fn();
+    const input = new BrowserInput(
+      target as HTMLCanvasElement,
+      ({ code }) => (code === "Space" ? { type: "wait" } : { type: "move", direction: "east" }),
+      () => undefined,
+    );
+    const unsubscribe = input.subscribe(receive, () => false);
+    target.dispatchEvent(event("keydown", { code: "ArrowRight", repeat: false }));
+    target.dispatchEvent(event("keydown", { code: "ArrowRight", repeat: true }));
+    vi.advanceTimersByTime(184);
+    expect(receive).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1);
+    expect(receive).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(185);
+    target.dispatchEvent(event("keyup", { code: "ArrowRight" }));
+    vi.advanceTimersByTime(300);
+    target.dispatchEvent(event("keydown", { code: "Space", repeat: true }));
+    target.dispatchEvent(event("keydown", { code: "Space", repeat: false }));
+    expect(receive.mock.calls.flat()).toEqual([
+      { type: "move", direction: "east" },
+      { type: "move", direction: "east", repeat: true },
+      { type: "move", direction: "east", repeat: true },
+      { type: "wait", repeat: true },
+      { type: "wait" },
+    ]);
+    unsubscribe();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("uses native Shift arrow repeat on screens with item groups", () => {
+  vi.useFakeTimers();
+  try {
+    const target = new EventTarget();
+    const receive = vi.fn();
+    const action = { type: "panCamera", direction: "south" } as const;
+    const input = new BrowserInput(
+      target as HTMLCanvasElement,
+      () => action,
+      () => undefined,
+    );
+    let grouped = true;
+    const unsubscribe = input.subscribe(
+      receive,
+      () => false,
+      () => false,
+      () => grouped,
+    );
+    const press = (repeat: boolean) =>
+      target.dispatchEvent(event("keydown", { code: "ArrowDown", shiftKey: true, repeat }));
+    press(false);
+    vi.advanceTimersByTime(500);
+    press(true);
+    expect(receive.mock.calls.flat()).toEqual([{ type: "shift", pressed: true }, action, action]);
+
+    grouped = false;
+    press(false);
+    vi.advanceTimersByTime(185);
+    expect(receive).toHaveBeenCalledTimes(5);
+    grouped = true;
+    vi.advanceTimersByTime(185);
+    expect(receive).toHaveBeenCalledTimes(5);
+    unsubscribe();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("turns each press of R into at most one reload action", () => {

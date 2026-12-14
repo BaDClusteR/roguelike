@@ -1,6 +1,10 @@
 import type { IncidentContent } from "../sim/world/incident";
 
 export const incidentContent = {
+  raiders: {
+    names: Array.from({ length: 20 }, (_, index) => `incident.raiders.name.${index}`),
+    remains: "creature.bandit",
+  },
   serviceRoles: ["ventilation", "generator", "storage"],
   patronymics: ["m", "f"].map((gender) =>
     Array.from({ length: 10 }, (_, index) => `incident.patronymic.${gender}.${index}`),

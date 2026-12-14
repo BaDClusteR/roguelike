@@ -4,6 +4,7 @@ import { createRngState } from "../core/rng";
 import { initializeInventory, itemSlot, itemsNeeded } from "../rules/items";
 import type { ContentRegistry } from "../templates";
 import { initializeActor } from "./actor";
+import { freshStatistics } from "./statistics";
 import { EQUIP_SLOTS } from "./items";
 import type { ItemInstance } from "./items";
 import type { Entity, GameView, LocationState } from "./state";
@@ -251,6 +252,7 @@ export function createState(content: ContentRegistry, seed: string, start: GameS
 
   return {
     core: {
+      statistics: freshStatistics(),
       meta: { worldSeed: seed },
       time: 0,
       rng: createRngState(seed),

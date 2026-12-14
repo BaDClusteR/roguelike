@@ -66,16 +66,20 @@ it("shares untouched maps, preserves branches and collects only orphaned snapsho
   const { saves, game, record, storage } = fixture();
   apply(game, { type: "dev.goto", actor: 1, location: "location.cave.1" });
   const first = await saves.save(game, "manual", "Первая ветка");
+  expect(first.summary.saves).toBe(1);
   const base = (await record(first.id))!.locationRefs;
   apply(game, { type: "wait", actor: 1 });
   const second = await saves.save(game, "manual", "Позже");
+  expect(second.summary.saves).toBe(2);
   const secondRefs = (await record(second.id))!.locationRefs;
   expect(saves.metrics?.snapshots).toBe(1);
   expect(base["location.depot"]).toBe(secondRefs["location.depot"]);
   expect(base["location.cave.1"]).not.toBe(secondRefs["location.cave.1"]);
   const branch = await saves.load(first.id, restore);
+  expect(branch.state.core.statistics.saves).toBe(1);
   apply(branch, { type: "dev.reveal", actor: 1 });
   const alternative = await saves.save(branch, "manual", "Другая ветка");
+  expect(alternative.summary.saves).toBe(2);
   expect(
     [...(await saves.load(first.id, restore)).state.location.explored].some((cell) => cell === 0),
   ).toBe(true);
@@ -103,6 +107,7 @@ it("rolls back an injected storage failure and retains one quick and three auto 
   apply(game, { type: "wait", actor: 1 });
   abort = true;
   await expect(saves.save(game, "quick")).rejects.toThrow("Injected storage fault.");
+  expect(game.state.core.statistics.saves).toBe(1);
   expect(await record(first.id)).toEqual(base);
   expect((await saves.list()).map(({ id }) => id)).toEqual([first.id]);
   expect(game.locations.isDirty("location.depot")).toBe(true);
@@ -183,5 +188,18 @@ it("migrates the old hunter brain in an inactive map and rewrites its obsolete s
   expect(later.playthroughId).toBe(first.playthroughId);
   expect(saves.metrics?.snapshots).toBe(2);
   expect((await saves.load(later.id, restore)).snapshot()).toEqual(migrated.snapshot());
-  expect((await saves.load(first.id, restore)).snapshot()).toEqual(migrated.snapshot());
+  expect((await saves.load(first.id, restore)).state.core.statistics.saves).toBe(1);
+  expect(migrated.state.core.statistics.saves).toBe(2);
+});
+
+it("counts concurrent save requests in order and does not count exporting or importing a copy", async () => {
+  const { saves, game } = fixture();
+  const [first, second] = await Promise.all([
+    saves.save(game, "manual"),
+    saves.save(game, "quick"),
+  ]);
+  expect([first.summary.saves, second.summary.saves]).toEqual([1, 2]);
+  const copy = await saves.import(await saves.export(first.id));
+  expect(copy.summary.saves).toBe(1);
+  expect(game.state.core.statistics.saves).toBe(2);
 });

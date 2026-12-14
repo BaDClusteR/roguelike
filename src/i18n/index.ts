@@ -7,6 +7,7 @@ export interface Noun {
   readonly forms: Readonly<Record<GramCase, string>>;
   readonly gender: Gender;
   readonly animate: boolean;
+  readonly plural?: { readonly nom: string; readonly gen: string };
 }
 
 export const PLAYER = { kind: "player" } as const;
@@ -25,7 +26,7 @@ type Param =
     };
 type Params = Readonly<Record<string, Param>>;
 
-export type Tone = "hostile" | "danger" | "item" | "psi" | "tech" | "warn" | "ok";
+export type Tone = "hostile" | "neutral" | "danger" | "item" | "psi" | "tech" | "warn" | "ok";
 
 export interface TextPart {
   readonly text: string;
@@ -62,6 +63,7 @@ export type Catalog = Readonly<Record<string, Message>>;
 
 export interface Lexicon {
   readonly nouns?: Readonly<Record<string, Noun>>;
+  readonly countedNoun?: (noun: Noun, count: number, form: GramCase) => string | undefined;
   readonly verbs?: Readonly<Record<string, Readonly<Record<Gender | "plural", string>>>>;
 }
 
@@ -84,7 +86,7 @@ function isPlayer(value: Param | undefined): boolean {
 export function createTranslator(
   locale: string,
   catalog: Catalog,
-  { nouns = {}, verbs = {} }: Lexicon = {},
+  { nouns = {}, verbs = {}, countedNoun }: Lexicon = {},
 ): Translator {
   const plurals = new Intl.PluralRules(locale);
   const numbers = new Intl.NumberFormat(locale);
@@ -187,7 +189,12 @@ export function createTranslator(
             nounAt(key)?.forms[isCase(format) ? format : "nom"] ??
             (typeof fallback === "string" ? fallback : key);
           const count = param.counts?.[index] ?? 1;
-          return count > 1 ? `${label} ×${numbers.format(count)}` : label;
+          const noun = nounAt(key);
+          const form = isCase(format) ? format : "nom";
+          return (
+            (noun && countedNoun?.(noun, count, form)) ||
+            (count > 1 ? `${label} ×${numbers.format(count)}` : label)
+          );
         });
         for (const part of lists.formatToParts(values)) {
           append(part.value, part.type === "element" ? tones?.[name] : tone);

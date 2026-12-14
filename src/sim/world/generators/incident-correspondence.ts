@@ -9,6 +9,7 @@ import type { Entity } from "../../state/state";
 import type { TerminalId } from "../../terminal/types";
 import type { IncidentDispatch, IncidentPlan, IncidentRoute, IncidentTopic } from "../incident";
 import { incidentMinute, shiftCallout } from "../incident";
+import { pdaDevice } from "../traces";
 import type { StaffMember } from "../traces";
 import type { IncidentSite } from "./containment";
 import { cardinalCells, reachableCells } from "./sections";
@@ -26,6 +27,7 @@ export function placeIncidentCorrespondence(
   logCell: number,
   rng: Rng,
   journalId?: TerminalId,
+  keepPda?: (person: StaffMember, item: ItemInstance) => boolean,
 ): void {
   const traces = content.traces!;
   const rules = traces.incident!;
@@ -205,13 +207,22 @@ export function placeIncidentCorrespondence(
       if (!loss && path.outcome === "escaped") {
         return;
       }
-      addFloorItem(loss?.cell ?? path.end, {
+      const id = `incident.pda.${person.id}`;
+      const item: ItemInstance = {
         id: 0,
         templateId: device,
         count: 1,
         staff: ref(person),
-        readable: { id: `incident.pda.${person.id}`, template: "incidentPda", dispatches },
-      });
+        readable: {
+          id,
+          template: "incidentPda",
+          dispatches,
+          device: pdaDevice(plan.traces!.seed, id, ref(person)),
+        },
+      };
+      if ((loss && loss.cell !== path.end) || !keepPda?.(person, item)) {
+        addFloorItem(loss?.cell ?? path.end, item);
+      }
     }
   }
   const recorded = (recipient: Entity, messages: readonly IncidentDispatch[]) => {
@@ -518,10 +529,16 @@ export function placeIncidentCorrespondence(
     recorded(journal, [...data, ...alerts]);
     return;
   }
+  const logId = `incident.log.${location.id}`;
   addFloorItem(logCell, {
     id: 0,
     templateId: device,
     count: 1,
-    readable: { id: `incident.log.${location.id}`, template: "incidentLog", dispatches: data },
+    readable: {
+      id: logId,
+      template: "incidentLog",
+      dispatches: data,
+      device: pdaDevice(plan.traces!.seed, logId),
+    },
   });
 }

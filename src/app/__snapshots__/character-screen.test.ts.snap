@@ -24,7 +24,7 @@ exports[`lists unlocked perks and the nearest locked perk for each attribute 1`]
 ├───────────────────────────────────────┴──────────────────────────────────────┤
 │  Поселенцы · нейтрально                  Бандиты · враждебно                 │
 │                                          K — характеристики  W — травмы      │
-│                                                            H / Esc — закрыть │
+│                                      Shift+K — статистика  H / Esc — закрыть │
 └──────────────────────────────────────────────────────────────────────────────┘"
 `;
 
@@ -52,7 +52,7 @@ faint/background 2*. 4*dim/background . 12*faint/background 3*. 7*text/backgroun
 80*faint/background
 faint/background 2*. 22*neutral/background 18*. 19*hostile/background 17*. faint/background
 faint/background 42*. text/background 8*dim/background 2*. text/background 9*dim/background 15*. faint/background
-faint/background 60*. 17*dim/background . faint/background
+faint/background 38*. 7*text/background 13*dim/background 2*. 17*dim/background . faint/background
 80*faint/background"
 `;
 
@@ -80,7 +80,7 @@ exports[`opens the document with and without points and lets the player confirm 
 ├───────────────────────────────────────┴──────────────────────────────────────┤
 │  Поселенцы · нейтрально                  Бандиты · враждебно                 │
 │  ↑ ↓ — выбрать характеристику   Enter — вK — перкикоW — травмы               │
-│                                                            H / Esc — закрыть │
+│                                      Shift+K — статистика  H / Esc — закрыть │
 └──────────────────────────────────────────────────────────────────────────────┘"
 `;
 
@@ -108,7 +108,7 @@ exports[`opens the document with and without points and lets the player confirm 
 ├───────────────────────────────────────┴──────────────────────────────────────┤
 │  Поселенцы · нейтрально                  Бандиты · враждебно                 │
 │                                          K — перки  W — травмы               │
-│                                                            H / Esc — закрыть │
+│                                      Shift+K — статистика  H / Esc — закрыть │
 └──────────────────────────────────────────────────────────────────────────────┘"
 `;
 
@@ -136,7 +136,7 @@ exports[`shows equipped items and scrolls through effects with their duration an
 ├───────────────────────────────────────┴──────────────────────────────────────┤
 │  Поселенцы · нейтрально                  Бандиты · враждебно                 │
 │                                          K — перки  W — травмы               │
-│  PgUp PgDn / колесо — эффекты                              H / Esc — закрыть │
+│  PgUp PgDn / колесо — эффекты        Shift+K — статистика  H / Esc — закрыть │
 └──────────────────────────────────────────────────────────────────────────────┘"
 `;
 
@@ -164,6 +164,6 @@ exports[`shows equipped items and scrolls through effects with their duration an
 ├───────────────────────────────────────┴──────────────────────────────────────┤
 │  Поселенцы · нейтрально                  Бандиты · враждебно                 │
 │                                          K — перки  W — травмы               │
-│  PgUp PgDn / колесо — эффекты                              H / Esc — закрыть │
+│  PgUp PgDn / колесо — эффекты        Shift+K — статистика  H / Esc — закрыть │
 └──────────────────────────────────────────────────────────────────────────────┘"
 `;

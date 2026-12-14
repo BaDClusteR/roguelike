@@ -19,6 +19,7 @@ import type { GenerationTheme } from "./dungeon";
 import { containmentFlow, UNREACHABLE } from "./containment-flow";
 import { containmentFronts } from "./containment-fronts";
 import { incidentRoutes } from "./incident-routes";
+import { raiderVisits, raiderPda } from "./raiders";
 import { placeIncidentCorrespondence } from "./incident-correspondence";
 import { cardinalCells } from "./sections";
 
@@ -124,6 +125,16 @@ export function generateContainmentAftermath(
   }
 
   const corpses: Corpse[] = [];
+  const skeleton = (date = history ? history.start : undefined) => {
+    const today = content.calendar;
+    if (!today || !date) {
+      return undefined;
+    }
+    const anniversary =
+      today.month > date.month || (today.month === date.month && today.day >= date.day);
+    const years = today.year - date.year - (anniversary ? 0 : 1);
+    return years >= 5 ? true : undefined;
+  };
   const survivors: { entity: Entity; cost: number }[] = [];
   const used = new Set<number>();
   const section = (cell: number) => graph.sections[graph.byCell[cell]!];
@@ -298,7 +309,7 @@ export function generateContainmentAftermath(
         },
       };
     }
-    corpses.push({ position: point(cell), templateId: id });
+    corpses.push({ position: point(cell), templateId: id, skeleton: skeleton() });
     if (route) {
       blood(cell, id, rng.int(BLOOD_POOL_MIN, BLOOD_CELL_CAPACITY));
       return;
@@ -399,7 +410,11 @@ export function generateContainmentAftermath(
         if (nearby.length) {
           const cell = hunters.pick(nearby);
           used.add(cell);
-          corpses.push({ position: point(cell), templateId: incident.intruder.id });
+          corpses.push({
+            position: point(cell),
+            templateId: incident.intruder.id,
+            skeleton: skeleton(),
+          });
           blood(cell, incident.intruder.id, BLOOD_POOL_MIN);
           continue;
         }
@@ -447,6 +462,16 @@ export function generateContainmentAftermath(
       logCell,
       routeRandom,
       shift?.security?.journal,
+      (person, item) => {
+        const owner =
+          Object.values(arena.entities).find(({ staff }) => staff?.id === person.id) ??
+          survivors.find(({ entity }) => entity.staff?.id === person.id)?.entity;
+        if (!owner) {
+          return false;
+        }
+        (owner.inventory ??= { items: [] }).items.push({ ...item, id: nextId++ });
+        return true;
+      },
     );
     for (const route of narrative.routes) {
       for (const { kind, cell } of route.events) {
@@ -530,6 +555,79 @@ export function generateContainmentAftermath(
       entity.equipment = { hand: gun.id };
     }
     survivors.push({ entity, cost: incident.intruder.cost });
+  }
+
+  const raiders = content.traces?.incident?.raiders;
+  if (history && shift && content.traces && raiders) {
+    const visits = raiderVisits(
+      plan.traces!.seed,
+      history.start,
+      content.calendar?.year ?? 2148,
+      [...new Set(history.events.map(({ level }) => level))],
+      raiders.names,
+    );
+    const raiderRooms = new Set<number>();
+    const available = worldCellsForRaids();
+    for (const visit of visits.filter(({ level }) => level === location.id)) {
+      for (const [index, member] of visit.members.entries()) {
+        if (member.outcome === "escaped") {
+          continue;
+        }
+        const cell = spread(available, corpseDistance, raiderRooms);
+        if (cell === undefined) {
+          break;
+        }
+        remember(cell, corpseDistance, raiderRooms);
+        const id = nextId++;
+        const pda = {
+          id: nextId++,
+          count: 1,
+          templateId: content.traces.materials.papers.device,
+          readable: raiderPda(visit, index),
+        };
+        if (member.outcome === "turned") {
+          survivors.push({
+            entity: {
+              id,
+              templateId: incident.intruder.id,
+              position: point(cell),
+              actor: { nextActAt: 0 },
+              inventory: { items: [pda] },
+            },
+            cost: incident.intruder.cost,
+          });
+        } else {
+          const templateId = raiders.remains;
+          corpses.push({ templateId, position: point(cell), skeleton: skeleton(visit.date) });
+          arena.entities[id] = {
+            id,
+            templateId,
+            position: point(cell),
+            object: shift.remains,
+            container: true,
+            inventory: { items: [pda] },
+          };
+        }
+      }
+    }
+  }
+  function worldCellsForRaids() {
+    const taken = new Set(
+      Object.values(location.entities).flatMap(({ position }) => (position ? [at(position)] : [])),
+    );
+    return interiors.filter(
+      (cell) =>
+        escape[cell] !== UNREACHABLE &&
+        !taken.has(cell) &&
+        ![
+          "washroom",
+          "washroomMen",
+          "washroomWomen",
+          "washroomStall",
+          "staffLockers",
+          "serviceLockerRoom",
+        ].includes(room(cell)?.role ?? ""),
+    );
   }
 
   const first = fronts[0];

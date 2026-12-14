@@ -146,6 +146,10 @@ it("awards experience to the thrower when a delayed grenade kills a creature", (
     expect.objectContaining({ type: "actorDied", actor: 2, killer: actor, at: 400 }),
   );
   expect(game.state.location.entities[actor]?.progression?.xp).toBe(20);
+  expect(game.state.core.statistics).toMatchObject({
+    kills: { "creature.rat": 1 },
+    strongestHit: { cause: { kind: "blast", explosive: "item.fragGrenade" } },
+  });
 });
 
 it("triggers every barrel at most once in a ring when the first gets shot", () => {

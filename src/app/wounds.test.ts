@@ -211,6 +211,10 @@ it("drops a weapon, blocks a two-handed grip, preserves wounds through a medkit 
   result(game, { type: "dev.advanceTime", actor: 1, ticks: 60_000 });
   expect(effectiveStats(depotContent, hero()).hitBonus).toBe(before);
   result(game, { type: "use", actor: 1, item: give(game, "item.splint") });
+  expect(game.state.core.statistics.itemsUsed).toMatchObject({
+    "item.medkit": 1,
+    "item.splint": 1,
+  });
   expect(wounds(game)).toEqual([{ zone: "arm", severity: "heavy", treated: true }]);
   expect(effectiveStats(depotContent, hero()).hitBonus).toBeGreaterThan(before);
   result(game, { type: "dev.advanceTime", actor: 1, ticks: depotContent.recovery.treatedWound });
@@ -230,6 +234,7 @@ it("doubles the price of a heavy-leg step, caps regeneration and uses a bandage 
   result(game, { type: "use", actor: 1, item: give(game, "item.medkit") });
   expect(game.state.location.entities[1]?.bleeding).toBeDefined();
   result(game, { type: "use", actor: 1, item: give(game, "item.bandage") });
+  expect(game.state.core.statistics.itemsUsed["item.bandage"]).toBe(1);
   expect(game.state.location.entities[1]?.bleeding).toBeUndefined();
   expect(wounds(game)).toContainEqual({ zone: "torso", severity: "heavy", treated: true });
 });

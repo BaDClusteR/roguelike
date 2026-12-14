@@ -1,6 +1,19 @@
 import type { BloodColor } from "../sim/state/blood";
 
+const routePalette = {
+  routeMain: "#35ff62",
+  routeNear: "#4fad55",
+  routeLime: "#87b344",
+  routeYellow: "#c4bd43",
+  routeGold: "#e8ae3e",
+  routeOrange: "#ee813a",
+  routeEmber: "#ef5537",
+  routeFar: "#f33236",
+  routeReturn: "#ee518d",
+} as const;
+
 const colorRoles = [
+  ...(Object.keys(routePalette) as (keyof typeof routePalette)[]),
   "background",
   "panel",
   "selection",
@@ -41,6 +54,13 @@ const colorRoles = [
   "lit",
   "glow",
   "terminalLight",
+  "corpse",
+  "techMuted",
+  "wreckLoot",
+  "wreck",
+  "skeletonLoot",
+  "skeleton",
+  "corpseLoot",
   "whiteLight",
   "warmLight",
   "warmGlow",
@@ -68,6 +88,7 @@ export const bloodTones: Readonly<
 const knownColors: ReadonlySet<string> = new Set(colorRoles);
 
 export const coldLightTheme: Theme = {
+  ...routePalette,
   background: "#030608",
   panel: "#10171d",
   selection: "#1f2b34",
@@ -107,7 +128,14 @@ export const coldLightTheme: Theme = {
   powerOff: "#4e8bd1",
   lit: "#a6c9a8",
   glow: "#10281e",
-  terminalLight: "#4ff0a8",
+  terminalLight: "#6dffd0",
+  corpse: "#742632",
+  techMuted: "#349a71",
+  wreckLoot: "#b2cfeb",
+  wreck: "#697c8c",
+  skeletonLoot: "#ffffff",
+  skeleton: "#adb1b4",
+  corpseLoot: "#c5434d",
   whiteLight: "#f0f3f6",
   warmLight: "#f7d9a0",
   warmGlow: "#352718",
@@ -126,6 +154,7 @@ export const coldLightTheme: Theme = {
 };
 
 export const dustAndAmberTheme: Theme = {
+  ...routePalette,
   background: "#030608",
   panel: "#181610",
   selection: "#3a3020",
@@ -165,7 +194,14 @@ export const dustAndAmberTheme: Theme = {
   powerOff: "#4e8bd1",
   lit: "#c2a468",
   glow: "#2b2010",
-  terminalLight: "#4ff0a8",
+  terminalLight: "#6dffd0",
+  corpse: "#742632",
+  techMuted: "#349a71",
+  wreckLoot: "#b2cfeb",
+  wreck: "#697c8c",
+  skeletonLoot: "#ffffff",
+  skeleton: "#adb1b4",
+  corpseLoot: "#c5434d",
   whiteLight: "#f0f3f6",
   warmLight: "#f7d9a0",
   warmGlow: "#352718",
@@ -222,6 +258,15 @@ const CREATURE_SHIFT = 0.4;
 const FIXED = 0;
 
 const hearthShift: Readonly<Record<ColorId, number>> = {
+  routeMain: FIXED,
+  routeNear: FIXED,
+  routeLime: FIXED,
+  routeYellow: FIXED,
+  routeGold: FIXED,
+  routeOrange: FIXED,
+  routeEmber: FIXED,
+  routeFar: FIXED,
+  routeReturn: FIXED,
   background: FIXED,
   panel: INTERFACE_SHIFT,
   selection: INTERFACE_SHIFT,
@@ -262,6 +307,13 @@ const hearthShift: Readonly<Record<ColorId, number>> = {
   lit: FIXED,
   glow: FIXED,
   terminalLight: FIXED,
+  corpse: FIXED,
+  techMuted: FIXED,
+  wreckLoot: FIXED,
+  wreck: FIXED,
+  skeletonLoot: FIXED,
+  skeleton: FIXED,
+  corpseLoot: FIXED,
   whiteLight: FIXED,
   warmLight: FIXED,
   warmGlow: FIXED,

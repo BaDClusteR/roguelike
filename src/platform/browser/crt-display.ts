@@ -1,3 +1,4 @@
+import type { CrtMode } from "../../ui/terminal";
 import type { GridLayout } from "./grid-layout";
 
 const CRT_CURVATURE = 0.005;
@@ -45,7 +46,8 @@ export class CrtDisplay {
   private layout: GridLayout | undefined;
   private timeout: number | undefined;
   private frame: number | undefined;
-  private requested = false;
+  private requested: CrtMode = false;
+  private flat = false;
 
   constructor(private readonly source: HTMLCanvasElement) {
     this.glass.className = "crt-glass";
@@ -64,7 +66,11 @@ export class CrtDisplay {
     return !this.glass.hidden;
   }
 
-  setEnabled(enabled: boolean): void {
+  get curved(): boolean {
+    return this.active && !this.flat;
+  }
+
+  setEnabled(enabled: CrtMode): void {
     this.requested = enabled;
   }
 
@@ -72,14 +78,17 @@ export class CrtDisplay {
     this.layout = layout;
     const { image, horizontal, interference } = this;
     const show =
-      this.requested &&
+      !!this.requested &&
       !!layout &&
       this.contrast.matches &&
       !!image &&
       !!horizontal &&
       !!interference;
-    const entering = show && !this.active;
-    if (show !== this.active) {
+    const flat = this.requested === "pda";
+    const entering = show && (!this.active || flat !== this.flat);
+    if (entering || show !== this.active) {
+      this.flat = flat;
+      this.glass.classList.toggle("pda", flat);
       this.glass.hidden = !show;
       this.source.toggleAttribute("data-crt", show);
       this.restartSweep();
@@ -94,6 +103,10 @@ export class CrtDisplay {
         canvas.width = width;
         canvas.height = height;
       }
+    }
+    if (flat) {
+      image.drawImage(this.source, 0, 0);
+      return;
     }
     horizontal.clearRect(0, 0, width, height);
     image.fillStyle = "#020806";
@@ -120,7 +133,7 @@ export class CrtDisplay {
       this.frame = undefined;
     }
     this.clearInterference();
-    if (this.active && this.motion.matches && !document.hidden) {
+    if (this.curved && this.motion.matches && !document.hidden) {
       this.scheduleSweep(750);
     }
   };

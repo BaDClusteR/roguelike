@@ -17,7 +17,6 @@ function stroke(code: string, key: string, modifiers: Partial<Keystroke> = {}): 
 
 it.each([
   ["KeyQ", "q", "й", "northWest"],
-  ["KeyE", "e", "у", "northEast"],
   ["KeyZ", "z", "я", "southWest"],
   ["KeyC", "c", "с", "southEast"],
   ["Numpad9", "9", "PageUp", "northEast"],
@@ -43,7 +42,9 @@ it("binds world actions by physical key independently of the keyboard layout", (
   expect(resolveKey(stroke("KeyL", "l"), false)).toEqual({ type: "openLog" });
   expect(resolveKey(stroke("KeyL", "д"), false)).toEqual({ type: "openLog" });
   expect(resolveKey(stroke("KeyA", "ф"), false)).toEqual({ type: "aimAttack" });
-  expect(resolveKey(stroke("F8", "F8"), false)).toEqual({ type: "openMinimap" });
+  expect(resolveKey(stroke("KeyM", "ь"), false)).toEqual({ type: "openMinimap" });
+  expect(resolveKey(stroke("KeyE", "у"), false)).toEqual({ type: "interact" });
+  expect(resolveKey(stroke("KeyT", "е"), false)).toEqual({ type: "cycleTarget", delta: 1 });
   expect(resolveKey(stroke("Space", " "), false)).toEqual({ type: "wait" });
   expect(resolveKey(stroke("Numpad5", "Clear"), false)).toEqual({ type: "wait" });
 });

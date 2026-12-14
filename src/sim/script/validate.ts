@@ -124,6 +124,10 @@ export function scriptValidator(content: ContentRegistry, source: string, keyExi
         );
         break;
       }
+      case "psi": {
+        requireValid(integer(value.atLeast, 1), source, "invalid psi condition");
+        break;
+      }
       case "stat": {
         requireValid(
           isAttribute(value.stat) && integer(value.atLeast, 0),

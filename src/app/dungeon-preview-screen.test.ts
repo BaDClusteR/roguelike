@@ -155,9 +155,9 @@ it("shows blood and soot in the aftermath inspection without opening a replay", 
   expect(term.toText()).not.toContain("R — предыстория");
   const raw = prepareDungeonPreviews(depotContent, generatedDungeons, "lab", "beta").floor(1)!;
   const floor = inspectFloor(depotContent, raw);
-  expect(floor.cells.some(({ ch, background }) => ch === "†" && background === "bloodPool")).toBe(
-    true,
-  );
+  expect(
+    floor.cells.some(({ color, background }) => color === "corpse" && background === "bloodPool"),
+  ).toBe(true);
   expect(floor.cells.some(({ color, ch }) => color === "danger" && ch === ".")).toBe(true);
   expect(floor.cells.some(({ color }) => color === "soot")).toBe(true);
 });
@@ -514,4 +514,31 @@ it("honors access cards and displays a creature's in-game color and health", () 
     .split("\n")
     .flatMap((row, y) => [...row].flatMap((ch, x) => (ch === "m" ? [term.cellAt(x, y)] : [])));
   expect(glyph).toContainEqual(expect.objectContaining({ fg: "hostile", bg: "selection" }));
+});
+
+it("shows the original route and detour costs in both preview scales", () => {
+  const { term, stack, game, command } = mount("alpha");
+  const before = game.snapshot();
+  const preview = prepareDungeonPreviews(depotContent, generatedDungeons, "lab", "alpha").floor(1)!;
+  const grid = preview.definition.source;
+  command("gen view lab");
+  for (let i = 0; i < 3; i += 1) {
+    stack.handle({ type: "switchPanel" });
+  }
+  expect(term.toText()).toContain("Удалённость от маршрута");
+  expect(term.toText()).toContain("Длина маршрута");
+  expect(term.toColorMap()).toContain("routeMain");
+  term.resize(grid.width + 46, Math.ceil(grid.height / 2) + 9);
+  const route = preview.route!;
+  const far = route.distance.indexOf(route.maximum);
+  clickMap(term, stack, grid, far);
+  expect(term.toText()).toContain(`До клетки · ${route.maximum}`);
+  expect(term.toColorMap()).toContain("routeReturn");
+  clickMap(term, stack, grid, route.path[0]!);
+  expect(term.toText()).toContain("Основной маршрут");
+  stack.handle({ type: "confirm" });
+  expect(term.toColorMap()).toContain("routeMain/techDim");
+  stack.handle({ type: "switchPanel" });
+  expect(term.toText()).toContain("Масштаб 1:1 · Объекты");
+  expect(game.snapshot()).toEqual(before);
 });

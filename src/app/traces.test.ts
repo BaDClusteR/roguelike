@@ -493,10 +493,7 @@ it("shows the badge on remains and on a former employee during inspection", () =
           y: row + position.y - stand.y,
         },
       });
-      const hint = term
-        .toText()
-        .split("\n")
-        .find((line) => line.includes("Под курсором"));
+      const hint = term.toText().split("\n")[term.rows - 4];
       const member = game.state.core.world?.facilities?.[staff.facility]?.traces?.staff.find(
         ({ id }) => id === staff.id,
       );

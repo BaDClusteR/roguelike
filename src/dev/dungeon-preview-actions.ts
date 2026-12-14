@@ -4,6 +4,7 @@ import { chebyshevDistance } from "../sim/core/geometry";
 import type { Point } from "../sim/core/geometry";
 import { cellPoint, neighbors } from "../sim/core/grid";
 import type { Game } from "../sim/game";
+import { corpseAt } from "../sim/rules/corpses";
 import { tileAt } from "../sim/rules/terrain";
 import type { ContentRegistry } from "../sim/templates";
 import { createDialogScreen } from "../ui/screens/dialog-screen";
@@ -172,6 +173,15 @@ export function createDungeonPreviewActions(
         command = { type: "pickUp", actor, item: entity.id };
       } else if (usable) {
         command = { type: "interact", actor, target: entity.id };
+      } else if (floor.cells[cell]?.label === "dev.inspect.corpse") {
+        if (!visit(floor)) {
+          return;
+        }
+        const remains = corpseAt(game.state.location, point);
+        if (!remains) {
+          return;
+        }
+        command = { type: "interact", actor, target: remains.id };
       } else {
         update({
           label: text.t(exit ? "dev.inspect.externalExit" : "command.noInteraction"),

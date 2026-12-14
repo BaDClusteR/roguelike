@@ -39,7 +39,7 @@ export function createPsiScreen(
         confirm();
       } else if (action.type === "move") {
         if (action.direction === "north" || action.direction === "south") {
-          list.move(action.direction === "north" ? -1 : 1, area?.height ?? choices.length);
+          list.move(action.direction === "north" ? -1 : 1, area?.height ?? choices.length, true);
           message = undefined;
         }
       } else if (

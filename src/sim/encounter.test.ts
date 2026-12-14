@@ -46,6 +46,7 @@ it("follows a visible enemy, remembers it and attacks at melee range", () => {
     at: 0,
     from: { x: 3, y: 0 },
     to: { x: 2, y: 0 },
+    walked: true,
   });
   expect(game.state.location.entities[2]?.brain?.memory).toEqual({
     targetId: 1,

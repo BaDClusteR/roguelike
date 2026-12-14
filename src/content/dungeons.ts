@@ -125,7 +125,7 @@ const shiftRooms = {
   laboratoryAmenities,
   containment: researchWithContainmentBreach.containment,
   containmentAftermath: {
-    technicians: { min: 14, max: 22 },
+    technicians: { min: 8, max: 13 },
     guards: { min: 3, max: 5 },
     mutants: 0,
     breaches: false,

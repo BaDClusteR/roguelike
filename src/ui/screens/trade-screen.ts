@@ -7,12 +7,13 @@ import {
   offeredItems,
   prepareTrade,
 } from "../../sim/rules/trade";
-import type { ItemId } from "../../sim/state/items";
+import { floorPile } from "../../sim/rules/items";
+import type { ItemId, ItemTemplateId } from "../../sim/state/items";
 import type { ContentRegistry } from "../../sim/templates";
 import { creatureTemplate } from "../../sim/templates";
 import type { Baskets } from "../../sim/trade/types";
 import type { Terminal } from "../terminal";
-import { badgeLabel } from "../script-text";
+import { badgeLabel, staffName } from "../script-text";
 import type { Rect } from "../widgets/box";
 import { contains, highlightRow, titledFrame } from "../widgets/box";
 import { createMarquee } from "../widgets/marquee";
@@ -44,13 +45,26 @@ export function createTradeScreen(
     animateName,
   );
 
+  const ammo = new Set<ItemTemplateId>(
+    Object.values(content.items ?? {}).flatMap((item) =>
+      item?.kind === "ranged" ? [item.weapon.ammo] : [],
+    ),
+  );
+  type Group = "equipped" | "melee" | "ammo" | "misc";
+  const groups: readonly Group[] = ["equipped", "melee", "ammo", "misc"];
+
   function data() {
     const { core, location } = game.state;
     const transfer = core.interaction?.kind === "transfer" ? core.interaction : undefined;
+    const target = transfer && location.entities[transfer.npcId];
+    const pile =
+      transfer?.pile && target?.position ? floorPile(location, target.position) : undefined;
     const merchant =
       core.interaction?.kind === "trade"
         ? location.entities[core.interaction.merchantId]
-        : transfer && location.entities[transfer.npcId];
+        : transfer?.pile
+          ? pile
+          : target;
     const player = location.entities[core.playerId];
     const shop = merchant && merchantTemplate(content, merchant);
     if (merchant && player && (transfer || shop)) {
@@ -58,18 +72,62 @@ export function createTradeScreen(
         sell: offeredItems(content, player, transfer ? undefined : shop, "sell"),
         buy: offeredItems(content, merchant, transfer ? undefined : shop, "buy"),
       };
-      return { core, player, merchant, items, exchange: !!transfer };
+      const rows = { sell: [] as (number | Group)[], buy: [] as (number | Group)[] };
+      const starts = { sell: [] as number[], buy: [] as number[] };
+      for (const lane of ["sell", "buy"] as const) {
+        const owner = lane === "sell" ? player : merchant;
+        const equipped = new Set(
+          Object.values("equipment" in owner ? (owner.equipment ?? {}) : {}),
+        );
+        const ordered = items[lane];
+        const type = (item: (typeof ordered)[number]): Group => {
+          const template = content.items?.[item.templateId];
+          return equipped.has(item.id)
+            ? "equipped"
+            : ammo.has(item.templateId)
+              ? "ammo"
+              : template?.kind === "melee" || template?.kind === "ranged"
+                ? "melee"
+                : "misc";
+        };
+        const grouped = groups.flatMap((group) => {
+          const list = ordered.filter((item) => type(item) === group);
+          return list.length ? [{ group, list }] : [];
+        });
+        items[lane] = grouped.flatMap(({ list }) => list);
+        let index = 0;
+        rows[lane] = grouped.flatMap(({ group, list }) => {
+          starts[lane].push(index);
+          return [group, ...list.map(() => index++)];
+        });
+      }
+      return { core, player, merchant, target, items, rows, starts, exchange: !!transfer, pile };
     }
   }
 
   const lines = (side: Side) => [...baskets[side]].map(([item, count]) => ({ item, count }));
 
-  function select(side: Side, index: number, count: number, height: number): void {
+  function select(
+    side: Side,
+    index: number,
+    trade: NonNullable<ReturnType<typeof data>>,
+    height: number,
+  ): void {
+    const count = trade.items[side].length;
     cursor[side] = Math.max(0, Math.min(count - 1, index));
-    offset[side] = Math.min(cursor[side], Math.max(0, offset[side], cursor[side] - height + 1));
+    const row = trade.rows[side].indexOf(cursor[side]);
+    offset[side] = Math.max(
+      0,
+      Math.min(
+        Math.max(0, trade.rows[side].length - height),
+        row,
+        Math.max(offset[side], row - height + 1),
+      ),
+    );
   }
 
   const screen: Screen = {
+    nativePanRepeat: true,
     onExit: marquee.stop,
     onAction(action) {
       const trade = data();
@@ -87,7 +145,7 @@ export function createTradeScreen(
         return;
       }
       if (
-        action.type === "commitTrade" ||
+        (!trade.exchange && (action.type === "commitTrade" || action.type === "aimShot")) ||
         (action.type === "pointer" &&
           action.kind === "click" &&
           commit &&
@@ -113,12 +171,26 @@ export function createTradeScreen(
         return;
       }
       let change = 0;
-      if (action.type === "move") {
-        if (action.direction === "east" || action.direction === "west") {
+      if (action.type === "move" || action.type === "panCamera") {
+        if (
+          action.type === "move" &&
+          (action.direction === "east" || action.direction === "west")
+        ) {
           side = action.direction === "west" ? "buy" : "sell";
         } else if (action.direction === "north" || action.direction === "south") {
           const delta = action.direction === "north" ? -1 : 1;
-          select(side, cursor[side] + delta, trade.items[side].length, panels?.[side].height ?? 1);
+          const count = trade.items[side].length;
+          if (count) {
+            let index = (cursor[side] + delta + count) % count;
+            if (action.type === "panCamera") {
+              const starts = trade.starts[side];
+              const following = starts.findIndex((start) => start > cursor[side]);
+              const group = (following < 0 ? starts.length : following) - 1;
+              const next = (group + delta + starts.length) % starts.length;
+              index = delta === 1 ? starts[next]! : (starts[next + 1] ?? count) - 1;
+            }
+            select(side, index, trade, panels?.[side].height ?? 1);
+          }
         }
       } else if (action.type === "pointer" && action.kind !== "leave" && panels) {
         const target = (["sell", "buy"] as const).find((lane) =>
@@ -130,9 +202,9 @@ export function createTradeScreen(
           const index =
             action.kind === "wheel"
               ? cursor[side] + action.delta
-              : offset[side] + action.cell.y - panel.y;
-          if (action.kind === "wheel" || index < trade.items[side].length) {
-            select(side, index, trade.items[side].length, panel.height);
+              : trade.rows[side][offset[side] + action.cell.y - panel.y];
+          if (typeof index === "number") {
+            select(side, index, trade, panel.height);
             change = action.kind === "click" ? 1 : 0;
           }
         }
@@ -144,6 +216,27 @@ export function createTradeScreen(
         change = action.delta * -5;
       }
       const item = trade.items[side][cursor[side]];
+      if (trade.exchange) {
+        if (
+          item &&
+          (action.type === "confirm" ||
+            (action.type === "pointer" &&
+              action.kind === "click" &&
+              action.doubleClick &&
+              change === 1))
+        ) {
+          const line = { item: item.id, count: item.count };
+          const result = execute({
+            type: "transferItems",
+            actor: trade.player.id,
+            target: trade.merchant.id,
+            buy: side === "buy" ? [line] : [],
+            sell: side === "sell" ? [line] : [],
+          });
+          status = result.ok ? "ui.party.transferred" : result.reason;
+        }
+        return;
+      }
       if (item && (change !== 0 || action.type === "selectNumber")) {
         const count =
           action.type === "selectNumber"
@@ -170,21 +263,34 @@ export function createTradeScreen(
       const middle = Math.floor(term.cols / 2);
       const footer = term.rows - 2;
       const gutter = 3;
+      const object = trade.target?.object;
       const title =
-        (merchant.object ? content.objects?.[merchant.object]?.nameKey : undefined) ??
-        creatureTemplate(content, merchant.templateId)?.nameKey ??
+        (object ? content.objects?.[object]?.nameKey : undefined) ??
+        creatureTemplate(
+          content,
+          trade.target?.templateId ?? ("templateId" in merchant ? merchant.templateId : undefined),
+        )?.nameKey ??
         "creature.unknown.name";
+      const staff = trade.target?.staff;
+      const locker =
+        staff && object && object === content.traces?.materials.locker
+          ? staffName(content, game.state, text, staff)?.forms.nom
+          : undefined;
       titledFrame(
         term,
         { x: 0, y: 0, width: term.cols, height: term.rows },
-        text.t(
-          merchant.container
-            ? "ui.readable.container"
-            : exchange
-              ? "ui.party.transferTitle"
-              : "ui.trade.title",
-          { name: title },
-        ),
+        trade.pile
+          ? text.t("ui.pile.title")
+          : locker
+            ? text.t("ui.locker.personal", { name: locker })
+            : text.t(
+                merchant.container
+                  ? "ui.readable.container"
+                  : exchange
+                    ? "ui.party.transferTitle"
+                    : "ui.trade.title",
+                { name: title },
+              ),
       );
       panels = {
         buy: { x: gutter, y: 4, width: middle - gutter - 1, height: footer - 8 },
@@ -193,12 +299,20 @@ export function createTradeScreen(
       for (const lane of ["sell", "buy"] as const) {
         const panel = panels[lane];
         const visible = items[lane];
-        select(lane, cursor[lane], visible.length, panel.height);
+        select(lane, cursor[lane], trade, panel.height);
         print(
           term,
           panel.x,
           2,
-          text.t(exchange && lane === "buy" ? "ui.party.items" : `ui.trade.${lane}`),
+          text.t(
+            exchange
+              ? lane === "buy"
+                ? merchant.container
+                  ? "ui.loot.items"
+                  : "ui.party.items"
+                : "ui.trade.sell"
+              : `ui.trade.${lane}`,
+          ),
           side === lane ? "text" : "dim",
           undefined,
           panel.width,
@@ -228,12 +342,17 @@ export function createTradeScreen(
             panel.width - 2,
           );
         }
-        visible.slice(offset[lane], offset[lane] + panel.height).forEach((item, row) => {
+        trade.rows[lane].slice(offset[lane], offset[lane] + panel.height).forEach((index, row) => {
+          const y = panel.y + row;
+          if (typeof index !== "number") {
+            print(term, panel.x + 2, y, text.t(`ui.inventory.group.${index}`), "dim");
+            return;
+          }
+          const item = visible[index]!;
           const price = merchantPrices(content, core, merchant, item.templateId)?.[lane];
           const name = content.items?.[item.templateId]?.nameKey ?? item.templateId;
-          const selected = lane === side && offset[lane] + row === cursor[lane];
+          const selected = lane === side && index === cursor[lane];
           const quantity = baskets[lane].get(item.id);
-          const y = panel.y + row;
           const count = quantity ? `${quantity}/${item.count}` : String(item.count);
           if (selected) {
             highlightRow(term, panel.x, y, panel.width);
@@ -329,24 +448,25 @@ export function createTradeScreen(
       }
       const action = text.t(exchange ? "ui.party.transferCommit" : "ui.trade.commit");
       const exit = text.t("ui.trade.close");
-      commit = { x: gutter, y: footer, width: [...action].length, height: 1 };
+      const button = { x: gutter, y: footer, width: [...action].length, height: 1 };
+      commit = exchange ? undefined : button;
       close = {
         x: term.cols - gutter - [...exit].length,
         y: footer,
         width: [...exit].length,
         height: 1,
       };
-      print(term, commit.x, footer, action, preview.ok ? "text" : "dim");
+      print(term, button.x, footer, action, exchange || preview.ok ? "text" : "dim");
       print(term, close.x, footer, exit, "text");
-      const instructions = text.t("ui.trade.quantity");
+      const instructions = exchange ? "" : text.t("ui.trade.quantity");
       print(
         term,
-        commit.x + commit.width + 2,
+        button.x + button.width + 2,
         footer,
         instructions,
         "dim",
         undefined,
-        close.x - commit.x - commit.width - 4,
+        close.x - button.x - button.width - 4,
       );
     },
   };

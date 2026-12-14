@@ -224,7 +224,7 @@ export function createAimScreen({
         const selection = woundTarget();
         const count = selection ? bodyZones(content, selection.target).length : 0;
         const step = action.direction === "north" ? -1 : action.direction === "south" ? 1 : 0;
-        zoneIndex = Math.max(0, Math.min(zoneIndex + step, count - 1));
+        zoneIndex = count ? (zoneIndex + step + count) % count : 0;
         rejection = undefined;
       } else if (action.type === "move" && cursor) {
         select(step(cursor, action.direction));

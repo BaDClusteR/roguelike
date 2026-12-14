@@ -55,6 +55,12 @@ export function validateDialogs(
     for (const [name, node] of Object.entries(dialog.nodes)) {
       require(isScriptKey(name), `invalid node ${name}`);
       line(node);
+      if (node.action) {
+        line(node.action);
+      }
+      if (node.important) {
+        line(node.important);
+      }
       const ids = new Set<string>();
       for (const choice of node.choices) {
         require(isScriptKey(choice.id) &&

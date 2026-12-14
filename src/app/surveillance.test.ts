@@ -110,7 +110,7 @@ it("opens a feed, inspects, rotates and waits, and returns to the same terminal"
   stack.handle({ type: "move", direction: "south" });
   expect(game.state.location.entities[4]?.camera?.angle).toBe(90);
   expect(game.state.core.time).toBe(first);
-  stack.handle({ type: "inspect" });
+  stack.handle({ type: "cancel" });
   expect(terminal.toText()).toContain("Распознавание образов выключено");
   stack.handle({ type: "move", direction: "east" });
   expect(game.state.location.entities[4]?.camera?.angle).toBe(105);

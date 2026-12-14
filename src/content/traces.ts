@@ -18,6 +18,7 @@ const research = { facility: "research", levels: [1, 2, 3, 4] };
 const anchor = [research, ship];
 const documents: Record<string, TraceDocumentTemplate> = {
   incidentPda: { title: "incident.pda", media: "device", pages: ["incident.empty"] },
+  raiderPda: { title: "incident.raiders.pda", media: "device", pages: ["incident.empty"] },
   incidentLog: { title: "incident.log", media: "device", pages: ["incident.empty"] },
   incidentDebt: {
     title: "incident.debt.title",
@@ -153,6 +154,7 @@ export const traceContent: TracesContent = {
   materials: {
     sign: "object.staffSign",
     remains: "object.staffRemains",
+    corpse: "object.corpse",
     locker: "object.staffLocker",
     safe: "object.staffSafe",
     wreckage: "object.traceWreckage",
@@ -339,7 +341,12 @@ export const traceObjects = {
   "object.staffSign": { nameKey: "trace.object.sign", glyph: { ch: "▤", fg: "metal" }, do: [] },
   "object.staffRemains": {
     nameKey: "trace.object.remains",
-    glyph: { ch: "%", fg: "lurk" },
+    glyph: { ch: "†", fg: "corpse" },
+    do: [],
+  },
+  "object.corpse": {
+    nameKey: "trace.object.corpse",
+    glyph: { ch: "†", fg: "corpse" },
     do: [],
   },
   "object.staffLocker": {

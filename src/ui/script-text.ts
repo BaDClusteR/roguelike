@@ -1,4 +1,4 @@
-import { traceStaff } from "../sim/world/traces";
+import { staffPatronymic, traceStaff } from "../sim/world/traces";
 import type { StaffRef } from "../sim/world/traces";
 import type { IncidentDispatch } from "../sim/world/incident";
 import type { GramCase, Noun } from "../i18n";
@@ -99,7 +99,7 @@ export function scriptText(
           const entry = traceStaff(content, param.staff, plan);
           if (entry && (param.field === "address" || param.field === "vocative")) {
             const first = { kind: "nounKey" as const, key: entry.person.name };
-            const patronymic = plan?.incident?.people[param.staff.id]?.patronymic;
+            const patronymic = plan && staffPatronymic(content, entry.person, plan);
             const short = familiarName(entry.person.name);
             return [
               key,

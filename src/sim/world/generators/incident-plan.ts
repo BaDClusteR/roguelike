@@ -27,7 +27,11 @@ export function planIncident(
     return;
   }
   const rng = new Rng(createRngState(deriveSeed(seed, "chronology")));
-  const year = (content.calendar?.year ?? 2148) - rng.int(1, 3);
+  const era = new Rng(createRngState(deriveSeed(seed, "incident age")));
+  const age = rng.int(1, 3);
+  const year =
+    (content.calendar?.year ?? 2148) -
+    (rules.raiders?.names.length && era.chance(35) ? era.int(9, 26) : age);
   const month = rng.int(1, 12);
   const start: CalendarStart = {
     year,

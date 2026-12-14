@@ -20,6 +20,7 @@ import type { HeardNoise } from "../rules/noise";
 import type { ScheduledExplosion } from "../rules/blast";
 import type { Lighting, LightSource } from "../rules/light";
 import type { CombatState } from "./combat";
+import type { RunStatistics } from "./statistics";
 import type { ActiveEffect, PsiState } from "./effects";
 import type { Bleeding, CellBlood, Corpse } from "./blood";
 import type { Attribute, Progression } from "./progression";
@@ -117,6 +118,7 @@ export interface Entity {
 export type Actor = Entity & { actor: ActorState };
 
 export interface CoreState {
+  statistics: RunStatistics;
   findings?: Record<string, StoryFinding>;
   readDocuments?: Record<string, true>;
   recentThreats?: Record<EntityId, number>;
