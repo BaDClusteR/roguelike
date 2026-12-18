@@ -1,3 +1,5 @@
+import type { FoundCode, SpentLock } from "../security/codes";
+import type { MemoRecord } from "../rules/memo";
 import type { StaffRef, StoryFinding, TraceDocument } from "../world/traces";
 import type { NpcGroupMembership } from "../ai/groups";
 import type { FacilityMap, Powered } from "../world/facility";
@@ -32,8 +34,10 @@ export interface ActorState {
   nextActAt: number;
 }
 
-export type Stats = Readonly<Record<Attribute, number>> & {
+export type Stats = Readonly<Record<Exclude<Attribute, "attention">, number>> & {
   readonly armor: number;
+  /** Creatures without a number of their own are as attentive as anybody. */
+  readonly attention?: number;
 };
 
 export const THREAT_NOTICE_COOLDOWN_TURNS = 6;
@@ -121,6 +125,9 @@ export interface CoreState {
   statistics: RunStatistics;
   findings?: Record<string, StoryFinding>;
   readDocuments?: Record<string, true>;
+  codes?: Record<string, FoundCode>;
+  spentLocks?: Record<string, SpentLock>;
+  memo?: MemoRecord;
   recentThreats?: Record<EntityId, number>;
   quests?: Partial<Record<QuestId, QuestState>>;
   interaction?: Interaction;

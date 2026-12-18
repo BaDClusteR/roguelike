@@ -1,5 +1,6 @@
+import { characterNames } from "../../content/characters";
 import { countedRussianNoun } from "./numbers";
-import { ruStaffNames } from "./traces";
+import { nameNouns } from "../../content/names";
 import type { Lexicon } from "../../i18n";
 
 type Noun = NonNullable<Lexicon["nouns"]>[string];
@@ -14,7 +15,8 @@ function itemNoun(
 export const ruLexicon = {
   countedNoun: countedRussianNoun,
   nouns: {
-    ...ruStaffNames,
+    ...nameNouns,
+    ...characterNames,
     "incident.item.tools": itemNoun(
       "masculine",
       "Набор инструментов",
@@ -51,6 +53,15 @@ export const ruLexicon = {
       "служебным КПК",
       "служебном КПК",
     ),
+    "trace.item.copier": itemNoun(
+      "masculine",
+      "Электронный тестер пропусков",
+      "электронного тестера пропусков",
+      "электронному тестеру пропусков",
+      "электронный тестер пропусков",
+      "электронным тестером пропусков",
+      "электронном тестере пропусков",
+    ),
     "trace.item.badge": itemNoun(
       "masculine",
       "Бейдж сотрудника",
@@ -69,18 +80,6 @@ export const ruLexicon = {
       "картой доступа",
       "карте доступа",
     ),
-    "creature.companionFighter.name": {
-      kind: "noun",
-      gender: "feminine",
-      animate: true,
-      forms: { nom: "Вера", gen: "Веры", dat: "Вере", acc: "Веру", ins: "Верой", prep: "Вере" },
-    },
-    "creature.companionTechnician.name": {
-      kind: "noun",
-      gender: "masculine",
-      animate: true,
-      forms: { nom: "Илья", gen: "Ильи", dat: "Илье", acc: "Илью", ins: "Ильёй", prep: "Илье" },
-    },
     "item.labKey.name": itemNoun(
       "masculine",
       "Ключ от подвала",
@@ -99,32 +98,6 @@ export const ruLexicon = {
       "посылкой",
       "посылке",
     ),
-    "creature.contact.name": {
-      kind: "noun",
-      gender: "masculine",
-      animate: true,
-      forms: {
-        nom: "Связной",
-        gen: "связного",
-        dat: "связному",
-        acc: "связного",
-        ins: "связным",
-        prep: "связном",
-      },
-    },
-    "creature.technician.name": {
-      kind: "noun",
-      gender: "masculine",
-      animate: true,
-      forms: {
-        nom: "Техник",
-        gen: "техника",
-        dat: "технику",
-        acc: "техника",
-        ins: "техником",
-        prep: "технике",
-      },
-    },
     "item.token.name": itemNoun(
       "masculine",
       "Жетон",
@@ -134,84 +107,6 @@ export const ruLexicon = {
       "жетоном",
       "жетоне",
     ),
-    "creature.scrapBuyer.name": {
-      kind: "noun",
-      gender: "masculine",
-      animate: true,
-      forms: {
-        nom: "Скупщик",
-        gen: "скупщика",
-        dat: "скупщику",
-        acc: "скупщика",
-        ins: "скупщиком",
-        prep: "скупщике",
-      },
-    },
-    "creature.tradeGuard.name": {
-      kind: "noun",
-      gender: "masculine",
-      animate: true,
-      forms: {
-        nom: "Охранник",
-        gen: "охранника",
-        dat: "охраннику",
-        acc: "охранника",
-        ins: "охранником",
-        prep: "охраннике",
-      },
-    },
-    "creature.witness.name": {
-      kind: "noun",
-      gender: "masculine",
-      animate: true,
-      forms: {
-        nom: "Корнеев",
-        acc: "Корнеева",
-        gen: "Корнеева",
-        dat: "Корнееву",
-        ins: "Корнеевым",
-        prep: "Корнееве",
-      },
-    },
-    "creature.lodger.name": {
-      kind: "noun",
-      gender: "masculine",
-      animate: true,
-      forms: {
-        nom: "Савельев",
-        acc: "Савельева",
-        gen: "Савельева",
-        dat: "Савельеву",
-        ins: "Савельевым",
-        prep: "Савельеве",
-      },
-    },
-    "creature.merchant.name": {
-      kind: "noun",
-      gender: "masculine",
-      animate: true,
-      forms: {
-        nom: "Торговец",
-        gen: "торговца",
-        dat: "торговцу",
-        acc: "торговца",
-        ins: "торговцем",
-        prep: "торговце",
-      },
-    },
-    "creature.medic.name": {
-      kind: "noun",
-      gender: "masculine",
-      animate: true,
-      forms: {
-        nom: "Фельдшер",
-        gen: "фельдшера",
-        dat: "фельдшеру",
-        acc: "фельдшера",
-        ins: "фельдшером",
-        prep: "фельдшере",
-      },
-    },
     "creature.labGuard.name": {
       plural: { nom: "охранники лаборатории", gen: "охранников лаборатории" },
       kind: "noun",
@@ -649,19 +544,6 @@ export const ruLexicon = {
         acc: "мутанта",
         ins: "мутантом",
         prep: "мутанте",
-      },
-    },
-    "creature.settler.name": {
-      kind: "noun",
-      gender: "masculine",
-      animate: true,
-      forms: {
-        nom: "Поселенец",
-        gen: "поселенца",
-        dat: "поселенцу",
-        acc: "поселенца",
-        ins: "поселенцем",
-        prep: "поселенце",
       },
     },
   },

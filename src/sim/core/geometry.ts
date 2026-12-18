@@ -62,15 +62,52 @@ export function bresenhamLine(from: Point, to: Point): Point[] {
 }
 
 // A diagonal ray touches the two faces next to its last step.
+/** Quarters of a cell, clockwise from the top left one. */
+export const CELL_QUARTERS = 4;
+const quarterOffsets = [
+  { x: -1, y: -1 },
+  { x: 1, y: -1 },
+  { x: 1, y: 1 },
+  { x: -1, y: 1 },
+] as const;
+// The two quarters next to each of CELL_FACES.
+const faceQuarters = [0b0011, 0b0110, 0b1100, 0b1001] as const;
+
+/**
+ * Quarters of a wall cell turned to the origin. A wall is drawn as a line through the middle
+ * of its cell, and `arms` (bits of CELL_FACES) tell where the line goes on: it separates the
+ * quarters, so a room never reaches the ones behind it.
+ */
+export function cellQuarterMask(cell: Point, origin: Point, arms: number): number {
+  const dx = Math.sign(origin.x - cell.x);
+  const dy = Math.sign(origin.y - cell.y);
+  let mask = 0;
+  quarterOffsets.forEach(({ x, y }, index) => {
+    if ((dx === 0 || dx === x) && (dy === 0 || dy === y)) {
+      mask |= 1 << index;
+    }
+  });
+  const open = ((dy < 0 ? 1 : 0) | (dx > 0 ? 2 : 0) | (dy > 0 ? 4 : 0) | (dx < 0 ? 8 : 0)) & ~arms;
+  faceQuarters.forEach((quarters, side) => {
+    if (open & (1 << side)) {
+      mask |= quarters;
+    }
+  });
+  return mask;
+}
+
+/**
+ * The faces of a cell turned towards a point: a face is seen from anywhere on its side of the cell.
+ * The last step of a line is not enough, because along a wall that step comes from the next wall.
+ */
 export function cellFaceMask(cell: Point, origin: Point): number {
-  const previous = bresenhamLine(origin, cell).at(-2);
-  if (!previous) {
+  if (origin.x === cell.x && origin.y === cell.y) {
     return (1 << CELL_FACES.length) - 1;
   }
   return (
-    (previous.y < cell.y ? 1 : 0) |
-    (previous.x > cell.x ? 2 : 0) |
-    (previous.y > cell.y ? 4 : 0) |
-    (previous.x < cell.x ? 8 : 0)
+    (origin.y < cell.y ? 1 : 0) |
+    (origin.x > cell.x ? 2 : 0) |
+    (origin.y > cell.y ? 4 : 0) |
+    (origin.x < cell.x ? 8 : 0)
   );
 }

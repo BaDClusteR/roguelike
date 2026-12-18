@@ -15,10 +15,38 @@ export const recovery = {
 
 export const bodies = {
   "body.human": [
-    { id: "head", nameKey: "zone.head", weight: 12, aimPenalty: 25, injury: "effect.woundHead" },
-    { id: "torso", nameKey: "zone.torso", weight: 44, aimPenalty: 8, injury: "effect.woundTorso" },
-    { id: "arm", nameKey: "zone.arm", weight: 22, aimPenalty: 16, injury: "effect.woundArm" },
-    { id: "leg", nameKey: "zone.leg", weight: 22, aimPenalty: 14, injury: "effect.woundLeg" },
+    {
+      id: "head",
+      nameKey: "zone.head",
+      weight: 12,
+      aimPenalty: 25,
+      injury: "effect.woundHead",
+      side: "north",
+    },
+    {
+      id: "torso",
+      nameKey: "zone.torso",
+      weight: 44,
+      aimPenalty: 8,
+      injury: "effect.woundTorso",
+      side: "east",
+    },
+    {
+      id: "arm",
+      nameKey: "zone.arm",
+      weight: 22,
+      aimPenalty: 16,
+      injury: "effect.woundArm",
+      side: "west",
+    },
+    {
+      id: "leg",
+      nameKey: "zone.leg",
+      weight: 22,
+      aimPenalty: 14,
+      injury: "effect.woundLeg",
+      side: "south",
+    },
   ],
   "body.mutant": [
     {
@@ -28,6 +56,7 @@ export const bodies = {
       aimPenalty: 24,
       injury: "effect.woundHead",
       weakness: "weak",
+      side: "north",
     },
     {
       id: "torso",
@@ -37,14 +66,50 @@ export const bodies = {
       armor: 2,
       injury: "effect.woundTorso",
       weakness: "armored",
+      side: "east",
     },
-    { id: "arm", nameKey: "zone.arm", weight: 20, aimPenalty: 15, injury: "effect.woundArm" },
-    { id: "leg", nameKey: "zone.leg", weight: 20, aimPenalty: 14, injury: "effect.woundLeg" },
+    {
+      id: "arm",
+      nameKey: "zone.arm",
+      weight: 20,
+      aimPenalty: 15,
+      injury: "effect.woundArm",
+      side: "west",
+    },
+    {
+      id: "leg",
+      nameKey: "zone.leg",
+      weight: 20,
+      aimPenalty: 14,
+      injury: "effect.woundLeg",
+      side: "south",
+    },
   ],
   "body.beast": [
-    { id: "head", nameKey: "zone.head", weight: 15, aimPenalty: 22, injury: "effect.woundHead" },
-    { id: "body", nameKey: "zone.body", weight: 50, aimPenalty: 8, injury: "effect.woundTorso" },
-    { id: "paws", nameKey: "zone.paws", weight: 35, aimPenalty: 15, injury: "effect.woundPaw" },
+    {
+      id: "head",
+      nameKey: "zone.head",
+      weight: 15,
+      aimPenalty: 22,
+      injury: "effect.woundHead",
+      side: "north",
+    },
+    {
+      id: "body",
+      nameKey: "zone.body",
+      weight: 50,
+      aimPenalty: 8,
+      injury: "effect.woundTorso",
+      side: "east",
+    },
+    {
+      id: "paws",
+      nameKey: "zone.paws",
+      weight: 35,
+      aimPenalty: 15,
+      injury: "effect.woundPaw",
+      side: "south",
+    },
   ],
   "body.machine": [
     {
@@ -54,6 +119,7 @@ export const bodies = {
       aimPenalty: 27,
       injury: "effect.woundSensor",
       weakness: "weak",
+      side: "north",
     },
     {
       id: "hull",
@@ -63,6 +129,7 @@ export const bodies = {
       armor: 3,
       weakness: "armored",
       injury: "effect.woundHull",
+      side: "east",
     },
     {
       id: "manipulator",
@@ -70,6 +137,7 @@ export const bodies = {
       weight: 22,
       aimPenalty: 17,
       injury: "effect.woundArm",
+      side: "west",
     },
     {
       id: "chassis",
@@ -77,9 +145,10 @@ export const bodies = {
       weight: 20,
       aimPenalty: 16,
       injury: "effect.woundLeg",
+      side: "south",
     },
   ],
-  "body.small": [{ id: "body", nameKey: "zone.body", weight: 100, aimPenalty: 0 }],
+  "body.small": [{ id: "body", nameKey: "zone.body", weight: 100, aimPenalty: 0, side: "east" }],
 } as const satisfies NonNullable<ContentRegistry["bodies"]>;
 
 function wound(

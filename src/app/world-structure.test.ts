@@ -16,6 +16,7 @@ const factory = (seed: string) => createDepotGame(seed, { allowDevCommands: true
 
 it.each([cave(1), "location.lab.1"])(
   "generates connected %s with repeatable variation on 200 seeds",
+  { tags: "slow" },
   (id) => {
     const definition = depotWorld.find((entry) => entry.id === id)!;
     const variants = new Set<string>();
@@ -121,32 +122,36 @@ it("replays three cave floors and keeps dropped items, dead residents and open d
   }
 });
 
-it("keeps one player and globally distinct identities over a long transition sequence", () => {
-  const game = factory("long-world");
-  for (let step = 0; step < 200; step += 1) {
-    const { id, source } = depotWorld[step % depotWorld.length]!;
-    expect(game.execute({ ...hero, type: "dev.goto", location: id }).ok).toBe(true);
-    if (source.kind !== "map" && step % 3 === 0) {
-      expect(game.execute({ ...hero, type: "dev.regen" }).ok).toBe(true);
-    }
-    const identities: number[] = [];
-    let players = 0;
-    for (const { id: locationId } of depotWorld) {
-      const location = game.locations.get(locationId);
-      if (location) {
-        expect(game.locations.isDirty(locationId)).toBe(true);
-        players += Number(location.entities[1] !== undefined);
-        for (const entity of Object.values(location.entities)) {
-          identities.push(
-            entity.id,
-            ...(entity.inventory?.items.map(({ id: itemId }) => itemId) ?? []),
-          );
-        }
-        identities.push(...Object.keys(location.corpses ?? {}).map(Number));
+it(
+  "keeps one player and globally distinct identities over a long transition sequence",
+  { tags: "slow" },
+  () => {
+    const game = factory("long-world");
+    for (let step = 0; step < 200; step += 1) {
+      const { id, source } = depotWorld[step % depotWorld.length]!;
+      expect(game.execute({ ...hero, type: "dev.goto", location: id }).ok).toBe(true);
+      if (source.kind !== "map" && step % 3 === 0) {
+        expect(game.execute({ ...hero, type: "dev.regen" }).ok).toBe(true);
       }
+      const identities: number[] = [];
+      let players = 0;
+      for (const { id: locationId } of depotWorld) {
+        const location = game.locations.get(locationId);
+        if (location) {
+          expect(game.locations.isDirty(locationId)).toBe(true);
+          players += Number(location.entities[1] !== undefined);
+          for (const entity of Object.values(location.entities)) {
+            identities.push(
+              entity.id,
+              ...(entity.inventory?.items.map(({ id: itemId }) => itemId) ?? []),
+            );
+          }
+          identities.push(...Object.keys(location.corpses ?? {}).map(Number));
+        }
+      }
+      expect(players).toBe(1);
+      expect(new Set(identities).size).toBe(identities.length);
+      expect(game.state.location.id).toBe(id);
     }
-    expect(players).toBe(1);
-    expect(new Set(identities).size).toBe(identities.length);
-    expect(game.state.location.id).toBe(id);
-  }
-});
+  },
+);

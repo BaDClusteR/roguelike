@@ -138,6 +138,7 @@ export function createConsoleScreen(stack: ScreenStack, options: ConsoleOptions)
         case "splitStack":
         case "changeFontSize":
         case "devConsole":
+        case "devCoordinates":
         case "devMetrics": {
           break;
         }

@@ -1,3 +1,4 @@
+import { numberPdas } from "../pda";
 import { assignWorldTraces } from "../traces";
 import { prepareFacilityPlan } from "../generate-location";
 import { sizeLocations } from "../size-locations";
@@ -6,6 +7,7 @@ import { createRngState, deriveSeed, Rng } from "../../core/rng";
 import type { ContentRegistry } from "../../templates";
 import { facilityLayout, facilityLift, facilityTemplate } from "../facility";
 import type { LocationDefinition } from "../world";
+import { fitRooms } from "./fit-rooms";
 import { generateDungeon, isDungeonDefinition } from "./dungeon";
 
 export const dungeonPreviews = ["sewer", "lab", "ship"] as const;
@@ -50,6 +52,15 @@ export function prepareDungeonPreviews(
         template && plan ? { template, plan, content } : undefined,
         recordContainment,
       );
+      numberPdas(content, seed, { id: definition.id, entities: generated.entities }, sized);
+      const { width, height, floor } = definition.source;
+      const level = plan?.levels[definition.id];
+      if (level) {
+        const exits = Object.fromEntries(
+          effective.exits.map(({ position }) => [cellIndex(position, width), true]),
+        );
+        fitRooms(content, { ...generated, width, height, exits }, floor, level.seed);
+      }
       return {
         ...generated,
         definition: effective,

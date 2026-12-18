@@ -1,0 +1,20 @@
+# Техник, который застрял в подвале лаборатории.
+
+:hello
+Я пережду тут. Снаружи охрана, а у меня рана на боку.
+if: (quest.technician == inside or quest.technician == clear) and item.medkit
+  * medicine Возьми аптечку.
+if: quest.technician == clear
+  * clear Охранника больше нет. Вот дорога к выходу.
+
+:medicine
+take: item.medkit
+stage: quest.technician treated
+goto: safe
+
+:clear
+stage: quest.technician warned
+goto: safe
+
+:safe
+Спасибо. Я передохну и выберусь отсюда. Передай фельдшеру, что я жив.

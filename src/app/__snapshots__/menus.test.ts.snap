@@ -1,143 +1,143 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`centers the main menu in a 80 × 25 grid > colors 1`] = `
-"80*.
+exports[`draws the road to the settlement in a 80 × 25 grid > colors 1`] = `
+"15*. faint/background 4*. faint/background 15*. faint/background 10*. faint/background 4*. faint/background 18*. faint/background 8*.
+faint/background 13*. faint/background 50*. faint/background . dim/background 12*.
 80*.
-80*.
-80*.
-80*.
-80*.
-80*.
-80*.
-23*. 2*faint/background 15*text/background 17*faint/background 23*.
-23*. faint/background 32*. faint/background 23*.
-23*. faint/background 32*. faint/background 23*.
-23*. faint/background 2*. hero/selection text/selection 10*hero/selection 16*text/selection 2*. faint/background 23*.
-23*. faint/background 4*. 10*dim/background 18*. faint/background 23*.
-23*. faint/background 4*. 9*dim/background 19*. faint/background 23*.
-23*. faint/background 4*. 9*text/background 19*. faint/background 23*.
-23*. faint/background 32*. faint/background 23*.
-23*. 34*faint/background 23*.
-80*.
-80*.
-80*.
-80*.
-80*.
-80*.
-80*.
-80*."
+10*. faint/background 7*. faint/background . hero/hero 2*. background/hero hero/background 2*. hero/hero 3*. hero/hero 2*. hero/hero 3*hero/background background/hero 2*. hero/hero 6*. hero/hero 4*hero/background 2*. hero/hero 3*hero/background background/hero 16*. faint/background 3*.
+15*. faint/background 4*. hero/hero 2*hero/background background/hero 4*. 3*hero/background hero/hero 2*. hero/hero 3*background/hero hero/background 2*. hero/hero 3*hero/background background/hero 2*. hero/hero 3*hero/background 3*. hero/hero 3*background/hero hero/background 17*. faint/background . dim/background
+. faint/background 4*. dim/background 2*. faint/background 10*. hero/hero 3*. hero/hero 2*. 4*background/hero hero/background 2*. hero/hero 6*. hero/hero 3*background/hero hero/background 2*. hero/hero 4*background/hero 2*. hero/hero 17*. faint/background 6*.
+4*. dim/background 2*. faint/background 5*. dim/background 66*.
+7*. dim/background 16*. faint/background . faint/background 15*. faint/background 37*.
+4*. faint/background 9*. danger/memory 15*. faint/background 2*dim/background 25*. dim/background 13*. faint/background 7*.
+faint/background 6*. 2*faint/background 5*. memory/memory 39*. background/memory 2*. background/memory 2*. background/memory 2*. background/memory 6*. 4*background/memory 6*.
+3*background/memory 4*memory/memory 7*background/memory memory/memory 6*background/memory 5*memory/memory 3*background/memory 14*. faint/background 4*. faint/background 3*. 5*memory/memory warn/memory 3*memory/memory memory/warn 4*memory/memory background/memory 10*memory/memory 3*background/memory
+32*memory/memory 15*background/memory 33*memory/memory
+12*. memory/background . memory/background 15*. memory/background 26*. faint/background . faint/background 2*. memory/background 9*. memory/background 4*. lurk/background 2*.
+13*. memory/background 18*. lurk/background 15*. memory/background . lurk/background 4*. faint/background . faint/background . faint/background 15*. lurk/background 4*.
+31*. memory/background 13*. memory/background 2*. 2*memory/background 2*. faint/background 6*. faint/background 20*.
+3*. memory/background warn/background text/background 10*hero/background 12*text/background 3*. lurk/background 13*. lurk/background 4*. faint/background 3*. hero/background 4*. faint/background 3*. lurk/background 16*.
+4*. 24*text/background 11*. lurk/background 8*. faint/background 5*. faint/background 5*. faint/background 19*.
+4*. 24*text/background 14*. memory/background 2*. faint/background 11*. memory/background 2*. faint/background 19*.
+4*. 24*text/background . memory/background 2*. memory/background 2*. lurk/background memory/background 6*. faint/background 8*. memory/background 5*. lurk/background . faint/background 19*.
+memory/background 10*. memory/background 27*. memory/background . faint/background 8*. faint/background 9*. faint/background 3*. memory/background 8*. memory/background 6*.
+5*. text/background 38*dim/background text/background 4*. lurk/background 5*. memory/background 3*. memory/background faint/background 19*.
+5*. text/background 30*dim/background 9*text/background 15*. faint/background memory/background 13*. memory/background 4*.
+5*. text/background 33*dim/background 6*text/background 2*. faint/background lurk/background . memory/background 10*. faint/background 18*.
+9*. memory/background 10*. lurk/background 2*. lurk/background 7*. faint/background 29*. faint/background 14*. memory/background 3*.
+2*. 28*faint/background 23*. 25*faint/background 2*."
 `;
 
-exports[`centers the main menu in a 80 × 25 grid 1`] = `
-"
+exports[`draws the road to the settlement in a 80 × 25 grid 1`] = `
+"               .    .               .          ·    .                  ·
+.             .                                                  . .
 
-
-
-
-
-
-
-                       ┌─ ТЕКСТОВАЯ RPG ────────────────┐
-                       │                                │
-                       │                                │
-                       │  › Новая игра                  │
-                       │    Продолжить                  │
-                       │    Загрузить                   │
-                       │    Настройки                   │
-                       │                                │
-                       └────────────────────────────────┘
-
-
-
-
-
-
-
-"
+          .       . ▀  ▀▀  ▀   ▀  ▀▀▀▀▀  ▀      ▀▀▀▀▀  ▀▀▀▀▀                .
+               .    ▀▀▀▀    ▀▀▀▀  ▀▀▀▀▀  ▀▀▀▀▀  ▀▀▀▀   ▀▀▀▀▀                 · .
+ .    .  .          ▀   ▀  ▀▀▀▀▀  ▀      ▀▀▀▀▀  ▀▀▀▀▀  ▀                 ·
+    .  .     .
+       .                . .               ·
+    .         ▀               ...                         .             ·
+·      ..     ▀                                       ▀  ▀  ▀  ▀      ▀▀▀▀
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀              ·    .   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+            . .               .                          / \\  .         .    "
+             .                  "               . "    / ' \\               "
+                               .             .  ..  /      \\
+   .▌ Продолжить               "             "    /   @    \\   "
+      Новая игра                       "        /     '     \\
+      Загрузить                           .  /           .  \\
+      Настройки              .  .  ".      /        .     " \\
+.          .                           . /        '         \\   .        .
+      Исследовательский комплекс · уровень 4     "     .   .\\
+      20 июля, 07:40 · ваш уровень 3                        \\.             .
+      в пути 4 ч 12 мин · сид 4F2A-91C7        '" .          \\
+         .          "  "       /                             \\              .
+  ↑↓ — выбор   Enter — открыть                       Сид нового мира 77B0-12EF"
 `;
 
-exports[`centers the main menu in a 120 × 40 grid > colors 1`] = `
-"120*.
-120*.
-120*.
-120*.
-120*.
-120*.
-120*.
-120*.
-120*.
-120*.
-120*.
-120*.
-120*.
-120*.
-120*.
-43*. 2*faint/background 15*text/background 17*faint/background 43*.
-43*. faint/background 32*. faint/background 43*.
-43*. faint/background 32*. faint/background 43*.
-43*. faint/background 2*. hero/selection text/selection 10*hero/selection 16*text/selection 2*. faint/background 43*.
-43*. faint/background 4*. 10*dim/background 18*. faint/background 43*.
-43*. faint/background 4*. 9*dim/background 19*. faint/background 43*.
-43*. faint/background 4*. 9*text/background 19*. faint/background 43*.
-43*. faint/background 32*. faint/background 43*.
-43*. 34*faint/background 43*.
-120*.
-120*.
-120*.
-120*.
-120*.
-120*.
-120*.
-120*.
-120*.
-120*.
-120*.
-120*.
-120*.
-120*.
-120*.
-120*."
+exports[`draws the road to the settlement in a 120 × 40 grid > colors 1`] = `
+"3*. dim/background 58*. faint/background 41*. 2*faint/background 9*. dim/background 4*.
+60*. faint/background . faint/background 31*. faint/background 2*. faint/background 22*.
+15*. faint/background 4*. faint/background 10*. faint/background . faint/background 31*. dim/background 10*. faint/background 43*.
+8*. faint/background . faint/background 42*. faint/background 23*. dim/background 9*. faint/background 2*. faint/background 2*. faint/background 4*. faint/background 14*. faint/background 4*. faint/background .
+20*. faint/background 28*. faint/background 2*. faint/background 17*. faint/background 25*. faint/background 14*. dim/background 8*.
+4*. faint/background 2*. faint/background 10*. dim/background 19*. faint/background 54*. faint/background . faint/background 24*.
+38*. faint/background . hero/hero 2*. background/hero hero/background 2*. hero/hero 3*. hero/hero 2*. hero/hero 3*hero/background background/hero 2*. hero/hero 6*. hero/hero 4*hero/background 2*. hero/hero 3*hero/background background/hero 7*. faint/background 28*. faint/background 3*.
+faint/background 2*. faint/background 22*. faint/background 11*. faint/background . hero/hero 2*hero/background background/hero 4*. 3*hero/background hero/hero 2*. hero/hero 3*background/hero hero/background 2*. hero/hero 3*hero/background background/hero 2*. hero/hero 3*hero/background 3*. hero/hero 3*background/hero hero/background 40*.
+2*. faint/background 3*. faint/background . faint/background 4*. faint/background 21*. faint/background 4*. hero/hero 3*. hero/hero 2*. 4*background/hero hero/background 2*. hero/hero 6*. hero/hero 3*background/hero hero/background 2*. hero/hero 4*background/hero 2*. hero/hero 15*. faint/background 12*. faint/background 15*.
+7*. faint/background 3*. 2*faint/background 2*. dim/background 4*. faint/background 13*. faint/background 50*. faint/background . dim/background 32*.
+6*. faint/background 8*. dim/background 41*. faint/background 48*. faint/background 3*. faint/background 9*.
+6*. dim/background 23*. faint/background 7*. faint/background 7*. faint/background 6*. faint/background 42*. faint/background 16*. faint/background 5*. faint/background
+35*. faint/background 11*. dim/background . faint/background 47*. faint/background . dim/background 8*. faint/background 11*.
+8*. faint/background 12*. faint/background 4*. dim/background 2*. faint/background 27*. faint/background 14*. faint/background 20*. faint/background 6*. faint/background 6*. faint/background 12*.
+3*. faint/background 4*. faint/background 15*. dim/background 2*. faint/background 5*. dim/background 43*. faint/background 23*. dim/background 16*. dim/background .
+3*. faint/background 23*. dim/background 16*. faint/background . faint/background 15*. faint/background 43*. faint/background 13*.
+5*. dim/background 18*. faint/background 9*. danger/memory 15*. faint/background 2*dim/background 25*. dim/background 13*. faint/background 17*. faint/background 9*.
+5*background/memory memory/memory background/memory 13*. faint/background 6*. 2*faint/background 5*. memory/memory 39*. background/memory 2*. background/memory 2*. background/memory 2*. background/memory 6*. 4*background/memory 14*. 2*background/memory memory/memory 4*background/memory 5*.
+7*memory/memory 5*background/memory 4*memory/memory 4*. 3*background/memory 4*memory/memory 7*background/memory memory/memory 6*background/memory 5*memory/memory 3*background/memory 14*. faint/background 4*. faint/background 3*. 5*memory/memory warn/memory 3*memory/memory memory/warn 4*memory/memory background/memory 10*memory/memory 11*background/memory 7*memory/memory . faint/background 3*.
+52*memory/memory 15*background/memory 53*memory/memory
+14*. memory/background 17*. memory/background . memory/background 15*. memory/background 26*. faint/background . faint/background 2*. memory/background 9*. memory/background 4*. lurk/background 7*. memory/background 4*. memory/background 9*.
+7*. memory/background 4*. memory/background 20*. memory/background 18*. lurk/background 15*. memory/background . lurk/background 4*. faint/background . faint/background . faint/background 15*. lurk/background 24*.
+memory/background 2*. memory/background 8*. memory/background 38*. memory/background 13*. memory/background 2*. 2*memory/background 2*. faint/background 6*. faint/background 22*. lurk/background 17*.
+18*. lurk/background 4*. memory/background warn/background text/background 10*hero/background 12*text/background 3*. lurk/background 13*. lurk/background 4*. faint/background 3*. hero/background 4*. faint/background 3*. lurk/background 19*. memory/background 4*. memory/background 8*. lurk/background . memory/background
+24*. 24*text/background 11*. lurk/background 8*. faint/background 5*. faint/background 5*. faint/background 39*.
+24*. 24*text/background 14*. memory/background 2*. faint/background 11*. memory/background 2*. faint/background 39*.
+13*. memory/background 5*. lurk/background 4*. 24*text/background . memory/background 2*. memory/background 2*. lurk/background memory/background 6*. faint/background 8*. memory/background 5*. lurk/background . faint/background 35*. memory/background 3*.
+memory/background 11*. lurk/background 5*. memory/background . memory/background 10*. memory/background 27*. memory/background . faint/background 8*. faint/background 9*. faint/background 3*. memory/background 8*. memory/background 26*.
+16*. memory/background 8*. text/background 38*dim/background text/background 4*. lurk/background 5*. memory/background 3*. memory/background faint/background 26*. memory/background 12*.
+5*. memory/background 19*. text/background 30*dim/background 9*text/background 15*. faint/background memory/background 13*. memory/background 24*.
+19*. memory/background 5*. text/background 33*dim/background 6*text/background 2*. faint/background lurk/background . memory/background 10*. faint/background 28*. memory/background 6*. 2*lurk/background .
+memory/background 11*. memory/background 5*. memory/background 10*. memory/background 10*. lurk/background 2*. lurk/background 7*. faint/background 29*. faint/background 14*. memory/background 16*. memory/background 6*.
+14*. memory/background 5*. lurk/background 8*. lurk/background 19*. faint/background 2*. lurk/background 9*. memory/background 18*. faint/background 6*. lurk/background 22*. lurk/background 8*.
+21*. memory/background 8*. memory/background . memory/background 6*. memory/background 6*. faint/background 12*. memory/background 4*. faint/background 10*. memory/background 5*. faint/background 31*. lurk/background 3*. memory/background 2*.
+2*. lurk/background 4*. memory/background 14*. lurk/background 8*. memory/background 12*. faint/background 6*. memory/background 20*. lurk/background 8*. faint/background memory/background 5*. lurk/background 7*. memory/background 3*. memory/background 6*. 2*memory/background 11*.
+9*. memory/background 13*. memory/background 7*. 2*lurk/background 9*. faint/background 7*. lurk/background 9*. memory/background 3*. memory/background 3*. lurk/background 7*. memory/background 4*. faint/background 13*. memory/background 11*. memory/background 11*. memory/background
+20*. memory/background 17*. memory/background faint/background 7*. memory/background . memory/background 2*. memory/background 7*. faint/background 20*. faint/background 16*. memory/background 6*. memory/background . lurk/background 7*. memory/background 3*. memory/background
+2*. memory/background 8*. memory/background 14*. memory/background 10*. faint/background . memory/background 24*. memory/background 3*. lurk/background memory/background . memory/background 10*. faint/background 7*. 2*memory/background 5*. memory/background 4*. memory/background 17*.
+26*. memory/background 5*. memory/background 2*. faint/background 21*. memory/background 20*. lurk/background 3*. faint/background 37*.
+2*. 28*faint/background 63*. 25*faint/background 2*."
 `;
 
-exports[`centers the main menu in a 120 × 40 grid 1`] = `
-"
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-                                           ┌─ ТЕКСТОВАЯ RPG ────────────────┐
-                                           │                                │
-                                           │                                │
-                                           │  › Новая игра                  │
-                                           │    Продолжить                  │
-                                           │    Загрузить                   │
-                                           │    Настройки                   │
-                                           │                                │
-                                           └────────────────────────────────┘
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-"
+exports[`draws the road to the settlement in a 120 × 40 grid 1`] = `
+"   .                                                          .                                         .·         .
+                                                            . ·                               .  ·
+               ·    .          . .                               .          .
+        · .                                          ·                       .         ·  .  .    .              .    .
+                    .                            .  .                 .                         .              .
+    .  .          .                   ·                                                      . ·
+                                      . ▀  ▀▀  ▀   ▀  ▀▀▀▀▀  ▀      ▀▀▀▀▀  ▀▀▀▀▀       .                            .
+.  .                      .           . ▀▀▀▀    ▀▀▀▀  ▀▀▀▀▀  ▀▀▀▀▀  ▀▀▀▀   ▀▀▀▀▀
+  .   · ·    .                     .    ▀   ▀  ▀▀▀▀▀  ▀      ▀▀▀▀▀  ▀▀▀▀▀  ▀               ·            .
+       .   ·.  .    .             .                                                  . .
+      ·        .                                         .                                                ·   ·
+      .                       .       .       ·      .                                          .                ·     .
+                                   .           . .                                               · .        .
+        .            .    .  .                           ·              .                    ·      .      ·
+   .    .               .  .     .                                           .                       .                .
+   .                       .                . .               ·                                           .
+     .                  .         ▀               ...                         .             ·                 ·
+▀▀▀▀▀▀▀             ·      ..     ▀                                       ▀  ▀  ▀  ▀      ▀▀▀▀              ▀▀▀▀▀▀▀
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀              ·    .   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ .
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+              .                 . .               .                          / \\  .         .    "       .    .
+       .    .                    .                  "               . "    / ' \\               "
+.  .        .                                      .             .  ..  /      \\                      "
+                  "    .▌ Продолжить               "             "    /   @    \\   "                   .    .        " .
+                          Новая игра                       "        /     '     \\
+                          Загрузить                           .  /           .  \\
+             .     "      Настройки              .  .  ".      /        .     " \\                                   .
+.           "     . .          .                           . /        '         \\   .        .
+                .         Исследовательский комплекс · уровень 4     "     .   .\\                          .
+     .                    20 июля, 07:40 · ваш уровень 3                        \\.             .
+                   .      в пути 4 ч 12 мин · сид 4F2A-91C7        '" .          \\                            .      ""
+.           .     .          .          "  "       /                             \\              .                .
+              .     "        "                   /  "         .                  \\      "                      "
+                     .        . .      .      /            .    '          .     \\                               "   .
+  "    .              "        .            /      .                    "        \\.     "       .   .      ..
+         .             .       ""         /       "         .   .   "       .    \\             .           .           .
+                    .                 ./       . .  .       '                    \\                .      . "       .   .
+  .        .              .          / .                        .   ". .          \\       ..     .    .
+                          .     .  /                     .                    "   \\
+  ↑↓ — выбор   Enter — открыть                                                               Сид нового мира 77B0-12EF"
 `;

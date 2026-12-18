@@ -1,3 +1,5 @@
+import type { MemoRule } from "./rules/memo";
+import type { StaffBadge } from "./world/staff-badges";
 import type { TracesContent } from "./world/traces";
 import type { NpcGroupMembership } from "./ai/groups";
 import type { FacilityTemplate, RoomRole } from "./world/facility";
@@ -6,7 +8,9 @@ import type { CalendarStart } from "./core/calendar";
 import type { QuestId, QuestTemplate } from "./quests/types";
 import type { MerchantId, TradeSettings } from "./trade/types";
 import type { DialogId, DialogTemplate } from "./dialog/types";
-import type { BrainProfileId, FactionId, TemplateId } from "./core/ids";
+import type { Point } from "./core/geometry";
+import type { GridSize } from "./core/grid";
+import type { BrainProfileId, FactionId, LocationId, TemplateId } from "./core/ids";
 import type { EffectId, PsiAbilityId } from "./state/effects";
 import type { PartySituation } from "./state/state";
 import type { BloodProfile } from "./state/blood";
@@ -16,7 +20,7 @@ import type { NeedGauge, NeedsRules } from "./rules/needs";
 import type { LightingRules, LightSource } from "./rules/light";
 import type { NoiseKind, NoiseReaction, NoiseRules } from "./rules/noise";
 import type { TerminalId, TerminalTemplate } from "./terminal/types";
-import type { DoorCode, HackDifficulty, HackProgram } from "./security/types";
+import type { DoorCode, HackDifficulty, HackProgram, Lockout } from "./security/types";
 import type { DayCycle, ScheduleEntry, ScheduleId } from "./world/schedule";
 import type { ProgressionRules } from "./state/progression";
 import type { Attribute } from "./state/progression";
@@ -48,6 +52,8 @@ export interface TileTemplate {
   readonly passable: boolean;
   readonly transparent: boolean;
   readonly drag?: number;
+  /** A step on it is heard this far, unless the step is louder by itself. */
+  readonly rattle?: number;
   readonly travelMinutes?: number;
   readonly light?: LightSource;
   readonly hiddenLight?: true;
@@ -59,7 +65,21 @@ export interface TileTemplate {
     readonly hp: number;
     readonly becomes: TileTemplate["id"];
     readonly partition?: true;
+    /** A bullet breaks it, though it stops the bullet. */
+    readonly shootable?: true;
+    /** Bullets fly through and break it, and any blow is enough. */
+    readonly fragile?: true;
+    /** How far it is heard when it breaks. */
+    readonly loudness?: number;
+    /** Breaking it while it has power strikes everybody next to it. */
+    readonly discharge?: { readonly effectId: EffectId };
   };
+  /** Its color while its circuit is on. */
+  readonly running?: string;
+  /** Pictures a running machine turns through, one after another: the blades of a fan. */
+  readonly spin?: readonly string[];
+  /** It is flat and takes the half of its cell next to a wall. */
+  readonly flat?: true;
 }
 
 export interface CreatureTemplate {
@@ -89,6 +109,8 @@ export interface CreatureTemplate {
   readonly specialAttack?: SpecialAttack;
   readonly body?: BodyId;
   readonly remains?: "human" | "small" | "machine";
+  /** Sleeps under a blanket or in a sleeping bag, even away from a bed. */
+  readonly bedding?: true;
 }
 
 export interface WeaponAccuracy {
@@ -214,6 +236,7 @@ export type ItemTemplate = ItemBase &
       }
     | {
         readonly kind: "misc";
+        readonly badgeCopier?: true;
         readonly stackable: boolean;
         readonly use?: Consumable;
         readonly bloodSpread?: number;
@@ -277,14 +300,61 @@ export interface PictureSet {
   readonly items: Readonly<Partial<Record<ItemTemplateId, readonly string[]>>>;
 }
 
+/** A portrait put together from the same parts as the photo on a badge. */
+export interface Face extends Pick<StaffBadge, "hair" | "skin" | "clothing"> {
+  readonly head: "short" | "long" | "turned";
+}
+
+/** What a card over the map shows about a template. */
+export interface Look {
+  readonly picture?: string;
+  readonly face?: Face;
+  /** Worn armor is drawn over the picture, see WearSet. */
+  readonly dressed?: true;
+  readonly strip?: { readonly key: string; readonly tone: string };
+  readonly lines?: readonly string[];
+  /** The same thing while its circuit is off. */
+  readonly unpowered?: Pick<Look, "picture" | "lines">;
+}
+
+/** Layers that put armor on a portrait. The letters of a cut are painted by the item. */
+export interface WearSet {
+  readonly cuts: Readonly<Record<"helmet" | "vest" | "jacket" | "plate", readonly string[]>>;
+  readonly items: Readonly<
+    Partial<
+      Record<
+        ItemTemplateId,
+        {
+          readonly cut: keyof WearSet["cuts"];
+          readonly tones: Readonly<Record<1 | 2 | 3, string>>;
+        }
+      >
+    >
+  >;
+}
+
+export interface LookSet {
+  readonly wear?: WearSet;
+  readonly creatures: Readonly<Partial<Record<TemplateId, Look>>>;
+  readonly objects: Readonly<Partial<Record<ObjectId, Look>>>;
+  readonly tiles: Readonly<Partial<Record<TileTemplate["id"], Look>>>;
+  readonly pictures: Readonly<Record<string, readonly string[]>>;
+}
+
 export interface ContentRegistry {
+  readonly looks?: LookSet;
+  readonly memo?: readonly MemoRule[];
   readonly pictures?: PictureSet;
   readonly traces?: TracesContent;
   readonly facilities?: readonly FacilityTemplate[];
   readonly roomRoles?: Readonly<Record<string, RoomRole>>;
+  /** Letters in the plans of room fittings. */
+  readonly fittings?: Readonly<Record<string, TileTemplate["id"]>>;
   readonly generationThemes?: Readonly<Record<string, GenerationTheme>>;
   readonly overworld?: OverworldRules;
   readonly weather?: WeatherRules;
+  /** Rooms of outdoor maps that keep the weather out. */
+  readonly roofs?: Readonly<Record<LocationId, readonly (Point & GridSize)[]>>;
   readonly party?: {
     readonly limit: number;
     readonly distance: number;
@@ -296,6 +366,10 @@ export interface ContentRegistry {
   readonly dayCycle?: DayCycle;
   readonly schedules?: Readonly<Partial<Record<ScheduleId, readonly ScheduleEntry[]>>>;
   readonly doorCodes?: Readonly<Record<string, DoorCode>>;
+  /** How every code lock answers to guessing. */
+  readonly keypadLockout?: Lockout;
+  /** The words on a lock whose room has no name. */
+  readonly namelessLockKey?: string;
   readonly hackLevels?: Readonly<Partial<Record<number, HackDifficulty>>>;
   readonly hackPrograms?: readonly HackProgram[];
   readonly terminals?: Readonly<Partial<Record<TerminalId, TerminalTemplate>>>;

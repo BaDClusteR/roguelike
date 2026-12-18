@@ -100,6 +100,8 @@ export interface ObjectTemplate extends Script {
   readonly cost?: number;
   readonly bed?: true;
   readonly bump?: true;
+  /** It is flat and hangs on the wall behind its cell, taking half a cell there. */
+  readonly flat?: true;
   readonly pushStrength?: number;
   readonly explosive?: { readonly hp: number; readonly blast: BlastProfile };
 }

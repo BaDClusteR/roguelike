@@ -1,169 +1,169 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`cycles only hostiles and predicts the actual hit chance without advancing the world > first 1`] = `
-"┌─ СТАРЫЙ СКЛАД ───────────────────────────────────────────────────────────────┐
-│  Прицел · клетка (3, 1) · Y — зоны · одиночный · расход 1                    │
-│  Крыса · чисто 92% · задел 8% · промах 0%                                    │
-│  ↑ ↓ ← → — курсор T — цель Enter — выстрел R — зарядить B — прицел Esc — отмен
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                .............                                 │
-│                                ..·⌖....                                      │
-│                                .@..■                                         │
-│                                ....s...                                      │
-│                                .............                                 │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│  ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках Пистолет 3/6  Груз 1,07/15 кг  │
-│  20 июля, 03:28 · ночь                                         F1 — справка  │
-│  R — магазином · 1,05 с  запас 3                                             │
-└──────────────────────────────────────────────────────────────────────────────┘"
+"   СТАРЫЙ СКЛАД
+ ▌ Прицел · клетка (3, 1) · Y — зоны · одиночный · расход 1
+   Крыса · чисто 92% · задел 8% · промах 0%
+   ↑ ↓ ← → — курсор T — цель Enter — выстрел R — зарядить B — прицел Esc — отмен
+
+
+
+
+
+
+                                 .............
+                                 ..·⌖....
+                                 .@..■
+                                 ....s...
+                                 .............
+
+
+
+
+
+
+   ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках Пистолет 3/6  Груз 1,07/15 кг
+   20 июля, 03:28 · ночь                                         F1 — справка
+   R — магазином · 1,05 с  запас 3
+"
 `;
 
 exports[`cycles only hostiles and predicts the actual hit chance without advancing the world > manual neutral target 1`] = `
-"┌─ СТАРЫЙ СКЛАД ───────────────────────────────────────────────────────────────┐
-│  Прицел · клетка (4, 3) · Y — зоны · одиночный · расход 1                    │
-│  Поселенец · чисто 95% · задел 5% · промах 0%                                │
-│  ↑ ↓ ← → — курсор T — цель Enter — выстрел R — зарядить B — прицел Esc — отмен
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                .............                                 │
-│                                ...r....                                      │
-│                                .@·.■                                         │
-│                                ...·⌖...                                      │
-│                                .............                                 │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                    Поселенец │
-│  ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках Пистолет 3/6  Груз 1,07/15 кг  │
-│  20 июля, 03:28 · ночь                                         F1 — справка  │
-│  R — магазином · 1,05 с  запас 3                                             │
-└──────────────────────────────────────────────────────────────────────────────┘"
+"   СТАРЫЙ СКЛАД
+ ▌ Прицел · клетка (4, 3) · Y — зоны · одиночный · расход 1
+   Поселенец · чисто 95% · задел 5% · промах 0%
+   ↑ ↓ ← → — курсор T — цель Enter — выстрел R — зарядить B — прицел Esc — отмен
+
+
+
+
+
+
+                                 .............
+                                 ...r....
+                                 .@·.■
+                                 ...·⌖...
+                                 .............
+
+
+
+
+
+
+   ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках Пистолет 3/6  Груз 1,07/15 кг
+   20 июля, 03:28 · ночь                                         F1 — справка
+   R — магазином · 1,05 с  запас 3
+"
 `;
 
 exports[`marks the effective range on a long, open trajectory > range colors 1`] = `
-"2*faint/background 14*hero/background 64*faint/background
-faint/background . 76*text/panel . faint/background
-faint/background . 76*text/panel . faint/background
-faint/background . 8*text/panel 9*dim/panel 2*text/panel 7*dim/panel 6*text/panel 10*dim/panel 2*text/panel 11*dim/panel 2*text/panel 9*dim/panel 4*text/panel 8*dim/panel
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 32*. 7*floor/background dim/selection hero/selection 4*floor/background 33*. faint/background
-faint/background 32*. 3*floor/background 2*dim/selection warn/selection dim/selection floor/background 38*. faint/background
-faint/background 32*. floor/background hero/background dim/selection floor/background wall/background 41*. faint/background
-faint/background 32*. 8*floor/background 38*. faint/background
-faint/background 32*. 13*floor/background 33*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background . text/panel 3*dim/panel text/panel 7*ok/panel 8*text/panel 3*dim/panel text/panel 7*psi/panel 7*text/panel 7*dim/panel 15*text/panel 4*dim/panel 12*text/panel . faint/background
-faint/background . text/panel 21*dim/panel 43*text/panel 10*dim/panel text/panel . faint/background
-faint/background . 2*text/panel 21*dim/panel 2*text/panel 7*dim/panel 44*text/panel . faint/background
-80*faint/background"
+"2*text/hudBody 14*hero/hudBody 64*text/hudBody
+text/hudBody dim/hudGlass 76*text/panel text/hudGlass text/hudBody
+text/hudBody text/hudGlass 76*text/panel text/hudGlass text/hudBody
+text/hudBody text/hudGlass 8*text/panel 9*dim/panel 2*text/panel 7*dim/panel 6*text/panel 10*dim/panel 2*text/panel 11*dim/panel 2*text/panel 9*dim/panel 4*text/panel 8*dim/panel
+80*text/hudBody
+text/hudBody 78*. text/hudBody
+text/hudBody 78*. text/hudBody
+text/hudBody 78*. text/hudBody
+text/hudBody 78*. text/hudBody
+text/hudBody 78*. text/hudBody
+text/hudBody 32*. 7*floor/background dim/selection hero/selection 4*floor/background 33*. text/hudBody
+text/hudBody 32*. 3*floor/background 2*dim/selection warn/selection dim/selection floor/background 38*. text/hudBody
+text/hudBody 32*. floor/background hero/background dim/selection floor/background wall/background 41*. text/hudBody
+text/hudBody 32*. 8*floor/background 38*. text/hudBody
+text/hudBody 32*. 13*floor/background 33*. text/hudBody
+text/hudBody 78*. text/hudBody
+text/hudBody 78*. text/hudBody
+text/hudBody 78*. text/hudBody
+text/hudBody 78*. text/hudBody
+text/hudBody 78*. text/hudBody
+80*text/hudBody
+text/hudBody 2*text/hudGlass 3*dim/hudGlass text/hudGlass 7*ok/hudGlass 8*text/hudGlass 3*dim/hudGlass text/hudGlass 7*psi/hudGlass 7*text/hudGlass 7*dim/hudGlass 15*text/hudGlass 4*dim/hudGlass 13*text/hudGlass text/hudBody
+text/hudBody 2*text/hudGlass 21*dim/hudGlass 43*text/hudGlass 10*dim/hudGlass 2*text/hudGlass text/hudBody
+text/hudBody 3*text/hudGlass 21*dim/hudGlass 2*text/hudGlass 7*dim/hudGlass 45*text/hudGlass text/hudBody
+80*text/hudBody"
 `;
 
 exports[`marks the effective range on a long, open trajectory 1`] = `
-"┌─ СТАРЫЙ СКЛАД ───────────────────────────────────────────────────────────────┐
-│  Прицел · клетка (8, 0) · Y — зоны · одиночный · расход 1                    │
-│  Расстояние 7/8                                                              │
-│  ↑ ↓ ← → — курсор T — цель Enter — выстрел R — зарядить B — прицел Esc — отмен
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                .......·⌖....                                 │
-│                                ...··|·.                                      │
-│                                .@·.■                                         │
-│                                ........                                      │
-│                                .............                                 │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│  ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках Пистолет 3/6  Груз 1,07/15 кг  │
-│  20 июля, 03:28 · ночь                                         F1 — справка  │
-│  R — магазином · 1,05 с  запас 3                                             │
-└──────────────────────────────────────────────────────────────────────────────┘"
+"   СТАРЫЙ СКЛАД
+ ▌ Прицел · клетка (8, 0) · Y — зоны · одиночный · расход 1
+   Расстояние 7/8
+   ↑ ↓ ← → — курсор T — цель Enter — выстрел R — зарядить B — прицел Esc — отмен
+
+
+
+
+
+
+                                 .......·⌖....
+                                 ...··|·.
+                                 .@·.■
+                                 ........
+                                 .............
+
+
+
+
+
+
+   ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках Пистолет 3/6  Груз 1,07/15 кг
+   20 июля, 03:28 · ночь                                         F1 — справка
+   R — магазином · 1,05 с  запас 3
+"
 `;
 
 exports[`selects with the mouse, stops the preview at a wall, then clicks to fire > wall 1`] = `
-"┌─ СТАРЫЙ СКЛАД ───────────────────────────────────────────────────────────────┐
-│  Прицел · клетка (8, 2) · Y — зоны · одиночный · расход 1                    │
-│  Преграда на линии огня · Стена                                              │
-│  ↑ ↓ ← → — курсор T — цель Enter — выстрел R — зарядить B — прицел Esc — отмен
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                .............                                 │
-│                                ........                                      │
-│                                .@··×   ⌖                                     │
-│                                ........                                      │
-│                                .............                                 │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│  ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках Пистолет 3/6  Груз 1,07/15 кг  │
-│  20 июля, 03:28 · ночь                                         F1 — справка  │
-│  R — магазином · 1,05 с  запас 3                                             │
-└──────────────────────────────────────────────────────────────────────────────┘"
+"   СТАРЫЙ СКЛАД
+ ▌ Прицел · клетка (8, 2) · Y — зоны · одиночный · расход 1
+   Преграда на линии огня · Стена
+   ↑ ↓ ← → — курсор T — цель Enter — выстрел R — зарядить B — прицел Esc — отмен
+
+
+
+
+
+
+                                 .............
+                                 ........
+                                 .@··×   ⌖
+                                 ........
+                                 .............
+
+
+
+
+
+
+   ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках Пистолет 3/6  Груз 1,07/15 кг
+   20 июля, 03:28 · ночь                                         F1 — справка
+   R — магазином · 1,05 с  запас 3
+"
 `;
 
 exports[`selects with the mouse, stops the preview at a wall, then clicks to fire > wall colors 1`] = `
-"2*faint/background 14*hero/background 64*faint/background
-faint/background . 76*text/panel . faint/background
-faint/background . 76*text/panel . faint/background
-faint/background . 8*text/panel 9*dim/panel 2*text/panel 7*dim/panel 6*text/panel 10*dim/panel 2*text/panel 11*dim/panel 2*text/panel 9*dim/panel 4*text/panel 8*dim/panel
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 32*. 13*floor/background 33*. faint/background
-faint/background 32*. 8*floor/background 38*. faint/background
-faint/background 32*. floor/background hero/background 2*dim/selection hero/selection 3*. hero/selection 37*. faint/background
-faint/background 32*. 8*floor/background 38*. faint/background
-faint/background 32*. 13*floor/background 33*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background . text/panel 3*dim/panel text/panel 7*ok/panel 8*text/panel 3*dim/panel text/panel 7*psi/panel 7*text/panel 7*dim/panel 15*text/panel 4*dim/panel 12*text/panel . faint/background
-faint/background . text/panel 21*dim/panel 43*text/panel 10*dim/panel text/panel . faint/background
-faint/background . 2*text/panel 21*dim/panel 2*text/panel 7*dim/panel 44*text/panel . faint/background
-80*faint/background"
+"2*text/hudBody 14*hero/hudBody 64*text/hudBody
+text/hudBody dim/hudGlass 76*text/panel text/hudGlass text/hudBody
+text/hudBody text/hudGlass 76*text/panel text/hudGlass text/hudBody
+text/hudBody text/hudGlass 8*text/panel 9*dim/panel 2*text/panel 7*dim/panel 6*text/panel 10*dim/panel 2*text/panel 11*dim/panel 2*text/panel 9*dim/panel 4*text/panel 8*dim/panel
+80*text/hudBody
+text/hudBody 78*. text/hudBody
+text/hudBody 78*. text/hudBody
+text/hudBody 78*. text/hudBody
+text/hudBody 78*. text/hudBody
+text/hudBody 78*. text/hudBody
+text/hudBody 32*. 13*floor/background 33*. text/hudBody
+text/hudBody 32*. 8*floor/background 38*. text/hudBody
+text/hudBody 32*. floor/background hero/background 2*dim/selection hero/selection 3*. hero/selection 37*. text/hudBody
+text/hudBody 32*. 8*floor/background 38*. text/hudBody
+text/hudBody 32*. 13*floor/background 33*. text/hudBody
+text/hudBody 78*. text/hudBody
+text/hudBody 78*. text/hudBody
+text/hudBody 78*. text/hudBody
+text/hudBody 78*. text/hudBody
+text/hudBody 78*. text/hudBody
+80*text/hudBody
+text/hudBody 2*text/hudGlass 3*dim/hudGlass text/hudGlass 7*ok/hudGlass 8*text/hudGlass 3*dim/hudGlass text/hudGlass 7*psi/hudGlass 7*text/hudGlass 7*dim/hudGlass 15*text/hudGlass 4*dim/hudGlass 13*text/hudGlass text/hudBody
+text/hudBody 2*text/hudGlass 21*dim/hudGlass 43*text/hudGlass 10*dim/hudGlass 2*text/hudGlass text/hudBody
+text/hudBody 3*text/hudGlass 21*dim/hudGlass 2*text/hudGlass 7*dim/hudGlass 45*text/hudGlass text/hudBody
+80*text/hudBody"
 `;

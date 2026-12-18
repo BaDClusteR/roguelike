@@ -80,7 +80,15 @@ export function createMinimapScreen(
             : pixel.powerChange === undefined
               ? `${label} · ${circuit}`
               : `${circuit} · ${label}`;
-          print(term, 2, footer, hint, "text", undefined, term.cols - 5 - close.length);
+          print(
+            term,
+            2,
+            footer,
+            pixel.alsoHere ? hint + " · " + text.t(pixel.alsoHere) : hint,
+            "text",
+            undefined,
+            term.cols - 5 - close.length,
+          );
         }
       }
     },

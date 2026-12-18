@@ -170,3 +170,25 @@ it("scorches blood only on the face reached by the blast of an intact wall", () 
     faces: { west, east: { ...east, amount: 3, scorched: true } },
   });
 });
+
+it("shows a corridor wall stain from far along the corridor, and never from behind the wall", () => {
+  // A wall at (0, 5) with blood on its east face, which looks into a corridor running north.
+  const wall = { x: 0, y: 5 };
+  const stain = { faces: { east: { color: "blood.red", amount: 4 } } } as const;
+  for (const eye of [
+    { x: 1, y: 5 },
+    { x: 1, y: 2 },
+    { x: 1, y: 9 },
+    { x: 3, y: 0 },
+  ]) {
+    expect(bloodFacing(stain, wall, eye)?.amount).toBe(4);
+  }
+  // Behind the wall the east face is never seen, however far the hero walks along it.
+  for (const eye of [
+    { x: -1, y: 5 },
+    { x: -1, y: 1 },
+    { x: -1, y: 9 },
+  ]) {
+    expect(bloodFacing(stain, wall, eye)).toBeUndefined();
+  }
+});

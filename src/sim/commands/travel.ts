@@ -83,6 +83,7 @@ export function travel(
           core.nextId,
           core.world?.npcs,
           plan || undefined,
+          Object.values(index ?? {}),
         ),
       );
   const party = companionsOf(previous, actor.id).map(({ id }) => previous.entities[id] as Actor);

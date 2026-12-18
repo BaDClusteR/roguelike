@@ -19,6 +19,9 @@ export function withDevBindings(base: KeyBinding): KeyBinding {
     if (event.code === "F2") {
       return { type: "devMetrics" };
     }
+    if (event.code === "F4" && !wantsText) {
+      return { type: "devCoordinates" };
+    }
     if (wantsText && !event.shiftKey) {
       if (Object.hasOwn(editingKeys, event.code)) {
         return { type: "editText", key: editingKeys[event.code as keyof typeof editingKeys] };

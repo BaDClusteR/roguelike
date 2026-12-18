@@ -1,3 +1,4 @@
+import { isBadgeCopier, itemsWithinReach, planBadgeCopies } from "../rules/badge";
 import type { GameEvent } from "../events/event";
 import { canGrip } from "../rules/wounds";
 import { carryingCapacity } from "../rules/combat";
@@ -45,6 +46,40 @@ export function executeInventory(
   const items = actor.inventory?.items ?? [];
   const item = "item" in command ? items.find((entry) => entry.id === command.item) : undefined;
   switch (command.type) {
+    case "copyBadges": {
+      if (!item || !isBadgeCopier(content, item)) {
+        return { ok: false, reason: "command.noItem" };
+      }
+      const source =
+        command.badge === undefined
+          ? items
+          : itemsWithinReach(state, actor).filter(({ id }) => id === command.badge);
+      const { copies, unreadable, duplicates } = planBadgeCopies(state, content, item, source);
+      if (!copies.length) {
+        return {
+          ok: false,
+          reason: unreadable
+            ? "command.badgesUnreadable"
+            : duplicates
+              ? "command.badgesRecorded"
+              : "command.noBadges",
+        };
+      }
+      item.badgeCopies = [...(item.badgeCopies ?? []), ...copies];
+      return {
+        ok: true,
+        events: [
+          {
+            type: "badgesCopied",
+            actor: actor.id,
+            item: item.id,
+            at: state.core.time,
+            added: copies.length,
+            unreadable,
+          },
+        ],
+      };
+    }
     case "pickUp": {
       const floor = state.location.entities[command.item];
       const incoming = floor?.item;

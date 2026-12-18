@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { roomPaletteAt } from "../content/room-palettes";
+import { roomPaletteAt } from "../content/rooms/palettes";
 import { coldLightTheme, dustAndAmberTheme } from "../ui/theme";
 import type { Theme } from "../ui/theme";
 import { createThemeTransition } from "./theme-transition";

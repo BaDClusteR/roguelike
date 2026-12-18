@@ -7,7 +7,6 @@ import { questTags } from "./quests";
 import { basementTags } from "./objects";
 import { terminalFlags } from "./terminals";
 import { labCodeKey, warehouseGateTag } from "./security";
-import { TICKS_PER_SECOND } from "../sim/core/time";
 import { shopHours, travelers, witnessAppointment } from "./calendar";
 import { fixtures, lightTiles } from "./lighting";
 
@@ -229,7 +228,8 @@ const basement: LocationMap = {
       codeLock: {
         codeKey: labCodeKey,
         length: 4,
-        lockout: { failures: 3, ticks: 15 * TICKS_PER_SECOND },
+        look: "patched",
+        titleKey: "door.labService.name",
         onError: [{ type: "message", textKey: "terminal.lab.keypad.error" }],
       },
     },

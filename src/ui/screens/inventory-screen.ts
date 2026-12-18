@@ -1,6 +1,7 @@
 import type { Translator } from "../../i18n";
 import type { InventoryCommand, UseItemCommand, ReadCommand } from "../../sim/commands/command";
 import type { CommandResult, Game } from "../../sim/game";
+import { isBadgeCopier, resolveBadgeCopy } from "../../sim/rules/badge";
 import { blastDamage } from "../../sim/rules/blast";
 import { weaponNoise } from "../../sim/rules/noise";
 import {
@@ -13,7 +14,7 @@ import { actionCost, TICKS_PER_SECOND } from "../../sim/core/time";
 import { ammoAvailable, itemsOnFloor, itemSlot, itemWeight } from "../../sim/rules/items";
 import type { EquipSlot, ItemId, ItemInstance } from "../../sim/state/items";
 import type { ContentRegistry, ItemTemplate } from "../../sim/templates";
-import type { Terminal } from "../terminal";
+import type { CellPosition, ColorId, Terminal } from "../terminal";
 import { carriedLoad } from "../../sim/rules/carrying";
 import { drawBar, loadColor } from "../widgets/bar";
 import type { Rect } from "../widgets/box";
@@ -24,8 +25,11 @@ import { SelectionList } from "../widgets/selection-list";
 import { field, print, printRight, shortcut, wrapText } from "../widgets/text";
 import { drawPicture, pictureSize } from "../widgets/picture";
 import { drawScrollbar } from "../widgets/scrollbar";
-import { badgeLabel } from "../script-text";
+import { BADGE_SIZE, badgeCard, badgeCopying, createBadgeScreen, drawBadge } from "./badge-screen";
+import { createBadgeBundle } from "./badge-bundle";
+import { badgeStaff, badgeLabel } from "../script-text";
 import { createHelpScreen } from "./help-screen";
+import type { Memo } from "../memo";
 import type { Screen, ScreenStack } from "./screen-stack";
 
 interface ItemScreenOptions {
@@ -36,6 +40,7 @@ interface ItemScreenOptions {
   readonly text: Translator;
   readonly ground?: boolean;
   readonly dev?: boolean;
+  readonly memo?: Memo;
   readonly aimThrow?: (item: ItemId) => void;
   readonly submit: (command: InventoryCommand | UseItemCommand | ReadCommand) => CommandResult;
 }
@@ -55,6 +60,7 @@ interface ItemRow {
 }
 
 type Row = ItemRow | { readonly group: ItemGroup };
+const inventoryTabs = ["items", "passes"] as const;
 
 export function createInventoryScreen({
   stack,
@@ -64,6 +70,7 @@ export function createInventoryScreen({
   text,
   ground = false,
   dev = false,
+  memo,
   aimThrow,
   submit,
 }: ItemScreenOptions): Screen {
@@ -72,6 +79,10 @@ export function createInventoryScreen({
   const list = new SelectionList([]);
   let area: Rect = { x: 0, y: 0, width: 0, height: 1 };
   let selection: ItemId | undefined;
+  let tester: Screen | undefined;
+  // The passes have a page of their own, which is there while at least one is carried.
+  let passes: Screen | undefined;
+  let tabAreas: { area: Rect; tab: (typeof inventoryTabs)[number] }[] = [];
   let count: number | undefined;
   let message = "";
   let descriptionItem: ItemId | undefined;
@@ -108,8 +119,16 @@ export function createInventoryScreen({
     if (ground) {
       return entries.map((entry, index) => ({ ...entry, number: index + 1 }));
     }
-    const sections: Record<ItemGroup, ItemRow[]> = { equipped: [], melee: [], armor: [], misc: [] };
+    const sections: Record<ItemGroup, ItemRow[]> = {
+      equipped: [],
+      melee: [],
+      armor: [],
+      misc: [],
+    };
     for (const entry of entries) {
+      if (badgeStaff(content, game.state, entry.item)) {
+        continue;
+      }
       const kind = entry.template.kind === "ranged" ? "melee" : entry.template.kind;
       sections[entry.equipped ? "equipped" : kind].push(entry);
     }
@@ -123,7 +142,7 @@ export function createInventoryScreen({
 
   function refreshList() {
     const current = rows();
-    const previous = current.findIndex((row) => "item" in row && row.item.id === selection);
+    const previous = current.findIndex((row) => !("group" in row) && row.item.id === selection);
     list.replace(
       current.map((row) => ({ label: "", disabled: "group" in row })),
       previous < 0 ? list.selected : previous,
@@ -135,13 +154,98 @@ export function createInventoryScreen({
 
   function selectedRow(current: readonly Row[]): ItemRow | undefined {
     const row = current[list.selected];
-    return row && "item" in row ? row : undefined;
+    return row && !("group" in row) ? row : undefined;
   }
 
   function execute(command: InventoryCommand | UseItemCommand | ReadCommand): void {
     const result = submit(command);
     count = undefined;
     message = result.ok ? "" : text.t(result.reason);
+  }
+
+  function openTester(id: ItemId, status = "") {
+    const device = game.state.location.entities[actor]?.inventory?.items.find(
+      (entry) => entry.id === id,
+    );
+    if (!device) {
+      tester = undefined;
+      return;
+    }
+    tester = createBadgeBundle(
+      stack,
+      game,
+      content,
+      text,
+      {
+        device,
+        status,
+        copy() {
+          const result = submit({ type: "copyBadges", actor, item: id });
+          if (!result.ok) {
+            openTester(id, text.t(result.reason));
+            return;
+          }
+          const event = result.events.find((entry) => entry.type === "badgesCopied");
+          openTester(
+            id,
+            event
+              ? text.t("log.badgesCopied", { added: event.added, unreadable: event.unreadable })
+              : "",
+          );
+        },
+      },
+      () => {
+        tester = undefined;
+      },
+    );
+  }
+
+  function carriedPasses() {
+    return ground
+      ? []
+      : (hero()?.inventory?.items ?? []).filter((item) => badgeStaff(content, game.state, item));
+  }
+
+  function openPasses() {
+    marquee.stop();
+    passes = createBadgeBundle(
+      stack,
+      game,
+      content,
+      text,
+      {
+        items: carriedPasses(),
+        drop: (item) => submit({ type: "drop", actor, item }).ok,
+        aimThrow,
+        copying: (item) => badgeCopying(game, content, text, item, submit),
+        tabs: drawTabs,
+        emptied() {
+          passes = undefined;
+        },
+      },
+      () => stack.pop(),
+    );
+  }
+
+  const tabAt = (cell: CellPosition) => tabAreas.find(({ area }) => contains(area, cell))?.tab;
+
+  function drawTabs(term: Terminal, panel: Rect): void {
+    tabAreas = [];
+    const { length } = carriedPasses();
+    if (!length) {
+      return;
+    }
+    let x = panel.x + 2;
+    for (const tab of inventoryTabs) {
+      const label = ` ${text.t(`ui.inventory.tab.${tab}`, { count: length })} `;
+      const here = (tab === "passes") === !!passes;
+      const width = [...label].length;
+      print(term, x, panel.y, label, here ? "background" : "text", here ? "text" : undefined);
+      tabAreas.push({ area: { x, y: panel.y, width, height: 1 }, tab });
+      x += width;
+      term.put(x, panel.y, "─", "faint");
+      x += 1;
+    }
   }
 
   function drawList(term: Terminal, panel: Rect, current: readonly Row[]): void {
@@ -235,8 +339,8 @@ export function createInventoryScreen({
     print(term, x, y + 3, "─".repeat(rowWidth(y + 3)), "faint");
     const valueX = x + 17;
     let line = y + 4;
-    const property = (name: string, value: string) => {
-      field(term, x, line++, valueX, text.t(name), value);
+    const property = (name: string, value: string, tone?: ColorId) => {
+      field(term, x, line++, valueX, text.t(name), value, tone);
     };
     if (template.throwable?.effect.kind === "blast" && template.explosion) {
       const { radius, damage, edgePercent } = template.explosion;
@@ -335,7 +439,13 @@ export function createInventoryScreen({
         }
         const strength = minimumWeaponStrength(content, actor, template.weapon);
         if (strength) {
-          property("ui.inventory.strength", String(strength));
+          const have = effectiveStats(content, actor).strength;
+          const enough = have >= strength;
+          property(
+            "ui.inventory.strength",
+            enough ? String(strength) : `${strength} ${text.t("look.need.lack", { have })}`,
+            enough ? "ok" : "hostile",
+          );
         }
       }
     } else if (template.kind === "armor") {
@@ -355,8 +465,21 @@ export function createInventoryScreen({
       descriptionOffset = 0;
     }
     const height = Math.max(0, panel.y + panel.height - 6 - line);
+    if (width >= BADGE_SIZE.width && height >= BADGE_SIZE.height) {
+      const badge = badgeCard(game, content, text, selected.item);
+      if (badge) {
+        drawBadge(term, x + Math.floor((width - BADGE_SIZE.width) / 2), line + 1, badge);
+        return;
+      }
+    }
     const identity = badgeLabel(text, content, game.state, selected.item);
     const paragraphs = wrapText(identity ?? text.t(template.descriptionKey), width - 1);
+    if (isBadgeCopier(content, selected.item)) {
+      const copies = selected.item.badgeCopies?.filter((copy) =>
+        resolveBadgeCopy(game.state, content, copy),
+      );
+      paragraphs.unshift(text.t("ui.copier.total", { count: copies?.length ?? 0 }), "");
+    }
     descriptionArea = { x, y: line + 1, width, height };
     descriptionMax = Math.max(0, paragraphs.length - height);
     scrollDescription(0);
@@ -428,7 +551,9 @@ export function createInventoryScreen({
             ? "ui.inventory.unequip"
             : "ui.inventory.equip";
         controls.push(["Enter", key]);
-      } else if (selected.item.readable && !badgeLabel(text, content, game.state, selected.item)) {
+      } else if (isBadgeCopier(content, selected.item)) {
+        controls.push(["Enter", "ui.copier.open"]);
+      } else if (selected.item.readable) {
         controls.push(["Enter", "ui.readable.read"]);
       } else if (selected.template.throwable && aimThrow) {
         controls.push(["Enter", "ui.inventory.throw"]);
@@ -445,6 +570,13 @@ export function createInventoryScreen({
         }
       }
     }
+    if (count === undefined && tabAreas.length) {
+      controls.push(["Tab", "ui.inventory.passes"]);
+    }
+    const badge = ground && selected && badgeCard(game, content, text, selected.item);
+    if (badge) {
+      controls.push(["X", "ui.badge.view"]);
+    }
     controls.push(["Esc", count === undefined ? "ui.close" : "ui.inventory.cancelCount"]);
     for (const [key, label] of controls) {
       next = shortcut(term, next, row, key, text.t(label)) + 3;
@@ -453,10 +585,29 @@ export function createInventoryScreen({
 
   const screen: Screen = {
     nativePanRepeat: true,
+    acceptsTab: true,
     onExit: marquee.stop,
     onAction(action) {
+      if (tester) {
+        tester.onAction(action);
+        return;
+      }
       if (action.type === "openHelp") {
-        stack.push(createHelpScreen(stack, text));
+        stack.push(createHelpScreen(stack, text, { memo }));
+        return;
+      }
+      const clicked =
+        action.type === "pointer" && action.kind === "click" ? tabAt(action.cell) : undefined;
+      if (clicked || action.type === "switchPanel") {
+        if (clicked ? clicked === "items" : passes) {
+          passes = undefined;
+        } else if (!passes && count === undefined && carriedPasses().length) {
+          openPasses();
+        }
+        return;
+      }
+      if (passes) {
+        passes.onAction(action);
         return;
       }
       if (action.type === "cancel" || (!ground && action.type === "openInventory")) {
@@ -543,14 +694,21 @@ export function createInventoryScreen({
         selection = selectedRow(current)?.item.id;
       } else if (selected) {
         const { item, slot, equipped } = selected;
-        if (action.type === "confirm") {
+        const badge = badgeCard(game, content, text, item);
+        if (action.type === "inspect" && badge) {
+          const copying = badgeCopying(game, content, text, item, submit);
+          stack.push(createBadgeScreen(stack, badge, text, copying));
+        } else if (action.type === "confirm") {
           if (ground) {
             execute({ type: "pickUp", actor, item: item.id });
           } else if (slot && equipped) {
             execute({ type: "unequip", actor, slot });
           } else if (slot) {
             execute({ type: "equip", actor, item: item.id, slot });
-          } else if (item.readable && !badgeLabel(text, content, game.state, item)) {
+          } else if (isBadgeCopier(content, item)) {
+            marquee.stop();
+            openTester(item.id);
+          } else if (item.readable) {
             execute({ type: "read", actor, target: item.id });
           } else if (selected.template.throwable && aimThrow) {
             aimThrow(item.id);
@@ -570,6 +728,11 @@ export function createInventoryScreen({
       }
     },
     render(term) {
+      const shown = tester ?? passes;
+      if (shown) {
+        shown.render(term);
+        return;
+      }
       descriptionArea = undefined;
       scrollClick = undefined;
       if (term.cols < 80 || term.rows < 15) {
@@ -584,6 +747,7 @@ export function createInventoryScreen({
         text.t(ground ? "ui.pickup.title" : "ui.inventory.title"),
         ground ? "" : text.t("ui.inventory.form"),
       );
+      drawTabs(term, panel);
       term.put(seam, y, "┬", "faint");
       for (let row = 1; row < height - 4; row += 1) {
         term.put(seam, y + row, "│", "faint");
@@ -608,8 +772,12 @@ export function createInventoryScreen({
       if (message) {
         print(term, seam + 2, y + height - 5, message, "text", undefined, width - LIST_DIVIDER - 4);
       }
-      drawControls(term, panel, selected, current.filter((row) => "item" in row).length > 1);
+      drawControls(term, panel, selected, current.filter((row) => !("group" in row)).length > 1);
     },
   };
+  // With nothing else in the bag the passes are what it was opened for.
+  if (!rows().length && carriedPasses().length) {
+    openPasses();
+  }
   return screen;
 }

@@ -1,0 +1,12 @@
+# Связной за восточными воротами. Ждёт посылку от поселенца.
+
+:hello
+Я жду посылку из поселения. Она у тебя?
+if: quest.delivery == road and item.parcel
+  * deliver Вот твоя посылка.
+
+:deliver
+take: item.parcel
+give: item.token 18
+finish: quest.delivery
+Спасибо. Вот восемнадцать жетонов за дорогу.

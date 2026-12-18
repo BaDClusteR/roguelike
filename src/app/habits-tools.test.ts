@@ -143,7 +143,12 @@ it("shows an illuminated sleeper under the cursor and wakes it from sound", () =
   const rows = term.toText().split("\n");
   const y = rows.findIndex((line) => line.includes("@"));
   stack.handle({ type: "pointer", kind: "move", cell: { x: rows[y]!.indexOf("@") + 6, y } });
-  expect(rows[y]).toContain("z");
+  expect(term.cellAt(rows[y]!.indexOf("@") + 6, y)?.ch).toBe("m");
+  const above = Array.from({ length: 4 }, (_, step) => {
+    const x = rows[y]!.indexOf("@") + 5 + step;
+    return [term.cellAt(x, y - 1)?.overlay?.ch, term.cellAt(x, y)?.overlay?.ch];
+  });
+  expect(above.flat()).toContain("z");
   expect(term.toText()).toContain("спит");
   expect(
     term

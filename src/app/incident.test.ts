@@ -5,6 +5,7 @@ import { createTranslator } from "../i18n";
 import { ruLexicon } from "../locale/ru/lexicon";
 import { ruMessages } from "../locale/ru/messages";
 import type { Command } from "../sim/commands/command";
+import { pdaSitePrefix } from "../sim/world/pda";
 import { incidentMinute, shiftCallout } from "../sim/world/incident";
 import { cellIndex } from "../sim/core/grid";
 import { MAIN_CIRCUIT } from "../sim/world/facility";
@@ -62,169 +63,217 @@ it("opens the laboratory from the depot and presents the floor log as a single s
   expect(game.state.location.id).toBe("location.depot");
 });
 
-it("uses one seeded chronology and leaves consistent route evidence across the complex", () => {
-  const outcomes = new Set<string>();
-  const scenarios = new Set<string>();
-  const branches = new Set<string>();
-  for (const seed of ["alpha", "beta", "gamma", "delta"]) {
-    const previews = prepareDungeonPreviews(content, generatedDungeons, "lab", seed);
-    const first = previews.floor(1)!;
-    const plan = first.plan!.traces!;
-    const history = plan.incident!;
-    scenarios.add(history.scenario);
-    expect(content.calendar!.year - history.start.year).toBeGreaterThanOrEqual(1);
-    expect(content.calendar!.year - history.start.year).toBeLessThanOrEqual(26);
-    expect(history.events[0]).toMatchObject({
-      phase: "intrusion",
-      level: "location.research.3",
-      minute: 0,
-    });
-    expect(incidentMinute(history, "location.research.1", "intrusion")).toBeGreaterThan(
-      incidentMinute(history, "location.research.2", "intrusion"),
-    );
-    const offShift = new Set(history.pairs.filter(shiftCallout).map(({ first }) => first));
-    expect(history.events.filter(({ phase }) => phase === "economy")).toHaveLength(
-      previews.depths.length,
-    );
-    expect(history.events.filter(({ phase }) => phase === "mainPower")).toHaveLength(1);
-    expect(history.events.map(({ minute }) => minute)).toEqual(
-      [...history.events].sort((a, b) => a.minute - b.minute).map(({ minute }) => minute),
-    );
-    const participants = history.pairs.flatMap(({ first, second }) => [first, second]);
-    expect(new Set(participants).size).toBe(participants.length);
-    expect(participants.length).toBeLessThan(Object.keys(history.people).length);
-    const jobs = facilityTemplate(content, first.definition.id)!.traces!.staff!;
-    for (const { first, second, relation } of history.pairs) {
-      const a = plan.staff.find(({ id }) => id === first)!;
-      const b = plan.staff.find(({ id }) => id === second)!;
-      expect(a.work.level).toBe(b.work.level);
-      if (relation === "supervision") {
-        expect(jobs[Number(a.job)]!.rank).toBeGreaterThan(jobs[Number(b.job)]!.rank!);
-        expect(a.id.split("-")[2]).toBe(b.id.split("-")[2]);
-      }
-    }
-    for (const depth of previews.depths) {
-      const floor = previews.floor(depth)!;
-      const { id, source } = floor.definition;
-      const routes = floor.facility!.traces!.routes!;
-      const people = plan.staff.filter(
-        (person) =>
-          person.work.level === id && history.people[person.id] && !offShift.has(person.id),
-      );
-      expect(routes).toHaveLength(people.length);
-      const entities = Object.values(floor.entities);
-      const localHistory = history.events.filter(({ level }) => level === id);
-      if (depth !== 3) {
-        expect(incidentMinute(history, id, "alarm")).toBeLessThan(
-          incidentMinute(history, id, "intrusion"),
+it(
+  "uses one seeded chronology and leaves consistent route evidence across the complex",
+  { tags: "slow" },
+  () => {
+    const outcomes = new Set<string>();
+    const scenarios = new Set<string>();
+    const branches = new Set<string>();
+    for (const seed of ["alpha", "beta", "gamma", "delta"]) {
+      const previews = prepareDungeonPreviews(content, generatedDungeons, "lab", seed);
+      const first = previews.floor(1)!;
+      const plan = first.plan!.traces!;
+      const numbers = new Set<number>();
+      const site = pdaSitePrefix(content, seed, first.definition.id, []);
+      const serials = (floor: typeof first) =>
+        Object.values(floor.entities).flatMap((entity) =>
+          [
+            entity.readable,
+            entity.item?.readable,
+            ...(entity.inventory?.items.map((item) => item.readable) ?? []),
+          ]
+            .filter((doc) => doc && content.traces.documents[doc.template]?.media === "device")
+            .map((doc) => doc!.device!.inventoryNumber!),
         );
-      } else {
-        expect(
-          floor.facility?.rooms.some(
-            ({ role, zone }) => role === "cells" && zone === "containment",
-          ),
-        ).toBe(true);
-        expect(
-          floor.facility?.traces?.events.some(
-            ({ kind, room }) => kind === "breach" && floor.facility?.rooms[room]?.role === "cells",
-          ),
-        ).toBe(true);
-      }
-      const log = entities.find(({ terminal }) => terminal === "terminal.incidentJournal")!;
-      expect(log.recordedMail?.filter(({ id }) => id.startsWith("incident.log."))).toHaveLength(
-        localHistory.length,
+      const history = plan.incident!;
+      scenarios.add(history.scenario);
+      expect(content.calendar!.year - history.start.year).toBeGreaterThanOrEqual(1);
+      expect(content.calendar!.year - history.start.year).toBeLessThanOrEqual(26);
+      expect(history.events[0]).toMatchObject({
+        phase: "intrusion",
+        level: "location.research.3",
+        minute: 0,
+      });
+      expect(incidentMinute(history, "location.research.1", "intrusion")).toBeGreaterThan(
+        incidentMinute(history, "location.research.2", "intrusion"),
       );
-      expect(
-        log.recordedMail
-          ?.filter(({ id }) => id.startsWith("incident.log."))
-          .map(({ textKey }) => textKey),
-      ).toEqual(
-        localHistory.map(({ phase, minute }) =>
-          phase === "intrusion"
-            ? `incident.phase.intrusion.${minute === 0 ? "breach" : "spread"}`
-            : `incident.phase.${phase}`,
-        ),
+      const offShift = new Set(history.pairs.filter(shiftCallout).map(({ first }) => first));
+      expect(history.events.filter(({ phase }) => phase === "economy")).toHaveLength(
+        previews.depths.length,
       );
-      for (const { staff, recordedMail } of entities) {
-        if (staff && recordedMail) {
-          expect(recordedMail.every(({ recipient }) => recipient?.id === staff.id)).toBe(true);
+      expect(history.events.filter(({ phase }) => phase === "mainPower")).toHaveLength(1);
+      expect(history.events.map(({ minute }) => minute)).toEqual(
+        [...history.events].sort((a, b) => a.minute - b.minute).map(({ minute }) => minute),
+      );
+      const participants = history.pairs.flatMap(({ first, second }) => [first, second]);
+      expect(new Set(participants).size).toBe(participants.length);
+      expect(participants.length).toBeLessThan(Object.keys(history.people).length);
+      const jobs = facilityTemplate(content, first.definition.id)!.traces!.staff!;
+      for (const { first, second, relation } of history.pairs) {
+        const a = plan.staff.find(({ id }) => id === first)!;
+        const b = plan.staff.find(({ id }) => id === second)!;
+        expect(a.work.level).toBe(b.work.level);
+        if (relation === "supervision") {
+          expect(jobs[Number(a.job)]!.rank).toBeGreaterThan(jobs[Number(b.job)]!.rank!);
+          expect(a.id.split("-")[2]).toBe(b.id.split("-")[2]);
         }
       }
-      const nonEvacuees = routes.filter(({ outcome }) => outcome !== "escaped");
-      expect(
-        nonEvacuees.filter(({ intent }) => intent === "escape").length / nonEvacuees.length,
-      ).toBeLessThan(0.25);
-      const stained = new Set<number>();
-      for (const corpse of floor.corpses ?? []) {
-        if (corpse.templateId === "creature.mutant") {
-          stained.add(cellIndex(corpse.position, source.width));
+      for (const depth of previews.depths) {
+        const floor = previews.floor(depth)!;
+        const { id, source } = floor.definition;
+        for (const number of serials(floor)) {
+          expect(Math.floor(number / 10000)).toBe(site);
+          expect(numbers.has(number)).toBe(false);
+          numbers.add(number);
         }
-      }
-      for (const route of routes) {
-        const member = people.find(({ id }) => id === route.staff)!;
-        outcomes.add(route.outcome);
-        const witness = entities.find(
-          ({ actor, object, staff }) =>
-            (actor || object === content.traces.materials.remains) && staff?.id === route.staff,
+        const routes = floor.facility!.traces!.routes!;
+        const people = plan.staff.filter(
+          (person) =>
+            person.work.level === id && history.people[person.id] && !offShift.has(person.id),
         );
-        if (route.outcome === "escaped") {
-          expect(member.fate).toBe("left");
-          expect(witness).toBeUndefined();
-        } else {
-          stained.add(route.end);
-          expect(cellIndex(witness!.position!, source.width)).toBe(route.end);
-          expect(witness!.inventory?.items.some(({ staff }) => staff?.id === route.staff)).toBe(
-            true,
+        expect(routes).toHaveLength(people.length);
+        const entities = Object.values(floor.entities);
+        const localHistory = history.events.filter(({ level }) => level === id);
+        if (depth !== 3) {
+          expect(incidentMinute(history, id, "alarm")).toBeLessThan(
+            incidentMinute(history, id, "intrusion"),
           );
-          expect(!!witness!.actor).toBe(route.outcome === "turned");
+        } else {
+          expect(
+            floor.facility?.rooms.some(
+              ({ role, zone }) => role === "cells" && zone === "containment",
+            ),
+          ).toBe(true);
+          expect(
+            floor.facility?.traces?.events.some(
+              ({ kind, room }) =>
+                kind === "breach" && floor.facility?.rooms[room]?.role === "cells",
+            ),
+          ).toBe(true);
         }
-        for (const { kind, cell, minute } of route.events) {
-          expect(minute).toBeLessThanOrEqual(route.at);
-          if (kind === "wound") {
-            stained.add(cell);
-            expect(floor.blood?.[cell]).toBeDefined();
-          } else if (kind === "loss") {
-            expect(
-              entities.some(
-                ({ item, position }) => item && cellIndex(position!, source.width) === cell,
-              ),
-            ).toBe(true);
+        const log = entities.find(({ terminal }) => terminal === "terminal.incidentJournal")!;
+        expect(log.recordedMail?.filter(({ id }) => id.startsWith("incident.log."))).toHaveLength(
+          localHistory.length,
+        );
+        expect(
+          log.recordedMail
+            ?.filter(({ id }) => id.startsWith("incident.log."))
+            .map(({ textKey }) => textKey),
+        ).toEqual(
+          localHistory.map(({ phase, minute }) =>
+            phase === "intrusion"
+              ? `incident.phase.intrusion.${minute === 0 ? "breach" : "spread"}`
+              : `incident.phase.${phase}`,
+          ),
+        );
+        for (const { staff, recordedMail } of entities) {
+          if (staff && recordedMail) {
+            expect(recordedMail.every(({ recipient }) => recipient?.id === staff.id)).toBe(true);
+          }
+        }
+        const nonEvacuees = routes.filter(({ outcome }) => outcome !== "escaped");
+        expect(
+          nonEvacuees.filter(({ intent }) => intent === "escape").length / nonEvacuees.length,
+        ).toBeLessThan(0.25);
+        const stained = new Set<number>();
+        for (const corpse of floor.corpses ?? []) {
+          if (corpse.templateId === "creature.mutant") {
+            stained.add(cellIndex(corpse.position, source.width));
+          }
+        }
+        for (const route of routes) {
+          const member = people.find(({ id }) => id === route.staff)!;
+          outcomes.add(route.outcome);
+          const witness = entities.find(
+            ({ actor, object, staff }) =>
+              (actor || object === content.traces.materials.remains) && staff?.id === route.staff,
+          );
+          if (route.outcome === "escaped") {
+            expect(member.fate).toBe("left");
+            expect(witness).toBeUndefined();
           } else {
-            branches.add(kind);
-            const door = floor.doors?.[cell];
-            const cut = localHistory.find(
-              ({ phase, circuit }) => phase === "power" && circuit === door?.powered?.circuit,
+            stained.add(route.end);
+            expect(cellIndex(witness!.position!, source.width)).toBe(route.end);
+            expect(witness!.inventory?.items.some(({ staff }) => staff?.id === route.staff)).toBe(
+              true,
             );
-            expect(cut).toBeDefined();
-            expect(minute).toBeGreaterThanOrEqual(cut!.minute);
-            if (kind === "trapped") {
-              expect(minute).toBe(cut!.minute);
-              expect(door?.open).toBe(false);
-              const mail = log.recordedMail?.find(
-                ({ id, sender }) => id.startsWith("incident.trapped.") && sender?.id === member.id,
+            expect(!!witness!.actor).toBe(route.outcome === "turned");
+          }
+          for (const { kind, cell, minute } of route.events) {
+            expect(minute).toBeLessThanOrEqual(route.at);
+            if (kind === "wound") {
+              stained.add(cell);
+              expect(floor.blood?.[cell]).toBeDefined();
+            } else if (kind === "loss") {
+              expect(
+                entities.some(
+                  ({ item, position }) => item && cellIndex(position!, source.width) === cell,
+                ),
+              ).toBe(true);
+            } else {
+              branches.add(kind);
+              const door = floor.doors?.[cell];
+              const cut = localHistory.find(
+                ({ phase, circuit }) => phase === "power" && circuit === door?.powered?.circuit,
               );
-              if (mail) {
-                expect(minuteOf(mail.date) - minuteOf(history.start)).toBe(minute + 1);
+              expect(cut).toBeDefined();
+              expect(minute).toBeGreaterThanOrEqual(cut!.minute);
+              if (kind === "trapped") {
+                expect(minute).toBe(cut!.minute);
+                expect(door?.open).toBe(false);
+                const mail = log.recordedMail?.find(
+                  ({ id, sender }) =>
+                    id.startsWith("incident.trapped.") && sender?.id === member.id,
+                );
+                if (mail) {
+                  expect(minuteOf(mail.date) - minuteOf(history.start)).toBe(minute + 1);
+                }
               }
             }
           }
         }
+        expect(new Set(Object.keys(floor.blood ?? {}).map(Number))).toEqual(stained);
+        for (const { level, circuit } of history.events) {
+          if (level === id && circuit && circuit !== MAIN_CIRCUIT) {
+            expect(floor.power?.[circuit]).toBe(false);
+            expect(entities.some(({ controls }) => controls?.circuit === circuit)).toBe(true);
+          }
+        }
       }
-      expect(new Set(Object.keys(floor.blood ?? {}).map(Number))).toEqual(stained);
-      for (const { level, circuit } of history.events) {
-        if (level === id && circuit && circuit !== MAIN_CIRCUIT) {
-          expect(floor.power?.[circuit]).toBe(false);
-          expect(entities.some(({ controls }) => controls?.circuit === circuit)).toBe(true);
+      const again = prepareDungeonPreviews(content, generatedDungeons, "lab", seed).floor(1)!;
+      expect(numbers.size).toBeGreaterThan(0);
+      expect(serials(again)).toEqual(serials(first));
+      expect(again.plan?.traces?.incident).toEqual(history);
+      expect(again.facility?.traces?.routes).toEqual(first.facility?.traces?.routes);
+    }
+    expect(scenarios).toEqual(new Set(["breach", "service"]));
+    expect(outcomes).toEqual(new Set(["escaped", "enRoute", "shelter", "defense", "turned"]));
+    expect(branches).toEqual(new Set(["trapped", "reroute"]));
+  },
+);
+
+it("never names an unsigned room in a letter, reply or quotation", () => {
+  const game = createDepotGame("beta", { allowDevCommands: true });
+  const letters: string[] = [];
+  for (const level of [1, 2, 3, 4]) {
+    run(game, { type: "dev.goto", actor: 1, location: "location.research." + level });
+    for (const entity of Object.values(game.state.location.entities)) {
+      const items = entity.item ? [entity.item] : (entity.inventory?.items ?? []);
+      const messages = [
+        ...(entity.recordedMail ?? []),
+        ...items.flatMap((item) => item.readable?.dispatches ?? []),
+      ];
+      for (const message of messages) {
+        for (const line of message.quote ? [message, message.quote] : [message]) {
+          letters.push(scriptText(text, content, game.state, line));
         }
       }
     }
-    const again = prepareDungeonPreviews(content, generatedDungeons, "lab", seed).floor(1)!;
-    expect(again.plan?.traces?.incident).toEqual(history);
-    expect(again.facility?.traces?.routes).toEqual(first.facility?.traces?.routes);
   }
-  expect(scenarios).toEqual(new Set(["breach", "service"]));
-  expect(outcomes).toEqual(new Set(["escaped", "enRoute", "shelter", "defense", "turned"]));
-  expect(branches).toEqual(new Set(["trapped", "reroute"]));
+  expect(letters.filter((line) => line.includes("Пустое помещение"))).toEqual([]);
+  expect(letters.some((line) => line.includes("«"))).toBe(true);
+  expect(letters.join("\n")).not.toContain("{room}");
 });
 
 it("reads dispatches and quoted terminal replies and preserves the opened PDA and chronology in a save", () => {
@@ -288,14 +337,15 @@ it("reads dispatches and quoted terminal replies and preserves the opened PDA an
     run(game, { type: "endInteraction", actor: 1 });
   }
   run(game, { type: "read", actor: 1, target: pda.id });
-  const view = new MemoryTerminal(92, 26);
+  const view = new MemoryTerminal(92, 28);
   createReadableScreen(game, content, text, (command) => game.execute(command)).render(view);
   view.flush();
   expect(view.toText()).toContain("ПРИВАТНЫЙ ЧАТ");
   expect(view.toText()).toMatch(/КПК · [А-ЯЁа-яё-]+ [А-ЯЁ]\.[А-ЯЁ]\./u);
-  expect(view.toText()).toContain("Данные повреждены, не могу прочитать всю переписку");
+  expect(view.toText()).toContain("ДАННЫЕ ПОВРЕЖДЕНЫ");
   expect(view.toText()).toContain("нет сети");
   expect(pda.readable?.device?.owner).toEqual(pda.staff);
+  expect(view.toText()).toContain(`инв. ${pda.readable!.device!.inventoryNumber}`);
   const charge = pda.readable!.device!.charge;
   expect(charge).toBeGreaterThanOrEqual(1);
   expect(charge).toBeLessThanOrEqual(20);
@@ -311,7 +361,7 @@ it("reads dispatches and quoted terminal replies and preserves the opened PDA an
     expect(restored.snapshot()).toEqual(game.snapshot());
     run(restored, { type: "endInteraction", actor: 1 });
     run(restored, { type: "read", actor: 1, target: pda.id });
-    const reopened = new MemoryTerminal(92, 26);
+    const reopened = new MemoryTerminal(92, 28);
     createReadableScreen(restored, content, text, (command) => restored.execute(command)).render(
       reopened,
     );
@@ -341,6 +391,8 @@ it("leaves later raiders' complete threads with their bodies or their changed ow
           }
           found += 1;
           expect(entity.container || entity.actor).toBeTruthy();
+          expect(readable.device!.charge).toBeGreaterThanOrEqual(5);
+          expect(readable.device!.charge).toBeLessThanOrEqual(95);
           expect(readable.dispatches).toHaveLength(5);
           expect(
             readable.dispatches?.some(({ senderKey }) => senderKey === readable.device?.owner),

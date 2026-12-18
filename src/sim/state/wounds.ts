@@ -1,3 +1,4 @@
+import type { Direction } from "../core/geometry";
 import type { EffectId } from "./effects";
 
 export type ZoneId = string;
@@ -19,6 +20,8 @@ export interface BodyZone {
   readonly armor?: number;
   readonly weakness?: "armored" | "weak";
   readonly injury?: EffectId;
+  /** Where its name stands around the target while aiming, and the key that picks it. */
+  readonly side?: Direction;
 }
 
 export interface WoundPenalty {

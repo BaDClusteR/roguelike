@@ -10,6 +10,10 @@ import type { Command } from "../sim/commands/command";
 import { resolveBump } from "../sim/commands/resolve-bump";
 import { neighbors } from "../sim/core/grid";
 import { ACTION_COST } from "../sim/core/time";
+import { dialogView } from "../sim/dialog/dialog";
+import { parseDialog } from "../sim/dialog/parse";
+import type { DialogTemplate } from "../sim/dialog/types";
+import type { ContentRegistry } from "../sim/templates";
 import { validateDialogs } from "../sim/dialog/validate";
 import { createGame, loadGame } from "../sim/game";
 import type { Game } from "../sim/game";
@@ -20,7 +24,7 @@ import { replayScenario } from "../sim/testing/replay";
 import { stateHash } from "../sim/testing/scenario";
 import { buildStart } from "../sim/world/build-location";
 import { MemoryTerminal } from "../ui/memory-terminal";
-import { replyRows } from "../ui/screens/dialog-lines";
+import { replyRows, speechParts, transcript } from "../ui/screens/dialog-lines";
 import { ScreenStack } from "../ui/screens/screen-stack";
 import { createWorldScreen } from "../ui/screens/world-screen";
 import { createMemorySaveStorage } from "./memory-save-storage";
@@ -121,7 +125,8 @@ it("unlocks a conditional gift once and reproduces the dialogue and reputation i
   ).toHaveLength(1);
   play(leave);
   play(talk(3));
-  expect(heroGame.state.core.interaction).toMatchObject({ nodeId: "thanks" });
+  expect(heroGame.state.core.interaction).toMatchObject({ lines: ["hello.1"] });
+  expect(showDialog(heroGame).term.toText()).toContain("Береги себя.");
   expect(heroGame.execute(reply("hello", "gift")).ok).toBe(false);
   play(leave);
   const replay = parseReplay(JSON.stringify(record.replay()));
@@ -184,7 +189,15 @@ it("round-trips an open node and restores the screen, text and filtered options"
     '"nodeId":"directions"',
     '"nodeId":"unknown"',
   );
-  expect(decodeSave(broken, depotContent)).toEqual({ ok: false, reason: "save.invalid" });
+  // The place was renamed or deleted in the text of the conversation after the save.
+  const reopened = decodeSave(broken, depotContent);
+  if (!reopened.ok) {
+    throw new Error(reopened.reason);
+  }
+  const renamed = loadGame(reopened.value.snapshot, depotContent);
+  expect(renamed.state.core.interaction).toMatchObject({ nodeId: "hello" });
+  expect(showDialog(renamed).term.toText()).toContain("Снова в дорогу?");
+  run(renamed, reply("hello", "bye"));
 });
 
 it("hides an unavailable choice and accepts mouse and arrow navigation", () => {
@@ -218,35 +231,22 @@ it("migrates a version-six save with an open dialogue and an accumulated turn co
   expect(game.state.core.time).toBe(200);
 });
 
-it("validates graph destinations, reachability and unconditional exits", () => {
+it("validates destinations, reachability and endless jumps", () => {
   const valid = (key: string) => text.has(key);
-  expect(validateDialogs(depotContent, valid)).toEqual([]);
-  function check(
-    nodes:
-      | NonNullable<(typeof depotContent.dialogs)["dialog.medic"]>["nodes"]
-      | Record<
-          string,
-          { textKey: string; choices: { id: string; textKey: string; next?: string }[] }
-        >,
-  ) {
-    return validateDialogs(
+  expect(() => validateDialogs(depotContent, valid)).not.toThrow();
+  const check = (nodes: DialogTemplate["nodes"]) => () =>
+    validateDialogs(
       {
         ...depotContent,
-        dialogs: {
-          ...depotContent.dialogs,
-          "dialog.medic": { starts: [{ node: "hello" }], nodes },
-        },
+        dialogs: { ...depotContent.dialogs, "dialog.medic": { start: "hello", nodes } },
       },
       valid,
     );
-  }
-  const choice = { id: "leave", textKey: "dialog.bye" };
-  const root = { textKey: "dialog.medic.hello", choices: [choice] };
-  expect(() => check({ hello: { ...root, choices: [{ ...choice, next: "missing" }] } })).toThrow(
-    /unknown node/u,
-  );
-  expect(() => check({ hello: root, unreachable: root })).toThrow(/unreachable node/u);
-  expect(check({ hello: { ...root, choices: [{ ...choice, next: "hello" }] } })).toHaveLength(1);
+  const goto = (node: string) => ({ type: "goto", node }) as const;
+  expect(check({ hello: [] })).not.toThrow();
+  expect(check({ hello: [goto("missing")] })).toThrow(/unknown node/u);
+  expect(check({ hello: [], unreachable: [] })).toThrow(/unreachable node/u);
+  expect(check({ hello: [goto("echo")], echo: [goto("hello")] })).toThrow(/endless goto/u);
 });
 
 function showDialog(game: Game, cols = 80, rows = 25) {
@@ -333,7 +333,7 @@ it("lets Tab scroll a long conversation without choosing replies or advancing ti
   expect(term.toText()).toBe(latest);
 });
 
-it("validates the path of the saved conversation before displaying its transcript", () => {
+it("keeps the transcript of an older save and skips words that are gone", () => {
   const saved = decodeSave(transcriptFixture, depotContent);
   if (!saved.ok) {
     throw new Error(saved.reason);
@@ -341,10 +341,22 @@ it("validates the path of the saved conversation before displaying its transcrip
   expect(saved.value.snapshot.core.interaction).toMatchObject({
     history: [{ node: "hello", choice: "directions" }],
   });
-  for (const choice of ["bye", "unknown"]) {
-    const broken = transcriptFixture.replace('"choice": "directions"', `"choice": "${choice}"`);
-    expect(decodeSave(broken, depotContent)).toEqual({ ok: false, reason: "save.invalid" });
+  expect(showDialog(loadGame(saved.value.snapshot, depotContent), 80, 45).term.toText()).toContain(
+    "КУРЬЕР",
+  );
+  const broken = (choice: string) =>
+    decodeSave(
+      transcriptFixture.replace('"choice": "directions"', `"choice": ${choice}`),
+      depotContent,
+    );
+  const edited = broken('"forgotten"');
+  if (!edited.ok) {
+    throw new Error(edited.reason);
   }
+  expect(
+    showDialog(loadGame(edited.value.snapshot, depotContent), 80, 45).term.toText(),
+  ).not.toContain("КУРЬЕР");
+  expect(broken("5")).toEqual({ ok: false, reason: "save.invalid" });
 });
 
 it("labels trading and reflects faction standing in the header", () => {
@@ -357,11 +369,6 @@ it("labels trading and reflects faction standing in the header", () => {
   expect(cell("дружелюбен").color).toBe("ok");
 });
 
-it("rejects a saved conversation whose current node is not a declared line", () => {
-  const broken = dialogFixture.replace('"nodeId": "directions"', '"nodeId": "constructor"');
-  expect(decodeSave(broken, depotContent)).toEqual({ ok: false, reason: "save.invalid" });
-});
-
 it("wraps the selection across multiple lines and accepts clicks on a continuation", () => {
   const game = factory();
   run(game, talk(2));
@@ -372,6 +379,49 @@ it("wraps the selection across multiple lines and accepts clicks on a continuati
   stack.handle({ type: "move", direction: "south" });
   stack.handle({ type: "pointer", kind: "click", cell: cell("у фельдшера?") });
   expect(game.state.core.interaction).toMatchObject({ nodeId: "help" });
+});
+
+it("draws the actions in brackets darker than the words around them", () => {
+  expect(speechParts("[Ищет ключ.] Вот. \\[не действие\\] [Кивает.]")).toEqual([
+    { text: "Ищет ключ.", action: true },
+    { text: " Вот. [не действие] ", action: false },
+    { text: "Кивает.", action: true },
+  ]);
+  const { dialog, texts } = parseDialog(
+    "dialog.medic",
+    ":hello\n[Отпирает шкафчик.] Держи {item.medkit:acc}.\n* hello [Молча взять.] Спасибо.",
+    "test.dlg",
+  );
+  const content: ContentRegistry = { ...depotContent, dialogs: { "dialog.medic": dialog } };
+  const words = createTranslator("ru", { ...ruMessages, ...texts }, ruLexicon);
+  const game = factory();
+  const context = { state: game.state, subject: game.state.location.entities[1], content };
+  const { lines, choices } = dialogView(
+    { kind: "dialog", npcId: 2, dialogId: "dialog.medic", nodeId: "hello" },
+    context,
+  );
+  const said = { kind: "dialog", npcId: 2, dialogId: "dialog.medic", nodeId: "hello" } as const;
+  const active = transcript(context, words, said, lines, "creature.medic.name", 60);
+  expect(active.rows[0]?.parts).toEqual([
+    { text: "Отпирает шкафчик.", tone: "dim" },
+    { text: " Держи аптечку.", tone: "hero" },
+  ]);
+  const past = {
+    ...said,
+    history: [{ node: "hello", choice: choices[0]!.id }],
+  };
+  const { rows } = transcript(context, words, past, [], "creature.medic.name", 60);
+  expect(rows.flatMap(({ parts }) => parts ?? []).map(({ tone }) => tone)).toEqual([
+    "faint",
+    "dim",
+    "faint",
+    "dim",
+  ]);
+  expect(replyRows(choices, context, words, 60)[0]?.parts).toEqual([
+    { text: "1. ", action: false },
+    { text: "Молча взять.", action: true },
+    { text: " Спасибо.", action: false },
+  ]);
 });
 
 it("marks a psi item in violet and omits conditions from inactive branches", () => {

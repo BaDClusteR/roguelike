@@ -1,6 +1,7 @@
 import type { OverworldRules } from "../sim/world/overworld";
 import type { TileTemplate } from "../sim/templates";
 import { dungeonSites } from "./dungeons";
+import { lightTiles } from "./lighting";
 
 const landscape = {
   plain: 14,
@@ -151,10 +152,34 @@ export const overworld = {
     },
   },
   encounters: {
-    plain: { chance: 5, creature: "creature.rat", floor: 0, obstacle: 6 },
-    forest: { chance: 9, creature: "creature.cat", floor: 0, obstacle: 6 },
+    plain: {
+      chance: 5,
+      creature: "creature.rat",
+      floor: 0,
+      obstacle: 6,
+      camp: { percent: 40, creature: "creature.traveler", fire: lightTiles.fire },
+    },
+    forest: {
+      chance: 9,
+      creature: "creature.cat",
+      floor: 0,
+      obstacle: 6,
+      camp: { percent: 30, creature: "creature.traveler", fire: lightTiles.fire },
+    },
     hill: { chance: 7, creature: "creature.rat", floor: 0, obstacle: 6 },
-    ruins: { chance: 8, creature: "creature.bandit", floor: 0, obstacle: 1 },
-    road: { chance: 2, creature: "creature.bandit", floor: 0, obstacle: 1 },
+    ruins: {
+      chance: 8,
+      creature: "creature.bandit",
+      floor: 0,
+      obstacle: 1,
+      camp: { percent: 40, creature: "creature.bandit", fire: lightTiles.fire },
+    },
+    road: {
+      chance: 2,
+      creature: "creature.bandit",
+      floor: 0,
+      obstacle: 1,
+      camp: { percent: 50, creature: "creature.traveler", fire: lightTiles.fire },
+    },
   },
 } as const satisfies OverworldRules;

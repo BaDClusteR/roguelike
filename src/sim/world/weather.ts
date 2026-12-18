@@ -1,4 +1,6 @@
+import type { Point } from "../core/geometry";
 import { hashString } from "../core/hash";
+import { TICKS_PER_MINUTE } from "../core/time";
 import type { DeepReadonly } from "../state/readonly";
 import type { CoreState, LocationState } from "../state/state";
 import type { ContentRegistry } from "../templates";
@@ -103,10 +105,9 @@ export function localWeather(
   at = core.time,
 ): Weather | undefined {
   const rules = content.weather;
-  const definition = core.world?.locations[map.id];
-  const outdoor = definition
-    ? definition.kind === "overworld" || definition.kind === "outdoor"
-    : map.lighting === "outdoor";
+  const kind = core.world?.locations[map.id]?.kind;
+  // A settlement may stand under the open sky or inside a building: its lighting tells which.
+  const outdoor = kind === "overworld" || kind === "outdoor" || map.lighting === "outdoor";
   if (!rules || !outdoor) {
     return;
   }
@@ -114,6 +115,49 @@ export function localWeather(
   return isWeatherKind(override)
     ? { kind: override, strength: override === "clear" ? 0 : 100 }
     : weatherAt(core.meta.worldSeed, at, weatherRegion(rules, core, map), rules);
+}
+
+export function isWet(kind: WeatherKind | undefined): boolean {
+  return kind === "rain" || kind === "storm";
+}
+
+const SOAKING = 20 * TICKS_PER_MINUTE;
+const DRYING = 120 * TICKS_PER_MINUTE;
+
+// How wet the open ground is, from 0 to 1. Like the weather itself it is computed, not stored.
+export function groundWetness(
+  content: ContentRegistry,
+  core: DeepReadonly<CoreState>,
+  map: DeepReadonly<LocationState>,
+  at = core.time,
+): number {
+  const rules = content.weather;
+  const current = localWeather(content, core, map, at);
+  if (!rules || !current) {
+    return 0;
+  }
+  const wet = isWet(current.kind);
+  if (isWeatherKind(core.flags?.[WEATHER_OVERRIDE])) {
+    return wet ? 1 : 0;
+  }
+  const since = at % rules.interval;
+  const start = at - since;
+  const region = weatherRegion(rules, core, map);
+  const soaked = start > 0 && isWet(weatherAt(core.meta.worldSeed, start - 1, region, rules).kind);
+  if (wet) {
+    return soaked ? 1 : Math.min(1, since / SOAKING);
+  }
+  return soaked ? Math.max(0, 1 - since / DRYING) : 0;
+}
+
+export function underRoof(
+  content: ContentRegistry,
+  map: DeepReadonly<LocationState>,
+  { x, y }: Point,
+): boolean {
+  return !!content.roofs?.[map.id]?.some(
+    (roof) => x >= roof.x && x < roof.x + roof.width && y >= roof.y && y < roof.y + roof.height,
+  );
 }
 
 export function weatherModifier(

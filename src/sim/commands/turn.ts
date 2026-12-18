@@ -45,6 +45,7 @@ import { combatant, removeActor } from "./actor-death";
 import { shedDebris } from "./debris";
 import { bloodFromHit, leaveBloodTrail } from "./blood";
 import { damageExplosive, detonate } from "./blast";
+import { strikeFixture } from "./discharge";
 import { damageTerrain, strikePartition } from "./terrain-damage";
 import { damageTerminal } from "./terminal-damage";
 import { explosiveAt, explosiveProfile } from "../rules/blast";
@@ -266,17 +267,20 @@ function validate(
       }
       if (typeof command.target !== "number") {
         const { target } = command;
+        const breakable = tileAt(content, location, target)?.destructible;
         if (
           command.type !== "attack" ||
           command.zone !== undefined ||
-          !tileAt(content, location, target)?.destructible?.partition
+          !(breakable?.partition || breakable?.fragile)
         ) {
           return { ok: false, reason: "command.noTarget" };
         }
         if (chebyshevDistance(position, target) !== 1) {
           return { ok: false, reason: "command.outOfReach" };
         }
-        const weapon = partitionWeapon(content, actor);
+        const weapon = breakable.fragile
+          ? meleeWeapon(content, actor)
+          : partitionWeapon(content, actor);
         return weapon
           ? { ok: true, action: { type: "strikePartition", target, weapon } }
           : { ok: false, reason: "command.partitionWeapon" };
@@ -715,6 +719,12 @@ function applyShot(
       loudness: content.noise.loudness.impact,
     });
   }
+  for (const point of line.trajectory) {
+    const glass = tileAt(content, state.location, point)?.destructible;
+    if (glass?.fragile) {
+      events.push(...strikeFixture(state, content, spatial, actor, point, glass.hp, present));
+    }
+  }
   if (line.impact.kind === "cell") {
     const tile = tileAt(content, state.location, line.impact.position);
     if (tile?.light && tile.destructible) {
@@ -735,6 +745,9 @@ function applyShot(
     const partition = tileAt(content, state.location, position)?.destructible;
     if (partition?.partition) {
       events.push(...strikePartition(state, content, actor.id, position, partition.hp));
+    } else if (partition?.shootable) {
+      const damage = rng.roll(...weapon.dice);
+      events.push(...strikeFixture(state, content, spatial, actor, position, damage, present));
     }
   }
   if (line.impact.kind === "object") {
@@ -880,6 +893,10 @@ function apply(
     case "strikePartition": {
       if (actor.combat) {
         delete actor.combat.aim;
+      }
+      const fragile = tileAt(content, state.location, action.target)?.destructible;
+      if (fragile?.fragile) {
+        return strikeFixture(state, content, spatial, actor, action.target, fragile.hp, present);
       }
       return strikePartition(
         state,
@@ -1271,6 +1288,7 @@ export function executeTurn(
     case "pickUp":
     case "drop":
     case "equip":
+    case "copyBadges":
     case "unequip":
     case "unload": {
       nextActAt = scheduledAt();

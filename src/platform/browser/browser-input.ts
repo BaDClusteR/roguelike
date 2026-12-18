@@ -1,4 +1,4 @@
-import type { InputAction, InputSource, KeyBinding } from "../../ui/input/input";
+import type { Direction, InputAction, InputSource, KeyBinding } from "../../ui/input/input";
 import type { CellPosition, PointerCell } from "../../ui/terminal";
 
 const MOVEMENT_REPEAT_MS = 185;
@@ -8,6 +8,8 @@ export class BrowserInput implements InputSource {
     private readonly canvas: HTMLCanvasElement,
     private readonly resolveKey: KeyBinding,
     private readonly cellAt: (clientX: number, clientY: number) => PointerCell | undefined,
+    private readonly onArrow?: (direction: Direction, pressed: boolean) => void,
+    private readonly onPress?: (cell?: CellPosition) => void,
   ) {}
 
   subscribe(
@@ -19,6 +21,14 @@ export class BrowserInput implements InputSource {
     const { canvas } = this;
     const listeners = new AbortController();
     const signal = listeners.signal;
+    const arrows = new Map<string, Direction>();
+    const releaseArrow = (code: string) => {
+      const direction = arrows.get(code);
+      if (direction) {
+        arrows.delete(code);
+        this.onArrow?.(direction, false);
+      }
+    };
     let shift = false;
     let movement: { code: string; timer: ReturnType<typeof setInterval> } | undefined;
     const stopMovement = () => {
@@ -53,6 +63,15 @@ export class BrowserInput implements InputSource {
           return;
         }
         event.preventDefault();
+        if (
+          this.onArrow &&
+          !event.repeat &&
+          event.code.startsWith("Arrow") &&
+          (action.type === "move" || action.type === "panCamera")
+        ) {
+          arrows.set(event.code, action.direction);
+          this.onArrow(action.direction, true);
+        }
         if (action.type === "panCamera" && nativePanRepeat()) {
           stopMovement();
           receive(action);
@@ -104,6 +123,7 @@ export class BrowserInput implements InputSource {
     canvas.addEventListener(
       "keyup",
       (event) => {
+        releaseArrow(event.code);
         if (movement?.code === event.code) {
           stopMovement();
         }
@@ -115,6 +135,7 @@ export class BrowserInput implements InputSource {
       "blur",
       () => {
         stopMovement();
+        arrows.forEach((_, code) => releaseArrow(code));
         setShift(false);
       },
       { signal },
@@ -153,6 +174,7 @@ export class BrowserInput implements InputSource {
           pressed = { id: event.pointerId, cell };
           dragged = false;
           canvas.setPointerCapture(event.pointerId);
+          this.onPress?.(cell);
         }
       },
       { signal },
@@ -160,6 +182,7 @@ export class BrowserInput implements InputSource {
     const release = (event: PointerEvent) => {
       if (pressed?.id === event.pointerId) {
         pressed = undefined;
+        this.onPress?.();
       }
     };
     canvas.addEventListener("pointerup", release, { signal });
@@ -225,6 +248,16 @@ export class BrowserInput implements InputSource {
       "wheel",
       (event) => {
         if (event.ctrlKey || event.deltaY === 0) {
+          return;
+        }
+        const viewport = canvas.ownerDocument?.documentElement;
+        const horizontal = event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY);
+        if (
+          viewport &&
+          (horizontal
+            ? canvas.clientWidth > viewport.clientWidth
+            : canvas.clientHeight > viewport.clientHeight)
+        ) {
           return;
         }
         const cell = this.cellAt(event.clientX, event.clientY);

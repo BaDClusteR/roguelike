@@ -1,0 +1,23 @@
+/** Nicknames from the raiders' chats. Add new ones to the end: saves remember the place. */
+export const raiderNames = [
+  "Шмон",
+  "Митяй",
+  "Шуруп",
+  "Рябой",
+  "Плут",
+  "Барс",
+  "Гвоздь",
+  "Хмырь",
+  "Лис",
+  "Тихий",
+  "Сыч",
+  "Ерш",
+  "Резак",
+  "Коршун",
+  "Мох",
+  "Хромой",
+  "Жук",
+  "Болт",
+  "Сиплый",
+  "Клин",
+] as const;

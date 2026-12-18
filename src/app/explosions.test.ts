@@ -128,7 +128,7 @@ it("shows the actual throw radius and the armed grenade on the world map", () =>
   const col = term.toText().split("\n")[row]!.indexOf("@");
   expect(term.cellAt(col + 5, row)).toMatchObject({ ch: "!", fg: "warn" });
   stack.handle({ type: "pointer", kind: "move", cell: { x: col + 5, y: row } });
-  expect(term.toText()).toContain("до взрыва 3 с");
+  expect(term.toText()).toContain("3 с до взрыва");
 });
 
 it("awards experience to the thrower when a delayed grenade kills a creature", () => {
@@ -309,6 +309,11 @@ it("lets a grenadier throw from a safe distance and forbids a throw near an ally
 
 it("lets a map trigger explode at an authored point", () => {
   const start = asciiStart(["@........."], legend);
+  start.location.entities[2] = {
+    id: 2,
+    position: { x: 6, y: 0 },
+    item: { id: 2, templateId: "item.staffBadge", count: 1 },
+  };
   const location = {
     ...start.location,
     triggers: [
@@ -329,6 +334,9 @@ it("lets a map trigger explode at an authored point", () => {
   expect(run(game, { type: "move", actor, direction: "east" })).toContainEqual(
     expect.objectContaining({ type: "explosion", center: { x: 6, y: 0 } }),
   );
+  expect(game.state.location.entities[2]?.item?.charred).toBe(true);
+  const saved = decodeSave(encodeSave("scorched", game.snapshot()), depotContent);
+  expect(saved.ok && saved.value.snapshot.locations[0]?.entities[2]?.item?.charred).toBe(true);
 });
 
 it("resolves a fuse after leaving the location and preserves the breach on return", () => {

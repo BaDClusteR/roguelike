@@ -6,10 +6,11 @@ export function drawTerminalKeys(
   term: Terminal,
   y: number,
   entries: readonly (readonly [key: string, label: string])[],
+  area: Pick<Rect, "x" | "width"> = { x: 0, width: term.cols },
 ): Rect[] {
-  let x = 2;
+  let x = area.x + 2;
   return entries.map(([key, label]) => {
-    const width = Math.min(Math.max(0, term.cols - x - 2), key.length + label.length + 2);
+    const width = Math.min(Math.max(0, area.x + area.width - x - 2), key.length + label.length + 2);
     print(term, x, y, key, "techBg", "tech", width);
     print(
       term,

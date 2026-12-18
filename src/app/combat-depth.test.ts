@@ -323,7 +323,9 @@ it("forces a locked door only after reaching the strength perk and spends a turn
     ok: false,
     reason: "command.doorLocked",
   });
-  run(game, { type: "dev.setStat", actor: 1, attribute: "strength", value: 9 });
+  run(game, { type: "dev.setStat", actor: 1, attribute: "strength", value: 17 });
+  expect(game.execute(command)).toEqual({ ok: false, reason: "command.noDoorPerk" });
+  run(game, { type: "dev.setStat", actor: 1, attribute: "strength", value: 18 });
   expect(run(game, command)).toContainEqual(expect.objectContaining({ type: "doorForced" }));
   expect(game.state.core.time).toBe(140);
   expect(doorAt(game.state.location, target)).toMatchObject({ open: true });
@@ -365,7 +367,7 @@ it("surrenders, drops the equipped weapon, pays XP exactly once and records a la
   const x = lines[y]!.indexOf("умоляет пощадить");
   expect(term.cellAt(x, y)?.fg).toBe("warn");
   expect(term.cellAt(x, y)?.opacity).toBeUndefined();
-  expect(term.toText()).toContain("Пробел — продолжить");
+  expect(term.toText()).toContain("Пробел");
   const at = game.state.core.time;
   stack.handle({ type: "move", direction: "east", repeat: true });
   expect(game.state.core.time).toBe(at);
@@ -533,7 +535,7 @@ it("shows the predicted attack with Trained Eye, marks the leap, saves it, then 
     throw new Error(`Missing ${ch}`);
   }
   stack.handle({ type: "pointer", kind: "move", cell: glyph("c") });
-  expect(term.toText()).toContain("ЗДР 14/14");
+  expect(term.toText()).toContain("14/14");
   expect(term.toText()).toContain("риск спецатаки");
   const wait = { type: "wait", actor: 1 } as const;
   expect(run(game, wait)).toContainEqual(

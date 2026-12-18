@@ -1,14 +1,80 @@
 import { staffPatronymic, traceStaff } from "../sim/world/traces";
-import type { StaffRef } from "../sim/world/traces";
+import type { StaffRef, StaffMember, FacilityTracesPlan } from "../sim/world/traces";
 import type { IncidentDispatch } from "../sim/world/incident";
 import type { GramCase, Noun } from "../i18n";
 import type { Translator } from "../i18n";
 import type { DialogLine } from "../sim/dialog/types";
 import type { DeepReadonly } from "../sim/state/readonly";
 import type { ItemInstance } from "../sim/state/items";
-import type { GameView } from "../sim/state/state";
+import type { Entity, GameView } from "../sim/state/state";
 import type { ContentRegistry } from "../sim/templates";
 import { creatureTemplate } from "../sim/templates";
+
+export function staffInitials(
+  content: ContentRegistry,
+  text: Translator,
+  plan: DeepReadonly<FacilityTracesPlan>,
+  person: StaffMember,
+) {
+  const middle = staffPatronymic(content, person, plan);
+  return text.t("ui.pda.initials", {
+    surname: text.t(person.surname),
+    first: text.t(person.name).slice(0, 1),
+    middle: middle ? text.t(middle).slice(0, 1) + "." : "",
+  });
+}
+
+export function badgeStaff(
+  content: ContentRegistry,
+  state: DeepReadonly<GameView>,
+  item: Readonly<ItemInstance>,
+) {
+  const ref = item.staff;
+  if (!ref || item.templateId !== content.traces?.materials.badge) {
+    return;
+  }
+  const plan = state.core.world?.facilities?.[ref.facility]?.traces;
+  const entry = traceStaff(content, ref, plan);
+  if (!plan || !entry) {
+    return;
+  }
+  return { plan, ...entry };
+}
+
+export function badgeOwner(
+  content: ContentRegistry,
+  state: DeepReadonly<GameView>,
+  text: Translator,
+  item: Readonly<ItemInstance>,
+) {
+  const entry = badgeStaff(content, state, item);
+  if (!entry) {
+    return;
+  }
+  const { plan } = entry;
+  return {
+    level: entry.person.work.level,
+    name: staffInitials(content, text, plan, entry.person),
+    job: text.t(entry.job.title),
+  };
+}
+
+export function lockerOwner(
+  content: ContentRegistry,
+  state: DeepReadonly<GameView>,
+  text: Translator,
+  fixture: DeepReadonly<Entity> | undefined,
+) {
+  const staff = fixture?.staff;
+  if (!staff || fixture.object !== content.traces?.materials.locker) {
+    return;
+  }
+  const plan = state.core.world?.facilities?.[staff.facility]?.traces;
+  const entry = traceStaff(content, staff, plan);
+  if (entry && plan) {
+    return { name: staffInitials(content, text, plan, entry.person), job: text.t(entry.job.title) };
+  }
+}
 
 export function staffName(
   content: ContentRegistry,

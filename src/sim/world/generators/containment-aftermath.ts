@@ -261,6 +261,7 @@ export function generateContainmentAftermath(
       const identity = {
         id: nextId++,
         templateId: badge,
+        ...(arena.soot?.[cell] && { charred: true as const }),
         count: 1,
         staff,
       };
@@ -619,14 +620,7 @@ export function generateContainmentAftermath(
       (cell) =>
         escape[cell] !== UNREACHABLE &&
         !taken.has(cell) &&
-        ![
-          "washroom",
-          "washroomMen",
-          "washroomWomen",
-          "washroomStall",
-          "staffLockers",
-          "serviceLockerRoom",
-        ].includes(room(cell)?.role ?? ""),
+        !content.roomRoles?.[room(cell)?.role ?? ""]?.unraided,
     );
   }
 

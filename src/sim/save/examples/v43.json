@@ -1,0 +1,243 @@
+{
+  "saveVersion": 43,
+  "name": "Badge reader",
+  "snapshot": {
+    "core": {
+      "meta": {
+        "worldSeed": "facility-traces-save"
+      },
+      "time": 0,
+      "rng": [1083817765, 3410298821, 2773773411, 3452084695],
+      "nextId": 5,
+      "playerId": 1,
+      "activeLocationId": "location.ship",
+      "log": [
+        {
+          "key": "log.locationEntered",
+          "params": {
+            "location": "location.ship.name"
+          },
+          "at": 0
+        }
+      ],
+      "world": {
+        "locations": {
+          "location.ship": {
+            "id": "location.ship",
+            "nameKey": "location.ship.name",
+            "kind": "dungeon",
+            "entry": {
+              "x": 1,
+              "y": 1
+            },
+            "exits": [],
+            "generated": true,
+            "revision": 0,
+            "source": {
+              "kind": "map",
+              "map": {
+                "id": "location.ship",
+                "width": 7,
+                "height": 3,
+                "background": 0,
+                "areas": [],
+                "features": []
+              }
+            }
+          }
+        },
+        "facilities": {
+          "ship": {
+            "id": "ship",
+            "legacy": [],
+            "mainOn": false,
+            "levels": {
+              "location.ship": {
+                "seed": "powered-memory",
+                "off": []
+              }
+            },
+            "traces": {
+              "seed": "badge-fixture",
+              "stories": {},
+              "scenes": {},
+              "staff": [
+                {
+                  "id": "0-0",
+                  "name": "trace.name.ilya",
+                  "surname": "trace.surname.savin",
+                  "job": "0",
+                  "clearance": 2,
+                  "cabin": {
+                    "level": "location.ship",
+                    "room": 0
+                  },
+                  "work": {
+                    "level": "location.ship",
+                    "room": 0
+                  },
+                  "fate": "died"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "statistics": {
+        "steps": 1,
+        "saves": 2,
+        "damageDealt": 0,
+        "damageTaken": 0,
+        "shots": {},
+        "kills": {},
+        "itemsUsed": {}
+      }
+    },
+    "locations": [
+      {
+        "id": "location.ship",
+        "width": 7,
+        "height": 3,
+        "tiles": {
+          "$array": "u16",
+          "data": "AQABAAEAAQABAAEAAQABAAAABwAAAAAAAAANAAEAAQABAAEAAQABAAEA"
+        },
+        "explored": {
+          "$array": "u8",
+          "data": "AQEBAQEBAQEBAQEBAQEBAQEBAQEB"
+        },
+        "rememberedTiles": {
+          "$array": "u16",
+          "data": "AQABAAEAAQABAAEAAQABAAAAAQAAAAAAAAABAAEAAQABAAEAAQABAAEA"
+        },
+        "rememberedPower": {
+          "12": {
+            "kind": "terminal",
+            "terminal": "terminal.facility.ship.records",
+            "circuit": "deck",
+            "on": false
+          }
+        },
+        "entities": {
+          "1": {
+            "id": 1,
+            "templateId": "creature.courier",
+            "position": {
+              "x": 3,
+              "y": 1
+            },
+            "actor": {
+              "nextActAt": 0
+            },
+            "health": {
+              "hp": 32
+            },
+            "faction": "faction.courier",
+            "psi": {
+              "points": 20,
+              "recovery": 0
+            },
+            "needs": {
+              "satiety": 51840000,
+              "rest": 23400000
+            },
+            "progression": {
+              "xp": 0,
+              "allocation": [],
+              "visited": ["location.ship"]
+            },
+            "inventory": {
+              "items": [
+                {
+                  "id": 4,
+                  "templateId": "item.staffBadge",
+                  "count": 1,
+                  "staff": {
+                    "facility": "ship",
+                    "id": "0-0"
+                  },
+                  "charred": true,
+                  "protectedBadge": true
+                }
+              ]
+            }
+          },
+          "2": {
+            "id": 2,
+            "position": {
+              "x": 5,
+              "y": 1
+            },
+            "terminal": "terminal.facility.ship.records",
+            "powered": {
+              "circuit": "deck"
+            }
+          },
+          "3": {
+            "id": 3,
+            "position": {
+              "x": 4,
+              "y": 1
+            },
+            "object": "object.roomLightSwitch",
+            "controls": {
+              "circuit": "light.room.0"
+            },
+            "powered": {
+              "circuit": "deck"
+            }
+          }
+        },
+        "facility": {
+          "id": "ship",
+          "rooms": [
+            {
+              "id": 0,
+              "zone": "deck",
+              "role": "office",
+              "cells": [8],
+              "doors": [9],
+              "score": 0
+            },
+            {
+              "id": 1,
+              "zone": "deck",
+              "role": "storage",
+              "doors": [9],
+              "cells": [10, 11, 12, 13],
+              "score": 0
+            }
+          ],
+          "byCell": {
+            "$array": "u16",
+            "data": "AAAAAAAAAAAAAAAAAAAAAAEAAAACAAIAAgACAAAAAAAAAAAAAAAAAAAA"
+          },
+          "signs": {},
+          "lamps": {
+            "13": {
+              "circuit": "deck",
+              "roomCircuit": "light.room.0"
+            }
+          },
+          "revealed": {},
+          "spoken": {}
+        },
+        "power": {
+          "deck": true,
+          "light.room.0": false
+        },
+        "doors": {
+          "9": {
+            "closedTile": 7,
+            "openTile": 8,
+            "locked": true,
+            "open": false,
+            "badgeLock": {
+              "room": 0
+            }
+          }
+        }
+      }
+    ]
+  }
+}

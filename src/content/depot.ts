@@ -1,27 +1,32 @@
 import { traceContent, traceItems, traceObjects, staffTerminals } from "./traces";
-import { facilities, facilityObjects, furnitureTiles, roomRoles } from "./facilities";
+import { facilities } from "./facilities";
+import { roomRoles } from "./rooms";
+import { fittingLetters, fittingTiles } from "./rooms/fittings";
+import { facilityObjects, furnitureTiles } from "./rooms/furniture";
 import type { ContentRegistry, TileTemplate } from "../sim/templates";
 import type { LocationBlueprint } from "../sim/world/build-location";
 import { brains, creatures, relations } from "./creatures";
 import { items } from "./items";
-import { pictures } from "./pictures";
+import { looks } from "./looks";
+import { memoRules } from "./memo";
+import { pictures } from "./looks/pictures";
 import { effects, psiAbilities } from "./effects";
 import { needEffects, needs } from "./needs";
 import { fixtures, lighting, lightTiles } from "./lighting";
-import { weather } from "./weather";
+import { roofs, weather } from "./weather";
 import { noise } from "./noise";
 import { progression } from "./progression";
 import { duels, perks } from "./combat-depth";
 import { bodies, recovery, woundEffects } from "./wounds";
 
-import { dayCycle, schedules, storyStart } from "./calendar";
+import { dayCycle, storyStart } from "./calendar";
+import { dialogs, schedules } from "./characters";
 import { quests } from "./quests";
 import { trade } from "./trade";
-import { dialogs } from "./dialogs";
 import { objects } from "./objects";
 import { facilityCodes, facilityLever, facilityTerminals, generationThemes } from "./dungeons";
 import { terminals } from "./terminals";
-import { doorCodes, hackLevels, hackPrograms } from "./security";
+import { depotClosetCodeKey, doorCodes, hackLevels, hackPrograms, keypadLockout } from "./security";
 import { TICKS_PER_SECOND } from "../sim/core/time";
 
 import { overworld, overworldTiles } from "./overworld";
@@ -194,7 +199,9 @@ export const depotContent = {
     },
     ...overworldTiles,
     ...furnitureTiles,
+    ...fittingTiles,
   ],
+  fittings: fittingLetters,
   creatures,
   objects: {
     ...objects,
@@ -204,6 +211,8 @@ export const depotContent = {
   },
   terminals: { ...terminals, ...facilityTerminals, ...staffTerminals },
   doorCodes: { ...doorCodes, ...facilityCodes },
+  keypadLockout,
+  namelessLockKey: "door.nameless.name",
   hackLevels,
   hackPrograms,
   dialogs,
@@ -218,9 +227,12 @@ export const depotContent = {
   relations,
   items: { ...items, ...traceItems },
   pictures,
+  looks,
+  memo: memoRules,
   needs,
   lighting,
   weather,
+  roofs,
   noise,
   effects: { ...effects, ...woundEffects, ...needEffects },
   psiAbilities,
@@ -239,7 +251,21 @@ export const depot = {
   height: 64,
   background: solid,
   outline: { tile: wall, around: [floor] },
-  doors: [{ position: { x: 26, y: 10 }, ...doorTiles, open: true }],
+  doors: [
+    { position: { x: 26, y: 10 }, ...doorTiles, open: true },
+    {
+      position: { x: 6, y: 19 },
+      ...doorTiles,
+      open: false,
+      locked: true,
+      codeLock: {
+        codeKey: depotClosetCodeKey,
+        length: 4,
+        look: "steel",
+        titleKey: "door.depotCloset.name",
+      },
+    },
+  ],
   player: { id: 1, templateId: "creature.courier", position: { x: 12, y: 10 } },
   actors: [
     { id: 2, templateId: "creature.rat", position: { x: 20, y: 10 } },
@@ -275,9 +301,36 @@ export const depot = {
     { templateId: "item.analgesic", count: 1, position: { x: 8, y: 5 } },
     ...depotTools,
     ...depotWeapons,
+    // Two notes about one code: only the second one tells which door it opens.
+    {
+      templateId: "item.fieldNote",
+      count: 1,
+      position: { x: 4, y: 17 },
+      readable: {
+        id: "depot.closet.code",
+        template: "code",
+        params: { code: { kind: "code", key: depotClosetCodeKey } },
+      },
+    },
+    {
+      templateId: "item.fieldNote",
+      count: 1,
+      position: { x: 9, y: 17 },
+      readable: {
+        id: "depot.closet.codePlace",
+        template: "codePlace",
+        params: {
+          code: { kind: "code", key: depotClosetCodeKey, place: "door.depotCloset.name" },
+          place: { kind: "label", key: "door.depotCloset.name" },
+        },
+      },
+    },
+    { templateId: "item.medkit", count: 1, position: { x: 5, y: 21 } },
+    { templateId: "item.ammo", count: 12, position: { x: 7, y: 21 } },
   ],
   areas: [
     { x: 3, y: 3, width: 23, height: 16, tile: floor },
+    { x: 4, y: 20, width: 5, height: 3, tile: floor },
     { x: 37, y: 3, width: 25, height: 17, tile: floor },
     { x: 73, y: 5, width: 22, height: 14, tile: floor },
     { x: 106, y: 4, width: 23, height: 17, tile: floor },

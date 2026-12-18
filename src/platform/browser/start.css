@@ -1,6 +1,6 @@
 body {
   margin: 0;
-  overflow: hidden;
+  overflow: auto;
 }
 
 canvas {
@@ -71,14 +71,14 @@ canvas:focus-visible {
 }
 
 .crt-glass {
-  position: fixed;
-  inset: 0;
+  position: absolute;
   pointer-events: none;
   background: #020806;
 }
 
 .crt-glass canvas {
   position: absolute;
+  height: 100%;
   inset: 0;
 }
 
@@ -93,6 +93,21 @@ canvas:focus-visible {
 
 .crt-glass.pda {
   --scanline-opacity: 32%;
+  background: transparent;
+}
+
+.crt-glass.pda canvas {
+  display: none;
+}
+
+.crt-glass canvas.cracks {
+  display: none;
+  width: 100%;
+  z-index: 1;
+}
+
+.crt-glass.pda canvas.cracks {
+  display: block;
 }
 
 canvas[data-crt]:focus-visible + .crt-glass {

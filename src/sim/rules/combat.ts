@@ -11,7 +11,13 @@ import { canGrip, woundPenalties } from "./wounds";
 import { needScaledValue } from "./needs";
 import type { BodyZone } from "../state/wounds";
 
-const baseStats: Stats = { strength: 5, dexterity: 5, intelligence: 5, armor: 0 };
+const baseStats = {
+  strength: 5,
+  dexterity: 5,
+  intelligence: 5,
+  attention: 5,
+  armor: 0,
+} satisfies Stats;
 const fists: NaturalWeapon = { dice: [1, 2], verbKey: "verb.hit" };
 export const BASE_CLEAN_CHANCE = 80;
 export const GRAZE_BAND = 15;

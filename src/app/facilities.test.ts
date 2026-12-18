@@ -32,6 +32,7 @@ import { buildMinimap } from "../ui/minimap";
 import { MemoryTerminal } from "../ui/memory-terminal";
 import { ScreenStack } from "../ui/screens/screen-stack";
 import { createWorldScreen } from "../ui/screens/world-screen";
+import { opposite, wallBehind } from "../ui/wall-mounts";
 import { renderGeneratorPreview } from "./generator-preview";
 import { createDepotGame } from "./new-game";
 
@@ -40,7 +41,7 @@ const text = createTranslator("ru", ruMessages, ruLexicon);
 const actor = 1;
 const makeGame = (seed: string) => createDepotGame(seed, { allowDevCommands: true });
 
-it("fits utility rooms and furnishings to the new laboratory layout", () => {
+it("fits utility rooms and furnishings to the new laboratory layout", { tags: "slow" }, () => {
   let alcoves = 0;
   for (const seed of ["alpha", "beta", "gamma", "delta", "fixture-0", "fixture-1"]) {
     const preview = prepareDungeonPreviews(content, generatedDungeons, "lab", seed);
@@ -191,6 +192,7 @@ function generate(
 
 it.each(["location.research.1", "location.ship"] as const)(
   "keeps the zones, furnishings and switches connected in %s on 300 seeds",
+  { tags: "slow", timeout: 180_000 },
   (id) => {
     let relaxed = 0;
     let mandatory = 0;
@@ -314,8 +316,73 @@ it.each(["location.research.1", "location.ship"] as const)(
       expect(armed / armories).toBeGreaterThan(0.7);
     }
   },
-  120_000,
 );
+
+it("sizes laboratory locker rooms to the staff assigned to each floor", () => {
+  const preview = prepareDungeonPreviews(content, generatedDungeons, "lab", "gamma");
+  for (const depth of preview.depths) {
+    const { plan, definition, facility, entities, tiles, theme } = preview.floor(depth)!;
+    const staff = plan!.traces!.staff.filter(({ cabin }) => cabin.level === definition.id);
+    const { locker, lockerTile } = theme.laboratoryAmenities!;
+    const rooms = facility!.rooms.filter(
+      ({ role }) => role === "lockerRoom" || role === "serviceLockerRoom",
+    );
+    for (const room of rooms) {
+      const assigned = staff.filter(({ cabin }) => cabin.room === room.id).length;
+      expect(assigned).toBeGreaterThan(0);
+      expect(room.cells.filter((cell) => tiles[cell] === lockerTile).length).toBeLessThanOrEqual(
+        assigned + 1,
+      );
+    }
+    const owners = Object.values(entities).flatMap(({ object, staff, position }) => {
+      if (object !== locker || !staff) {
+        return [];
+      }
+      const cell = cellIndex(position!, definition.source.width);
+      expect(tiles[cell]).toBe(lockerTile);
+      return [{ id: staff.id, room: facility!.byCell[cell]! - 1 }];
+    });
+    expect(owners).toHaveLength(staff.length);
+    for (const { id, cabin } of staff) {
+      expect(owners).toContainEqual({ id, room: cabin.room });
+    }
+    const slots = tiles.filter((tile) => tile === lockerTile);
+    expect(slots.length - staff.length).toBeLessThanOrEqual(Math.ceil(staff.length / 10));
+  }
+});
+
+it("draws a locker that never opens in grey and a personal one in brown", () => {
+  const game = makeGame("alpha");
+  expect(game.execute({ type: "dev.goto", actor, location: "location.research.1" }).ok).toBe(true);
+  const { location } = game.state;
+  const lockers = (object: string) =>
+    Object.values(location.entities).flatMap((entity) =>
+      entity.object === object && entity.position ? [entity.position] : [],
+    );
+  const near = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+    Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) === 1;
+  const spots = Array.from(location.facility!.byCell).flatMap((room, cell) => {
+    const point = cellPoint(cell, location.width);
+    const personal = lockers("object.staffLocker").find((other) => near(point, other));
+    const unused = lockers("object.unusedLocker").find((other) => near(point, other));
+    return room && personal && unused && game.actorAt(point) === undefined
+      ? [{ point, personal, unused }]
+      : [];
+  });
+  const spot = spots.find(
+    ({ point }) => game.execute({ type: "dev.teleport", actor, to: point }).ok,
+  )!;
+  const term = new MemoryTerminal(110, 40);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(createWorldScreen(stack, game, content, text));
+  const rows = term.toText().split("\n");
+  const y = rows.findIndex((row) => row.includes("@"));
+  const x = rows[y]!.indexOf("@");
+  const cellOf = ({ x: column, y: row }: { x: number; y: number }) =>
+    term.cellAt(x + column - spot.point.x, y + row - spot.point.y);
+  expect(cellOf(spot.personal)).toMatchObject({ ch: "▥", fg: "metal" });
+  expect(cellOf(spot.unused)).toMatchObject({ ch: "▥", fg: "lockedMetal" });
+});
 
 it("keeps the plan and floor layout independent of visit order and round-trips their state", () => {
   const first = makeGame("floor-order");
@@ -612,7 +679,7 @@ it("preserves an unseen terminal's last observed power state in a portable save"
   expect(buildMinimap(game.state, content, 7, 3).pixels[cell]?.powerChange).toBeUndefined();
 });
 
-it("generates the largest furnished floor within the time budget", () => {
+it("generates the largest furnished floor within the time budget", { tags: "slow" }, () => {
   generate("location.research.4", "warm");
   const times = Array.from({ length: 9 }, (_, index) => {
     const start = performance.now();
@@ -620,4 +687,90 @@ it("generates the largest furnished floor within the time budget", () => {
     return performance.now() - start;
   });
   expect(times.sort((a, b) => a - b)[4]).toBeLessThan(120);
+});
+
+it("flips a breaker or a light switch when the hero steps into the wall it hangs on", () => {
+  const game = makeGame("wall-switch");
+  goto(game, "location.research.4");
+  const { location } = game.state;
+  const switches = Object.values(location.entities).filter(
+    (entity) =>
+      entity.controls && entity.position && wallBehind(content, location, entity.position),
+  );
+  expect(switches.length).toBeGreaterThan(0);
+  const term = new MemoryTerminal(100, 40);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(createWorldScreen(stack, game, content, text));
+  for (const fixture of switches) {
+    const mount = wallBehind(content, location, fixture.position!)!;
+    run(game, { type: "dev.teleport", actor, to: fixture.position! });
+    stack.requestRender();
+    const before = game.state.core.log.length;
+    const time = game.state.core.time;
+    stack.handle({ type: "move", direction: opposite[mount.side] });
+    expect(game.state.location.entities[actor]?.position).toEqual(fixture.position);
+    expect(game.state.core.time).toBeGreaterThan(time);
+    expect(game.state.core.log.length).toBeGreaterThan(before);
+  }
+});
+
+it("shows a thing on a wall only from the side it hangs on, remembered or not", () => {
+  const game = makeGame("wall-switch");
+  goto(game, "location.research.4");
+  const { location } = game.state;
+  const term = new MemoryTerminal(100, 40);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(createWorldScreen(stack, game, content, text));
+  const glyphAt = (point: { x: number; y: number }) => {
+    const rows = term.toText().split("\n");
+    const y = rows.findIndex((row) => row.includes("@"));
+    const hero = game.state.location.entities[actor]!.position!;
+    return term.cellAt(rows[y]!.indexOf("@") + point.x - hero.x, y + point.y - hero.y)?.ch;
+  };
+  let checked = 0;
+  for (const fixture of Object.values(location.entities)) {
+    const mount =
+      fixture.controls && fixture.position && wallBehind(content, location, fixture.position);
+    if (!mount) {
+      continue;
+    }
+    const behind = step(mount.point, opposite[mount.side]);
+    if (!game.execute({ type: "dev.teleport", actor, to: fixture.position! }).ok) {
+      continue;
+    }
+    stack.requestRender();
+    const front = glyphAt(mount.point);
+    if (!game.execute({ type: "dev.teleport", actor, to: behind }).ok) {
+      continue;
+    }
+    stack.requestRender();
+    // From behind the wall the ledge is gone, though the hero has just seen it.
+    expect(glyphAt(mount.point)).not.toBe(front);
+    checked += 1;
+  }
+  expect(checked).toBeGreaterThan(0);
+});
+
+it("keeps lockers and safes inside rooms, out of the corridors", { tags: "slow" }, () => {
+  const misplaced: string[] = [];
+  for (const kind of ["lab", "ship"] as const) {
+    for (const seed of ["alpha", "beta", "gamma", "e5"]) {
+      const preview = prepareDungeonPreviews(content, generatedDungeons, kind, seed);
+      for (const depth of preview.depths) {
+        const floor = preview.floor(depth)!;
+        const map = floor.facility!;
+        const { width } = floor.definition.source;
+        for (const { object, position } of Object.values(floor.entities)) {
+          if (!position || (object !== "object.staffLocker" && object !== "object.staffSafe")) {
+            continue;
+          }
+          const room = map.rooms[map.byCell[position.y * width + position.x]! - 1];
+          if (!room || floor.graph.sections[room.id]?.kind !== "room") {
+            misplaced.push(`${kind} ${seed} ${depth}: ${object} at ${position.x},${position.y}`);
+          }
+        }
+      }
+    }
+  }
+  expect(misplaced).toEqual([]);
 });

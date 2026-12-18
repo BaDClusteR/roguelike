@@ -25,6 +25,12 @@ export interface LocationExit {
 }
 
 export interface Door {
+  badgeLock?: {
+    readonly room: number;
+    denied?: readonly number[];
+    /** The Courier has seen who may pass. */
+    inspected?: true;
+  };
   access?: string;
   powered?: Powered;
   gate?: true;

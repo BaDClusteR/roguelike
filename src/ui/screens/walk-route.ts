@@ -21,6 +21,9 @@ export function walkObstacle(game: Game, content: ContentRegistry, point: Point)
   );
 }
 
+/** Outweighs any sum of deviations from the line on a map. */
+const DIAGONAL_STEP = 2 ** 32;
+
 export function walkRoute(
   game: Game,
   content: ContentRegistry,
@@ -76,7 +79,10 @@ export function walkRoute(
     (point, direction) => {
       const offset = step({ x: 0, y: 0 }, direction);
       const diagonal = offset.x !== 0 && offset.y !== 0;
-      return 4 * deviation(point) + (diagonal ? Math.max(Math.abs(dx), Math.abs(dy)) : 0);
+      // Among routes of equal length in turns, the one with fewer diagonal steps is truly shorter:
+      // otherwise a side opening lures the hero one step aside and back towards the straight line.
+      // Only then the route keeps close to that line.
+      return (diagonal ? DIAGONAL_STEP : 0) + deviation(point);
     },
   );
 }

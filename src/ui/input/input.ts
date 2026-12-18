@@ -50,6 +50,7 @@ export type InputAction =
   | { readonly type: "text"; readonly text: string; readonly code?: string }
   | { readonly type: "devConsole" }
   | { readonly type: "devMetrics" }
+  | { readonly type: "devCoordinates" }
   | {
       readonly type: "editText";
       readonly key: "backspace" | "delete" | "home" | "end" | "complete";

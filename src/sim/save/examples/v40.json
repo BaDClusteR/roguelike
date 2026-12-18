@@ -1,0 +1,159 @@
+{
+  "saveVersion": 40,
+  "name": "Raider PDA",
+  "snapshot": {
+    "core": {
+      "meta": {
+        "worldSeed": "fixture"
+      },
+      "time": 100,
+      "rng": [1, 2, 3, 4],
+      "nextId": 4,
+      "playerId": 1,
+      "activeLocationId": "test",
+      "log": [],
+      "statistics": {
+        "steps": 1,
+        "saves": 2,
+        "damageDealt": 0,
+        "damageTaken": 0,
+        "shots": {},
+        "kills": {},
+        "itemsUsed": {}
+      }
+    },
+    "locations": [
+      {
+        "id": "test",
+        "width": 2,
+        "height": 1,
+        "tiles": {
+          "$array": "u16",
+          "data": "AAAAAA=="
+        },
+        "explored": {
+          "$array": "u8",
+          "data": "AQE="
+        },
+        "entities": {
+          "1": {
+            "id": 1,
+            "actor": {
+              "nextActAt": 100
+            },
+            "position": {
+              "x": 1,
+              "y": 0
+            },
+            "templateId": "creature.courier",
+            "needs": {
+              "rest": 23400000,
+              "satiety": 51840000
+            }
+          },
+          "2": {
+            "id": 2,
+            "position": {
+              "x": 1,
+              "y": 0
+            },
+            "item": {
+              "id": 2,
+              "templateId": "item.dutyPda",
+              "count": 1,
+              "readable": {
+                "id": "raid.0.2",
+                "template": "raiderPda",
+                "device": {
+                  "inventoryNumber": 123450007,
+                  "charge": 14,
+                  "owner": "incident.raiders.name.17"
+                },
+                "dispatches": [
+                  {
+                    "id": "raid.0.message.0",
+                    "senderKey": "incident.raiders.name.19",
+                    "subjectKey": "incident.raiders.channel",
+                    "textKey": "incident.raiders.story.0.0",
+                    "date": {
+                      "year": 2133,
+                      "month": 9,
+                      "day": 14,
+                      "hour": 21,
+                      "minute": 2
+                    }
+                  },
+                  {
+                    "id": "raid.0.message.1",
+                    "senderKey": "incident.raiders.name.16",
+                    "subjectKey": "incident.raiders.channel",
+                    "textKey": "incident.raiders.story.0.1",
+                    "date": {
+                      "year": 2133,
+                      "month": 9,
+                      "day": 14,
+                      "hour": 21,
+                      "minute": 17
+                    }
+                  },
+                  {
+                    "id": "raid.0.message.2",
+                    "senderKey": "incident.raiders.name.17",
+                    "subjectKey": "incident.raiders.channel",
+                    "textKey": "incident.raiders.story.0.2",
+                    "date": {
+                      "year": 2133,
+                      "month": 9,
+                      "day": 14,
+                      "hour": 21,
+                      "minute": 18
+                    },
+                    "quote": {
+                      "textKey": "incident.raiders.story.0.1"
+                    }
+                  },
+                  {
+                    "id": "raid.0.message.3",
+                    "senderKey": "incident.raiders.name.0",
+                    "subjectKey": "incident.raiders.channel",
+                    "textKey": "incident.raiders.story.0.3",
+                    "date": {
+                      "year": 2133,
+                      "month": 9,
+                      "day": 14,
+                      "hour": 22,
+                      "minute": 31
+                    }
+                  },
+                  {
+                    "id": "raid.0.message.4",
+                    "senderKey": "incident.raiders.name.17",
+                    "subjectKey": "incident.raiders.channel",
+                    "textKey": "incident.raiders.story.0.4",
+                    "date": {
+                      "year": 2133,
+                      "month": 9,
+                      "day": 15,
+                      "hour": 1,
+                      "minute": 33
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "corpses": {
+          "3": {
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "templateId": "creature.bandit",
+            "skeleton": true
+          }
+        }
+      }
+    ]
+  }
+}

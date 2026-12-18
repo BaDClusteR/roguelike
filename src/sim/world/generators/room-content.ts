@@ -517,8 +517,8 @@ export function furnishFacility(
             ...(security && guardRole && index === 0 && !zone.mandatory?.includes(guardRole)
               ? [guardRole]
               : []),
-            ...(amenities?.lightSwitch && zone.roles.some(({ id }) => id === "infirmary")
-              ? ["infirmary"]
+            ...(amenities?.lightSwitch
+              ? zone.roles.flatMap(({ id }) => (roomRoles[id]?.always ? [id] : []))
               : []),
             ...(index === 0 &&
             amenities?.locker &&
@@ -736,6 +736,28 @@ export function furnishFacility(
     }
     return [...new Set(rows.sort((a, b) => b.length - a.length).flat())];
   }
+  function racks(cells: readonly number[], free: readonly number[]): number[] {
+    const points = cells.map((cell) => cellPoint(cell, grid.width));
+    const left = Math.min(...points.map(({ x }) => x));
+    const right = Math.max(...points.map(({ x }) => x));
+    const top = Math.min(...points.map(({ y }) => y));
+    const bottom = Math.max(...points.map(({ y }) => y));
+    const lying = right - left >= bottom - top;
+    const [from, to] = lying ? [left, right] : [top, bottom];
+    const [first, last] = lying ? [top, bottom] : [left, right];
+    const middle = Math.floor((from + to) / 2);
+    const seats = new Set(free);
+    const rows: number[] = [];
+    for (let row = first + 1; row < last; row += 2) {
+      for (let along = from + 1; along < to; along += 1) {
+        const cell = lying ? row * grid.width + along : along * grid.width + row;
+        if (seats.has(cell) && !(to - from > 9 && along === middle)) {
+          rows.push(cell);
+        }
+      }
+    }
+    return rows;
+  }
   function lockerAisles(cells: readonly number[], free: readonly number[]): number[] {
     const points = cells.map((cell) => cellPoint(cell, grid.width));
     const left = Math.min(...points.map(({ x }) => x));
@@ -914,16 +936,20 @@ export function furnishFacility(
         }
         return rule.at === "corner" ? Number(walls(cell) >= 2) : Number(walls(cell) >= 1);
       }
+      const variety =
+        rule.variant && new Rng(createRngState(`${levelPlan.seed}:furniture ${room.id}`));
       let placed = 0;
       const ranked = staffRows
         ? lockerAisles(interior, free)
-        : amenities && rule.tile === amenities.lockerTile && room.role === amenities.staffRoom
-          ? wallRows(rng.shuffle(free))
-          : rng
-              .shuffle(free)
-              .map((cell) => ({ cell, score: rank(cell) }))
-              .sort((a, b) => b.score - a.score)
-              .map(({ cell }) => cell);
+        : rule.at === "rows"
+          ? racks(interior, free)
+          : amenities && rule.tile === amenities.lockerTile && room.role === amenities.staffRoom
+            ? wallRows(rng.shuffle(free))
+            : rng
+                .shuffle(free)
+                .map((cell) => ({ cell, score: rank(cell) }))
+                .sort((a, b) => b.score - a.score)
+                .map(({ cell }) => cell);
       const blocks =
         (rule.tile !== undefined && !content.tiles[rule.tile]?.passable) ||
         (amenities && rule.object && content.objects?.[rule.object]?.pushStrength !== undefined) ||
@@ -962,7 +988,8 @@ export function furnishFacility(
           }
         }
         if (rule.tile !== undefined) {
-          tiles[cell] = rule.tile;
+          tiles[cell] =
+            rule.variant && variety?.chance(rule.variant.chance) ? rule.variant.tile : rule.tile;
         } else if (rule.terminal) {
           spawn(cell, { terminal: rule.terminal });
           placedWorkstations.add(rule.terminal);
@@ -1172,7 +1199,7 @@ export function furnishFacility(
           graph.sections[room.id]?.kind === "room" &&
           room.doors.length &&
           roomsWithLamps.has(room.id) &&
-          ["office", "laboratory", "infirmary", "server"].includes(room.role),
+          roomRoles[room.role]?.lightSwitch,
       );
       for (const room of local.shuffle(candidates).slice(0, 4)) {
         const cell = room.doors

@@ -1,4 +1,5 @@
 import { TICKS_PER_MINUTE } from "../sim/core/time";
+import type { ContentRegistry } from "../sim/templates";
 import type { WeatherRules } from "../sim/world/weather";
 
 export const weather: WeatherRules = {
@@ -16,4 +17,13 @@ export const weather: WeatherRules = {
     fog: { sightLoss: 45 },
     storm: { lightLoss: 30, noiseLoss: 3, travelExtra: 25 },
   },
+};
+
+// Insides of the settlement houses, without their walls: the fire room, the shop, the warehouse.
+export const roofs: ContentRegistry["roofs"] = {
+  "location.settlement": [
+    { x: 11, y: 13, width: 5, height: 3 },
+    { x: 20, y: 9, width: 4, height: 4 },
+    { x: 28, y: 2, width: 4, height: 4 },
+  ],
 };

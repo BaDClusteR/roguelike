@@ -96,14 +96,14 @@ it("shows a facility switch's position on the map, under the pointer and in insp
   const cell = { x: hero.x + 1, y: hero.y };
   expect(term.cellAt(cell.x, cell.y)).toMatchObject({ ch: "\\", fg: "metal" });
   stack.handle({ type: "pointer", kind: "move", cell });
-  expect(term.toText()).toContain("Рубильник (выкл.)");
+  expect(term.toText()).toMatch(/РУБИЛЬНИК +выключен/u);
   expect(game.execute({ type: "interact", actor: 1, target: 2 }).ok).toBe(true);
   stack.requestRender();
   expect(term.cellAt(cell.x, cell.y)).toMatchObject({ ch: "/", fg: "tech" });
-  expect(term.toText()).toContain("Рубильник (вкл.)");
+  expect(term.toText()).toMatch(/РУБИЛЬНИК +включён/u);
   stack.handle({ type: "inspect" });
   stack.handle({ type: "move", direction: "east" });
-  expect(term.toText()).toContain("Рубильник (вкл.)");
+  expect(term.toText()).toMatch(/РУБИЛЬНИК +включён/u);
   expect(game.state.location.entities[1]?.position).toEqual({ x: 1, y: 1 });
 });
 
@@ -228,6 +228,38 @@ it("dims a skeleton immediately after the last item other than its badge is take
   expect(body()).toMatchObject({ ch: "†", fg: "skeleton" });
 });
 
+it("takes a thing lying on remains before searching them with the universal action", () => {
+  const start = asciiStart(["@"], {
+    "@": { tile: 0, creature: "creature.courier", player: true },
+  });
+  const position = { x: 0, y: 0 };
+  const templateId = "creature.labTechnician";
+  start.location.corpses = { 2: { position, templateId, skeleton: true } };
+  start.location.entities[3] = {
+    id: 3,
+    position,
+    templateId,
+    object: "object.staffRemains",
+    container: true,
+    inventory: { items: [{ id: 4, count: 1, templateId: "item.bandage" }] },
+  };
+  start.location.entities[5] = {
+    id: 5,
+    position,
+    item: { id: 5, templateId: "item.pipe", count: 1 },
+  };
+  const game = createGame({ content: depotContent, seed: "pipe-on-bones", start });
+  const term = new MemoryTerminal(80, 25);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(createWorldScreen(stack, game, depotContent, text));
+  stack.handle({ type: "interact" });
+  expect(game.state.location.entities[5]?.position).toBeUndefined();
+  expect(game.state.core.interaction).toBeUndefined();
+  // Nothing lies on them now: the next press searches the remains.
+  stack.handle({ type: "interact" });
+  expect(game.state.core.interaction).toBeDefined();
+});
+
 it("reports whose remains the player steps on and whether they lie in a blood pool", () => {
   const start = asciiStart(["@..."], {
     ".": { tile: 0 },
@@ -267,7 +299,7 @@ it("reports whose remains the player steps on and whether they lie in a blood po
   expect(term.toText()).not.toContain("Вы видите: Останки сотрудника.");
 });
 
-it("keeps the current room description on the left above the HUD alongside hover text", () => {
+it("shows only the current room name below the log", () => {
   const start = asciiStart([".......", ".@.....", "......."], {
     ".": { tile: 0 },
     "@": { tile: 0, creature: "creature.courier", player: true },
@@ -288,16 +320,15 @@ it("keeps the current room description on the left above the HUD alongside hover
   const term = new MemoryTerminal(100, 25);
   const stack = new ScreenStack(term, (draw) => draw());
   stack.push(createWorldScreen(stack, game, depotContent, text));
-  const label = "Камеры содержания. Вдоль стен видны крепления для оборудования.";
+  const label = "КАМЕРЫ СОДЕРЖАНИЯ";
   const hud = findText(term, label);
-  expect(hud).toEqual({ x: 3, y: term.rows - 4 });
-  expect(term.cellAt(hud.x, hud.y)?.fg).toBe("dim");
+  expect(hud.x).toBe(4);
+  expect(term.cellAt(hud.x, hud.y)).toMatchObject({ fg: "text", bg: "hudLine" });
+  expect(term.toText()).not.toContain("Вдоль стен");
   const hero = heroCell(term);
   stack.handle({ type: "pointer", kind: "move", cell: hero });
   expect(findText(term, label)).toEqual(hud);
-  const hover = findText(term, "Курьер");
-  expect(hover.y).toBe(hud.y);
-  expect(hover.x + "Курьер".length).toBe(term.cols - 2);
+  expect(term.toText().split("\n")[term.rows - 4]).not.toContain("Курьер");
   stack.handle({ type: "move", direction: "east" });
   expect(term.toText()).not.toContain(label);
 });
@@ -444,7 +475,31 @@ it("enters a new location with Enter and opens or closes its door", () => {
   expect(term.cellAt(cell.x + 1, cell.y)?.ch).toBe("+");
 });
 
-it("chooses a direction only with multiple eligible doors and closes doors before picking up loot", () => {
+it("opens a single closed door next to the hero with the universal action", () => {
+  const term = new MemoryTerminal(80, 25);
+  const stack = new ScreenStack(term, (draw) => draw());
+  const position = { x: 13, y: 10 };
+  const east = { x: 14, y: 10 };
+  const doors = [{ ...depot.doors![0]!, position: east, open: false }];
+  const start = buildStart({
+    ...depot,
+    player: { ...depot.player, position },
+    actors: [],
+    doors,
+    floorItems: [],
+  });
+  const game = createGame({ content: depotContent, seed: "door-open", start });
+  stack.push(createWorldScreen(stack, game, depotContent, text));
+  expect(doorAt(game.state.location, east)?.open).toBe(false);
+  stack.handle({ type: "interact" });
+  expect(term.toText()).not.toContain("Укажите направление");
+  expect(doorAt(game.state.location, east)?.open).toBe(true);
+  // The same key closes it again.
+  stack.handle({ type: "interact" });
+  expect(doorAt(game.state.location, east)?.open).toBe(false);
+});
+
+it("asks for a direction when the universal action has several targets, and Space acts underfoot", () => {
   const term = new MemoryTerminal(80, 25);
   const stack = new ScreenStack(term, (draw) => draw());
   const position = { x: 13, y: 10 };
@@ -456,28 +511,38 @@ it("chooses a direction only with multiple eligible doors and closes doors befor
   stack.push(createWorldScreen(stack, game, depotContent, text));
   const floor = () => itemsOnFloor(game.state.location, position);
   expect(floor()).toHaveLength(1);
+  // Two open doors and a thing underfoot: the hero asks where.
   stack.handle({ type: "interact" });
-  expect(term.toText()).toContain("Укажите направление к двери.");
+  expect(term.toText()).toContain("Пробел — здесь");
   expect(game.state.core.time).toBe(0);
-  stack.handle({ type: "move", direction: "west" });
-  expect(term.toText()).toContain("Укажите направление к двери.");
+  // Nothing to the south: the question stays, the hero stays.
+  stack.handle({ type: "move", direction: "south" });
+  expect(term.toText()).toContain("Пробел — здесь");
   expect(game.state.location.entities[1]?.position).toEqual(position);
   stack.handle({ type: "move", direction: "north" });
   expect(doorAt(game.state.location, north)?.open).toBe(false);
   expect(doorAt(game.state.location, east)?.open).toBe(true);
   expect(floor()).toHaveLength(1);
   stack.handle({ type: "interact" });
-  expect(doorAt(game.state.location, east)?.open).toBe(false);
-  expect(floor()).toHaveLength(1);
-  stack.handle({ type: "interact" });
+  expect(term.toText()).toContain("Пробел — здесь");
+  stack.handle({ type: "wait" });
   expect(floor()).toHaveLength(0);
+  expect(doorAt(game.state.location, east)?.open).toBe(true);
+  // The closed door opens with the same key, so there are still two of them.
+  stack.handle({ type: "interact" });
+  expect(term.toText()).toContain("Укажите направление к объекту.");
+  stack.handle({ type: "move", direction: "east" });
+  expect(doorAt(game.state.location, east)?.open).toBe(false);
+  stack.handle({ type: "interact" });
+  stack.handle({ type: "move", direction: "north" });
+  expect(doorAt(game.state.location, north)?.open).toBe(true);
   stack.handle({ type: "aimDoor" });
   expect(term.toText()).toContain("Укажите направление к двери.");
   stack.handle({ type: "move", direction: "east" });
   expect(doorAt(game.state.location, east)?.open).toBe(true);
 });
 
-it("uses the exit before an adjacent door or an item underfoot", () => {
+it("asks between the exit underfoot and an adjacent door, and Space takes the exit", () => {
   const snapshot = createDepotGame("exit-priority").snapshot();
   const map = snapshot.locations[0]!;
   const position = { x: 3, y: 10 };
@@ -498,6 +563,8 @@ it("uses the exit before an adjacent door or an item underfoot", () => {
   const stack = new ScreenStack(term, (draw) => draw());
   stack.push(createWorldScreen(stack, game, depotContent, text));
   stack.handle({ type: "interact" });
+  expect(term.toText()).toContain("Пробел — здесь");
+  stack.handle({ type: "wait" });
   expect(game.state.location.id).toBe("location.settlement");
   expect(game.locations.get(map.id)?.doors?.[doorIndex]?.open).toBe(true);
   expect(game.locations.get(map.id)?.entities[id]?.item).toBeDefined();
@@ -535,8 +602,14 @@ it("reads a PDA, announces a pile and opens it with the universal action", () =>
   const term = new MemoryTerminal(80, 25);
   const stack = new ScreenStack(term, (draw) => draw());
   stack.push(createWorldScreen(stack, game, depotContent, text));
+  // A console beside is only furniture: the PDA underfoot is read at once.
   stack.handle({ type: "interact" });
-  expect(game.state.core.interaction).toEqual({ kind: "readable", document });
+  const issued = game.state.location.entities[2]!.item!.readable;
+  expect(issued).toMatchObject({
+    ...document,
+    device: { charge: expect.any(Number), inventoryNumber: expect.any(Number) },
+  });
+  expect(game.state.core.interaction).toEqual({ kind: "readable", document: issued });
   expect(term.toText()).toContain("КПК");
   expect(game.state.core.time).toBe(0);
   expect(itemsOnFloor(game.state.location, position)).toHaveLength(1);
@@ -563,7 +636,9 @@ it("logs repeated bumps into one wall only once until the player tries another c
   const term = new MemoryTerminal(80, 25);
   const stack = new ScreenStack(term, (draw) => draw());
   stack.push(createWorldScreen(stack, game, depotContent, text));
-  const count = () => term.toText().match(/Там преграда\./gu)?.length ?? 0;
+  // Each new bump is a line of its own while folding is switched off.
+  const count = () => term.toText().split("Там преграда.").length - 1;
+  expect(term.toText()).not.toContain("Там преграда.");
   stack.handle({ type: "move", direction: "north" });
   stack.handle({ type: "move", direction: "north", repeat: true });
   stack.handle({ type: "move", direction: "north" });
@@ -589,7 +664,7 @@ it("renders an empty inventory", () => {
 
 it("frames the world with empty side margins, timestamps journal entries, and hides the frame under opaque overlays", () => {
   const { term, game, stack } = setupWorld(80, 25, true);
-  expect(term.cellAt(0, 0)).toMatchObject({ ch: "┌", fg: "faint" });
+  expect(term.cellAt(0, 0)).toMatchObject({ ch: " ", bg: "hudBody" });
   const title = findText(term, "СТАРЫЙ СКЛАД");
   expect(title.y).toBe(0);
   expect(term.cellAt(title.x, title.y)?.fg).toBe("hero");
@@ -599,21 +674,21 @@ it("frames the world with empty side margins, timestamps journal entries, and hi
   const clock = findText(term, "20 июля, 04:29");
   expect(clock.y).toBe(term.rows - 2);
   expect(term.cellAt(clock.x, clock.y)?.fg).toBe("dim");
-  for (let y = 1; y < term.rows - 1; y += 1) {
+  for (let y = 5; y < term.rows - 4; y += 1) {
     expect(term.cellAt(1, y)).toBeUndefined();
     expect(term.cellAt(term.cols - 2, y)).toBeUndefined();
   }
-  expect(term.cellAt(2, 1)?.bg).toBe("panel");
-  expect(term.cellAt(2, term.rows - 2)?.bg).toBe("panel");
+  expect(term.cellAt(2, 1)?.bg).toBe("hudGlass");
+  expect(term.cellAt(2, term.rows - 2)?.bg).toBe("hudGlass");
   stack.handle({ type: "openLog" });
-  expect(term.toText()).toContain("[04:29:01] Вы видите: Стимулятор.");
+  expect(term.toText()).toContain("04:29  ◆ Вы видите: Стимулятор.");
   stack.handle({ type: "cancel" });
   stack.handle({ type: "openInventory" });
   expect(term.toText()).toContain("ОПИСЬ ГРУЗА");
   expect(term.toText()).not.toContain("СТАРЫЙ СКЛАД");
 });
 
-it("describes hostile health and includes exact values and map coordinates in dev mode", () => {
+it("shows hostile health on the card and leaves the lower line clear", () => {
   const actors = [{ id: 4, templateId: "creature.bandit", position: { x: 14, y: 10 } }] as const;
   const normal = setupWorld(80, 25, true, actors);
   const debug = setupWorld(80, 25, true, actors, { dev: true });
@@ -629,19 +704,39 @@ it("describes hostile health and includes exact values and map coordinates in de
     ] as const) {
       expect(game.execute({ type: "dev.setHealth", actor: 1, target: 4, hp }).ok).toBe(true);
       stack.requestRender();
-      expect(term.toText()).toContain(`Бандит — угроза · ${condition}`);
-      if (term === debug.term) {
-        expect(term.toText()).toContain("[14, 10] Бандит");
-        expect(term.toText()).toContain(`ID 4 · ЗДР ${hp}/16`);
-      } else {
-        expect(term.toText()).not.toContain("ID 4");
-      }
+      expect(term.toText()).toContain("УГРОЗА");
+      expect(term.toText()).toContain(condition);
+      expect(term.toText().split("\n")[term.rows - 4]).toMatch(/^\s*$/u);
+      expect(term.toText()).not.toContain("[14, 10]");
     }
   }
-  const hero = heroCell(debug.term);
-  debug.stack.handle({ type: "pointer", kind: "move", cell: { x: hero.x + 60, y: hero.y } });
-  expect(debug.term.toText()).toContain("[72, 10]");
-  expect(debug.term.toText()).not.toContain("ID 4");
+});
+
+it("toggles player and map cursor coordinates only in dev mode without spending a turn", () => {
+  for (const dev of [false, true]) {
+    const { term, stack, game } = setupWorld(80, 25, true, [], { dev });
+    const hero = heroCell(term);
+    const cursor = { x: hero.x + 2, y: hero.y };
+    stack.handle({ type: "pointer", kind: "move", cell: cursor });
+    stack.handle({ type: "devCoordinates" });
+    if (!dev) {
+      expect(term.toText()).not.toContain("Курсор");
+      continue;
+    }
+    expect(term.toText()).toMatch(/Игрок\s+\[12, 10\]/u);
+    expect(term.toText()).toMatch(/Курсор\s+\[14, 10\]/u);
+    stack.handle({ type: "pointer", kind: "move", cell: { x: 2, y: 1 } });
+    expect(term.toText()).toMatch(/Курсор\s+—/u);
+    stack.handle({ type: "inspect" });
+    stack.handle({ type: "move", direction: "east" });
+    expect(term.toText()).toMatch(/Курсор\s+\[13, 10\]/u);
+    stack.handle({ type: "pointer", kind: "move", cell: cursor });
+    stack.handle({ type: "pointer", kind: "leave" });
+    expect(term.toText()).toMatch(/Курсор\s+—/u);
+    stack.handle({ type: "devCoordinates" });
+    expect(term.toText()).not.toContain("Курсор");
+    expect(game.state.core.time).toBe(0);
+  }
 });
 
 it("renders Psi and the effects summary with zero, three and overflowing entries", () => {
@@ -775,13 +870,13 @@ it("picks up the launcher and breaches the thin wall by aiming directly at it", 
     haze: { color: "smoke", opacity: expect.any(Number) },
   });
   stack.handle({ type: "pointer", kind: "move", cell: center });
-  expect(term.toText()).toContain("Обломки · дым");
+  expect(term.toText()).toMatch(/Обломки[\s\S]*дым/u);
   expect(term.toText()).not.toContain("в копоти");
   expect(game.execute({ type: "dev.advanceTime", actor: 1, ticks: SMOKE_DURATION / 2 }).ok).toBe(
     true,
   );
   stack.requestRender();
-  expect(term.toText()).toContain("Обломки · в копоти");
+  expect(term.toText()).toMatch(/Обломки[\s\S]*в копоти/u);
   expect(blastCell()?.haze).toBeUndefined();
   expect(game.isVisible(behind)).toBe(true);
 });
@@ -857,8 +952,8 @@ it("keeps the blood pool under loot and highlights small tracks with a red glyph
   expect(game.execute({ type: "dev.advanceTime", actor: 1, ticks: 300 }).ok).toBe(true);
   stack.handle({ type: "pointer", kind: "move", cell: body });
   expect(term.cellAt(body.x, body.y)).toMatchObject({ ch: "|", fg: "metal", bg: "bloodPool" });
-  expect(term.toText()).toContain("Останки · Бандит");
-  expect(term.toText()).toContain("в луже крови");
+  expect(term.toText()).toMatch(/ОСТАНКИ[\s\S]*Бандит/u);
+  expect(term.toText()).not.toContain("в луже крови");
   expect(game.execute({ type: "dev.teleport", actor: 1, to: { x: 20, y: 10 } }).ok).toBe(true);
   expect(game.execute({ type: "dev.setHealth", actor: 1, target: 1, hp: 8 }).ok).toBe(true);
   stack.requestRender();
@@ -866,7 +961,10 @@ it("keeps the blood pool under loot and highlights small tracks with a red glyph
   stack.handle({ type: "move", direction: "east" });
   expect(term.cellAt(wound.x, wound.y)).toMatchObject({ ch: ".", fg: "danger", bg: "background" });
   stack.handle({ type: "pointer", kind: "move", cell: wound });
-  expect(term.toText()).toContain("капля крови");
+  expect(term.toText()).not.toMatch(/капля крови/iu);
+  stack.handle({ type: "inspect" });
+  stack.handle({ type: "move", direction: "west" });
+  expect(term.toText()).toContain("Капля крови");
 });
 
 it("keeps poison and bleeding static, and pulses the red tint only at critical health", () => {
@@ -892,7 +990,9 @@ it("keeps poison and bleeding static, and pulses the red tint only at critical h
     { color: "poisonTint", opacity: 0.11 },
     { color: "bleedingTint", opacity: 0.08 },
   ]);
-  expect(term.cellAt(0, 0)?.layers).toBeUndefined();
+  expect(term.cellAt(0, 0)?.layers?.some(({ color }) => /poison|bleeding/u.test(color))).toBe(
+    false,
+  );
   expect(pulse).toBeUndefined();
   run({ type: "dev.removeEffect", actor: 1, effectId: "all" });
   expect(layers()).toBeUndefined();
@@ -1191,12 +1291,14 @@ it("renders help from the binding table and closes it without taking a turn", ()
   stack.handle({ type: "openHelp" });
   expect(term.toText()).toContain("F1 — справка");
   stack.push(
-    createHelpScreen(stack, text, [
-      ...bindings,
-      { section: "world", label: "wait", codes: ["F8"], action: { type: "wait" } },
-    ]),
+    createHelpScreen(stack, text, {
+      source: [
+        ...bindings,
+        { section: "world", label: "wait", codes: ["F8"], action: { type: "wait" } },
+      ],
+    }),
   );
-  expect(term.toText()).toMatch(/Пробел 5 F8 +Пропустить ход/);
+  expect(term.toText()).toMatch(/Пробел F8 +ждать/);
   expect(game.state.core.time).toBe(0);
 });
 
@@ -1212,7 +1314,7 @@ it("paints the hero and changes the settler from neutral to hostile after being 
   expect(term.cellAt(hero.x + 1, hero.y)).toMatchObject({ ch: "s", fg: "hostile" });
 });
 
-it("ages ordinary entries with turns and uses the same tones in the journal", () => {
+it("ages ordinary entries with turns and colors the journal by kind", () => {
   const { term, stack } = setupWorld();
   stack.handle({ type: "pickUp" });
   stack.handle({ type: "confirm" });
@@ -1227,7 +1329,7 @@ it("ages ordinary entries with turns and uses the same tones in the journal", ()
     });
   expect(visibleColors()).toEqual(["dim", "dim", "text", "item"]);
   stack.handle({ type: "openLog" });
-  expect(visibleColors()).toEqual(["dim", "dim", "text", "item"]);
+  expect(visibleColors()).toEqual(["text", "dim", "dim", "item"]);
 });
 
 it("pauses on an emerging hostile and ignores held keys before and after acknowledgement", () => {
@@ -1251,23 +1353,27 @@ it("pauses on an emerging hostile and ignores held keys before and after acknowl
       },
     }),
   );
-  expect(term.toText()).not.toContain("Пробел — продолжить");
+  expect(term.toText()).not.toContain("Пробел");
   stack.handle({ type: "move", direction: "east" });
   expect(term.toText()).toContain("Вы заметили угрозу: бандита.");
-  expect(term.toText()).toContain("Пробел — продолжить");
+  expect(term.toText()).toContain("Пробел");
   const hero = heroCell(term);
   expect(term.cellAt(hero.x, hero.y)?.opacity).toBeLessThan(1);
-  const prompt = findText(term, "Пробел — продолжить");
-  expect(term.cellAt(prompt.x, prompt.y)?.fg).toBe("warn");
+  const prompt = findText(term, "Пробел");
+  expect(prompt.y).toBe(findText(term, "Вы заметили угрозу: бандита.").y + 2);
+  expect(term.toText()).not.toContain("Всё замерло");
+  for (let x = prompt.x - 1; x <= prompt.x + "Пробел".length; x += 1) {
+    expect(term.cellAt(x, prompt.y)).toMatchObject({ fg: "background", bg: "item" });
+  }
   expect(pulse).toBeDefined();
   pulse?.(0.5);
-  expect(term.cellAt(prompt.x, prompt.y)?.opacity).toBeCloseTo(0.56);
+  expect(term.cellAt(prompt.x, prompt.y)?.layers?.[0]?.opacity).toBeCloseTo(0.08);
   pulse?.(0);
-  expect(term.cellAt(prompt.x, prompt.y)?.opacity).toBeUndefined();
+  expect(term.cellAt(prompt.x, prompt.y)?.layers?.[0]?.opacity).toBeCloseTo(0.22);
   pulse?.(0.5);
-  expect(term.cellAt(prompt.x, prompt.y)?.opacity).toBeCloseTo(0.56);
+  expect(term.cellAt(prompt.x, prompt.y)?.layers?.[0]?.opacity).toBeCloseTo(0.08);
   pulse?.(undefined);
-  expect(term.cellAt(prompt.x, prompt.y)?.opacity).toBeUndefined();
+  expect(term.cellAt(prompt.x, prompt.y)?.layers?.[0]?.opacity).toBeCloseTo(0.22);
   const paused = structuredClone(game.state);
   for (let repeat = 0; repeat < 20; repeat += 1) {
     stack.handle({ type: "move", direction: "east", repeat: true });
@@ -1275,10 +1381,10 @@ it("pauses on an emerging hostile and ignores held keys before and after acknowl
   }
   stack.handle({ type: "cancel" });
   expect(game.state).toEqual(paused);
-  expect(term.toText()).toContain("Пробел — продолжить");
+  expect(term.toText()).toContain("Пробел");
   stack.handle({ type: "wait" });
   expect(pulseCancelled).toBe(true);
-  expect(term.toText()).not.toContain("Пробел — продолжить");
+  expect(term.toText()).not.toContain("Пробел");
   expect(term.cellAt(hero.x, hero.y)?.opacity).toBeUndefined();
   stack.handle({ type: "move", direction: "east", repeat: true });
   expect(game.state).toEqual(paused);
@@ -1351,7 +1457,7 @@ it("looks up visible and explored tiles, and leaves unknown cells blank", () => 
   const origin = heroCell(term);
   const hover = (cell: Point) => stack.handle({ type: "pointer", kind: "move", cell });
   hover(origin);
-  expect(term.toText().split("\n")[term.rows - 4]).toContain("Курьер");
+  expect(term.toText().split("\n")[term.rows - 4]).not.toContain("Курьер");
 
   const unknown = { x: 70, y: origin.y };
   hover(unknown);
@@ -1417,17 +1523,18 @@ it("leaves turn and state untouched on a wall and scrolls back to earlier journa
   }
   expect(game.state).toEqual(state);
   expect(term.toText()).toContain(text.t("command.blockedTile"));
-  for (let entry = 0; entry < 28; entry += 1) {
+  for (let entry = 0; entry < 14; entry += 1) {
     stack.handle({ type: "pickUp" });
+    stack.handle({ type: "move", direction: entry % 2 ? "west" : "southWest" });
   }
   stack.handle({ type: "openLog" });
   expect(term.toText()).toContain(text.t("ui.log.title").toUpperCase());
   expect(term.toText()).not.toContain("Вы вошли в локацию");
 
-  for (let step = 0; step < 12; step += 1) {
+  for (let step = 0; step < 30; step += 1) {
     stack.handle({ type: "move", direction: "north" });
   }
-  expect(term.toText()).toContain("[03:28:00] Вы вошли в локацию");
+  expect(term.toText()).toContain("03:28  · Вы вошли в локацию");
   expect(game.state).toEqual(state);
   stack.handle({ type: "cancel" });
   stack.handle({ type: "wait" });
@@ -1487,9 +1594,12 @@ it("validates the authored map, reachable floor, palette and localized names", (
       ? [cellPoint(index, location.width)]
       : [],
   );
-  expect(unreachable).toEqual(
-    [20, 21, 22, 23, 24, 25, 26].flatMap((y) => [22, 23, 24].map((x) => ({ x, y }))),
-  );
+  // Behind the weak wall, and the storeroom behind its code lock.
+  const storeroom = [20, 21, 22].flatMap((y) => [4, 5, 6, 7, 8].map((x) => ({ x, y })));
+  const pocket = [20, 21, 22, 23, 24, 25, 26].flatMap((y) => [22, 23, 24].map((x) => ({ x, y })));
+  const order = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+    a.y - b.y || a.x - b.x;
+  expect(unreachable.sort(order)).toEqual([...storeroom, ...pocket].sort(order));
 });
 
 it("shows visible creatures, current health and an explicit attack direction prompt", () => {
@@ -1531,7 +1641,9 @@ it("shows the death screen and returns to the main menu on Enter", () => {
   const game = createGame({ content: depotContent, seed: "screen-death", start });
   const font = createFontSettings({ readFontSize: () => 16, writeFontSize: () => {} }, () => {});
   stack.push(
-    createMainMenu(stack, text, font, () => createWorldScreen(stack, game, depotContent, text)),
+    createMainMenu(stack, text, font, {
+      newGame: () => createWorldScreen(stack, game, depotContent, text),
+    }),
   );
   stack.handle({ type: "confirm" });
   for (let i = 0; i < 10 && game.state.location.entities[1]; i += 1) {
@@ -1547,6 +1659,27 @@ it("shows the death screen and returns to the main menu on Enter", () => {
   stack.handle({ type: "cancel" });
   stack.handle({ type: "confirm" });
   expect(term.toText()).toContain(text.t("ui.menu.newGame"));
+});
+
+it("puts the space key on its own line under the notice", () => {
+  const message = "А".repeat(65);
+  const translator = createTranslator(
+    "ru",
+    { ...ruMessages, "log.threatSpotted": message },
+    ruLexicon,
+  );
+  const start = buildStart({
+    ...depot,
+    actors: [{ id: 4, templateId: "creature.bandit", position: { x: 25, y: 10 } }],
+  });
+  start.location.entities[4]!.actor!.nextActAt = 100;
+  const game = createGame({ content: depotContent, seed: "world-screen", start });
+  const term = new MemoryTerminal(80, 25);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(createWorldScreen(stack, game, depotContent, translator));
+  stack.handle({ type: "move", direction: "east" });
+  const startOfMessage = findText(term, message);
+  expect(findText(term, "Пробел")).toEqual({ x: startOfMessage.x + 1, y: startOfMessage.y + 2 });
 });
 
 it("groups two newly visible enemies into a single important notice", () => {
@@ -1572,9 +1705,9 @@ it("groups two newly visible enemies into a single important notice", () => {
   stack.push(createWorldScreen(stack, game, depotContent, text));
   stack.handle({ type: "move", direction: "east" });
   expect(threats).toEqual([2]);
-  expect(term.toText()).toContain("Пробел — продолжить");
+  expect(term.toText()).toContain("Пробел");
   stack.handle({ type: "wait" });
-  expect(term.toText()).not.toContain("Пробел — продолжить");
+  expect(term.toText()).not.toContain("Пробел");
   expect(game.state.core.log.filter(({ priority }) => priority === "important")).toHaveLength(1);
 });
 
@@ -1854,4 +1987,34 @@ it.each([
   stack.handle({ type: "cancel" });
   stack.handle({ type: "openInventory" });
   assertBarColor();
+});
+
+it("lets what the hero sees underfoot appear in the log without lighting up the panel", () => {
+  const start = asciiStart(["@."], {
+    ".": { tile: 0 },
+    "@": { tile: 0, creature: "creature.courier", player: true },
+  });
+  const position = { x: 1, y: 0 };
+  start.location.entities[5] = {
+    id: 5,
+    position,
+    item: { id: 5, templateId: "item.pipe", count: 1 },
+  };
+  const game = createGame({ content: depotContent, seed: "quiet-sight", start });
+  const term = new MemoryTerminal(80, 25);
+  const stack = new ScreenStack(term, (draw) => draw());
+  let flashes = 0;
+  stack.push(
+    createWorldScreen(stack, game, depotContent, text, {
+      animateMessages: () => {
+        flashes += 1;
+        return () => {};
+      },
+    }),
+  );
+  stack.handle({ type: "move", direction: "east" });
+  expect(term.toText()).toContain("Вы видите:");
+  expect(flashes).toBe(0);
+  stack.handle({ type: "pickUp" });
+  expect(flashes).toBe(1);
 });

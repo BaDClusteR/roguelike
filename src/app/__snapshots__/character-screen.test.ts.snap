@@ -11,8 +11,8 @@ exports[`lists unlocked perks and the nearest locked perk for each attribute 1`]
 │  ПЕРКИ                                │  СОСТОЯНИЕ                           │
 │  Сила                                 │  Здоровье    ━━━━━━━━━━━  32/32      │
 │    ✓ Тяжёлая рука                     │  Пси         ━━━━━━━━━━━  20/20      │
-│    ✓ Плечом                           │                                      │
-│    ○ Твёрдый хват · нужно 11          │  ЭКИПИРОВКА                          │
+│    ✓ Твёрдый хват                     │                                      │
+│    ○ Плечом · нужно 18                │  ЭКИПИРОВКА                          │
 │  Ловкость                             │  в руках     свободно                │
 │    ✓ Быстрые руки                     │  на теле     свободно                │
 │    ○ Навскидку · нужно 9              │  свет        свободно                │
@@ -36,11 +36,11 @@ faint/background 2*. 7*dim/background 5*. 24*text/background 4*. 4*dim/backgroun
 faint/background 2*. 7*dim/background 5*. 3*ok/background 25*. 26*dim/background 10*. faint/background
 faint/background 2*. 8*dim/background 4*. 8*ok/background 56*. faint/background
 80*faint/background
-faint/background 2*. 14*dim/background 23*. faint/background 2*. 9*dim/background 27*. faint/background
+faint/background 2*. 14*dim/background 5*. 17*dim/background . faint/background 2*. 9*dim/background 27*. faint/background
 faint/background 4*. 4*text/background 14*. hero/background 4*. 6*text/background 4*faint/background 2*. faint/background 2*. 8*dim/background 4*. 11*ok/background 2*. 5*text/background 6*. faint/background
 faint/background 4*. 8*text/background 10*. hero/background 4*. 7*text/background 3*faint/background 2*. faint/background 2*. 3*dim/background 9*. 11*psi/background 2*. 5*text/background 6*. faint/background
 faint/background 4*. 9*text/background 9*. hero/background 4*. 5*text/background 5*faint/background 2*. faint/background 38*. faint/background
-faint/background 2*. 17*dim/background 20*. faint/background 2*. 10*dim/background 26*. faint/background
+faint/background 4*. 8*text/background 10*. hero/background 4*. 5*text/background 5*faint/background 2*. faint/background 2*. 10*dim/background 26*. faint/background
 faint/background 39*. faint/background 2*. 7*dim/background 5*. 8*text/background 16*. faint/background
 faint/background 2*. 5*dim/background 32*. faint/background 2*. 7*dim/background 5*. 8*text/background 16*. faint/background
 faint/background 2*. 16*dim/background 4*. 3*text/background 14*. faint/background 2*. 4*dim/background 8*. 8*text/background 16*. faint/background
@@ -64,11 +64,11 @@ exports[`opens the document with and without points and lets the player confirm 
 │  Сытость     Сыт                         50 опыта · ещё 80 до уровня         │
 │  Бодрость    Не устал                                                        │
 ├───────────────────────────────────────┬──────────────────────────────────────┤
-│  ХАРАКТЕРИСТИКИ                       │  СОСТОЯНИЕ                           │
+│  ХАРАКТЕРИСТИКИ     Свободные очки  2 │  СОСТОЯНИЕ                           │
 │  › Сила              6    ━━━━━━━━━━  │  Здоровье    ━━━━━━━━━━━  32/32      │
 │    Ловкость          7    ━━━━━━━━━━  │  Пси         ━━━━━━━━━━━  20/20      │
 │    Интеллект         5    ━━━━━━━━━━  │                                      │
-│  Свободные очки  2                    │  ЭКИПИРОВКА                          │
+│    Внимание          5    ━━━━━━━━━━  │  ЭКИПИРОВКА                          │
 │                                       │  в руках     свободно                │
 │  В БОЮ                                │  на теле     свободно                │
 │  Попадание вблизи    88%              │  свет        свободно                │
@@ -92,11 +92,11 @@ exports[`opens the document with and without points and lets the player confirm 
 │  Сытость     Сыт                         0 опыта · ещё 50 до уровня          │
 │  Бодрость    Не устал                                                        │
 ├───────────────────────────────────────┬──────────────────────────────────────┤
-│  ХАРАКТЕРИСТИКИ                       │  СОСТОЯНИЕ                           │
+│  ХАРАКТЕРИСТИКИ     Свободные очки  0 │  СОСТОЯНИЕ                           │
 │    Сила              6    ━━━━━━━━━━  │  Здоровье    ━━━━━━━━━━━  32/32      │
 │    Ловкость          7    ━━━━━━━━━━  │  Пси         ━━━━━━━━━━━  20/20      │
 │    Интеллект         5    ━━━━━━━━━━  │                                      │
-│  Свободные очки  0                    │  ЭКИПИРОВКА                          │
+│    Внимание          5    ━━━━━━━━━━  │  ЭКИПИРОВКА                          │
 │                                       │  в руках     свободно                │
 │  В БОЮ                                │  на теле     свободно                │
 │  Попадание вблизи    88%              │  свет        свободно                │
@@ -120,11 +120,11 @@ exports[`shows equipped items and scrolls through effects with their duration an
 │  Сытость     Сыт                         0 опыта · ещё 50 до уровня          │
 │  Бодрость    Не устал                                                        │
 ├───────────────────────────────────────┬──────────────────────────────────────┤
-│  ХАРАКТЕРИСТИКИ                       │  СОСТОЯНИЕ                           │
+│  ХАРАКТЕРИСТИКИ     Свободные очки  0 │  СОСТОЯНИЕ                           │
 │    Сила              6    ━━━━━━━━━━  │  Здоровье    ━━━━━━━━━━━  32/32      │
 │    Ловкость          7    ━━━━━━━━━━  │  Пси         ━━━━━━━━━━━  20/20      │
 │    Интеллект         5    ━━━━━━━━━━  │                                      │
-│  Свободные очки  0                    │  ЭКИПИРОВКА                          │
+│    Внимание          5    ━━━━━━━━━━  │  ЭКИПИРОВКА                          │
 │                                       │  в руках     свободно                │
 │  В БОЮ                                │  на теле     Куртка                  │
 │  Попадание вблизи    95%              │  свет        свободно                │
@@ -148,11 +148,11 @@ exports[`shows equipped items and scrolls through effects with their duration an
 │  Сытость     Сыт                         0 опыта · ещё 50 до уровня          │
 │  Бодрость    Не устал                                                        │
 ├───────────────────────────────────────┬──────────────────────────────────────┤
-│  ХАРАКТЕРИСТИКИ                       │  СОСТОЯНИЕ                           │
+│  ХАРАКТЕРИСТИКИ     Свободные очки  0 │  СОСТОЯНИЕ                           │
 │    Сила              6    ━━━━━━━━━━  │  Здоровье    ━━━━━━━━━━━  32/32      │
 │    Ловкость          7    ━━━━━━━━━━  │  Пси         ━━━━━━━━━━━  20/20      │
 │    Интеллект         5    ━━━━━━━━━━  │                                      │
-│  Свободные очки  0                    │  ЭКИПИРОВКА                          │
+│    Внимание          5    ━━━━━━━━━━  │  ЭКИПИРОВКА                          │
 │                                       │  в руках     свободно                │
 │  В БОЮ                                │  на теле     Куртка                  │
 │  Попадание вблизи    95%              │  свет        свободно                │

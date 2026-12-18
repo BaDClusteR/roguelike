@@ -21,6 +21,7 @@ import { bloodFromBlast, bloodProfile, scorchBlood } from "./blood";
 import { retaliate } from "./hostility";
 import { applyImpulse } from "./impulse";
 import type { DeepReadonly } from "../state/readonly";
+import { chargeAt, discharge } from "./discharge";
 import { damageTerminal } from "./terminal-damage";
 import { damageTerrain } from "./terrain-damage";
 
@@ -62,7 +63,8 @@ export type ActionVisual =
       readonly shape: SpecialShape;
       readonly subject: Combatant;
       readonly cells: readonly Point[];
-    };
+    }
+  | { readonly kind: "discharge"; readonly center: Point; readonly cells: readonly Point[] };
 
 export type ActionObserver = (
   location: DeepReadonly<LocationState>,
@@ -194,10 +196,14 @@ export function detonate(
       }
       for (const point of ring) {
         scorchBlood(location, content, point, origin);
+        const charged = chargeAt(state, content, point);
         const change = damageTerrain(state, content, source.id, point, terrainForce);
         if (change) {
           wave.push(change);
           destroyed += 1;
+          if (charged) {
+            wave.push(...discharge(state, content, spatial, source, point, charged));
+          }
         }
       }
       scorchBlastSurfaces(content, location, ring, covered);
@@ -219,6 +225,14 @@ export function detonate(
           continue;
         }
         const point = entity.position;
+        const badge = content.traces?.materials.badge;
+        if (badge && entity.staff) {
+          for (const item of entity.inventory?.items ?? []) {
+            if (item.templateId === badge) {
+              item.charred = true;
+            }
+          }
+        }
         if (entity.item) {
           const next = content.items?.[entity.item.templateId]?.explosion;
           if (next) {
@@ -228,7 +242,9 @@ export function detonate(
             if (distance > Math.floor(radius / 3)) {
               applyImpulse(state, content, spatial, entity, origin, force, rng);
             }
-            if (entity.position === point) {
+            if (entity.item.templateId === badge) {
+              entity.item.charred = true;
+            } else if (entity.position === point) {
               delete location.entities[entity.id];
             }
           }

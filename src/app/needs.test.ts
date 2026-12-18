@@ -75,7 +75,10 @@ it("adds and clears one persistent effect per track at the tick the stage change
   skip(game, 15 * hour - 1);
   expect(active(game)).toEqual([]);
   const events = skip(game, 1);
-  expect(events.map((event) => [event.type, event.at])).toEqual([["needChanged", 15 * hour]]);
+  expect(events.map((event) => [event.type, event.at])).toEqual([
+    ["needChanged", 15 * hour],
+    ["memoOpened", 15 * hour],
+  ]);
   expect(active(game)).toEqual(["effect.hungry"]);
   skip(game, 23 * hour);
   expect(active(game)).toEqual(["effect.hungry", "effect.tired"]);

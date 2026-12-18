@@ -1,4 +1,5 @@
 import type { Game } from "../sim/game";
+import type { MemoRecord } from "../sim/rules/memo";
 import { progressionSummary } from "../sim/rules/progression";
 import { checkSnapshot, decodeSave, encodeSave } from "../sim/save/codec";
 import { SAVE_VERSION } from "../sim/save/types";
@@ -88,6 +89,7 @@ export class SaveService {
           core.world?.locations[core.activeLocationId]?.nameKey ?? `${core.activeLocationId}.name`,
         cheats: core.meta.cheats === true,
         saves: core.statistics.saves,
+        seed: core.meta.worldSeed,
       },
       saveVersion: SAVE_VERSION,
       core,
@@ -185,6 +187,28 @@ export class SaveService {
   async list(): Promise<SaveHeader[]> {
     await this.tail;
     return this.storage.transaction("readonly", async (tx) => (await tx.list()).sort(newest));
+  }
+
+  // The newest save. The header of an old one does not name the seed: it is taken from its world.
+  async latest(): Promise<SaveHeader | undefined> {
+    await this.tail;
+    return this.storage.transaction("readonly", async (tx) => {
+      const [entry] = (await tx.list()).sort(newest);
+      if (!entry || entry.summary.seed !== undefined) {
+        return entry;
+      }
+      const seed = (await tx.read(entry.id))?.core?.meta?.worldSeed;
+      return seed === undefined ? entry : { ...entry, summary: { ...entry.summary, seed } };
+    });
+  }
+
+  /** What the Courier of this save has learned from the memo. */
+  async memo(id: string): Promise<MemoRecord | undefined> {
+    await this.tail;
+    return this.storage.transaction(
+      "readonly",
+      async (tx) => (await tx.read(id))?.core?.memo ?? undefined,
+    );
   }
 
   delete(id: string): Promise<void> {

@@ -52,6 +52,13 @@ export type BodyCommand =
 
 export type InventoryCommand =
   | {
+      readonly type: "copyBadges";
+      readonly actor: EntityId;
+      readonly item: ItemId;
+      /** One badge within reach instead of everything in the bag. */
+      readonly badge?: ItemId;
+    }
+  | {
       readonly type: "pickUp" | "drop";
       readonly actor: EntityId;
       readonly item: ItemId;
@@ -91,6 +98,8 @@ export type SpendSkillPointCommand = {
 
 export type DoorCommand = {
   readonly type: "openDoor" | "closeDoor" | "forceDoor";
+  readonly badge?: ItemId;
+  readonly copy?: number;
   readonly actor: EntityId;
   readonly target: Point;
 };
@@ -186,6 +195,20 @@ export function isDialogCommand(command: Command): command is DialogCommand {
   );
 }
 
+/** Marks a topic of the help as read. */
+export type ReadMemoCommand = {
+  readonly type: "readMemo";
+  readonly actor: EntityId;
+  readonly topic: string;
+};
+
+/** Looks at the display of a badge lock without trying a badge. */
+export type InspectLockCommand = {
+  readonly type: "inspectLock";
+  readonly actor: EntityId;
+  readonly target: Point;
+};
+
 export type ReadQuestCommand = {
   readonly type: "readQuest";
   readonly actor: EntityId;
@@ -200,6 +223,9 @@ export type DevCommand =
       readonly on: boolean;
     }
   | { readonly type: "dev.revealSites"; readonly actor: EntityId }
+  /** Writes down the codes of the locks around, with the names of their rooms or without. */
+  | { readonly type: "dev.noteCodes"; readonly actor: EntityId; readonly places: boolean }
+  | { readonly type: "dev.memo"; readonly actor: EntityId; readonly open: boolean }
   | { readonly type: "dev.encounter"; readonly actor: EntityId }
   | {
       readonly type: "dev.party";
@@ -321,6 +347,8 @@ export type Command =
   | CameraCommand
   | SecurityCommand
   | ReadQuestCommand
+  | ReadMemoCommand
+  | InspectLockCommand
   | DevCommand;
 
 export function isDevCommand(command: Command): command is DevCommand {
@@ -381,6 +409,9 @@ export type RejectReason =
   | "command.emptyMagazine"
   | "command.magazineFull"
   | "command.noAmmo"
+  | "command.noBadges"
+  | "command.badgesRecorded"
+  | "command.badgesUnreadable"
   | "command.noItem"
   | "command.noLight"
   | "command.notThrowable"

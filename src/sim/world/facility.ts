@@ -33,9 +33,31 @@ export interface FurnitureRule {
   readonly object?: ObjectId;
   readonly terminal?: import("../terminal/types").TerminalId;
   readonly tile?: number;
-  readonly at: "wall" | "corner" | "center" | "door" | "near";
+  /** Rows stand across the room with a narrow aisle between them. */
+  readonly at: "wall" | "corner" | "center" | "door" | "near" | "rows";
   readonly count: number;
   readonly perArea?: number;
+  /** Some of the tiles are of another kind. */
+  readonly variant?: { readonly tile: number; readonly chance: number };
+}
+
+/** Things without a purpose of their own, brought in after everything else has its place. */
+export interface Fitting {
+  /** Letters of ContentRegistry.fittings, "." is free floor. The first row stands by the wall. */
+  readonly plan: readonly string[];
+  /**
+   * wall, corner — along a wall, as long as it goes; middle — with a passage around it;
+   * rows — the plan repeats over the whole room; across — from wall to wall with an opening;
+   * trail — a way over the floor; floor — one thing from the plan anywhere.
+   */
+  readonly at: "wall" | "corner" | "middle" | "rows" | "across" | "trail" | "floor";
+  readonly count?: number;
+  readonly perArea?: number;
+  readonly chance?: number;
+  /** A trail runs between these things, otherwise between far corners. */
+  readonly between?: string;
+  /** A trail lies over this instead of the floor. */
+  readonly over?: `tile.${string}`;
 }
 
 export interface RoomRole {
@@ -59,7 +81,14 @@ export interface RoomRole {
     readonly template?: string;
   };
   readonly furniture?: readonly FurnitureRule[];
+  readonly fittings?: readonly Fitting[];
   readonly remarks?: { readonly chance: number; readonly keys: readonly string[] };
+  /** The room may have its own light switch by the door. */
+  readonly lightSwitch?: true;
+  /** A zone that can have such a room always gets one, where rooms have their own light. */
+  readonly always?: true;
+  /** Those who broke in do not wait here. */
+  readonly unraided?: true;
 }
 
 export interface FacilityZone {
@@ -75,6 +104,7 @@ export interface FacilityZone {
 }
 
 export interface FacilityTemplate {
+  readonly nameKey?: string;
   readonly traces?: TraceSite;
   readonly id: string;
   readonly levels: readonly { readonly id: LocationId; readonly zones: readonly FacilityZone[] }[];

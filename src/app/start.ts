@@ -1,6 +1,8 @@
 import { upgradeDepotSave } from "./upgrade-depot-save";
+import { dialogSources } from "../content/characters";
 import { depotContent } from "../content/depot";
-import { roomPaletteAt } from "../content/room-palettes";
+import { memoSections } from "../content/memo";
+import { roomPaletteAt } from "../content/rooms/palettes";
 import { createTranslator } from "../i18n";
 import { ruLexicon } from "../locale/ru/lexicon";
 import { ruMessages } from "../locale/ru/messages";
@@ -13,20 +15,30 @@ import {
 } from "../platform/browser/setting-storage";
 import { createIndexedSaveStorage } from "../platform/browser/indexed-save-storage";
 import { downloadSave, selectSaveFile } from "../platform/browser/save-files";
+import { validateDialogSource } from "../sim/dialog/validate";
 import type { Game } from "../sim/game";
 import { loadGame } from "../sim/game";
+import { TICKS_PER_MINUTE } from "../sim/core/time";
 import { nearCampfire } from "../sim/rules/light";
+import { progressionSummary } from "../sim/rules/progression";
+import { localWeather } from "../sim/world/weather";
 import type { SaveHeader, SaveKind } from "../sim/save/types";
 import { createFontSettings, FONT_SIZE } from "../ui/font-settings";
 import { resolveKey } from "../ui/input/bindings";
-import { createMainMenu, createPauseMenu } from "../ui/screens/menus";
+import { createMemo } from "../ui/memo";
+import type { Memo } from "../ui/memo";
+import type { MemoRecord } from "../sim/rules/memo";
+import { createHelpScreen } from "../ui/screens/help-screen";
+import { createMainMenu } from "../ui/screens/menus";
+import { createPauseScreen } from "../ui/screens/pause-screen";
+import type { PauseActions } from "../ui/screens/pause-screen";
 import { createSavesScreen } from "../ui/screens/saves-screen";
 import { ScreenStack } from "../ui/screens/screen-stack";
 import type { WorldScreen } from "../ui/screens/world-screen";
 import { createWorldScreen, REST_ANIMATION_MS } from "../ui/screens/world-screen";
 import { MIN_COLUMNS, MIN_ROWS } from "../ui/terminal";
 import type { Theme } from "../ui/theme";
-import { coldLightTheme, hearthTheme } from "../ui/theme";
+import { coldLightTheme, fadedColor, hearthTheme } from "../ui/theme";
 import { loadDevWhenEnabled } from "./dev-flag";
 import type { attachDevMode } from "./dev-mode";
 import { createDepotGame } from "./new-game";
@@ -39,6 +51,9 @@ export async function start(
   theme: Theme = coldLightTheme,
 ): Promise<void> {
   const text = createTranslator("ru", ruMessages, ruLexicon);
+  if (import.meta.env.DEV) {
+    validateDialogSource(depotContent, { sources: dialogSources }, (key) => text.has(key));
+  }
   const title = text.t("ui.title");
   document.title = title;
   canvas.setAttribute("aria-label", title);
@@ -51,8 +66,8 @@ export async function start(
     theme,
     minCols: MIN_COLUMNS,
     minRows: MIN_ROWS,
-    minFontSize: FONT_SIZE.min,
-    smallWindowMessage: text.t("ui.smallWindow"),
+    initialFontSize: FONT_SIZE.initial,
+    fadedColor,
   });
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   let animateWeather = readWeatherAnimation();
@@ -65,6 +80,20 @@ export async function start(
       saveWeatherAnimation(animateWeather);
     },
   };
+  // The marks of the memo belong to a save. The main menu shows those of the latest one.
+  let latestMemo: MemoRecord | undefined;
+  const gameMemo = (game: Game) =>
+    createMemo(memoSections, {
+      record: () => game.state.core.memo,
+      markRead: (topic) =>
+        void game.execute({ type: "readMemo", actor: game.state.core.playerId, topic }),
+    });
+  const memoItem = (memo: Memo) => ({
+    get hasUnread() {
+      return memo.hasUnread;
+    },
+    open: () => screens.push(createHelpScreen(screens, text, { memo, tab: "memo" })),
+  });
   const transitionTo = createThemeTransition(
     theme,
     {
@@ -89,7 +118,15 @@ export async function start(
   let currentGame: Game | undefined;
   let latest: SaveHeader | undefined;
   let feedback: string | undefined;
+  // What the pause menu tells about the last save: when it was made and after how many changes.
+  let changes = 0;
+  let lastSave: { game: Game; at: number; changes: number } | undefined;
   const randomId = () => crypto.randomUUID();
+  // Short enough to read aloud: "4F2A-91C7".
+  const randomSeed = () =>
+    Array.from(crypto.getRandomValues(new Uint16Array(2)), (part) =>
+      part.toString(16).toUpperCase().padStart(4, "0"),
+    ).join("-");
   const saves = new SaveService(
     createIndexedSaveStorage(),
     depotContent,
@@ -125,11 +162,16 @@ export async function start(
     screens.requestRender();
   }
   async function refreshLatest(): Promise<void> {
-    latest = (await saves.list())[0];
+    latest = await saves.latest();
+    latestMemo = latest && (await saves.memo(latest.id));
     screens.requestRender();
   }
   async function save(game: Game, kind: SaveKind, name = ""): Promise<void> {
+    const saved = { game, changes };
     await saves.save(game, kind, name);
+    if (currentGame === game) {
+      lastSave = { ...saved, at: Date.now() };
+    }
     dev?.traceSave();
     if (kind !== "auto" && currentGame === game) {
       currentWorld?.notify("save.saved");
@@ -146,6 +188,7 @@ export async function start(
       (snapshot) => dev?.restoreGame(snapshot) ?? loadGame(snapshot, depotContent),
     );
     showGame(game);
+    lastSave = { game, at: Date.now(), changes };
     currentWorld?.notify("save.loaded");
   }
   function animate(
@@ -192,6 +235,17 @@ export async function start(
       }
     };
   }
+  function schedule(ms: number, clear: () => void): () => void {
+    const timeout = window.setTimeout(() => {
+      clear();
+      screens.requestRender();
+    }, ms);
+    return () => window.clearTimeout(timeout);
+  }
+  const seedCopying = {
+    copy: async (seed: string) => navigator.clipboard.writeText(seed),
+    schedule,
+  };
   function showSaves(mode: "save" | "load"): void {
     const game = currentGame;
     screens.push(
@@ -234,16 +288,61 @@ export async function start(
     screens.push(world(game));
   }
 
+  function pauseMenu(game: Game, heroCell: PauseActions["heroCell"]) {
+    const memo = gameMemo(game);
+    return createPauseScreen(
+      screens,
+      text,
+      font,
+      {
+        heroCell,
+        seedCopying,
+        progress() {
+          const { core, location } = game.state;
+          const save = lastSave?.game === game ? lastSave : undefined;
+          const minutes = Math.floor(core.time / TICKS_PER_MINUTE);
+          const hero = location.entities[core.playerId];
+          const sky =
+            weatherSetting.enabled &&
+            !reducedMotion.matches &&
+            localWeather(depotContent, core, location)?.kind;
+          return {
+            minutes: save && Math.floor((Date.now() - save.at) / 60_000),
+            kept: save?.changes === changes,
+            hours: Math.floor(minutes / 60),
+            gameMinutes: minutes % 60,
+            level: hero?.progression
+              ? progressionSummary(depotContent.progression, hero.progression).level
+              : 1,
+            seed: core.meta.worldSeed,
+            mood:
+              sky === "rain" || sky === "storm"
+                ? "ui.pause.rain"
+                : sky === "fog"
+                  ? "ui.pause.fog"
+                  : undefined,
+          };
+        },
+        save: () => showSaves("save"),
+        load: () => showSaves("load"),
+        help: () => screens.push(createHelpScreen(screens, text, { memo })),
+        memo: memoItem(memo),
+        exit: () => screens.reset(menu()),
+        async saveAndExit() {
+          await save(game, "auto");
+          screens.reset(menu());
+        },
+        error: errorKey,
+        animate: (paint) => animate(550, paint),
+      },
+      weatherSetting,
+    );
+  }
+
   function world(game: Game): WorldScreen {
-    const schedule = (ms: number, clear: () => void) => {
-      const timeout = window.setTimeout(() => {
-        clear();
-        screens.requestRender();
-      }, ms);
-      return () => window.clearTimeout(timeout);
-    };
     const screen = createWorldScreen(screens, game, depotContent, text, {
       dev: !!devModule,
+      memo: gameMemo(game),
       animateName: (ms, update) => animate(ms, update, true),
       animateShot: (paint, clips) => animate(Math.min(1400, 155 * clips), paint),
       animateBlast: (paint, clips) => animate(Math.min(1900, 610 + 320 * (clips - 1)), paint),
@@ -275,26 +374,16 @@ export async function start(
       keypadBlinks: () => !reducedMotion.matches,
       scheduleSoundCue: schedule,
       scheduleWalk: schedule,
+      scheduleBadge: schedule,
       scheduleWeather: schedule,
       weatherAnimation: () => weatherSetting.enabled && !reducedMotion.matches,
       showNoise: () => dev?.showsNoise() ?? false,
       tacticsActor: () => dev?.tacticsActor(),
+      animateMessages: (paint) => animate(600, paint),
+      animatePage: (paint) => animate(260, paint),
       animateNotice: (paint) => animate(1600, paint, true),
       animateCritical: (paint) => animate(2200, paint, true),
-      onPause: () =>
-        screens.push(
-          createPauseMenu(
-            screens,
-            text,
-            font,
-            {
-              save: () => showSaves("save"),
-              load: () => showSaves("load"),
-              exit: () => screens.reset(menu()),
-            },
-            weatherSetting,
-          ),
-        ),
+      onPause: (heroCell) => screens.push(pauseMenu(game, heroCell)),
       onLoad: () => showSaves("load"),
     });
     const updatePalette = () => {
@@ -312,6 +401,7 @@ export async function start(
         currentWorld = wrapped;
         currentGame = game;
         unsubscribe = game.subscribe((events) => {
+          changes += 1;
           updatePalette();
           if (
             events.some(({ type }) => type === "locationEntered") &&
@@ -337,20 +427,21 @@ export async function start(
   }
 
   function menu() {
-    return createMainMenu(
-      screens,
-      text,
-      font,
-      (seed = randomId()) => world(dev?.startGame(seed) ?? createDepotGame(seed)),
-      {
-        available: () => latest !== undefined,
+    return createMainMenu(screens, text, font, {
+      newGame: (seed = randomSeed()) => world(dev?.startGame(seed) ?? createDepotGame(seed)),
+      resume: {
+        latest: () => latest,
         resume: () => {
           void load().catch((error: unknown) => status(errorKey(error)));
         },
         load: () => showSaves("load"),
       },
-      weatherSetting,
-    );
+      calendar: depotContent.calendar,
+      weather: weatherSetting,
+      randomSeed,
+      seedCopying,
+      memo: memoItem(createMemo(memoSections, { record: () => latestMemo })),
+    });
   }
 
   const dev: ReturnType<typeof attachDevMode> | undefined = devModule?.attachDevMode(
@@ -374,6 +465,8 @@ export async function start(
         ? resolveKey(event, wantsText, true)
         : (dev?.resolveKey ?? resolveKey)(event, wantsText),
     (x, y) => terminal.cellAt(x, y),
+    (direction, pressed) => screens.setArrow(direction, pressed),
+    (cell) => screens.setPress(cell),
   );
 
   input.subscribe(

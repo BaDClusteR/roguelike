@@ -1,6 +1,7 @@
 import { CELL_FACES, cellFaceMask } from "../core/geometry";
 import type { CellFace, Point } from "../core/geometry";
 import type { TemplateId } from "../core/ids";
+import type { StaffRef } from "../world/traces";
 
 export type BloodColor = `blood.${string}`;
 
@@ -49,6 +50,8 @@ export interface Bleeding {
 export interface Corpse {
   position: Point;
   readonly templateId?: TemplateId;
+  /** Who it was, when that is known: the clothes and the hair stay the same without the badge. */
+  readonly staff?: StaffRef;
   readonly skeleton?: true;
   charred?: true;
   leak?: { readonly color: BloodColor; remaining: number; nextAt: number };

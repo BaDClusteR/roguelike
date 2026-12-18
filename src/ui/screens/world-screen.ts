@@ -1,5 +1,9 @@
 import { createReadableScreen } from "./readable-screen";
-import { badgeLabel, staffLabel, staffName } from "../script-text";
+import { badgeCard, badgeCopying, createBadgeScreen } from "./badge-screen";
+import { showLookCard } from "./look-card";
+import { attachedBadgeItem, lookAt } from "./look-subject";
+import { conditionKey, intentionOf } from "../creature-facts";
+import { badgeLabel, lockerOwner, staffLabel, staffName } from "../script-text";
 import type { StaffRef } from "../../sim/world/traces";
 import type { Translator } from "../../i18n";
 import type { InputAction } from "../input/input";
@@ -11,20 +15,27 @@ import { createDialogScreen } from "./dialog-screen";
 import type { Command } from "../../sim/commands/command";
 import { objectAt } from "../../sim/commands/interact";
 import { resolveBump } from "../../sim/commands/resolve-bump";
-import type { Point } from "../../sim/core/geometry";
-import { chebyshevDistance, distanceSquared, step } from "../../sim/core/geometry";
+import type { Direction, Point } from "../../sim/core/geometry";
+import {
+  CELL_FACES,
+  cellFaceMask,
+  chebyshevDistance,
+  distanceSquared,
+  step,
+} from "../../sim/core/geometry";
+import { hashString } from "../../sim/core/hash";
 import { cellIndex, isInBounds, neighbors } from "../../sim/core/grid";
 import type { EntityId } from "../../sim/core/ids";
 import { TICKS_PER_SECOND } from "../../sim/core/time";
 import type { GameEvent } from "../../sim/events/event";
 import type { LogEntry } from "../../sim/events/log";
 import { appendLog } from "../../sim/events/log";
+import type { LogKind } from "../../sim/events/log-kind";
 import type { Game } from "../../sim/game";
 import { effectiveStats, hasPerk, maximumHealth, reloadTicks } from "../../sim/rules/combat";
 import { remainsGlyph } from "../remains";
 import { corpseAt } from "../../sim/rules/corpses";
-import { specialArea } from "../../sim/rules/special-attack";
-import { sightRadius, woundPenalties, woundsOf } from "../../sim/rules/wounds";
+import { sightRadius, woundsOf } from "../../sim/rules/wounds";
 import { locationVision } from "../../sim/rules/vision";
 import { SMOKE_MAX_DENSITY, smokeField } from "../../sim/rules/smoke";
 import { activeFlares, flareLightAt } from "../../sim/rules/flares";
@@ -36,6 +47,7 @@ import {
   lightVisibility,
   MAX_LIGHT,
   silhouetteGlyph,
+  surfaceGlow,
   surfaceLight,
 } from "../../sim/rules/light";
 import type { DeepReadonly } from "../../sim/state/readonly";
@@ -52,13 +64,9 @@ import { BLOOD_POOL_MIN, bloodFacing } from "../../sim/state/blood";
 import { siteAt } from "../../sim/world/overworld";
 import { createSitesScreen, siteGlyph } from "./sites-screen";
 import { createMinimapScreen } from "./minimap-screen";
-import {
-  facilityRoomAt,
-  isRoomLightCircuit,
-  MAIN_CIRCUIT,
-  powered,
-} from "../../sim/world/facility";
+import { facilityRoomAt, isRoomLightCircuit, powered } from "../../sim/world/facility";
 import { rememberedPowerChange } from "../../sim/world/power-memory";
+import type { RememberedPower } from "../../sim/world/power-memory";
 import type { ExitKind } from "../../sim/world/world";
 import type { ContentRegistry } from "../../sim/templates";
 import { creatureTemplate } from "../../sim/templates";
@@ -68,27 +76,32 @@ import type { SurveillanceView } from "../../sim/terminal/surveillance";
 import { gameDateLabel } from "../game-time";
 import type { ColorId, Terminal, Tint } from "../terminal";
 import { facilitySwitchAppearance } from "../facility-switch";
-import { campfireFlicker, fixtureLight, fluorescentStart } from "../fixture-light";
 import {
-  powerChangeColor,
-  powerDescription,
-  powerDeviceGlyph,
-  powerDeviceName,
-  terminalGlyph,
-} from "../facility-power";
+  campfireFlicker,
+  fanFrame,
+  fixtureLight,
+  fluorescentStart,
+  machineBlink,
+} from "../fixture-light";
+import { powerChangeColor, powerDeviceGlyph, terminalGlyph } from "../facility-power";
 import { bloodTones, isColorId } from "../theme";
 import { drawBar, healthColor, loadColor } from "../widgets/bar";
 import type { Rect } from "../widgets/box";
-import { contains, fill, titledFrame } from "../widgets/box";
+import { contains, fill } from "../widgets/box";
 import type { MarqueeAnimation } from "../widgets/marquee";
-import { drawLogEntry } from "../widgets/log-entry";
-import { print, printRight, shortcut } from "../widgets/text";
+import type { LogAge } from "../widgets/log-entry";
+import { drawMessage, foldLog, logMark } from "../widgets/log-entry";
+import { drawHudFrame, glassColor } from "./hud-frame";
+import { drawTextParts, print, printRight, shortcut, wrapTextParts } from "../widgets/text";
 import { followCamera } from "./camera";
 import { createAimScreen } from "./aim-screen";
 import type { ThrowChoice } from "./aim-screen";
 import { createDeathScreen } from "./death-screen";
 import { createJournalScreen } from "./journal-screen";
 import { createHelpScreen } from "./help-screen";
+import { memoPlaces } from "../memo";
+import type { Memo } from "../memo";
+import type { MemoTopic } from "../../content/memo/types";
 import { createCharacterScreen } from "./character-screen";
 import { createInventoryScreen } from "./inventory-screen";
 import { createLogScreen } from "./log-screen";
@@ -97,8 +110,29 @@ import { createTerminalScreen } from "./terminal-screen";
 import type { SurveillanceDisplay } from "./terminal-screen";
 import type { AnimateTerminalText, BlinkTerminalCursor } from "./terminal-screen";
 import type { WeatherKind } from "../../sim/world/weather";
-import { localWeather, weatherSight } from "../../sim/world/weather";
+import {
+  groundWetness,
+  isWet,
+  localWeather,
+  underRoof,
+  weatherSight,
+} from "../../sim/world/weather";
+import {
+  cloudShade,
+  drawWeatherSign,
+  fallingDrops,
+  fireSigns,
+  isPuddle,
+  lightningFlash,
+  mistDensity,
+  mothSigns,
+} from "../weather";
+import type { Sky, WeatherSign } from "../weather";
+import { showBadgeLock } from "./badge-lock-screen";
 import { createKeypadScreen } from "./keypad-screen";
+import { halves, ledges, wallBehind, wallByDoor, wallSide } from "../wall-mounts";
+import type { WallMount } from "../wall-mounts";
+import { drawSleep, drawStartled, sleeperOpacity } from "../sleepers";
 import { createRestScreen } from "./rest-screen";
 import { createHackScreen } from "./hack-screen";
 import type { PsiChoice } from "./psi-screen";
@@ -117,14 +151,28 @@ const lightBackground: Readonly<Partial<Record<number, ColorId>>> = {
   [lightTone.psi]: "psiGlow",
   [lightTone.warm]: "warmGlow",
   [lightTone.fire]: "fireGlow",
+  [lightTone.alarm]: "alarmGlow",
 };
+// The color a light gives to the rain falling through it.
+const lightInRain: Readonly<Partial<Record<number, ColorId>>> = {
+  [lightTone.terminal]: "terminalLight",
+  [lightTone.ordinary]: "lit",
+  [lightTone.psi]: "psi",
+  [lightTone.white]: "whiteLight",
+  [lightTone.warm]: "warmLight",
+  [lightTone.fire]: "fireLight",
+  [lightTone.flare]: "flareLight",
+  [lightTone.alarm]: "alarmLight",
+};
+const REMEMBERED_WEATHER = 0.55;
 const VISION_FADE_WIDTH = 7;
 const VISION_EDGE_DIM = 0.9;
 const VISION_SILHOUETTE_WIDTH = 1;
 const NOTICE_MAP_OPACITY = 0.6;
+const STARTLED_MS = 1400;
 export const REST_ANIMATION_MS = 5500;
 export const WALK_STEP_MS = 185;
-const exitGlyph: Readonly<Record<ExitKind, string>> = {
+export const exitGlyph: Readonly<Record<ExitKind, string>> = {
   exit: "→",
   up: "<",
   down: ">",
@@ -146,6 +194,18 @@ interface ActionFrame {
 }
 type Animate = (paint: (progress: number | undefined) => void) => void;
 
+/** What the hero notices underfoot just appears in the log: it does not light up. */
+const quietMessages: ReadonlySet<string> = new Set([
+  "log.itemSeen",
+  "log.pileSeen",
+  "log.corpseSeen",
+  "log.corpseInPoolSeen",
+  "log.hostileRemainsSeen",
+  "log.neutralRemainsSeen",
+  "log.fixtureSeen",
+  "log.decorationSeen",
+]);
+
 interface WorldScreenOptions {
   readonly animateName?: MarqueeAnimation;
   readonly animateShot?: (paint: Parameters<Animate>[0], clips: number) => void;
@@ -157,18 +217,25 @@ interface WorldScreenOptions {
   readonly animateTerminalText?: AnimateTerminalText;
   readonly blinkTerminalCursor?: BlinkTerminalCursor;
   readonly weatherAnimation?: () => boolean;
-  readonly scheduleWeather?: Parameters<typeof createKeypadScreen>[3];
-  readonly scheduleKeypad?: Parameters<typeof createKeypadScreen>[3];
+  readonly scheduleWeather?: Parameters<typeof createKeypadScreen>[4];
+  readonly scheduleKeypad?: Parameters<typeof createKeypadScreen>[4];
   readonly keypadBlinks?: () => boolean;
-  readonly scheduleSoundCue?: Parameters<typeof createKeypadScreen>[3];
-  readonly scheduleWalk?: Parameters<typeof createKeypadScreen>[3];
+  readonly scheduleSoundCue?: Parameters<typeof createKeypadScreen>[4];
+  readonly scheduleBadge?: Parameters<typeof createKeypadScreen>[4];
+  readonly scheduleWalk?: Parameters<typeof createKeypadScreen>[4];
   readonly showNoise?: () => boolean;
   readonly tacticsActor?: () => EntityId | undefined;
+  /** The panel behind new messages lights up in their color and goes dark again. */
+  readonly animateMessages?: (paint: (progress: number | undefined) => void) => () => void;
+  readonly animatePage?: (paint: (progress: number | undefined) => void) => () => void;
   readonly animateNotice?: (paint: (progress: number | undefined) => void) => () => void;
   readonly animateCritical?: (paint: (progress: number | undefined) => void) => () => void;
   readonly dev?: boolean;
-  readonly onPause?: () => void;
+  // The menu over the world needs the cell of the hero: the color leaves the map around it.
+  readonly onPause?: (heroCell: () => Point | undefined) => void;
   readonly onLoad?: () => void;
+  // The memo of the Courier. New topics are announced in the journal line.
+  readonly memo?: Memo;
 }
 
 export interface WorldScreen extends Screen {
@@ -182,19 +249,6 @@ export interface WorldScreen extends Screen {
 
 function glyphColor(color: string | undefined, fallback: ColorId): ColorId {
   return isColorId(color) ? color : fallback;
-}
-
-function conditionKey(hp: number, maximum: number): string {
-  if (hp >= maximum) {
-    return "ui.world.condition.healthy";
-  }
-  if (hp * 4 >= maximum * 3) {
-    return "ui.world.condition.light";
-  }
-  if (hp * 2 >= maximum) {
-    return "ui.world.condition.wounded";
-  }
-  return hp * 4 >= maximum ? "ui.world.condition.heavy" : "ui.world.condition.critical";
 }
 
 export function createWorldScreen(
@@ -217,25 +271,74 @@ export function createWorldScreen(
     scheduleWeather,
     keypadBlinks,
     scheduleSoundCue,
+    scheduleBadge,
     scheduleWalk,
     showNoise,
     tacticsActor,
+    animateMessages,
     animateNotice,
+    animatePage,
     animateCritical,
     dev = false,
     onPause,
     onLoad,
+    memo,
   }: WorldScreenOptions = {},
 ): WorldScreen {
   const messages: LogEntry[] = [...game.state.core.log];
   const pendingNotices: LogEntry[] = [];
+  const fresh = new Set<LogEntry>();
+  let freshness = 0;
+  let cancelFresh: (() => void) | undefined;
   let animatedNotice: LogEntry | undefined;
   let cancelNoticePulse: (() => void) | undefined;
   let noticeOpacity = 1;
   let lastRead = messages.at(-1);
+  // A topic of the memo that has just opened, and its line once it is in the journal.
+  let newTopic: MemoTopic | undefined;
+  let hint: { readonly topic: MemoTopic; readonly entry: LogEntry } | undefined;
   let pointer: Point | undefined;
   let shift = false;
+  let coordinatesOpen = false;
   let inspection: Point | undefined;
+  let mouseOrigin: Point | undefined;
+  // A card under a resting mouse. Any key hides it until the mouse moves again: the map scrolls
+  // under the pointer, and cards would keep opening by themselves.
+  let hoverCard = false;
+  let cancelHover: (() => void) | undefined;
+  function resetHover() {
+    cancelHover?.();
+    cancelHover = undefined;
+    hoverCard = false;
+  }
+  function movePointer(cell: Point | undefined, wait: boolean) {
+    if (
+      cell &&
+      pointer &&
+      distanceSquared(pointer, cell) === 0 &&
+      wait &&
+      (hoverCard || cancelHover)
+    ) {
+      return;
+    }
+    pointer = cell;
+    resetHover();
+    if (!cell) {
+      return;
+    }
+    const point =
+      wait && scheduleBadge && viewport && viewOrigin && pointedCell(viewport, viewOrigin);
+    const delay = point ? (preview(point)?.wait ?? 0) : 0;
+    if (delay && scheduleBadge) {
+      cancelHover = scheduleBadge(delay, () => {
+        cancelHover = undefined;
+        hoverCard = true;
+        stack.requestRender();
+      });
+    } else {
+      hoverCard = true;
+    }
+  }
   let walkTarget: { point: Point; from: Point } | undefined;
   let cancelWalkStep: (() => void) | undefined;
   const walkBlocked = new Set<number>();
@@ -246,6 +349,8 @@ export function createWorldScreen(
     [];
   let camera: Point | undefined;
   let viewport: Rect | undefined;
+  // Cells of walls where things are drawn, and the cells these things really take.
+  const hung = new Map<number, Point>();
   let viewOrigin: Point | undefined;
   let aimFocus: Point | undefined;
   let blastVersion = 0;
@@ -259,6 +364,8 @@ export function createWorldScreen(
     | undefined;
   let skipSingleShot: (() => void) | undefined;
   let aiming: "attack" | "door" | "closeDoor" | "interact" | "talk" | "windup" | undefined;
+  // What the universal action does in the hero's own cell while it asks for a direction.
+  let actionHere: (() => void) | undefined;
   let renderedLocation = game.state.location;
   let suppressRepeat = false;
   let blockedMove: Point | undefined;
@@ -275,18 +382,62 @@ export function createWorldScreen(
   let soundCue: { point: Point; at: number } | undefined;
   let clearCue: (() => void) | undefined;
   let unsubscribeSounds: (() => void) | undefined;
-  let rainFrame = Math.floor(Math.random() * 1024);
-  let stopRain: (() => void) | undefined;
+  // Those who slept in front of the hero, and those of them who have just been woken.
+  let asleep = new Set<EntityId>();
+  const startled = new Map<EntityId, () => void>();
+  // Milliseconds of weather shown so far. It stops while another screen covers the map.
+  let weatherClock = Math.floor(Math.random() * 600_000);
+  let stopWeather: (() => void) | undefined;
 
-  function updateRain(visible: boolean): void {
-    if (visible && scheduleWeather) {
-      stopRain ??= scheduleWeather(180, () => {
-        stopRain = undefined;
-        rainFrame += 1;
+  function sleepersInSight(): Set<EntityId> {
+    const { core, location } = game.state;
+    return new Set(
+      Object.values(location.entities)
+        .filter(
+          (entity) =>
+            entity.position &&
+            game.isVisible(entity.position) &&
+            activityOf(content, entity, core.time, location) === "sleep",
+        )
+        .map(({ id }) => id),
+    );
+  }
+
+  function watchSleepers(): void {
+    const { core, location } = game.state;
+    const now = sleepersInSight();
+    for (const id of asleep) {
+      const entity = location.entities[id];
+      const memory = entity?.brain?.memory;
+      // Those who got up by the clock are not startled.
+      const disturbed =
+        memory?.targetId || memory?.noise || (memory?.awakenedUntil ?? 0) > core.time;
+      if (scheduleSoundCue && disturbed && !now.has(id)) {
+        startled.get(id)?.();
+        startled.set(
+          id,
+          scheduleSoundCue(STARTLED_MS, () => startled.delete(id)),
+        );
+      }
+    }
+    asleep = now;
+  }
+
+  function forgetSleepers(): void {
+    startled.forEach((cancel) => cancel());
+    startled.clear();
+    asleep = new Set();
+  }
+
+  function updateWeather(interval: number | undefined): void {
+    if (interval !== undefined && !covered && scheduleWeather) {
+      stopWeather ??= scheduleWeather(interval, () => {
+        stopWeather = undefined;
+        weatherClock += interval;
       });
     } else {
-      stopRain?.();
-      stopRain = undefined;
+      stopWeather?.();
+      stopWeather = undefined;
     }
   }
 
@@ -306,25 +457,76 @@ export function createWorldScreen(
     }
   }
 
-  function logColor(time: number): ColorId {
-    if (time >= currentTurn) {
-      return "text";
+  function logAge(time: number): LogAge {
+    return time >= currentTurn ? 0 : time >= previousTurn ? 1 : 2;
+  }
+
+  function addMessage(entry: LogEntry): void {
+    appendLog(messages, entry);
+    if (!animateMessages || quietMessages.has(entry.key)) {
+      return;
     }
-    return time >= previousTurn ? "dim" : "faint";
+    // Messages of one action light up together.
+    if (freshness < 1) {
+      fresh.clear();
+      cancelFresh?.();
+      freshness = 1;
+      cancelFresh = animateMessages((progress) => {
+        freshness = progress === undefined ? 0 : 0.999 * (1 - progress);
+        if (!freshness) {
+          fresh.clear();
+        }
+        stack.requestRender();
+      });
+    }
+    fresh.add(entry);
+  }
+
+  /** A message of the interface itself, outside the journal of the game. */
+  function say(key: string, kind?: LogKind, params: LogEntry["params"] = {}): void {
+    const { core, location } = game.state;
+    const place = core.world?.locations[location.id]?.nameKey;
+    addMessage({ key, params, at: core.time, ...(kind && { kind }), ...(place && { place }) });
   }
 
   function syncLog(): void {
     const log = game.state.core.log;
     const first = lastRead ? log.indexOf(lastRead) + 1 : 0;
     for (const entry of log.slice(first)) {
-      appendLog(messages, entry);
+      addMessage(entry);
       if (entry.priority === "important") {
         stopWalking();
         pendingNotices.push(entry);
       }
     }
     lastRead = log.at(-1);
+    announceTopic();
     updateNotice();
+  }
+
+  function announceTopic(): void {
+    const place =
+      memo && newTopic && memoPlaces(memo.sections).find(({ topic }) => topic === newTopic);
+    newTopic = undefined;
+    if (place) {
+      const { topic, number } = place;
+      say("log.memo.opened", "quest", { number, title: topic.titleKey });
+      hint = { topic, entry: messages.at(-1)! };
+    }
+  }
+
+  // The help key opens the new topic while its line is still in front of the player.
+  function hintedTopic(): MemoTopic | undefined {
+    return hint && memo?.isUnread(hint.topic) && messages.slice(-LOG_ROWS).includes(hint.entry)
+      ? hint.topic
+      : undefined;
+  }
+
+  function showHelp(): void {
+    const topic = hintedTopic();
+    stack.push(
+      createHelpScreen(stack, text, { memo, ...(topic ? { tab: "memo", topic: topic.id } : {}) }),
+    );
   }
 
   function syncLocation(): void {
@@ -335,6 +537,8 @@ export function createWorldScreen(
     renderedLocation = location;
     blockedMove = undefined;
     inspection = undefined;
+    mouseOrigin = undefined;
+    resetHover();
     stopWalking();
     shift = false;
     camera = undefined;
@@ -484,7 +688,7 @@ export function createWorldScreen(
   }
 
   function reject(reason: string): void {
-    appendLog(messages, { key: reason, at: game.state.core.time, params: {} });
+    say(reason);
   }
 
   let interactionScreen:
@@ -497,7 +701,7 @@ export function createWorldScreen(
 
   const surveillanceDisplay: SurveillanceDisplay = {
     draw: (term, area, origin, feed) => drawMap(term, area, origin, 1, feed),
-    describe: (point, width, feed) => describeCell(point, width, feed),
+    describe: describeCameraCell,
   };
 
   function syncInteraction(): void {
@@ -540,7 +744,7 @@ export function createWorldScreen(
           screen = createTradeScreen(stack, game, content, text, submit, animateName);
           break;
         case "keypad":
-          screen = createKeypadScreen(game, text, submit, scheduleKeypad, keypadBlinks);
+          screen = createKeypadScreen(game, content, text, submit, scheduleKeypad, keypadBlinks);
           break;
         case "hack": {
           screen = {
@@ -564,6 +768,25 @@ export function createWorldScreen(
         stack.push(screen);
       }
     }
+  }
+
+  function userCommand(command: Command) {
+    if (
+      command.type === "openDoor" &&
+      showBadgeLock(
+        stack,
+        game,
+        content,
+        text,
+        command.target,
+        submit,
+        animateTerminalText,
+        keypadBlinks,
+      )
+    ) {
+      return;
+    }
+    submit(command);
   }
 
   function submit(command: Command, overlay?: "ground" | "inventory" | "aim" | "psi" | "rest") {
@@ -636,7 +859,9 @@ export function createWorldScreen(
     const thrown = result.events.find((event): event is Thrown => event.type === "itemThrown");
     const first = frames[0];
     const hasBlast = frames.some(({ visual }) => visual?.kind === "blast");
-    const hasSpecial = frames.some(({ visual }) => visual?.kind === "special");
+    const hasSpecial = frames.some(
+      ({ visual }) => visual?.kind === "special" || visual?.kind === "discharge",
+    );
     const animate = hasBlast
       ? animateBlast
       : hasSpecial
@@ -671,9 +896,11 @@ export function createWorldScreen(
             ? visual.shot.trajectory
             : visual?.kind === "blast"
               ? visual.ring
-              : visual
-                ? [visual.subject.position, ...visual.cells]
-                : [];
+              : visual?.kind === "discharge"
+                ? [visual.center, ...visual.cells]
+                : visual
+                  ? [visual.subject.position, ...visual.cells]
+                  : [];
         return (
           (visual?.kind === "blast" && frame.hasLineOfSight(visual.center)) ||
           points.some(frame.visible)
@@ -770,7 +997,9 @@ export function createWorldScreen(
     syncInteraction();
     if (
       overlay &&
-      ((overlay !== "inventory" && command.type !== "aim") || pendingNotices.length > 0 || died)
+      ((overlay !== "inventory" && command.type !== "aim" && command.type !== "copyBadges") ||
+        pendingNotices.length > 0 ||
+        died)
     ) {
       stack.pop();
     }
@@ -897,6 +1126,7 @@ export function createWorldScreen(
         text,
         ground,
         dev,
+        memo,
         aimThrow(id) {
           const { core, location } = game.state;
           const hero = location.entities[core.playerId];
@@ -944,8 +1174,8 @@ export function createWorldScreen(
     }
     aiming = undefined;
     const hero = location.entities[actor];
-    const force = door.locked && hero && hasPerk(content, hero, "forceDoor");
-    submit({
+    const force = door.locked && !door.badgeLock && hero && hasPerk(content, hero, "forceDoor");
+    userCommand({
       type: door.open
         ? "closeDoor"
         : force
@@ -1010,6 +1240,20 @@ export function createWorldScreen(
     }
   }
 
+  /** A step into a breaker or a light switch on the wall flips it, as E beside it would. */
+  function wallSwitch(direction: Direction): Command | undefined {
+    const { core, location } = game.state;
+    const position = location.entities[core.playerId]?.position;
+    const wall = position && step(position, direction);
+    const thing =
+      wall && isInBounds(location, wall) ? hung.get(cellIndex(wall, location.width)) : undefined;
+    const fixture = thing && objectAt(location, thing);
+    if (!fixture?.controls || !game.isVisible(wall!)) {
+      return;
+    }
+    return { type: "interact", actor: core.playerId, target: fixture.id };
+  }
+
   function contextualAction(target: Point, includeLoot = true): Command | undefined {
     const {
       core: { playerId: actor },
@@ -1019,8 +1263,17 @@ export function createWorldScreen(
     if (door?.open) {
       return { type: "closeDoor", actor, target };
     }
+    if (door?.badgeLock) {
+      return { type: "openDoor", actor, target };
+    }
     if (door?.locked && (door.interaction || door.codeLock)) {
       return { type: "interact", actor, target };
+    }
+    // A closed door opens, or tells why it does not.
+    if (door) {
+      const hero = location.entities[actor];
+      const force = door.locked && hero && hasPerk(content, hero, "forceDoor");
+      return { type: force ? "forceDoor" : "openDoor", actor, target };
     }
     const fixture = objectAt(location, target);
     const object = includeLoot
@@ -1039,6 +1292,67 @@ export function createWorldScreen(
     return talk ?? (remains ? { type: "interact", actor, target: remains.id } : undefined);
   }
 
+  /** Whether a command does something: a barrel or a crate beside the hero is no target. */
+  function meaningful(command: Command): boolean {
+    if (command.type !== "interact" || typeof command.target !== "number") {
+      return true;
+    }
+    const entity = game.state.location.entities[command.target];
+    // Things lying around are taken by stepping onto them.
+    if (entity?.item) {
+      return false;
+    }
+    if (!entity?.object || entity.container || entity.readable || entity.controls) {
+      return true;
+    }
+    if (entity.schematic || terminalAt(content, entity)) {
+      return true;
+    }
+    const template = content.objects?.[entity.object];
+    return !!template?.do?.length || !!template?.bed;
+  }
+
+  /** What the universal action does in the hero's own cell, if anything. */
+  function hereAction(position: Point): (() => void) | undefined {
+    const { core, location } = game.state;
+    const actor = core.playerId;
+    if (exitAt(location, position)) {
+      return () => submit({ type: "travel", actor });
+    }
+    const items = itemsOnFloor(location, position);
+    const remains = corpseAt(location, position);
+    // A thing lying on remains is drawn over them, so it is taken first.
+    if (remains && items.length) {
+      return pickUp;
+    }
+    const here = objectAt(location, position);
+    if (here && !here.item && here.object !== content.traces?.materials.corpse) {
+      return () =>
+        submit(
+          bedAt(content, location, position)
+            ? { type: "sleep", actor }
+            : { type: "interact", actor, target: here.id },
+        );
+    }
+    const item = items[0];
+    if (item && items.length === 1) {
+      const badge = badgeCard(game, content, text, item);
+      if (badge) {
+        return () =>
+          stack.push(
+            createBadgeScreen(stack, badge, text, badgeCopying(game, content, text, item, submit)),
+          );
+      }
+      if (item.readable && content.traces?.documents[item.readable.template]?.media === "device") {
+        return () => submit({ type: "read", actor, target: item.id });
+      }
+    }
+    if (remains) {
+      return () => submit({ type: "interact", actor, target: remains.id });
+    }
+    return items.length ? pickUp : undefined;
+  }
+
   function interact(universal: boolean): void {
     aiming = undefined;
     const { core, location } = game.state;
@@ -1049,63 +1363,26 @@ export function createWorldScreen(
     }
     const adjacent = neighbors(location, position);
     if (universal) {
-      if (exitAt(location, position)) {
-        submit({ type: "travel", actor });
+      actionHere = undefined;
+      const here = hereAction(position);
+      const fixtures = adjacent
+        .flatMap((point) => contextualAction(point, false) ?? [])
+        .filter(meaningful);
+      // Several things can be done at once: the player points at one, Space means here.
+      if (here && fixtures.length) {
+        actionHere = here;
+        aiming = "interact";
         return;
       }
-      const here = objectAt(location, position);
-      if (here && !here.item && here.object !== content.traces?.materials.corpse) {
-        submit(
-          bedAt(content, location, position)
-            ? { type: "sleep", actor }
-            : { type: "interact", actor, target: here.id },
-        );
-        return;
-      }
-      const fixtures = adjacent.flatMap((point) => contextualAction(point, false) ?? []);
-      const items = itemsOnFloor(location, position);
-      const doorFirst = fixtures.some(
-        (command) =>
-          command.type === "closeDoor" ||
-          (command.type === "interact" && typeof command.target !== "number"),
-      );
-      const item = items[0];
-      if (item && !doorFirst) {
-        if (items.length > 1) {
-          pickUp();
-          return;
-        }
-        const badge = badgeLabel(text, content, game.state, item);
-        if (badge) {
-          appendLog(messages, {
-            key: "log.badgeRead",
-            at: core.time,
-            params: { identity: badge },
-          });
-          return;
-        }
-        if (
-          item.readable &&
-          content.traces?.documents[item.readable.template]?.media === "device"
-        ) {
-          submit({ type: "read", actor, target: item.id });
-          return;
-        }
-      }
-      const remains = !doorFirst && corpseAt(location, position);
-      if (remains) {
-        submit({ type: "interact", actor, target: remains.id });
-        return;
-      }
-      if (!fixtures.length && items.length) {
-        pickUp();
+      if (here) {
+        here();
         return;
       }
       const commands = fixtures.length
         ? fixtures
         : adjacent.flatMap((point) => contextualAction(point) ?? []);
       if (commands.length === 1) {
-        submit(commands[0]!);
+        userCommand(commands[0]!);
       } else if (commands.length > 1) {
         aiming = commands.every(({ type }) => type === "closeDoor") ? "closeDoor" : "interact";
       } else {
@@ -1136,11 +1413,16 @@ export function createWorldScreen(
     const distanceAt = feed?.distanceAt ?? playback?.frame.distanceAt ?? game.visionDistance;
     const at = playback?.frame.at ?? core.time;
     const weather = localWeather(content, core, location, at);
-    const wet = weather?.kind === "rain" || weather?.kind === "storm";
-    const rain = wet && !feed && !covered && !restDisplay && !playback && !!weatherAnimation?.();
-    if (!feed) {
-      updateRain(rain);
-    }
+    const moving = !feed && !!weatherAnimation?.();
+    const atlasRain = onOverworld && moving && isWet(weather?.kind);
+    const sky: Sky | undefined =
+      weather && !feed && !onOverworld
+        ? {
+            kind: weather.kind,
+            strength: weather.strength / 100,
+            clock: moving ? weatherClock : 0,
+          }
+        : undefined;
     const smoke = smokeField(content, location, at);
     const ignition = playback?.thrown;
     const illumination = lightField(
@@ -1201,6 +1483,7 @@ export function createWorldScreen(
     const inView = (point: Point) => visibilityAt(point) !== "unseen";
     const visibleAt = (point: Point) => visibilityAt(point) === "visible";
     const surfaceAt = (point: Point) => surfaceLight(location, illumination, point, eye);
+    const glowAt = (point: Point) => surfaceGlow(location, illumination, point, eye);
     const fadeWidth = Math.min(radius, VISION_FADE_WIDTH);
     const fadeStart = radius - fadeWidth;
     const silhouetteStart = Math.max(1, radius - VISION_SILHOUETTE_WIDTH);
@@ -1252,10 +1535,19 @@ export function createWorldScreen(
         : { fg: stain.scorched ? blood.residue : blood.fg, haze };
     }
 
-    function drawVisibleGlyph(cell: Point, position: Point, ch: string, tone: ColorId): void {
+    function drawVisibleGlyph(
+      cell: Point,
+      position: Point,
+      ch: string,
+      tone: ColorId,
+      share = 1,
+      back?: ColorId,
+    ): void {
       const distance = distanceAt(position);
       const ground = terrainColors(position);
-      const bg = warnings.has(cellIndex(position, location.width)) ? "selection" : ground.bg;
+      const bg = warnings.has(cellIndex(position, location.width))
+        ? "selection"
+        : (back ?? ground.bg);
       if (
         distance >= silhouetteStart &&
         surfaceAt(position).glow < (content.lighting?.minimum ?? 1)
@@ -1264,7 +1556,15 @@ export function createWorldScreen(
       } else {
         const plainDistance = eye ? Math.sqrt(distanceSquared(eye, position)) : 0;
         const attenuation = lightAt(distance) / lightAt(plainDistance);
-        term.put(cell.x, cell.y, ch, tone, bg, opacity * Math.min(1, attenuation), ground.haze);
+        term.put(
+          cell.x,
+          cell.y,
+          ch,
+          tone,
+          bg,
+          share * opacity * Math.min(1, attenuation),
+          ground.haze,
+        );
       }
     }
 
@@ -1293,6 +1593,117 @@ export function createWorldScreen(
         ? tileAt(content, location, point)
         : content.tiles[remembered];
     };
+    const roofed = (point: Point) => !sky || underRoof(content, location, point);
+    const place = hashString(location.id);
+    const wetness = sky ? groundWetness(content, core, location, at) : 0;
+    const puddleAt = (point: Point) => isPuddle(point, wetness, place);
+    const bareFloor = (point: Point) =>
+      isInBounds(location, point) && !!tileAt(content, location, point)?.passable;
+    let signs = new Map<number, WeatherSign>();
+    let signsMove = false;
+    if (moving && !onOverworld) {
+      if (sky) {
+        signs = fallingDrops(
+          location,
+          sky,
+          (point) => bareFloor(point) && !roofed(point),
+          puddleAt,
+        );
+      }
+      const period = content.dayCycle && dayPeriod(content, at);
+      const dark = period === "evening" || period === "night";
+      for (let y = 0; y < area.height; y += 1) {
+        for (let x = 0; x < area.width; x += 1) {
+          const point = { x: origin.x + x, y: origin.y + y };
+          const source = isInBounds(location, point) && tileAt(content, location, point);
+          if (!source || !source.light || source.hiddenLight || !visibleAt(point)) {
+            continue;
+          }
+          const inside = roofed(point);
+          if (source.light.kind === "fire") {
+            const soaked = !inside && isWet(sky?.kind);
+            fireSigns(signs, location, point, weatherClock, { soaked, windy: !inside }, bareFloor);
+            signsMove = true;
+          } else if (source.light.kind === "warm" && sky && dark && !isWet(sky.kind)) {
+            mothSigns(signs, location, point, weatherClock, bareFloor);
+            signsMove = true;
+          }
+        }
+      }
+    }
+    const flash = sky && moving ? lightningFlash(sky) : 0;
+    const sleeps = (entity: DeepReadonly<Entity>) =>
+      activityOf(content, entity, at, location) === "sleep";
+    signsMove ||=
+      moving &&
+      Object.values(location.entities).some(
+        (entity) =>
+          entity.position &&
+          inView(entity.position) &&
+          visibleAt(entity.position) &&
+          sleeps(entity),
+      );
+    if (!feed) {
+      const interval = atlasRain
+        ? 180
+        : sky?.kind === "storm"
+          ? 45
+          : sky?.kind === "rain"
+            ? 60
+            : sky?.kind === "fog" || sky?.kind === "overcast"
+              ? 120
+              : signsMove
+                ? 90
+                : undefined;
+      updateWeather(moving && !restDisplay ? interval : undefined);
+    }
+    // Things on walls are drawn over the walls, so they wait until the walls are ready.
+    const remembered: { mount: WallMount; device: RememberedPower; tone: ColorId }[] = [];
+    const locks: { mount: WallMount; door: Point; tone: ColorId }[] = [];
+    const taken = new Set<number>();
+    for (const { position, object, controls } of Object.values(location.entities)) {
+      const mount =
+        position && (controls || (object && content.objects?.[object]?.flat))
+          ? wallBehind(content, location, position)
+          : undefined;
+      if (mount) {
+        taken.add(cellIndex(mount.point, location.width));
+      }
+    }
+    if (!feed) {
+      hung.clear();
+    }
+    const onWall = (device: RememberedPower) =>
+      device.kind === "switch" ||
+      (device.kind === "object" && !!content.objects?.[device.object]?.flat);
+    const drawMount = (
+      { point, side }: WallMount,
+      thing: Point,
+      look: "ledge" | "half",
+      tone: ColorId,
+      seen: boolean,
+      oneSided = true,
+    ): boolean => {
+      const cell = { x: area.x + point.x - origin.x, y: area.y + point.y - origin.y };
+      if (!contains(area, cell) || !known(point)) {
+        return false;
+      }
+      // The wall hides it from the other side, even when it is remembered.
+      if (oneSided && eye && !(cellFaceMask(point, eye) & (1 << CELL_FACES.indexOf(side)))) {
+        return true;
+      }
+      if (!feed) {
+        hung.set(cellIndex(point, location.width), thing);
+      }
+      const ch = look === "half" ? halves[side] : ledges[side];
+      const bg = look === "half" ? "fixtureBack" : undefined;
+      if (seen) {
+        drawVisibleGlyph(cell, point, ch, tone, 1, bg);
+      } else {
+        term.put(cell.x, cell.y, ch, tone, undefined, opacity);
+      }
+      return true;
+    };
     for (let y = 0; y < area.height; y += 1) {
       for (let x = 0; x < area.width; x += 1) {
         const point = { x: origin.x + x, y: origin.y + y };
@@ -1304,9 +1715,19 @@ export function createWorldScreen(
         const visible = visibleAt(point);
         const memory = visible ? undefined : location.rememberedPower?.[index];
         const change = memory && rememberedPowerChange(location, core.world, memory);
-        const rememberedGlyph = memory && powerDeviceGlyph(content, memory);
+        const mounted = memory && onWall(memory) ? wallBehind(content, location, point) : undefined;
+        if (mounted && memory) {
+          const tone = change === undefined ? "memory" : powerChangeColor(change);
+          remembered.push({ mount: mounted, device: memory, tone });
+        }
+        const rememberedGlyph = memory && !mounted && powerDeviceGlyph(content, memory);
         const memoryColor =
-          change !== undefined ? powerChangeColor(change) : rememberedGlyph ? "memory" : undefined;
+          change !== undefined && !mounted
+            ? powerChangeColor(change)
+            : rememberedGlyph
+              ? "memory"
+              : undefined;
+        const leaning = tile?.flat ? wallSide(content, location, point) : undefined;
         const link = !feed || visible ? exitAt(location, point) : undefined;
         const transition = link?.kind === "site" ? undefined : link;
         const warning = visible && warnings.has(index);
@@ -1316,19 +1737,66 @@ export function createWorldScreen(
             : transition
               ? exitGlyph[transition.kind]
               : (rememberedGlyph ??
+                (leaning && halves[leaning]) ??
                 (tile && terrainGlyph(content, location, point, tile, known, observedTile)));
+        const turning =
+          glyph &&
+          !rememberedGlyph &&
+          tile?.spin?.length &&
+          lightPhase !== undefined &&
+          visibleAt(point) &&
+          powered(location, location.facility?.lamps[index], core.world)
+            ? fanFrame(tile.spin, point, lightPhase)
+            : glyph;
         if (glyph) {
           const door = inView(point) ? doorAt(location, point) : undefined;
           const device = door?.powered ?? transition?.powered;
-          const live = device ? visible && powered(location, device, core.world) : !!door?.codeLock;
+          const lockMount =
+            eye && (door?.codeLock || door?.badgeLock)
+              ? wallByDoor(content, location, point, eye, (cell) => taken.has(cell))
+              : undefined;
+          const live = device
+            ? visible && powered(location, device, core.world)
+            : !!door?.codeLock && !lockMount;
+          if (door && lockMount) {
+            const tone = !visible
+              ? "memory"
+              : device && !live
+                ? "powerOff"
+                : !door.locked
+                  ? "ok"
+                  : door.badgeLock
+                    ? "badgeLock"
+                    : "terminalLight";
+            locks.push({ mount: lockMount, door: point, tone });
+          }
+          const locked =
+            visible && door?.locked && (!device || live)
+              ? door.badgeLock
+                ? "badgeLock"
+                : "warn"
+              : undefined;
           const light =
             visible && (!tile?.light || tile.hiddenLight) ? lightAt(distanceAt(point)) : 1;
+          const brightness =
+            visible &&
+            location.lighting === "dark" &&
+            location.facility &&
+            (!tile?.light || tile.hiddenLight)
+              ? 0.55 + 0.45 * Math.min(1, surfaceAt(point).level / 60)
+              : 1;
           const lampPulse =
             visible && tile?.light?.kind === "warm" && !tile.hiddenLight
               ? fixtureLight(point, lightTone.warm, false, lightPhase)
               : 1;
+          const running =
+            visible &&
+            tile?.running &&
+            powered(location, location.facility?.lamps[index], core.world)
+              ? glyphColor(tile.running, "tech")
+              : undefined;
           const colors = visible
-            ? terrainColors(point)
+            ? { ...terrainColors(point), ...(running && { fg: running }) }
             : onOverworld
               ? { fg: glyphColor(tile?.glyph?.fg, "memory") }
               : {
@@ -1341,10 +1809,11 @@ export function createWorldScreen(
           term.put(
             area.x + x,
             area.y + y,
-            glyph,
+            turning || glyph,
             warning
               ? "warn"
-              : (memoryColor ??
+              : (locked ??
+                  memoryColor ??
                   (live
                     ? "tech"
                     : device && visible
@@ -1353,25 +1822,60 @@ export function createWorldScreen(
                         ? "item"
                         : colors.fg)),
             warning ? "selection" : live ? "techBg" : colors.bg,
-            light * lampPulse * opacity * (onOverworld && !visible ? 0.5 : 1),
+            light *
+              brightness *
+              (running ? machineBlink(point, lightPhase) : lampPulse) *
+              opacity *
+              (onOverworld && !visible ? 0.5 : 1),
             colors.haze,
           );
-          if (rain && visible && !warning && !transition && tile?.passable) {
-            const px = x - rainFrame;
-            const py = y - 2 * rainFrame;
+          if (atlasRain && visible && !transition && tile?.passable) {
+            const frame = Math.floor(weatherClock / 180);
+            const px = x - frame;
+            const py = y - 2 * frame;
             const pattern = (Math.imul(px, 73_856_093) ^ Math.imul(py, 19_349_663)) >>> 0;
-            if (pattern % 100 < (weather.kind === "storm" ? 6 : 3)) {
-              if (glyph === "." && colors.fg === "floor" && !colors.haze) {
-                term.put(area.x + x, area.y + y, "/", "regionWater", colors.bg, 0.55 * opacity);
-              } else {
-                term.tint({ x: area.x + x, y: area.y + y, width: 1, height: 1 }, [
-                  { color: "regionWater", opacity: 0.32 * opacity, backgroundOnly: true },
-                ]);
-              }
+            if (pattern % 100 < (weather?.kind === "storm" ? 6 : 3)) {
+              term.tint({ x: area.x + x, y: area.y + y, width: 1, height: 1 }, [
+                { color: "regionWater", opacity: 0.32 * opacity, backgroundOnly: true },
+              ]);
             }
+          }
+          const cell = { x: area.x + x, y: area.y + y };
+          const sign =
+            glyph === "." && !warning && !transition && !colors.haze ? signs.get(index) : undefined;
+          if (sign) {
+            // A light out of sight must not show through the rain it would color.
+            const near = visible ? surfaceAt(point) : undefined;
+            const tone = near && lightInRain[near.kind];
+            drawWeatherSign(
+              term,
+              cell,
+              sign,
+              opacity *
+                (sign.tone === "rain"
+                  ? Math.max(REMEMBERED_WEATHER, visible ? lightAt(distanceAt(point)) : 0) *
+                    (0.6 + (0.4 * (near?.level ?? illumination.ambient)) / MAX_LIGHT)
+                  : 1),
+              tone && near
+                ? { tone, share: Math.min(1, (near.glow / MAX_LIGHT) ** 1.3 * near.glowScale) }
+                : undefined,
+              colors.bg,
+            );
+          } else if (flash > 0 && !roofed(point)) {
+            term.overlayGlyph(cell.x, cell.y, glyph, "whiteLight", 0.5 * flash * opacity);
           }
         }
       }
+    }
+
+    // Light switches hang on the wall the same way as the breakers.
+    for (const { mount, device, tone } of remembered) {
+      const thing = step(mount.point, mount.side);
+      drawMount(mount, thing, device.kind === "switch" ? "ledge" : "half", tone, false);
+    }
+    for (const { mount, door, tone } of locks) {
+      // A lock turns to the one who looks: it has a panel on either side of its door.
+      drawMount(mount, door, "ledge", tone, tone !== "memory", false);
     }
 
     if (!feed && location.id === core.world?.overworld) {
@@ -1457,6 +1961,27 @@ export function createWorldScreen(
               : content.objects?.[object]?.glyph;
         if (!glyph) {
           continue;
+        }
+        const mount =
+          controls || content.objects?.[object]?.flat
+            ? wallBehind(content, location, position)
+            : undefined;
+        if (mount) {
+          const seen = visibleAt(position);
+          const lamp = controls && isRoomLightCircuit(controls.circuit);
+          const on = !!controls && powered(location, controls, core.world);
+          const tone = !seen
+            ? "faint"
+            : lamp
+              ? on
+                ? "item"
+                : "dim"
+              : soot
+                ? "soot"
+                : glyphColor(glyph.fg, "item");
+          if (drawMount(mount, position, controls ? "ledge" : "half", tone, seen)) {
+            continue;
+          }
         }
         if (visibleAt(position)) {
           drawVisibleGlyph(cell, position, glyph.ch, soot ? "soot" : glyphColor(glyph.fg, "item"));
@@ -1550,14 +2075,19 @@ export function createWorldScreen(
             : entity.companion?.leaderId === core.playerId
               ? "ok"
               : glyphColor(glyph.fg, isThreat(id, location) ? "hostile" : "neutral");
-        const sleeping = activityOf(content, entity, at, location) === "sleep";
-        const ch =
-          id === core.playerId && location.id === core.world?.overworld
-            ? "◆"
-            : sleeping
-              ? "z"
-              : glyph.ch;
-        drawVisibleGlyph(cell, position, ch, sleeping ? "dim" : role);
+        if (sleeps(entity)) {
+          const covered =
+            !!content.creatures[templateId]?.bedding || bedAt(content, location, position);
+          const now = moving ? weatherClock : undefined;
+          drawVisibleGlyph(cell, position, glyph.ch, role, sleeperOpacity(cell, covered, now));
+          drawSleep(term, cell, covered, now, opacity);
+        } else {
+          const ch = id === core.playerId && location.id === core.world?.overworld ? "◆" : glyph.ch;
+          drawVisibleGlyph(cell, position, ch, role);
+          if (startled.has(id)) {
+            drawStartled(term, cell, opacity);
+          }
+        }
       }
     }
     for (const { camera, object, position } of entities) {
@@ -1577,12 +2107,21 @@ export function createWorldScreen(
         if (!inView(point)) {
           continue;
         }
-        const { glow, kind, glowScale } = surfaceAt(point);
-        const color = lightBackground[kind];
         const tile = tileAt(content, location, point);
-        movingLightVisible ||= !!tile?.light && !tile.hiddenLight && tile.light.kind === "warm";
+        movingLightVisible ||=
+          (!!tile?.light && !tile.hiddenLight && tile.light.kind === "warm") ||
+          (!!tile?.running &&
+            powered(
+              location,
+              location.facility?.lamps[cellIndex(point, location.width)],
+              core.world,
+            ));
         const cell = { x: area.x + x, y: area.y + y, width: 1, height: 1 };
-        if (glow > 0 && color) {
+        for (const { glow, kind, glowScale, quarters } of glowAt(point)) {
+          const color = lightBackground[kind];
+          if (!color) {
+            continue;
+          }
           const fire = kind === lightTone.fire;
           movingLightVisible ||= fire;
           term.tint(cell, [
@@ -1590,6 +2129,7 @@ export function createWorldScreen(
               color,
               opacity: (glow / MAX_LIGHT) * opacity * glowScale * (fire ? 0.86 : 0.68),
               backgroundOnly: true,
+              ...(quarters === undefined ? {} : { quarters }),
             },
           ]);
         }
@@ -1602,15 +2142,73 @@ export function createWorldScreen(
     if (!feed) {
       updateFire(movingLightVisible);
     }
+    if (sky && (wetness > 0 || flash > 0 || sky.kind !== "clear")) {
+      const standing = new Set(
+        entities.flatMap(({ actor, position }) =>
+          actor && position && visibleAt(position) ? [cellIndex(position, location.width)] : [],
+        ),
+      );
+      const center = eye ?? { x: location.width / 2, y: location.height / 2 };
+      // Whole steps keep most cells as they were, so the terminal repaints only a few of them.
+      const stepped = (value: number) => Math.round(value * 40) / 40;
+      for (let y = 0; y < area.height; y += 1) {
+        for (let x = 0; x < area.width; x += 1) {
+          const point = { x: origin.x + x, y: origin.y + y };
+          if (!known(point) || roofed(point)) {
+            continue;
+          }
+          const visible = visibleAt(point);
+          const occupied = standing.has(cellIndex(point, location.width));
+          const near = visible ? surfaceAt(point) : undefined;
+          const glow = near && lightInRain[near.kind] ? near.glow / MAX_LIGHT : 0;
+          const tone = near && lightInRain[near.kind];
+          const level = (near?.level ?? illumination.ambient) / MAX_LIGHT;
+          const layers: Tint[] = [];
+          const add = (color: ColorId, amount: number, backgroundOnly?: true) => {
+            const value = stepped(amount * opacity);
+            if (value > 0) {
+              layers.push({ color, opacity: value, ...(backgroundOnly ? { backgroundOnly } : {}) });
+            }
+          };
+          if (bareFloor(point) && puddleAt(point)) {
+            const water = 0.3 * (visible ? 1 : REMEMBERED_WEATHER) * (0.55 + 0.45 * level);
+            const warm = Math.min(1, 1.6 * glow);
+            add("regionWater", water * (1 - 0.85 * warm), true);
+            if (tone) {
+              add(tone, 0.7 * water * warm, true);
+            }
+          }
+          if (flash > 0) {
+            add("rain", 0.16 * flash, true);
+          }
+          if (!occupied) {
+            add("background", cloudShade(point, sky) * (1 - 0.8 * glow));
+          }
+          const mist = mistDensity(point, location, center, sky) * (0.4 + 0.6 * level);
+          if (mist > 0) {
+            const thickness = mist * (occupied ? 0.2 : 0.42);
+            add("fog", thickness * (1 - 0.6 * glow), occupied || undefined);
+            if (tone) {
+              add(tone, 0.45 * thickness * glow, occupied || undefined);
+            }
+          }
+          if (layers.length) {
+            term.tint({ x: area.x + x, y: area.y + y, width: 1, height: 1 }, layers);
+          }
+        }
+      }
+    }
     if (flares.length) {
       for (let y = 0; y < area.height; y += 1) {
         for (let x = 0; x < area.width; x += 1) {
           const point = { x: origin.x + x, y: origin.y + y };
-          if (
-            !visibleAt(point) ||
-            (!tileAt(content, location, point)?.transparent &&
-              surfaceAt(point).kind !== lightTone.flare)
-          ) {
+          const wall = visibleAt(point) && !tileAt(content, location, point)?.transparent;
+          const lit = wall
+            ? glowAt(point)
+                .filter(({ kind }) => kind === lightTone.flare)
+                .reduce((mask, { quarters = 0 }) => mask | quarters, 0)
+            : undefined;
+          if (!visibleAt(point) || lit === 0) {
             continue;
           }
           const intensity = Math.max(
@@ -1618,7 +2216,12 @@ export function createWorldScreen(
           );
           if (intensity > 0) {
             term.tint({ x: area.x + x, y: area.y + y, width: 1, height: 1 }, [
-              { color: "flareLight", opacity: 0.34 * intensity * opacity, backgroundOnly: true },
+              {
+                color: "flareLight",
+                opacity: 0.34 * intensity * opacity,
+                backgroundOnly: true,
+                ...(lit === undefined ? {} : { quarters: lit }),
+              },
             ]);
           }
         }
@@ -1735,6 +2338,19 @@ export function createWorldScreen(
       if (progress >= 0.75 && impact.kind !== "cell") {
         draw([impact.position], "*");
       }
+    } else if (visual?.kind === "discharge") {
+      const { center, cells } = visual;
+      const beat = Math.floor(progress * 6);
+      draw([center], beat % 2 ? "✦" : "ϟ", "hero", 1 - 0.5 * progress);
+      for (const [index, point] of cells.entries()) {
+        const spark = (index * 5 + beat * 3) % 4;
+        draw(
+          [point],
+          spark === 3 ? "˙" : "ϟ",
+          spark % 2 ? "regionWater" : "hero",
+          1 - 0.6 * progress,
+        );
+      }
     } else if (visual?.kind === "special") {
       const { subject, shape, cells } = visual;
       if (shape === "leap") {
@@ -1755,6 +2371,35 @@ export function createWorldScreen(
     }
   }
 
+  /** Time stands still until the player has read it: the whole glass is given to one message. */
+  function drawNotice(
+    term: Terminal,
+    { x, y, width }: Pick<Rect, "x" | "y" | "width">,
+    notice: LogEntry,
+  ): void {
+    const { sign, tone } = logMark(notice);
+    const pulse = (noticeOpacity - 0.56) / 0.44;
+    for (let row = 0; row < LOG_ROWS; row += 1) {
+      term.put(x, y + row, "▌", tone, glassColor);
+    }
+    term.put(x + 1, y, sign, tone, glassColor);
+    wrapTextParts(text.parts(notice.key, notice.params), width - 4)
+      .slice(0, LOG_ROWS - 1)
+      .forEach((line, row) => {
+        drawTextParts(term, x + 3, y + row, width - 4, line, "hero", glassColor);
+      });
+    const key = ` ${text.t("ui.keys.space")} `;
+    const bottom = y + LOG_ROWS - 1;
+    print(term, x + 3, bottom, key, "background", "item", width - 4);
+    const keyEnd = x + 3 + [...key].length;
+    const waiting = pendingNotices.length - 1;
+    const label = waiting ? text.t("ui.notice.more", { count: waiting }) : text.t("ui.notice.next");
+    print(term, keyEnd + 1, bottom, label, "dim", glassColor, x + width - keyEnd - 2);
+    term.tint({ x, y, width, height: LOG_ROWS }, [
+      { color: tone, opacity: 0.08 + 0.14 * pulse, backgroundOnly: true },
+    ]);
+  }
+
   function drawStatus(term: Terminal, area: Rect): void {
     const { x: left, y, width } = area;
     const right = left + width;
@@ -1768,19 +2413,19 @@ export function createWorldScreen(
       width: number,
       action: (typeof hudActions)[number]["action"],
     ) => hudActions.push({ area: { x, y, width, height: 1 }, action });
-    fill(term, area, "panel");
+    fill(term, area, glassColor);
     const maxHealth = hero && maximumHealth(content, hero);
     if (hero?.health && maxHealth !== undefined) {
       const { hp } = hero.health;
-      print(term, left + 1, y, text.t("ui.world.health"), "dim", "panel");
-      drawBar(term, left + 5, y, 7, hp, maxHealth, healthColor(hp, maxHealth), "panel");
+      print(term, left + 1, y, text.t("ui.world.health"), "dim", glassColor);
+      drawBar(term, left + 5, y, 7, hp, maxHealth, healthColor(hp, maxHealth), glassColor);
       print(
         term,
         left + 13,
         y,
         text.t("ui.world.healthValue", { health: hp, maximum: maxHealth }),
         "text",
-        "panel",
+        glassColor,
         7,
       );
     }
@@ -1788,15 +2433,15 @@ export function createWorldScreen(
       if (hero.psi) {
         const { points } = hero.psi;
         const maximum = psiMaximum(effectiveStats(content, hero).intelligence);
-        print(term, left + 20, y, text.t("ui.world.psi"), "dim", "panel");
-        drawBar(term, left + 24, y, 7, points, maximum, "psi", "panel");
+        print(term, left + 20, y, text.t("ui.world.psi"), "dim", glassColor);
+        drawBar(term, left + 24, y, 7, points, maximum, "psi", glassColor);
         print(
           term,
           left + 32,
           y,
           text.t("ui.world.psiValue", { points, maximum }),
           "text",
-          "panel",
+          glassColor,
           6,
         );
       }
@@ -1825,16 +2470,16 @@ export function createWorldScreen(
       const heldX =
         magazine && afterLabel + [...heldText].length >= loadX ? heldLabelX : afterLabel;
       if (heldX === afterLabel) {
-        print(term, heldLabelX, y, label, "dim", "panel");
+        print(term, heldLabelX, y, label, "dim", glassColor);
       }
       const heldWidth = loadX - heldX - 1;
       const nameWidth = magazine ? Math.max(0, heldWidth - [...magazine].length - 1) : heldWidth;
       const shortName = [...name].slice(0, nameWidth).join("");
       const shown = magazine ? (shortName ? `${shortName} ${magazine}` : magazine) : shortName;
-      print(term, heldX, y, shown, held?.tone ?? "text", "panel", heldWidth);
+      print(term, heldX, y, shown, held?.tone ?? "text", glassColor, heldWidth);
       if (magazine && !(item?.loaded ?? 0)) {
         const emptyX = heldX + (shortName ? [...shortName].length + 1 : 0);
-        print(term, emptyX, y, "0", "warn", "panel", loadX - emptyX - 1);
+        print(term, emptyX, y, "0", "warn", glassColor, loadX - emptyX - 1);
       }
       const weaponEnd = Math.min(loadX - 1, heldX + [...shown].length);
       if (weaponHint > 0 && weaponEnd > heldLabelX) {
@@ -1843,10 +2488,11 @@ export function createWorldScreen(
         ]);
       }
       clickable(loadX, y, right - loadX - 1, { type: "openInventory" });
-      print(term, loadX, y, load, "dim", "panel");
-      printRight(term, right - 2, y, loadValue, loadTone, "panel");
+      print(term, loadX, y, load, "dim", glassColor);
+      printRight(term, right - 2, y, loadValue, loadTone, glassColor);
     }
-    const help = text.t("ui.help.caption");
+    const hinted = !!hintedTopic();
+    const help = text.t(hinted ? "ui.memo.caption" : "ui.help.caption");
     const helpX = right - [...`F1 — ${help}`].length - 1;
     const at = playback?.frame.at ?? core.time;
     const date = gameDateLabel(text, at, content.calendar);
@@ -1856,7 +2502,7 @@ export function createWorldScreen(
     const sky = localWeather(content, core, location, at);
     const weatherLabel = sky ? ` · ${text.t(`weather.kind.${sky.kind}`)}` : "";
     const time = clock + weatherLabel;
-    print(term, left + 1, y + 1, clock, "dim", "panel");
+    print(term, left + 1, y + 1, clock, "dim", glassColor);
     if (sky) {
       const colors: Record<WeatherKind, ColorId> = {
         clear: "dim",
@@ -1865,7 +2511,7 @@ export function createWorldScreen(
         fog: "wall",
         storm: "warn",
       };
-      print(term, left + 1 + [...clock].length, y + 1, weatherLabel, colors[sky.kind], "panel");
+      print(term, left + 1 + [...clock].length, y + 1, weatherLabel, colors[sky.kind], glassColor);
     }
     const updates = Object.values(core.quests ?? {}).some(
       (quest) => quest && quest.read < quest.entries.length,
@@ -1874,9 +2520,12 @@ export function createWorldScreen(
     const hintX = helpX - [...hint].length - 3;
     const hasRoom = updates && hintX >= left + 25;
     if (hasRoom) {
-      print(term, hintX, y + 1, hint, "warn", "panel");
+      print(term, hintX, y + 1, hint, "warn", glassColor);
     }
-    shortcut(term, helpX, y + 1, "F1", help, "panel");
+    shortcut(term, helpX, y + 1, "F1", help, glassColor);
+    if (hinted) {
+      print(term, helpX, y + 1, "F1", "item", glassColor);
+    }
     clickable(helpX, y + 1, right - helpX - 1, { type: "openHelp" });
     let x = left + Math.max(15, [...time].length + 3);
     if (hero?.progression && content.progression) {
@@ -1890,7 +2539,7 @@ export function createWorldScreen(
           y + 1,
           label,
           "warn",
-          "panel",
+          glassColor,
           (hasRoom ? hintX : helpX) - afterClock - 2,
         );
         x = afterClock + [...label].length + 2;
@@ -1960,14 +2609,14 @@ export function createWorldScreen(
       if (x + width > end - (clipped ? 3 : 0)) {
         break;
       }
-      print(term, x, y + 1, label, color, "panel");
+      print(term, x, y + 1, label, color, glassColor);
       if (action) {
         clickable(x, y + 1, width, action);
       }
       x += width + 1;
     }
     if (clipped && x < end) {
-      print(term, x, y + 1, "…", "dim", "panel");
+      print(term, x, y + 1, "…", "dim", glassColor);
     }
     let detailsRow = y + STATUS_ROWS;
     const equipped = hero && heldGun(content, hero);
@@ -1979,9 +2628,9 @@ export function createWorldScreen(
             site: core.world?.locations[site.location]?.nameKey ?? `${site.location}.name`,
           })
         : text.t(tileAt(content, location, hero.position)?.nameKey ?? "ui.region.unknown");
-      print(term, left + 1, detailsRow, label, "text", "panel", width - 17);
+      print(term, left + 1, detailsRow, label, "text", glassColor, width - 17);
       const sitesX = right - 13;
-      shortcut(term, sitesX, detailsRow, "F7", text.t("ui.region.sitesShort"), "panel");
+      shortcut(term, sitesX, detailsRow, "F7", text.t("ui.region.sitesShort"), glassColor);
       clickable(sitesX, detailsRow, 12, { type: "openSites" });
       detailsRow += 1;
     } else if (hero && equipped) {
@@ -2001,19 +2650,27 @@ export function createWorldScreen(
       const reserve = text.t("ui.weapon.reserve", { count: ammoAvailable(hero, weapon.ammo) });
       const caption = ` — ${reload}`;
       const end = left + 2 + [...caption].length;
-      print(term, left + 1, detailsRow, "R", "text", "panel");
-      print(term, left + 2, detailsRow, caption, continuing ? "warn" : "dim", "panel", width - 3);
+      print(term, left + 1, detailsRow, "R", "text", glassColor);
+      print(
+        term,
+        left + 2,
+        detailsRow,
+        caption,
+        continuing ? "warn" : "dim",
+        glassColor,
+        width - 3,
+      );
       clickable(left + 1, detailsRow, Math.min(end - left - 1, width - 2), { type: "reload" });
-      print(term, end + 2, detailsRow, reserve, "dim", "panel", right - end - 3);
+      print(term, end + 2, detailsRow, reserve, "dim", glassColor, right - end - 3);
       detailsRow += 1;
     }
     if (detailsRow < y + area.height) {
       const prefix = text.t("ui.party.line", { members: "" });
-      print(term, left + 1, detailsRow, prefix, "dim", "panel");
+      print(term, left + 1, detailsRow, prefix, "dim", glassColor);
       let next = left + 1 + [...prefix].length;
       for (const [index, companion] of companionsOf(location, core.playerId).entries()) {
         if (index > 0) {
-          print(term, next, detailsRow, " · ", "dim", "panel");
+          print(term, next, detailsRow, " · ", "dim", glassColor);
           next += 3;
         }
         const label = text.t("ui.party.health", {
@@ -2022,7 +2679,7 @@ export function createWorldScreen(
           maximum: maximumHealth(content, companion) ?? 0,
         });
         const length = Math.max(0, Math.min([...label].length, right - next - 1));
-        print(term, next, detailsRow, label, "ok", "panel", length);
+        print(term, next, detailsRow, label, "ok", glassColor, length);
         clickable(next, detailsRow, length, { type: "partyTalk", target: companion.id });
         next += [...label].length;
       }
@@ -2037,330 +2694,249 @@ export function createWorldScreen(
     }
   }
 
+  function heroCell(): Point | undefined {
+    const position = game.state.location.entities[game.state.core.playerId]?.position;
+    return (
+      position &&
+      viewport &&
+      viewOrigin && {
+        x: viewport.x + position.x - viewOrigin.x,
+        y: viewport.y + position.y - viewOrigin.y,
+      }
+    );
+  }
+
   function pointedCell(area: Rect, origin: Point): Point | undefined {
     if (!pointer || !contains(area, pointer)) {
       return;
     }
-    return { x: origin.x + pointer.x - area.x, y: origin.y + pointer.y - area.y };
+    const point = { x: origin.x + pointer.x - area.x, y: origin.y + pointer.y - area.y };
+    const { location } = game.state;
+    // A thing on a wall is pointed at where it is drawn.
+    return (isInBounds(location, point) && hung.get(cellIndex(point, location.width))) || point;
   }
 
-  function hoverMessage(area: Rect, origin: Point, width: number): string {
-    return describeCell(inspection ?? pointedCell(area, origin), width);
+  function preview(point: Point) {
+    return lookAt(
+      { game, content, text, isThreat, inspecting: !!inspection, hovering: !!pointer },
+      point,
+    );
   }
 
-  function describeCell(point: Point | undefined, width: number, feed?: SurveillanceView): string {
+  function regionHint(point: Point): string | undefined {
     const { location, core } = game.state;
-    if (!point || !isInBounds(location, point)) {
-      return "";
+    const world = core.world;
+    if (!world || location.id !== world.overworld) {
+      return;
+    }
+    const site = siteAt(world, point);
+    if (site?.known) {
+      return text.t(world.locations[site.location]?.nameKey ?? site.location + ".name");
     }
     const index = cellIndex(point, location.width);
-    const field = !feed && showNoise?.() ? game.lastNoise() : undefined;
-    const coordinates = dev ? text.t("ui.world.cursor", { x: point.x, y: point.y }) : undefined;
-    const noise =
-      dev && field?.location === location.id
-        ? text.t("ui.world.noiseMeasure", { loudness: field.levels[index] ?? 0 })
-        : undefined;
-    const prefix = (hint?: string) => [coordinates, hint].filter(Boolean).join(" ");
-    if (feed && !feed.canSee(point)) {
+    if (!game.isVisible(point) && !location.explored[index]) {
+      return;
+    }
+    const tile = tileAt(content, location, point);
+    if (tile?.nameKey) {
+      return tile.travelMinutes
+        ? text.t("ui.region.terrainCost", { name: tile.nameKey, minutes: tile.travelMinutes })
+        : text.t(tile.nameKey);
+    }
+    return;
+  }
+
+  function describeCameraCell(point: Point, width: number, feed: SurveillanceView): string {
+    const { location } = game.state;
+    if (!isInBounds(location, point)) {
+      return "";
+    }
+    if (!feed.canSee(point)) {
       const remembered = feed.remembered(point);
       const name = remembered === undefined ? undefined : content.tiles[remembered]?.nameKey;
-      return name && name !== "tile.floor.name" ? prefix(text.t("ui.world.hover", { name })) : "";
+      return name && name !== "tile.floor.name" ? text.t("ui.world.hover", { name }) : "";
     }
-    const visible = !!feed || game.isVisible(point);
-    const grade = feed ? "visible" : game.visibilityAt(point);
-    const memory = feed ? undefined : location.rememberedPower?.[index];
-    const tile =
-      (grade === "unseen" || (memory && !visible)) && location.rememberedTiles
-        ? content.tiles[location.rememberedTiles[index]!]
-        : tileAt(content, location, point);
-    if (location.id === game.state.core.world?.overworld) {
-      const site = siteAt(game.state.core.world, point);
-      if (site?.known) {
-        const label = text.t(
-          game.state.core.world.locations[site.location]?.nameKey ?? `${site.location}.name`,
-        );
-        return prefix(text.t("ui.world.cursorLabel", { label }));
-      }
-      if ((visible || location.explored[index]) && tile?.nameKey) {
-        const label = tile.travelMinutes
-          ? text.t("ui.region.terrainCost", { name: tile.nameKey, minutes: tile.travelMinutes })
-          : text.t(tile.nameKey);
-        return prefix(text.t("ui.world.cursorLabel", { label }));
-      }
-      return prefix();
-    }
+    const index = cellIndex(point, location.width);
+    const tile = tileAt(content, location, point);
     const surface: string[] = [];
     let blood: string | undefined;
     const at = game.state.core.time;
-    if (feed || game.inSight(point)) {
-      const fuse = Object.values(location.scheduled ?? {}).find(
-        ({ position }) => distanceSquared(position, point) === 0,
+    const fuse = Object.values(location.scheduled ?? {}).find(
+      ({ position }) => distanceSquared(position, point) === 0,
+    );
+    if (fuse) {
+      surface.push(
+        text.t("ui.world.fuse", { seconds: Math.ceil((fuse.at - at) / TICKS_PER_SECOND) }),
       );
-      if (fuse) {
-        surface.push(
-          text.t("ui.world.fuse", { seconds: Math.ceil((fuse.at - at) / TICKS_PER_SECOND) }),
-        );
-      }
     }
-    if (visible) {
-      if (
-        activeFlares(content, location, at).some(
-          ({ position }) => position.x === point.x && position.y === point.y,
-        )
-      ) {
-        surface.push(text.t("ui.world.surface.flare"));
-      }
-      if (smokeField(content, location, at)?.[index]) {
-        surface.push(text.t("ui.world.surface.smoke"));
-      } else if (
-        location.soot?.[index] ||
-        Object.values(location.entities).some(
-          (entity) =>
-            entity.soot && entity.position && distanceSquared(entity.position, point) === 0,
-        )
-      ) {
-        surface.push(text.t("ui.world.surface.soot"));
-      }
-      const eye = feed?.origin ?? location.entities[game.state.core.playerId]?.position;
-      const stain = bloodFacing(location.blood?.[index], point, eye);
-      if (stain && tile?.stainSurface) {
-        const key =
-          tile.stainSurface === "floor" && stain.amount >= BLOOD_POOL_MIN
-            ? "pool"
-            : stain.scorched
-              ? "residue"
-              : tile.stainSurface === "wall"
-                ? "stained"
-                : stain.amount === 1
-                  ? "drop"
-                  : "drops";
-        blood = key;
-      }
+    if (
+      activeFlares(content, location, at).some(
+        ({ position }) => position.x === point.x && position.y === point.y,
+      )
+    ) {
+      surface.push(text.t("ui.world.surface.flare"));
+    }
+    if (smokeField(content, location, at)?.[index]) {
+      surface.push(text.t("ui.world.surface.smoke"));
+    } else if (
+      location.soot?.[index] ||
+      Object.values(location.entities).some(
+        (entity) => entity.soot && entity.position && distanceSquared(entity.position, point) === 0,
+      )
+    ) {
+      surface.push(text.t("ui.world.surface.soot"));
+    }
+    const stain = bloodFacing(location.blood?.[index], point, feed.origin);
+    if (stain && tile?.stainSurface) {
+      const key =
+        tile.stainSurface === "floor" && stain.amount >= BLOOD_POOL_MIN
+          ? "pool"
+          : stain.scorched
+            ? "residue"
+            : tile.stainSurface === "wall"
+              ? "stained"
+              : stain.amount === 1
+                ? "drop"
+                : "drops";
+      blood = key;
     }
     let badge: StaffRef | undefined;
     let attachedBadge = false;
     const lines = (hint?: string, details?: string) => {
       const identity = badge && staffLabel(text, content, game.state, badge);
       const withIdentity = (name: string | undefined) =>
-        prefix(
-          [
-            hint && blood === "pool" ? text.t("ui.world.surface.inPool", { hint }) : hint,
-            name && attachedBadge ? text.t("trace.badge.attached", { name }) : name,
-            details,
-            ...surface,
-            blood && (!hint || (blood !== "drop" && blood !== "drops" && blood !== "pool"))
-              ? text.t(`ui.world.surface.${blood}`)
-              : undefined,
-            noise,
-          ]
-            .filter(Boolean)
-            .join(" · "),
-        );
+        [
+          hint && blood === "pool" ? text.t("ui.world.surface.inPool", { hint }) : hint,
+          name && attachedBadge ? text.t("trace.badge.attached", { name }) : name,
+          details,
+          ...surface,
+          blood && (!hint || (blood !== "drop" && blood !== "drops" && blood !== "pool"))
+            ? text.t(`ui.world.surface.${blood}`)
+            : undefined,
+        ]
+          .filter(Boolean)
+          .join(" · ");
       const full = withIdentity(identity);
       return badge && full.length > width
         ? withIdentity(staffName(content, game.state, text, badge)?.forms.nom ?? identity)
         : full;
     };
-    if (grade === "outline" && game.silhouetteAt(point)) {
-      return lines(text.t("ui.world.silhouette"));
+    const id = game.actorAt(point);
+    const fixture = objectAt(location, point);
+
+    const entity =
+      id === undefined || (inspection && id === game.state.core.playerId)
+        ? undefined
+        : location.entities[id];
+    const duty = entity && scheduledAtTime(content, entity, game.state.core.time);
+    if (duty && scheduleCells(location, duty).some(({ x, y }) => x === point.x && y === point.y)) {
+      surface.push(text.t(`ui.schedule.activity.${duty.activity}`));
     }
-    if (!feed && !location.explored[index]) {
+    const items = itemsOnFloor(location, point);
+    const top = items[0];
+    const floorBadge = items.find(
+      ({ templateId }) => templateId === content.traces?.materials.badge,
+    );
+    const label = floorBadge && badgeLabel(text, content, game.state, floorBadge);
+    const badgeHint = label && text.t("ui.badge.inspect", { identity: label });
+    const pile = floorPile(location, point);
+    const transition = exitAt(location, point);
+    const corpse = corpseAt(location, point)?.corpse;
+    const owner = entity ?? fixture;
+    const locker = !entity && lockerOwner(content, game.state, text, fixture);
+    badge = locker ? undefined : owner?.staff;
+    if (entity || corpse || (owner?.object && owner.object === content.traces?.materials.remains)) {
+      attachedBadge = !!owner && !!attachedBadgeItem(content, owner);
+      if (!attachedBadge) {
+        badge = undefined;
+      }
+    }
+    if (pile && !entity) {
+      return lines(text.t("ui.pile.title"), badgeHint);
+    }
+    if (!entity && corpse) {
+      const name = creatureTemplate(content, corpse.templateId)?.nameKey ?? "creature.unknown.name";
+      const item = top && content.items?.[top.templateId]?.nameKey;
+      const key = corpse.charred ? "charredCorpse" : "corpse";
+      return lines(
+        text.t(`ui.world.${key}${item ? "Loot" : ""}`, item ? { name, item } : { name }),
+        badgeHint,
+      );
+    }
+    if (!entity && badgeHint) {
+      return lines(badgeHint);
+    }
+    if (!entity && !top && transition) {
+      const name =
+        game.state.core.world?.locations[transition.destination]?.nameKey ??
+        `${transition.destination}.name`;
+      return lines(
+        text.t("ui.world.cursorLabel", {
+          label: text.t("ui.world.exitHover", { kind: `ui.exit.${transition.kind}`, name }),
+        }),
+      );
+    }
+    const name =
+      creatureTemplate(content, entity?.templateId)?.nameKey ??
+      (top && content.items?.[top.templateId]?.nameKey) ??
+      (() => {
+        if (fixture?.controls) {
+          return facilitySwitchAppearance(
+            powered(location, fixture.controls, game.state.core.world),
+            isRoomLightCircuit(fixture.controls.circuit),
+          ).nameKey;
+        }
+        const door = doorAt(location, point);
+        if (door?.badgeLock) {
+          return "ui.reader.door";
+        }
+        const object = fixture?.object ?? (door?.locked && door.interaction);
+        return (
+          terminalAt(content, fixture)?.nameKey ??
+          (object ? content.objects?.[object]?.nameKey : undefined)
+        );
+      })() ??
+      tile?.nameKey;
+    if (name === "tile.floor.name") {
       return lines();
     }
-    if (memory) {
-      const change = visible ? undefined : rememberedPowerChange(location, core.world, memory);
-      const needsMainPower =
-        change === undefined &&
-        memory.circuit === MAIN_CIRCUIT &&
-        !memory.on &&
-        (memory.kind === "door" || memory.kind === "exit");
-      surface.unshift(
-        needsMainPower
-          ? text.t("command.noMainPower")
-          : powerDescription(text, memory.circuit, change),
-      );
-      if (!visible) {
-        const exit = exitAt(location, point);
-        const name =
-          powerDeviceName(content, memory) ??
-          (memory.kind === "exit" && exit ? `ui.exit.${exit.kind}` : tile?.nameKey);
-        return lines(name && text.t("ui.world.hover", { name }));
-      }
-    }
-    if (grade === "outline" || (grade === "unseen" && location.explored[index] === 2)) {
-      if (game.silhouetteAt(point)) {
-        return lines(text.t("ui.world.silhouette"));
-      }
-      const key = tile?.glyph?.fg === "door" ? "door" : tile?.transparent ? "floor" : "wall";
-      return lines(key === "floor" ? undefined : text.t(`ui.world.outline.${key}`));
-    }
-    if (visible) {
-      const id = game.actorAt(point);
-      const fixture = objectAt(location, point);
-
-      const entity =
-        id === undefined || (inspection && id === game.state.core.playerId)
-          ? undefined
-          : location.entities[id];
-      const duty = entity && scheduledAtTime(content, entity, game.state.core.time);
-      if (
-        duty &&
-        scheduleCells(location, duty).some(({ x, y }) => x === point.x && y === point.y)
-      ) {
-        surface.push(text.t(`ui.schedule.activity.${duty.activity}`));
-      }
-      const items = itemsOnFloor(location, point);
-      const top = items[0];
-      const floorBadge = items.find(
-        ({ templateId }) => templateId === content.traces?.materials.badge,
-      );
-      const label = floorBadge && badgeLabel(text, content, game.state, floorBadge);
-      const badgeHint = label && text.t("ui.badge.inspect", { identity: label });
-      const pile = floorPile(location, point);
-      const transition = exitAt(location, point);
-      const corpse = corpseAt(location, point)?.corpse;
-      const owner = entity ?? fixture;
-      const lockerOwner =
-        !entity && fixture?.object && fixture.object === content.traces?.materials.locker
-          ? fixture.staff
-          : undefined;
-      badge = lockerOwner ? undefined : owner?.staff;
-      if (entity || corpse) {
-        const badgeTemplate = content.traces?.materials.badge;
-        attachedBadge =
-          !!badge &&
-          !!badgeTemplate &&
-          owner?.inventory?.items.some(
-            (item) =>
-              item.templateId === badgeTemplate &&
-              item.staff?.id === badge?.id &&
-              item.staff?.facility === badge?.facility,
-          ) === true;
-        if (!attachedBadge) {
-          badge = undefined;
-        }
-      }
-      if (pile && !entity) {
-        return lines(text.t("ui.pile.title"), badgeHint);
-      }
-      if (!entity && corpse) {
-        const name =
-          creatureTemplate(content, corpse.templateId)?.nameKey ?? "creature.unknown.name";
-        const item = top && content.items?.[top.templateId]?.nameKey;
-        const key = corpse.charred ? "charredCorpse" : "corpse";
-        return lines(
-          text.t(`ui.world.${key}${item ? "Loot" : ""}`, item ? { name, item } : { name }),
-          badgeHint,
-        );
-      }
-      if (!entity && badgeHint) {
-        return lines(badgeHint);
-      }
-      if (!entity && !top && transition) {
-        const name =
-          game.state.core.world?.locations[transition.destination]?.nameKey ??
-          `${transition.destination}.name`;
-        return lines(
-          text.t("ui.world.cursorLabel", {
-            label: text.t("ui.world.exitHover", { kind: `ui.exit.${transition.kind}`, name }),
-          }),
-        );
-      }
-      const name =
-        creatureTemplate(content, entity?.templateId)?.nameKey ??
-        (top && content.items?.[top.templateId]?.nameKey) ??
-        (() => {
-          if (fixture?.controls) {
-            return facilitySwitchAppearance(
-              powered(location, fixture.controls, game.state.core.world),
-              isRoomLightCircuit(fixture.controls.circuit),
-            ).nameKey;
-          }
-          const door = doorAt(location, point);
-          const object = fixture?.object ?? (door?.locked && door.interaction);
-          return (
-            terminalAt(content, fixture)?.nameKey ??
-            (object ? content.objects?.[object]?.nameKey : undefined)
-          );
-        })() ??
-        tile?.nameKey;
-      if (name === "tile.floor.name") {
-        return lines();
-      }
-      if (name) {
-        const hostile = id !== undefined && isThreat(id);
-        const hp = entity?.health?.hp;
-        const max = entity && maximumHealth(content, entity);
-        const lockerName =
-          !top && lockerOwner && staffName(content, game.state, text, lockerOwner)?.forms.nom;
-        let hint = lockerName
-          ? text.t("ui.locker.personal", { name: lockerName })
+    if (name) {
+      const hostile = id !== undefined && isThreat(id);
+      const hp = entity?.health?.hp;
+      const max = entity && maximumHealth(content, entity);
+      let hint =
+        !top && locker
+          ? text.t("ui.locker.personal", { name: locker.name })
           : text.t(hostile ? "ui.world.hoverHostile" : "ui.world.hover", { name });
-        const hero = location.entities[game.state.core.playerId];
-        const trained = !feed && hero && hasPerk(content, hero, "trainedEye");
-        if (hostile && hp !== undefined && max !== undefined) {
-          const condition = text.t(conditionKey(hp, max), {
-            actor: { kind: "nounKey", key: name },
-          });
-          hint = text.t("ui.world.hoverCondition", { hint, condition });
-          if (trained && !dev) {
-            hint = text.t("ui.world.exact", { hint, hp, max });
-          }
-        }
-        const posture = entity?.combat;
-        const special = creatureTemplate(content, entity?.templateId)?.specialAttack;
-        const predicted =
-          trained &&
-          hostile &&
-          special &&
-          !posture?.exposed &&
-          hero?.position &&
-          entity?.position &&
-          !(
-            special.shape === "leap" &&
-            woundPenalties(content, entity).some(({ blockedLeap }) => blockedLeap)
-          ) &&
-          specialArea(content, location, entity.position, hero.position, special).some(
-            (cell) => cell.x === hero.position?.x && cell.y === hero.position?.y,
-          );
-        const intention =
-          posture?.morale === "surrender" || posture?.morale === "flee"
-            ? posture.morale
-            : posture?.preparation
-              ? "preparing"
-              : posture?.aim
-                ? "aiming"
-                : predicted
-                  ? "ready"
-                  : posture?.morale === "enrage"
-                    ? "enrage"
-                    : undefined;
-        const intent = intention && text.t(`ui.world.intent.${intention}`);
-        const activity = entity && activityOf(content, entity, game.state.core.time, location);
-        const injuries = entity
-          ? woundsOf(content, entity).map(({ profile }) => text.t(profile.hintKey))
-          : [];
-        const details = (value: string | undefined) =>
-          [value, intent, activity && text.t(`ui.world.activity.${activity}`), ...injuries]
-            .filter(Boolean)
-            .join(" · ") || undefined;
-        if (dev && id !== undefined) {
-          return lines(
-            hint,
-            details(
-              hp === undefined || max === undefined
-                ? text.t("ui.world.cursorId", { id })
-                : text.t("ui.world.cursorActor", { id, hp, max }),
-            ),
-          );
-        }
-        return lines(hint, details(undefined));
+      if (hostile && hp !== undefined && max !== undefined) {
+        const condition = text.t(conditionKey(hp, max), {
+          actor: { kind: "nounKey", key: name },
+        });
+        hint = text.t("ui.world.hoverCondition", { hint, condition });
       }
+      const intention = entity && intentionOf(content, location, entity, undefined);
+      const intent = intention && text.t(`ui.world.intent.${intention}`);
+      const activity = entity && activityOf(content, entity, game.state.core.time, location);
+      const injuries = entity
+        ? woundsOf(content, entity).map(({ profile }) => text.t(profile.hintKey))
+        : [];
+      const details = (value: string | undefined) =>
+        [value, intent, activity && text.t(`ui.world.activity.${activity}`), ...injuries]
+          .filter(Boolean)
+          .join(" · ") || undefined;
+      if (dev && id !== undefined) {
+        return lines(
+          hint,
+          details(
+            hp === undefined || max === undefined
+              ? text.t("ui.world.cursorId", { id })
+              : text.t("ui.world.cursorActor", { id, hp, max }),
+          ),
+        );
+      }
+      return lines(hint, details(undefined));
     }
-    const name = tile?.nameKey;
-    return lines(
-      name && name !== "tile.floor.name" ? text.t("ui.world.hoverExplored", { name }) : undefined,
-    );
+    return lines();
   }
 
   function drawHealthTint(
@@ -2410,7 +2986,8 @@ export function createWorldScreen(
       if (!playback) {
         syncLog();
       }
-      appendLog(messages, { key, at: game.state.core.time, params: {} });
+      // Saving and loading are told the way the journal tells its news.
+      say(key, "quest");
       stack.requestRender();
     },
     isAwaitingNotice() {
@@ -2429,13 +3006,15 @@ export function createWorldScreen(
       cancelWeaponHint?.();
       unsubscribeSounds?.();
       clearCue?.();
+      forgetSleepers();
       updateFire(false);
       for (const start of lampStarts.values()) {
         start.cancel?.();
       }
       lampStarts.clear();
-      updateRain(false);
+      updateWeather(undefined);
       restAnimation += 1;
+      resetHover();
       pointer = undefined;
       viewport = undefined;
       cancelNoticePulse?.();
@@ -2453,21 +3032,31 @@ export function createWorldScreen(
     },
     onCover() {
       inspection = undefined;
+      mouseOrigin = undefined;
+      resetHover();
       stopWalking();
       shift = false;
       covered = true;
       updateFire(false);
-      updateRain(false);
+      updateWeather(undefined);
     },
     onReveal() {
       covered = false;
       syncInteraction();
     },
     onEnter() {
+      asleep = sleepersInSight();
       unsubscribeSounds = game.subscribe((events) => {
+        const opened = events.find((event) => event.type === "memoOpened");
+        if (opened) {
+          newTopic = memo?.sections
+            .flatMap(({ topics }) => topics)
+            .find(({ id }) => id === opened.topic);
+        }
         if (events.some(({ type }) => type === "locationEntered")) {
           soundCue = undefined;
           clearCue?.();
+          forgetSleepers();
           for (const start of lampStarts.values()) {
             start.cancel?.();
           }
@@ -2496,6 +3085,7 @@ export function createWorldScreen(
             });
           }
         }
+        watchSleepers();
         const heard = events.filter((event) => event.type === "noiseHeard" && event.marker).at(-1);
         if (heard?.type === "noiseHeard" && heard.marker) {
           clearCue?.();
@@ -2515,6 +3105,13 @@ export function createWorldScreen(
       }
     },
     onAction(action) {
+      if (action.type === "devCoordinates" && dev) {
+        coordinatesOpen = !coordinatesOpen;
+        return;
+      }
+      if (action.type !== "pointer" && action.type !== "shift") {
+        resetHover();
+      }
       if (action.type !== "move" && action.type !== "pointer" && action.type !== "shift") {
         blockedMove = undefined;
       }
@@ -2555,13 +3152,17 @@ export function createWorldScreen(
         return;
       }
       if (inspection) {
-        if (action.type === "cancel" || action.type === "inspect") {
+        if (action.type === "pointer" && action.kind === "leave") {
+          movePointer(undefined, false);
+        } else if (action.type === "cancel" || action.type === "inspect") {
           inspection = undefined;
+          mouseOrigin = undefined;
+          pointer = undefined;
         } else if (
           action.type === "pointer" &&
           (action.kind === "move" || action.kind === "click")
         ) {
-          pointer = action.cell;
+          movePointer(action.cell, action.kind === "move");
           const point = viewport && viewOrigin && pointedCell(viewport, viewOrigin);
           if (
             point &&
@@ -2569,6 +3170,7 @@ export function createWorldScreen(
             (game.inSight(point) ||
               game.state.location.explored[cellIndex(point, game.state.location.width)])
           ) {
+            mouseOrigin = viewOrigin;
             inspection = point;
           }
         } else if (action.type === "move") {
@@ -2578,12 +3180,15 @@ export function createWorldScreen(
             isInBounds(location, next) &&
             (game.inSight(next) || location.explored[cellIndex(next, location.width)])
           ) {
+            mouseOrigin = undefined;
+            pointer = undefined;
             inspection = next;
           }
         }
         return;
       }
       if (action.type === "inspect") {
+        pointer = undefined;
         inspection = game.state.location.entities[game.state.core.playerId]?.position;
         aiming = undefined;
         return;
@@ -2637,7 +3242,7 @@ export function createWorldScreen(
         if (aiming) {
           aiming = undefined;
         } else if (onPause) {
-          onPause();
+          onPause(heroCell);
         } else {
           stack.pop();
         }
@@ -2665,7 +3270,7 @@ export function createWorldScreen(
       } else if (action.type === "openMinimap") {
         stack.push(createMinimapScreen(stack, game, content, text));
       } else if (action.type === "openJournal") {
-        stack.push(createJournalScreen(stack, game, content, text));
+        stack.push(createJournalScreen(stack, game, content, text, animatePage));
       } else if (
         action.type === "talk" ||
         (action.type === "cycleTarget" && action.delta === 1 && !aiming)
@@ -2727,11 +3332,11 @@ export function createWorldScreen(
         syncLog();
         pointer = undefined;
         aiming = undefined;
-        stack.push(createLogScreen(stack, text, messages, logColor, content.calendar));
+        stack.push(createLogScreen(stack, text, messages, content.calendar));
       } else if (action.type === "openHelp") {
         pointer = undefined;
         aiming = undefined;
-        stack.push(createHelpScreen(stack, text));
+        showHelp();
       } else if (action.type === "openInventory") {
         showItems(false);
       } else if (action.type === "openPsi") {
@@ -2739,7 +3344,7 @@ export function createWorldScreen(
       } else if (action.type === "pickUp") {
         pickUp();
       } else if (action.type === "pointer") {
-        pointer = action.kind === "leave" ? undefined : action.cell;
+        movePointer(action.kind === "leave" ? undefined : action.cell, action.kind === "move");
         if (action.kind === "move") {
           shift = action.shift === true;
         }
@@ -2753,6 +3358,13 @@ export function createWorldScreen(
           }
           return;
         }
+        if (action.type === "wait" && manual === "interact" && actionHere) {
+          const here = actionHere;
+          aiming = undefined;
+          actionHere = undefined;
+          here();
+          return;
+        }
         if (action.type === "move" && (manual === "interact" || manual === "talk")) {
           const position = game.state.location.entities[actor]?.position;
           const point = position && step(position, action.direction);
@@ -2760,7 +3372,7 @@ export function createWorldScreen(
             point && (manual === "talk" ? talkCommand(point) : contextualAction(point));
           if (command) {
             aiming = undefined;
-            submit(command);
+            userCommand(command);
           } else {
             reject(manual === "talk" ? "command.noTalker" : "command.noInteraction");
           }
@@ -2775,22 +3387,21 @@ export function createWorldScreen(
           const position = location.entities[actor]?.position;
           const point = position && step(position, action.direction);
           const target = point && game.actorAt(point);
+          const breakable = point && tileAt(content, location, point)?.destructible;
           if (target !== undefined) {
             command = { type: manual === "windup" ? "aim" : "attack", actor, target };
-          } else if (
-            manual === "attack" &&
-            point &&
-            tileAt(content, location, point)?.destructible?.partition
-          ) {
+          } else if (manual === "attack" && point && (breakable?.partition || breakable?.fragile)) {
             command = { type: "attack", actor, target: point };
           } else {
             reject("command.noTarget");
             return;
           }
         } else {
-          command = resolveBump(game.state, content, game.actorAt, actor, action.direction);
+          command =
+            wallSwitch(action.direction) ??
+            resolveBump(game.state, content, game.actorAt, actor, action.direction);
         }
-        submit(command);
+        userCommand(command);
       }
     },
     render(term) {
@@ -2809,8 +3420,6 @@ export function createWorldScreen(
         viewport = undefined;
         return;
       }
-      viewport = area;
-
       syncLocation();
       if (!playback) {
         syncLog();
@@ -2818,8 +3427,7 @@ export function createWorldScreen(
       const areaTitle = text.t(
         core.world?.locations[location.id]?.nameKey ?? `${location.id}.name`,
       );
-      titledFrame(term, { x: 0, y: 0, width: term.cols, height: term.rows }, areaTitle, "", "hero");
-      fill(term, { x: HORIZONTAL_INSET, y: VERTICAL_INSET, width, height: LOG_ROWS }, "panel");
+      fill(term, { x: 1, y: VERTICAL_INSET, width: term.cols - 2, height: LOG_ROWS }, glassColor);
       if (hero?.position) {
         const radius = weatherSight(
           content,
@@ -2829,31 +3437,61 @@ export function createWorldScreen(
         camera = followCamera(camera, location, area, hero.position, radius + 1);
       }
       const focus = aimFocus ?? inspection;
-      const origin = focus
-        ? followCamera(camera, location, area, focus)
-        : (camera ?? { x: 0, y: 0 });
-      viewOrigin = origin;
+      const origin =
+        inspection && mouseOrigin
+          ? mouseOrigin
+          : focus
+            ? followCamera(camera, location, area, focus)
+            : (camera ?? { x: 0, y: 0 });
       const notice = pendingNotices[0];
+      const examined = inspection ?? pointedCell(area, origin);
+      const look =
+        !playback &&
+        !notice &&
+        !aiming &&
+        !aimFocus &&
+        !restDisplay &&
+        !walkTarget &&
+        (inspection || !shift) &&
+        examined
+          ? preview(examined)
+          : undefined;
+      viewport = area;
+      viewOrigin = origin;
       const opacity = notice ? NOTICE_MAP_OPACITY : 1;
       drawMap(term, area, origin, opacity);
       drawProjectiles(term, area, origin, opacity);
       drawWalkRoute(term, area, origin);
-      drawHealthTint(term, area, location, playback?.frame.at ?? core.time);
+      drawHealthTint(
+        term,
+        { ...area, x: 1, width: term.cols - 2 },
+        location,
+        playback?.frame.at ?? core.time,
+      );
 
-      const messageX = HORIZONTAL_INSET + 1;
-      const messageWidth = width - 2;
-      if (notice) {
-        drawLogEntry(term, messageX, VERTICAL_INSET, messageWidth, text, notice, "text", "panel");
-        print(
-          term,
-          messageX,
-          VERTICAL_INSET + 1,
-          text.t("ui.notice.prompt", { key: "ui.keys.space" }),
-          "warn",
-          "panel",
-          messageWidth,
-          noticeOpacity,
+      const messageX = VERTICAL_INSET;
+      const panelWidth = coordinatesOpen && width >= 48 ? 21 : 0;
+      const messageWidth = term.cols - 2 - panelWidth;
+      if (panelWidth) {
+        const x = messageX + messageWidth;
+        const showPoint = (row: number, label: string, point?: Point) => {
+          const y = VERTICAL_INSET + row;
+          print(term, x, y, "│ " + text.t(label), "dim", glassColor);
+          const value =
+            point && isInBounds(location, point)
+              ? text.t("ui.world.cursor", { x: point.x, y: point.y })
+              : "—";
+          printRight(term, x + panelWidth - 2, y, value, "tech", glassColor);
+        };
+        showPoint(0, "ui.world.playerPosition", hero?.position);
+        showPoint(
+          1,
+          "ui.world.cursorPosition",
+          pointer ? pointedCell(area, origin) : mouseOrigin ? undefined : inspection,
         );
+      }
+      if (notice) {
+        drawNotice(term, { x: messageX, y: VERTICAL_INSET, width: messageWidth }, notice);
       } else {
         const transition = hero?.position && exitAt(location, hero.position);
         const hints = aiming
@@ -2864,7 +3502,9 @@ export function createWorldScreen(
                   : aiming === "windup"
                     ? "ui.world.aimWindup"
                     : aiming === "interact"
-                      ? "ui.world.aimInteract"
+                      ? actionHere
+                        ? "ui.world.aimInteractHere"
+                        : "ui.world.aimInteract"
                       : aiming === "talk"
                         ? "ui.world.aimTalk"
                         : "ui.world.aimDoor",
@@ -2883,84 +3523,68 @@ export function createWorldScreen(
                   ]
                 : []),
             ].slice(0, LOG_ROWS - 1);
-        messages.slice(-(LOG_ROWS - hints.length)).forEach((entry, row) => {
-          drawLogEntry(
-            term,
-            messageX,
-            VERTICAL_INSET + row,
-            messageWidth,
-            text,
-            entry,
-            logColor(entry.at),
-            "panel",
-          );
-        });
+        foldLog(messages)
+          .slice(-(LOG_ROWS - hints.length))
+          .forEach((line, row) => {
+            drawMessage(
+              term,
+              { x: messageX, y: VERTICAL_INSET + row, width: messageWidth },
+              text,
+              line,
+              logAge(line.entry.at),
+              glassColor,
+              fresh.has(line.entry) ? freshness : 0,
+            );
+          });
         hints.forEach((hint, row) => {
-          print(
-            term,
-            messageX,
-            mapY - 1 - hints.length + row,
-            hint,
-            aiming || (transition && row === 0) ? "text" : "dim",
-            "panel",
-            messageWidth,
-          );
+          const y = mapY - 1 - hints.length + row;
+          print(term, messageX, y, "▌›", "hero", glassColor);
+          print(term, messageX + 3, y, hint, "text", glassColor, messageWidth - 3);
         });
       }
 
-      if (inspection) {
-        const point = { x: area.x + inspection.x - origin.x, y: area.y + inspection.y - origin.y };
+      const roomHere =
+        !playback && hero?.position && !doorAt(location, hero.position)
+          ? facilityRoomAt(location, cellIndex(hero.position, location.width))
+          : undefined;
+      const role =
+        roomHere && roomHere.role !== "empty" ? content.roomRoles?.[roomHere.role] : undefined;
+      if ((inspection || (look && hoverCard)) && examined) {
+        const point = { x: area.x + examined.x - origin.x, y: area.y + examined.y - origin.y };
         if (contains(area, point)) {
           term.tint({ ...point, width: 1, height: 1 }, [
             { color: "hero", opacity: 0.5, backgroundOnly: true },
           ]);
+          if (look && (inspection || hoverCard)) {
+            const player = hero?.position && {
+              x: area.x + hero.position.x - origin.x,
+              y: area.y + hero.position.y - origin.y,
+            };
+            showLookCard(term, statusY, point, player, look.card);
+          }
         }
       }
-      if (!playback) {
-        const room =
-          hero?.position &&
-          !doorAt(location, hero.position) &&
-          facilityRoomAt(location, cellIndex(hero.position, location.width));
-        const role = room && room.role !== "empty" ? content.roomRoles?.[room.role] : undefined;
-        const description = room && (room.remark ?? role?.descriptionKey);
-        const roomName = role ? text.t(role.nameKey) : "";
-        const roomText =
-          roomName && [roomName, description && text.t(description)].filter(Boolean).join(". ");
-        const roomCharacters = [...roomText];
-        const hover = hoverMessage(area, origin, messageWidth);
-        const hoverLength = [...hover].length;
-        const gap = roomCharacters.length && hoverLength ? 2 : 0;
-        const roomWidth = gap
-          ? Math.min(
-              roomCharacters.length,
-              Math.max(
-                Math.min([...roomName].length, Math.floor(messageWidth / 2)),
-                messageWidth - gap - hoverLength,
-              ),
-            )
-          : messageWidth;
-        const hoverWidth = gap ? messageWidth - roomWidth - gap : messageWidth;
-        if (roomText) {
-          const label =
-            roomCharacters.length <= roomWidth
-              ? roomText
-              : [...roomName].length === roomWidth
-                ? roomName
-                : `${roomCharacters.slice(0, roomWidth - 1).join("")}…`;
-          print(term, messageX, statusY, label, "dim", "background", roomWidth);
-        }
-        const characters = [
-          ...(hoverLength > hoverWidth ? hoverMessage(area, origin, hoverWidth) : hover),
-        ];
-        const shown = characters.slice(0, hoverWidth - 1).join("");
-        const separator = shown.lastIndexOf(" · ");
-        const hint =
-          characters.length > hoverWidth
-            ? `${separator > hoverWidth / 2 ? shown.slice(0, separator) : shown}…`
-            : characters.join("");
-        printRight(term, area.x + area.width - 1, statusY, hint, "dim", "background");
+      let regionNote: string | undefined;
+      if (!playback && examined && isInBounds(location, examined)) {
+        const field = dev && showNoise?.() ? game.lastNoise() : undefined;
+        regionNote =
+          field?.location === location.id
+            ? text.t("ui.world.noiseMeasure", {
+                loudness: field.levels[cellIndex(examined, location.width)] ?? 0,
+              })
+            : regionHint(examined);
       }
+      fill(term, { x: 1, y: statusY + 1, width: term.cols - 2, height: statusRows }, glassColor);
       drawStatus(term, { x: HORIZONTAL_INSET, y: statusY + 1, width, height: statusRows });
+      const healthMaximum = hero && maximumHealth(content, hero);
+      drawHudFrame(term, {
+        title: areaTitle,
+        room: role && text.t(role.nameKey),
+        hint: regionNote,
+        map: { y: mapY, height: area.height },
+        glassRows: { top: LOG_ROWS, bottom: statusRows },
+        health: hero?.health && healthMaximum ? hero.health.hp / healthMaximum : 1,
+      });
       if (restDisplay) {
         const { elapsed, progress } = restDisplay;
         const ms = progress * REST_ANIMATION_MS;

@@ -1,6 +1,6 @@
 import type { Translator } from "../../i18n";
 import type { BodyCommand, ThrowCommand, UsePsiCommand } from "../../sim/commands/command";
-import type { Point } from "../../sim/core/geometry";
+import type { Direction, Point } from "../../sim/core/geometry";
 import { bresenhamLine, chebyshevDistance, step } from "../../sim/core/geometry";
 import { isInBounds } from "../../sim/core/grid";
 import type { CommandResult, Game } from "../../sim/game";
@@ -24,8 +24,9 @@ import type { ItemInstance } from "../../sim/state/items";
 import type { ContentRegistry, PsiAbility } from "../../sim/templates";
 import { creatureTemplate } from "../../sim/templates";
 import type { Rect } from "../widgets/box";
-import { contains, fill, highlightRow, titledFrame } from "../widgets/box";
+import { contains, fill } from "../widgets/box";
 import { print, shortcut } from "../widgets/text";
+import type { Terminal } from "../terminal";
 import type { Screen, ScreenStack } from "./screen-stack";
 
 export interface ThrowChoice {
@@ -70,7 +71,7 @@ export function createAimScreen({
   let rejection: string | undefined;
   let zonesOpen = zonesFirst;
   let zoneIndex = 0;
-  let zoneRows: Rect | undefined;
+  let zoneLabels: { readonly index: number; readonly rect: Rect }[] = [];
 
   function targets() {
     const { entities } = game.state.location;
@@ -221,11 +222,14 @@ export function createAimScreen({
         zonesOpen = !zonesOpen;
         rejection = undefined;
       } else if (action.type === "move" && zonesOpen) {
+        // Each part of the body stands on its own side of the target and is picked by that key.
         const selection = woundTarget();
-        const count = selection ? bodyZones(content, selection.target).length : 0;
-        const step = action.direction === "north" ? -1 : action.direction === "south" ? 1 : 0;
-        zoneIndex = count ? (zoneIndex + step + count) % count : 0;
-        rejection = undefined;
+        const zones = selection ? bodyZones(content, selection.target) : [];
+        const index = zones.findIndex(({ side }) => side === action.direction);
+        if (index >= 0) {
+          zoneIndex = index;
+          rejection = undefined;
+        }
       } else if (action.type === "move" && cursor) {
         select(step(cursor, action.direction));
       } else if (action.type === "cycleTarget") {
@@ -245,8 +249,12 @@ export function createAimScreen({
         action.type === "pointer" &&
         (action.kind === "click" || (action.kind === "move" && action.shift && !action.dragFrom))
       ) {
-        if (action.kind === "click" && zoneRows && contains(zoneRows, action.cell)) {
-          zoneIndex = action.cell.y - zoneRows.y;
+        const label =
+          action.kind === "click"
+            ? zoneLabels.find(({ rect }) => contains(rect, action.cell))
+            : undefined;
+        if (label) {
+          zoneIndex = label.index;
           rejection = undefined;
           return;
         }
@@ -255,11 +263,7 @@ export function createAimScreen({
           return;
         }
         const camera = view();
-        if (
-          camera &&
-          contains(camera.area, action.cell) &&
-          (!zoneRows || !contains(zoneRows, action.cell))
-        ) {
+        if (camera && contains(camera.area, action.cell)) {
           select({
             x: camera.origin.x + action.cell.x - camera.area.x,
             y: camera.origin.y + action.cell.y - camera.area.y,
@@ -274,7 +278,7 @@ export function createAimScreen({
       const equipped = hero && heldGun(content, hero);
       const from = hero?.position;
       fireButton = undefined;
-      zoneRows = undefined;
+      zoneLabels = [];
       if (!camera || !cursor || !from || !hero) {
         return;
       }
@@ -462,7 +466,7 @@ export function createAimScreen({
           term,
           left,
           row,
-          zonesOpen ? "↑ ↓" : "↑ ↓ ← →",
+          "↑ ↓ ← →",
           text.t(zonesOpen ? "ui.aim.zoneSelect" : "ui.aim.move"),
           "panel",
         ) + shortcutGap;
@@ -487,68 +491,192 @@ export function createAimScreen({
       if (zonesOpen) {
         const selection = woundTarget();
         const zones = selection ? bodyZones(content, selection.target) : [];
-        const width = Math.min(46, area.width - 2);
-        const box = {
-          x: area.x + area.width - width,
-          y: area.y,
-          width,
-          height: Math.max(4, zones.length + 3),
-        };
-        fill(term, box, "panel");
-        titledFrame(term, box, text.t("ui.aim.zones"));
         if (!selection || zones.length === 0) {
           print(
             term,
-            box.x + 2,
-            box.y + 2,
+            left,
+            log.y + 1,
             text.t("command.invalidZone"),
-            "dim",
+            "text",
             "panel",
-            width - 4,
+            log.width - 2,
           );
-        } else {
-          const { hero, target, weapon, distance } = selection;
-          const known = target.templateId && game.state.core.knownZones?.[target.templateId];
-          if (zones.length > 1) {
-            print(
-              term,
-              box.x + 2,
-              box.y + 1,
-              text.t("ui.aim.zoneLegend"),
-              "dim",
-              "panel",
-              width - 4,
-            );
-          }
-          zoneRows = { x: box.x + 1, y: box.y + 2, width: width - 2, height: zones.length };
-          zones.forEach((zone, i) => {
-            const y = box.y + 2 + i;
-            const selected = zones.length > 1 && zoneIndex === i;
-            if (selected) {
-              highlightRow(term, box.x + 1, y, width - 2);
-            }
-            const odds = attackProfile(content, hero, target, weapon, distance, zone);
-            const marker =
-              zone.weakness && known?.includes(zone.id)
-                ? text.t(`ui.aim.zone.${zone.weakness}`)
-                : "";
-            const name = text.t(zone.nameKey);
-            const label =
-              zones.length === 1
-                ? text.t("ui.aim.zoneFixed", { name })
-                : text.t("ui.aim.zoneRow", { name, ...odds, marker });
-            print(
-              term,
-              box.x + 2,
-              y,
-              `${selected ? "›" : " "} ${label}`,
-              selected ? "hero" : "text",
-              selected ? "selection" : "panel",
-              width - 4,
-            );
-          });
+          return;
         }
+        const { hero: shooter, target, weapon, distance: reach } = selection;
+        const known = target.templateId && game.state.core.knownZones?.[target.templateId];
+        const picked = zones[Math.min(zoneIndex, zones.length - 1)]!;
+        const odds = attackProfile(content, shooter, target, weapon, reach, picked);
+        print(
+          term,
+          left,
+          log.y + 1,
+          text.t("ui.aim.zoneOdds", { name: text.t(picked.nameKey), ...odds }),
+          "text",
+          "panel",
+          log.width - 2,
+        );
+        zoneLabels = drawCompass(
+          term,
+          area,
+          {
+            x: area.x + target.position!.x - origin.x,
+            y: area.y + target.position!.y - origin.y,
+          },
+          zones.map((zone, index) => {
+            const weakness = zone.weakness && known?.includes(zone.id) ? zone.weakness : undefined;
+            const { clean } = attackProfile(content, shooter, target, weapon, reach, zone);
+            return {
+              index,
+              side: zone.side ?? "east",
+              label:
+                zones.length === 1
+                  ? text.t("ui.aim.zoneFixed", { name: text.t(zone.nameKey) })
+                  : text.t("ui.aim.zoneLabel", { name: text.t(zone.nameKey), clean }),
+              hint: [
+                weakness && text.t(`ui.aim.trait.${weakness}`),
+                zone.injury && text.t(`ui.aim.does.${zone.injury}`),
+              ]
+                .filter(Boolean)
+                .join(" · "),
+              weakness,
+              picked: zone === picked,
+            };
+          }),
+          (x, y) => {
+            const point = { x: origin.x + x - area.x, y: origin.y + y - area.y };
+            return game.isVisible(point) && game.actorAt(point) !== undefined;
+          },
+        );
       }
     },
   };
+}
+
+interface CompassZone {
+  readonly index: number;
+  readonly side: Direction;
+  readonly label: string;
+  readonly hint: string;
+  readonly weakness?: "armored" | "weak";
+  readonly picked: boolean;
+}
+
+const arrows: Readonly<Record<Direction, string>> = {
+  north: "↑",
+  south: "↓",
+  east: "→",
+  west: "←",
+  northEast: "↗",
+  northWest: "↖",
+  southEast: "↘",
+  southWest: "↙",
+};
+
+/** Lines from the target to a name: [dx, dy, character]. */
+const links: Readonly<Record<Direction, readonly (readonly [number, number, string])[]>> = {
+  north: [
+    [0, -1, "│"],
+    [0, -2, "│"],
+    [0, -3, "│"],
+  ],
+  south: [
+    [0, 1, "│"],
+    [0, 2, "│"],
+    [0, 3, "│"],
+  ],
+  east: [
+    [2, 0, "─"],
+    [3, 0, "─"],
+  ],
+  west: [
+    [-2, 0, "─"],
+    [-3, 0, "─"],
+  ],
+  northEast: [
+    [1, -1, "╱"],
+    [2, -2, "─"],
+  ],
+  northWest: [
+    [-1, -1, "╲"],
+    [-2, -2, "─"],
+  ],
+  southEast: [
+    [1, 1, "╲"],
+    [2, 2, "─"],
+  ],
+  southWest: [
+    [-1, 1, "╱"],
+    [-2, 2, "─"],
+  ],
+};
+
+/**
+ * Names of the parts of the body around the target, each on its own side. The lines are drawn
+ * first: the words lie over them and are never cut.
+ */
+function drawCompass(
+  term: Terminal,
+  area: Rect,
+  at: Point,
+  zones: readonly CompassZone[],
+  occupied: (x: number, y: number) => boolean,
+): { readonly index: number; readonly rect: Rect }[] {
+  const inside = (x: number, y: number) => contains(area, { x, y });
+  const ordered = [...zones].sort((a, b) => Number(a.picked) - Number(b.picked));
+  for (const zone of ordered) {
+    for (const [dx, dy, ch] of links[zone.side]) {
+      // A line never hides anyone who stands in its way.
+      if (inside(at.x + dx, at.y + dy) && !occupied(at.x + dx, at.y + dy)) {
+        term.letter(at.x + dx, at.y + dy, ch, zone.picked ? "warn" : "faint");
+      }
+    }
+  }
+  const clampX = (x: number, width: number) =>
+    Math.max(area.x, Math.min(area.x + area.width - width, x));
+  const clampY = (y: number) => Math.max(area.y, Math.min(area.y + area.height - 1, y));
+  const rects: { index: number; rect: Rect }[] = [];
+  for (const zone of ordered) {
+    const text = ` ${zone.label} ${arrows[zone.side]}`;
+    const width = [...text].length + 1;
+    const east = zone.side === "east" || zone.side === "northEast" || zone.side === "southEast";
+    const west = zone.side === "west" || zone.side === "northWest" || zone.side === "southWest";
+    const dy =
+      { north: -4, south: 4, northEast: -2, northWest: -2, southEast: 2, southWest: 2 }[
+        zone.side as string
+      ] ?? 0;
+    const near = zone.side === "east" || zone.side === "west" ? 4 : 3;
+    const x = clampX(
+      east ? at.x + near : west ? at.x - near - width + 1 : at.x - Math.floor(width / 2),
+      width,
+    );
+    const y = clampY(at.y + dy);
+    const edge =
+      zone.weakness === "weak"
+        ? "danger"
+        : zone.weakness === "armored"
+          ? "dim"
+          : zone.picked
+            ? "hero"
+            : "faint";
+    const back = zone.picked ? "selection" : "panel";
+    term.put(x, y, "▌", edge, back);
+    print(term, x + 1, y, text, zone.picked ? "hero" : "dim", back);
+    rects.push({ index: zone.index, rect: { x, y, width, height: 1 } });
+    if (zone.picked && zone.hint) {
+      // Above the name at the top, under it everywhere else.
+      const row = clampY(zone.side === "north" ? y - 1 : y + 1);
+      const words = [...zone.hint].length;
+      const from = west
+        ? x + width - words
+        : zone.side === "north" || zone.side === "south"
+          ? x + Math.floor((width - words) / 2)
+          : x + 1;
+      const start = clampX(from, words);
+      for (const [index, ch] of [...zone.hint].entries()) {
+        term.put(start + index, row, ch, zone.weakness === "weak" ? "danger" : "text", "panel");
+      }
+    }
+  }
+  return rects;
 }

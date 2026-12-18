@@ -1,11 +1,16 @@
+import { PDA_FUNCTION_KEYS } from "../rules/pda";
+import { numberPdas } from "../world/pda";
 import { floorPile } from "../rules/items";
 import { merchantTemplate } from "../rules/trade";
 import { talkerFor } from "../dialog/dialog";
-import type { DialogInteraction } from "../dialog/types";
+import type { DialogId } from "../dialog/types";
+import { isLogKind } from "../events/log-kind";
+import { isFoundCode, isSpentLock } from "../security/codes";
+import { isAttribute } from "../state/progression";
 import { chebyshevDistance } from "../core/geometry";
 import { cellPoint } from "../core/grid";
 import { scoreGuess } from "../security/rules";
-import type { HackDifficulty } from "../security/types";
+import type { HackDifficulty, Lockout } from "../security/types";
 import { isKnownFaction, MIN_REPUTATION, MAX_REPUTATION } from "../rules/reputation";
 import { isFlagValue, isScriptKey } from "../script/types";
 import {
@@ -24,6 +29,7 @@ import { CELL_FACES } from "../core/geometry";
 import { BLOOD_CELL_CAPACITY, bloodOnWall } from "../state/blood";
 import type { BloodStain } from "../state/blood";
 import { isEquipSlot, isItemTemplateId } from "../state/items";
+import { decodeBadge } from "../world/staff-badges";
 import { SAVE_VERSION } from "./types";
 import { bodyZones } from "../rules/wounds";
 import { isEffectId, isPsiAbilityId } from "../state/effects";
@@ -80,6 +86,17 @@ function validWound(
       (zone) => zone.id === wound.zone && zone.injury === effectId,
     )
   );
+}
+
+/** The limit of errors of a code lock: its own or the common one. */
+function lockoutOf(content: ContentRegistry, lock: Record<string, unknown>): Lockout | undefined {
+  const { lockout } = lock;
+  if (lockout === undefined) {
+    return content.keypadLockout;
+  }
+  return record(lockout) && integer(lockout.failures, 1) && integer(lockout.ticks, 1)
+    ? { failures: lockout.failures, ticks: lockout.ticks }
+    : undefined;
 }
 
 function integer(value: unknown, minimum = 0): value is number {
@@ -604,49 +621,65 @@ function dispatches(value: unknown, world: unknown, content: ContentRegistry): b
   );
 }
 
-function validConversation(content: ContentRegistry, dialog: DialogInteraction): boolean {
-  const nodes = content.dialogs?.[dialog.dialogId]?.nodes;
-  if (!nodes || !Object.hasOwn(nodes, dialog.nodeId)) {
-    return false;
+// Only the shape is checked. Conversations are edited as text, so a save may remember a place or
+// a line that is gone: lines are skipped when shown, for places see `repairConversation`.
+function validConversation(content: ContentRegistry, dialog: Record<string, unknown>): boolean {
+  const keys = (value: unknown) =>
+    value === undefined || (Array.isArray(value) && value.every(isScriptKey));
+  return (
+    isScriptKey(dialog.nodeId) &&
+    keys(dialog.lines) &&
+    keys(dialog.choices) &&
+    (dialog.lines === undefined) === (dialog.choices === undefined) &&
+    (dialog.history === undefined ||
+      (Array.isArray(dialog.history) &&
+        dialog.history.every(
+          (turn: unknown) =>
+            record(turn) &&
+            isScriptKey(turn.node) &&
+            isScriptKey(turn.choice) &&
+            keys(turn.lines) &&
+            (turn.handover === undefined ||
+              (Array.isArray(turn.handover) &&
+                turn.handover.length > 0 &&
+                turn.handover.every(
+                  (item: unknown) =>
+                    record(item) &&
+                    isItemTemplateId(item.id) &&
+                    !!content.items?.[item.id] &&
+                    integer(item.count, 1),
+                ))),
+        )))
+  );
+}
+
+/** A conversation stopped in a place that no longer exists starts over. */
+function repairConversation(snapshot: unknown, content: ContentRegistry): unknown {
+  const core = record(snapshot) && record(snapshot.core) ? snapshot.core : undefined;
+  const open = core?.interaction;
+  if (!record(snapshot) || !record(open) || open.kind !== "dialog") {
+    return snapshot;
   }
-  if (dialog.history === undefined) {
-    return true;
+  const dialog = content.dialogs?.[open.dialogId as DialogId];
+  if (!dialog || typeof open.nodeId !== "string" || Object.hasOwn(dialog.nodes, open.nodeId)) {
+    return snapshot;
   }
-  if (!Array.isArray(dialog.history)) {
-    return false;
-  }
-  let next = dialog.nodeId;
-  for (let index = dialog.history.length - 1; index >= 0; index -= 1) {
-    const turn: unknown = dialog.history[index];
-    if (!record(turn) || !isScriptKey(turn.node) || !Object.hasOwn(nodes, turn.node)) {
-      return false;
-    }
-    const choice = nodes[turn.node]!.choices.find(({ id }) => id === turn.choice);
-    if (!choice) {
-      return false;
-    }
-    const search = choice.do?.find((effect) => effect.type === "searchSurrendered");
-    if (next !== choice.next && next !== search?.found && next !== search?.empty) {
-      return false;
-    }
-    if (
-      turn.handover !== undefined &&
-      (next !== search?.found ||
-        !Array.isArray(turn.handover) ||
-        !turn.handover.length ||
-        !turn.handover.every(
-          (item: unknown) =>
-            record(item) &&
-            isItemTemplateId(item.id) &&
-            !!content.items?.[item.id] &&
-            integer(item.count, 1),
-        ))
-    ) {
-      return false;
-    }
-    next = turn.node;
-  }
-  return true;
+  const { kind, npcId, dialogId } = open;
+  return {
+    ...snapshot,
+    core: { ...core, interaction: { kind, npcId, dialogId, nodeId: dialog.start } },
+  };
+}
+
+function pdaWear(value: unknown): boolean {
+  return (
+    record(value) &&
+    (value.blood === undefined || value.blood === true) &&
+    (value.crack === undefined || value.crack === true) &&
+    (value.lostKeys === undefined ||
+      (integer(value.lostKeys, 1) && value.lostKeys < 1 << PDA_FUNCTION_KEYS)) &&
+    (value.blood === true || value.crack === true || value.lostKeys !== undefined)
+  );
 }
 
 function readable(value: unknown, world: unknown, content: ContentRegistry): boolean {
@@ -663,7 +696,10 @@ function readable(value: unknown, world: unknown, content: ContentRegistry): boo
     (template.media !== "device" ||
       !record(device) ||
       !integer(device.charge, 1) ||
-      device.charge > 20 ||
+      device.charge > (typeof device.owner === "string" ? 95 : 20) ||
+      (device.inventoryNumber !== undefined &&
+        (!integer(device.inventoryNumber, 100_000_000) || device.inventoryNumber > 999_999_999)) ||
+      (device.wear !== undefined && !pdaWear(device.wear)) ||
       (device.owner !== undefined &&
         !staffRef(device.owner, world) &&
         !(
@@ -708,7 +744,11 @@ function readable(value: unknown, world: unknown, content: ContentRegistry): boo
         case "holder":
           return param.kind === "label" && isScriptKey(param.key);
         case "code":
-          return param.kind === "code" && isScriptKey(param.key);
+          return (
+            param.kind === "code" &&
+            isScriptKey(param.key) &&
+            (param.place === undefined || isScriptKey(param.place))
+          );
         case "oldCode":
           return param.kind === "literal" && typeof param.value === "string";
       }
@@ -1173,7 +1213,12 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
     !Array.isArray(log) ||
     !log.every(
       (entry) =>
-        record(entry) && typeof entry.key === "string" && integer(entry.at) && record(entry.params),
+        record(entry) &&
+        typeof entry.key === "string" &&
+        integer(entry.at) &&
+        record(entry.params) &&
+        (entry.kind === undefined || isLogKind(entry.kind)) &&
+        (entry.place === undefined || isScriptKey(entry.place)),
     )
   ) {
     return false;
@@ -1263,6 +1308,29 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
     entities.add(id);
     return true;
   };
+  function badgeCopies(value: unknown): boolean {
+    if (!Array.isArray(value)) {
+      return false;
+    }
+    const codes = new Set<string>();
+    for (const copy of value) {
+      if (
+        !record(copy) ||
+        !staffRef(copy, world) ||
+        !integer(copy.revision) ||
+        typeof copy.barcode !== "string" ||
+        !decodeBadge(copy.barcode)
+      ) {
+        return false;
+      }
+      const key = copy.revision + ":" + copy.barcode;
+      if (codes.has(key)) {
+        return false;
+      }
+      codes.add(key);
+    }
+    return true;
+  }
   function item(data: unknown): boolean {
     if (!record(data) || !isItemTemplateId(data.templateId) || !integer(data.count, 1)) {
       return false;
@@ -1273,6 +1341,17 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
       (data.staff === undefined || staffRef(data.staff, world)) &&
       (data.readable === undefined ||
         (!template.stackable && readable(data.readable, world, content))) &&
+      (data.badgeCopies === undefined ||
+        (template.kind === "misc" &&
+          template.badgeCopier === true &&
+          !template.stackable &&
+          badgeCopies(data.badgeCopies))) &&
+      (data.protectedBadge === undefined ||
+        (data.protectedBadge === true &&
+          data.staff !== undefined &&
+          data.templateId === content.traces?.materials.badge)) &&
+      (data.charred === undefined ||
+        (data.charred === true && data.templateId === content.traces?.materials.badge)) &&
       (data.access === undefined || (!template.stackable && isScriptKey(data.access))) &&
       (data.lit === undefined || (data.lit === true && !!template.light)) &&
       (template.stackable || data.count === 1) &&
@@ -1741,9 +1820,7 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
         (!record(entity.progression) ||
           !integer(entity.progression.xp) ||
           !Array.isArray(entity.progression.allocation) ||
-          !entity.progression.allocation.every(
-            (stat) => stat === "strength" || stat === "dexterity" || stat === "intelligence",
-          ) ||
+          !entity.progression.allocation.every(isAttribute) ||
           !Array.isArray(entity.progression.visited) ||
           !entity.progression.visited.every((id) => typeof id === "string"))
       ) {
@@ -1759,6 +1836,7 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
             addId(Number(id)) &&
             record(corpse) &&
             point(corpse.position, width, height) &&
+            (corpse.staff === undefined || staffRef(corpse.staff, world)) &&
             (corpse.skeleton === undefined || corpse.skeleton === true) &&
             (corpse.charred === undefined || corpse.charred === true) &&
             (corpse.leak === undefined ||
@@ -1797,18 +1875,31 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
           (door.powered === undefined || powerRef(door.powered)) &&
           (door.gate === undefined || door.gate === true) &&
           (door.access === undefined || isScriptKey(door.access)) &&
+          (door.badgeLock === undefined ||
+            (record(door.badgeLock) &&
+              door.locked === true &&
+              door.access === undefined &&
+              door.codeLock === undefined &&
+              integer(door.badgeLock.room) &&
+              record(map.facility) &&
+              Array.isArray(map.facility.rooms) &&
+              map.facility.rooms[door.badgeLock.room]?.doors.includes(index) &&
+              (door.badgeLock.inspected === undefined || door.badgeLock.inspected === true) &&
+              (door.badgeLock.denied === undefined ||
+                (Array.isArray(door.badgeLock.denied) &&
+                  door.badgeLock.denied.every((n: unknown) => integer(n, 1) && n <= 1023) &&
+                  new Set(door.badgeLock.denied).size === door.badgeLock.denied.length)))) &&
           (door.locked === undefined || (door.locked === true && !door.open)) &&
           (door.duringHours === undefined ||
             (record(door.hours) && typeof door.duringHours === "boolean")) &&
           (door.codeFailures === undefined ||
             (record(door.codeLock) &&
-              record(door.codeLock.lockout) &&
+              !!lockoutOf(content, door.codeLock) &&
               integer(door.codeFailures, 1) &&
-              integer(door.codeLock.lockout.failures, 1) &&
-              door.codeFailures < door.codeLock.lockout.failures)) &&
+              door.codeFailures < lockoutOf(content, door.codeLock)!.failures)) &&
           (door.codeLockedUntil === undefined ||
             (record(door.codeLock) &&
-              record(door.codeLock.lockout) &&
+              !!lockoutOf(content, door.codeLock) &&
               integer(door.codeLockedUntil, 1))) &&
           integer(door.openTile) &&
           integer(door.closedTile) &&
@@ -2021,6 +2112,29 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
     return false;
   }
   if (
+    (core.codes !== undefined &&
+      (!record(core.codes) ||
+        !Object.entries(core.codes).every(
+          ([key, code]) => isScriptKey(key) && isFoundCode(code) && code.at <= time,
+        ))) ||
+    (core.spentLocks !== undefined &&
+      (!record(core.spentLocks) ||
+        !Object.entries(core.spentLocks).every(
+          ([key, how]) => isScriptKey(key) && isSpentLock(how),
+        )))
+  ) {
+    return false;
+  }
+  if (
+    core.memo !== undefined &&
+    (!record(core.memo) ||
+      !Object.entries(core.memo).every(
+        ([id, mark]) => isScriptKey(id) && (mark === "opened" || mark === "read"),
+      ))
+  ) {
+    return false;
+  }
+  if (
     core.findings !== undefined &&
     (!record(core.findings) ||
       !Object.entries(core.findings).every(([id, progress]) => {
@@ -2144,8 +2258,7 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
           typeof interaction.dialogId !== "string" ||
           talkerFor(content, npc) !== interaction.dialogId ||
           !Object.hasOwn(content.dialogs ?? {}, interaction.dialogId) ||
-          !isScriptKey(interaction.nodeId) ||
-          !validConversation(content, interaction as unknown as DialogInteraction)
+          !validConversation(content, interaction)
         ) {
           return false;
         }
@@ -2451,6 +2564,35 @@ const migrations: Readonly<Record<number, (value: unknown, content: ContentRegis
     37: (snapshot) => snapshot,
     // Older conversations start their transcript at the restored node.
     38: (snapshot) => snapshot,
+    39: (snapshot, content) => {
+      if (!content.traces || !validSnapshot(snapshot, content)) {
+        return snapshot;
+      }
+      const saved = structuredClone(snapshot);
+      const { core, locations } = saved;
+      const sites = Object.values(core.world?.locations ?? {});
+      for (const location of locations) {
+        const opened =
+          core.activeLocationId === location.id && core.interaction?.kind === "readable"
+            ? core.interaction.document
+            : undefined;
+        numberPdas(content, core.meta.worldSeed, location, sites, opened);
+      }
+      return saved;
+    },
+    // Devices in older saves show no blood, cracks or lost keys.
+    40: (snapshot) => snapshot,
+    // Earlier saves carry no record of a badge being exposed to a blast.
+    41: (snapshot) => snapshot,
+    // Earlier locations have no badge locks or protected badges.
+    42: (snapshot) => snapshot,
+    43: (snapshot) => snapshot, // Missing copier memory is empty.
+    // Conversations did not remember which lines were said: the open place is read again.
+    44: (snapshot) => snapshot,
+    // The help was remembered by the browser; locks did not know whether they had been looked at.
+    45: (snapshot) => snapshot,
+    // Messages had neither a kind nor a place; nobody wrote the door codes down.
+    46: (snapshot) => snapshot,
   };
 
 export function checkSnapshot(
@@ -2464,15 +2606,16 @@ export function checkSnapshot(
   if (version > SAVE_VERSION) {
     return { ok: false, reason: "save.newerVersion" };
   }
-  let data = snapshot;
-  for (let current = version; current < SAVE_VERSION; current += 1) {
-    const migrate = migrations[current];
-    if (!migrate) {
-      return { ok: false, reason: "save.invalid" };
-    }
-    data = migrate(data, content);
-  }
   try {
+    let data = snapshot;
+    for (let current = version; current < SAVE_VERSION; current += 1) {
+      const migrate = migrations[current];
+      if (!migrate) {
+        return { ok: false, reason: "save.invalid" };
+      }
+      data = migrate(data, content);
+    }
+    data = repairConversation(data, content);
     if (validSnapshot(data, content)) {
       return { ok: true, value: data };
     }

@@ -16,6 +16,7 @@ import {
   lightField,
   lightTone,
   nearCampfire,
+  surfaceGlow,
   surfaceLight,
 } from "../sim/rules/light";
 import type { Lighting } from "../sim/rules/light";
@@ -150,6 +151,74 @@ it("dims the marked lamp itself for a brief flash without spending a turn", () =
   flicker?.(0.5995);
   expect(term.cellAt(x, y)?.opacity).toBeCloseTo(0.18);
   expect(game.state.core.time).toBe(time);
+});
+
+it("gives only the powered block dim ambient light, including its side of shared walls", () => {
+  const start = map(["@..........", "######.####", "..........."]);
+  const { location } = start;
+  const room = (id: number, zone: string, from: number, length: number) => ({
+    id,
+    zone,
+    role: "office",
+    cells: Array.from({ length }, (_, i) => from + i),
+    doors: [],
+    score: 0,
+  });
+  const rooms = [
+    room(0, "work", 0, 4),
+    room(1, "work", 4, 4),
+    room(2, "living", 8, 3),
+    room(3, "living", 22, 11),
+  ];
+  const byCell = new Uint16Array(location.tiles.length);
+  for (const block of rooms) {
+    for (const cell of block.cells) {
+      byCell[cell] = block.id + 1;
+    }
+  }
+  location.facility = {
+    id: "research",
+    rooms,
+    byCell,
+    signs: {},
+    lamps: {},
+    revealed: {},
+    spoken: {},
+  };
+  location.power = { work: false, living: false };
+  location.entities[2] = { id: 2, position: { x: 1, y: 0 }, controls: { circuit: "work" } };
+  const hero = location.entities[1]!;
+  hero.inventory = { items: [{ id: 20, templateId: "item.flashlight", count: 1 }] };
+  hero.equipment = { light: 20 };
+  const game = createGame({ start, content: depotContent, seed: "block-light" });
+  const term = new MemoryTerminal(80, 25);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(createWorldScreen(stack, game, depotContent, text));
+  const target = { x: 4, y: 0 };
+  const wall = { x: 4, y: 1 };
+  expect(game.isVisible(target)).toBe(false);
+  const toggle = () => run(game, { type: "interact", ...player, target: 2 });
+  toggle();
+  stack.requestRender();
+  expect(game.isVisible(target)).toBe(true);
+  expect(game.isVisible({ x: 7, y: 0 })).toBe(true);
+  expect(game.isVisible({ x: 8, y: 0 })).toBe(false);
+  const light = lightField(depotContent, game.state.location, game.state.core.time);
+  expect(surfaceLight(location, light, wall, target).level).toBeGreaterThan(0);
+  expect(surfaceLight(location, light, wall, { x: 4, y: 2 }).level).toBe(0);
+  const rows = term.toText().split("\n");
+  const y = rows.findIndex((line) => line.includes("@"));
+  const x = rows[y]!.indexOf("@") + target.x;
+  const brightness = () => term.cellAt(x, y)?.opacity ?? 1;
+  const dim = brightness();
+  const level = game.lightLevel(target);
+  stack.handle({ type: "toggleLight" });
+  expect(game.lightLevel(target)).toBeGreaterThan(level);
+  expect(brightness()).toBeGreaterThan(dim);
+  stack.handle({ type: "toggleLight" });
+  toggle();
+  expect(game.isVisible(target)).toBe(false);
+  expect(game.lightLevel(target)).toBe(0);
 });
 
 it("uses both the series switch and room supply and saves the new light setting", () => {
@@ -332,8 +401,9 @@ it("distinguishes adjacent details, outlines, anonymous silhouettes and things b
   expect(term.toText()).not.toMatch(/Крыса|ID 2/u);
   run(game, { type: "dev.fullbright", ...player, enabled: true });
   stack.requestRender();
-  expect([color(3), color(9)]).toMatchSnapshot("identified actors");
   expect(term.toText()).toContain("Крыса");
+  stack.handle({ type: "pointer", kind: "leave" });
+  expect([color(3), color(9)]).toMatchSnapshot("identified actors");
   run(game, { type: "dev.fullbright", ...player, enabled: false });
   stack.handle({ type: "toggleLight" });
   expect(term.toText()).toContain("Фонарь вкл.");
@@ -382,6 +452,55 @@ it("shows wall lighting only on the faces receiving it, even when differently co
   expect(surfaceLight(mixed, tinted, wall, fromEast)).toEqual(
     surfaceLight(mixed, both, wall, fromEast),
   );
+});
+
+it("keeps light on the side of a wall or a door where both the lamp and the eye are", () => {
+  // The lamp stands in the middle room; the wall line goes through the middle of its cells.
+  const start = map([
+    "@..........",
+    ".####+####.",
+    ".#...L...#.",
+    ".#.......+.",
+    ".####.####.",
+    "...........",
+  ]);
+  const { location } = start;
+  const index = 5 + location.width;
+  location.doors = { [index]: { open: false, closedTile: 7, openTile: 8 } };
+  let light = lightField(depotContent, location, 0);
+  const lit = (x: number, y: number, eye: { x: number; y: number }) =>
+    surfaceGlow(location, light, { x, y }, eye).map(({ quarters }) => quarters);
+  const inside = { x: 4, y: 3 };
+  const [northWest, northEast, southEast, southWest] = [1, 2, 4, 8];
+  expect(lit(3, 1, inside)).toEqual([southWest | southEast]);
+  expect(lit(5, 1, inside)).toEqual([southWest | southEast]);
+  expect(lit(1, 3, inside)).toEqual([northEast | southEast]);
+  expect(lit(9, 3, inside)).toEqual([northWest | southWest]);
+  // Only the inner quarter of a corner belongs to the room.
+  expect(lit(1, 1, inside)).toEqual([southEast]);
+  expect(lit(9, 1, inside)).toEqual([southWest]);
+  // A long look along the wall still sees its lit side.
+  expect(lit(8, 1, { x: 2, y: 2 })).toEqual([southWest | southEast]);
+  for (const outside of [
+    { x: 3, y: 0 },
+    { x: 0, y: 0 },
+    { x: 10, y: 0 },
+  ]) {
+    expect(lit(3, 1, outside)).toEqual([]);
+    expect(lit(5, 1, outside)).toEqual([]);
+    expect(lit(1, 1, outside)).toEqual([]);
+  }
+  // The floor is not divided.
+  expect(lit(4, 2, inside)).toEqual([undefined]);
+
+  // An open door is lit as a whole from both sides, the frame next to it is not.
+  location.doors[index]!.open = true;
+  location.tiles[index] = 8;
+  invalidateLighting(location);
+  light = lightField(depotContent, location, 0);
+  expect(lit(5, 1, inside)).toEqual([undefined]);
+  expect(lit(5, 1, { x: 5, y: 0 })).toEqual([undefined]);
+  expect(lit(4, 1, { x: 7, y: 3 })).toEqual([southWest | southEast]);
 });
 
 it("brightens terrain with a white lamp and preserves colored sources when the flashlight is on", () => {
@@ -719,4 +838,36 @@ it("removes old ceiling lamps in procedural laboratories without replacing damag
   expect(loaded.state.location.tiles).not.toContain(lightTiles.whiteLamp);
   expect(decodeSave(encodeSave("laboratory", loaded.snapshot()), depotContent).ok).toBe(true);
   expect(upgradeDepotSave(upgraded)).toBe(upgraded);
+});
+
+it("turns the blades of a running fan between frames without spending a turn", () => {
+  const fan = depotContent.tiles.findIndex((tile) => tile.id === "tile.fan");
+  const game = createGame({
+    start: asciiStart(["@V..."], { ...legend, V: { tile: fan } }),
+    content: depotContent,
+    seed: "fan",
+  });
+  const term = new MemoryTerminal(80, 25);
+  const stack = new ScreenStack(term, (draw) => draw());
+  let turn: ((progress: number) => void) | undefined;
+  stack.push(
+    createWorldScreen(stack, game, depotContent, text, {
+      animateFire(paint) {
+        turn = paint;
+        return () => {
+          turn = undefined;
+        };
+      },
+    }),
+  );
+  const rows = () => term.toText().split("\n");
+  const y = rows().findIndex((line) => line.includes("@"));
+  const x = rows()[y]!.indexOf("@") + 1;
+  const time = game.state.core.time;
+  const frames = [0, 1, 2, 3].map((step) => {
+    turn?.((step + 0.5) / 144);
+    return term.cellAt(x, y)?.ch;
+  });
+  expect(frames).toEqual(["+", "×", "+", "×"]);
+  expect(game.state.core.time).toBe(time);
 });

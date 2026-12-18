@@ -224,13 +224,14 @@ it("keeps blast residue red on tiles and preserves a pooled blood background", (
   expect(term.cellAt(x + 5, y)).toMatchObject({ fg: "soot" });
   expect(term.cellAt(x + 6, y)).toMatchObject({ fg: "danger", bg: "bloodPool" });
   expect(term.cellAt(x + 5, y + 1)).toMatchObject({ ch: ":", fg: "bloodResidue" });
+  screens.handle({ type: "inspect" });
   screens.handle({ type: "pointer", kind: "move", cell: { x: x + 4, y } });
-  expect(term.toText()).toContain("следы запёкшейся крови");
+  expect(term.toText()).toMatch(/Следы запёкшейся[\s\S]*крови/u);
   screens.handle({ type: "pointer", kind: "move", cell: { x: x + 6, y } });
-  expect(term.toText()).toContain("лужа крови");
+  expect(term.toText()).toContain("Лужа крови");
 });
 
-it("puts the yellow save confirmation into the event log without pausing", () => {
+it("puts the save confirmation with a journal mark into the event log without pausing", () => {
   const game = arm(["@....."]);
   const term = new MemoryTerminal(80, 25);
   const stack = new ScreenStack(term, (draw) => draw());
@@ -240,7 +241,7 @@ it("puts the yellow save confirmation into the event log without pausing", () =>
   const lines = term.toText().split("\n");
   const y = lines.findIndex((line) => line.includes("Игра сохранена."));
   const x = lines[y]!.indexOf("Игра сохранена.");
-  expect(term.cellAt(x, y)).toMatchObject({ fg: "warn" });
+  expect(term.cellAt(x - 2, y)).toMatchObject({ ch: "!", fg: "action" });
   expect(screen.isAwaitingNotice()).toBe(false);
   expect(game.state.core.log.some(({ key }) => key === "save.saved")).toBe(false);
   stack.handle({ type: "move", direction: "east" });

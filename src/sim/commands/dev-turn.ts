@@ -1,5 +1,6 @@
 import { changeParty } from "./party-turn";
 import { validQuest, validQuestStage } from "../script/validate";
+import { lockPlace, noteCodes } from "../security/codes";
 import { merchantTemplate } from "../rules/trade";
 import { restock } from "../trade/stock";
 import { isKnownFaction, MIN_REPUTATION, MAX_REPUTATION, setReputation } from "../rules/reputation";
@@ -109,6 +110,16 @@ export function executeDev(
         command.join,
       );
     }
+    case "dev.memo": {
+      if (command.open) {
+        state.core.memo = Object.fromEntries(
+          (content.memo ?? []).map(({ id }) => [id, state.core.memo?.[id] ?? ("opened" as const)]),
+        );
+      } else {
+        delete state.core.memo;
+      }
+      return { ok: true, events: [] };
+    }
     case "dev.money": {
       const currency = content.trade?.currency;
       if (!currency) {
@@ -151,6 +162,18 @@ export function executeDev(
         return { ok: false, reason: "command.invalidReputation" };
       }
       return { ok: true, events: setReputation(state.core, command.faction, command.value) };
+    }
+    case "dev.noteCodes": {
+      const { location, core } = state;
+      for (const [cell, { codeLock }] of Object.entries(location.doors ?? {})) {
+        if (codeLock) {
+          const place = command.places && lockPlace(content, location, Number(cell), codeLock);
+          noteCodes(core, location.id, {
+            code: { kind: "code", key: codeLock.codeKey, ...(place && { place }) },
+          });
+        }
+      }
+      return { ok: true, events: [] };
     }
     case "dev.power": {
       const { location, core } = state;

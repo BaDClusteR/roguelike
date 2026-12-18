@@ -1,3 +1,4 @@
+import { localBadge } from "../rules/badge";
 import { combatant } from "./actor-death";
 import type { GameEvent } from "../events/event";
 import { merchantTemplate, prepareTrade } from "../rules/trade";
@@ -38,6 +39,14 @@ export function executeTrade(
       (!companion.container && chebyshevDistance(player.position, companion.position) === 0)
     ) {
       return { ok: false, reason: "command.noCompanion" };
+    }
+    if (target?.object && target.object === content.traces?.materials.badgeBox) {
+      for (const line of command.sell) {
+        const item = player.inventory?.items.find((i) => i.id === line.item);
+        if (!item || !localBadge(state, content, item)) {
+          return { ok: false, reason: "command.tradeItem" };
+        }
+      }
     }
     const deal = prepareTrade(content, core, player, companion, command, true, !!pile);
     if (!deal.ok) {

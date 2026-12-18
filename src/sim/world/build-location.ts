@@ -6,6 +6,7 @@ import type { EntityId, FactionId, LocationId, TemplateId } from "../core/ids";
 import type { GameStart } from "../state/create-state";
 import type { ItemStack } from "../state/items";
 import type { Activity, Entity, LocationState } from "../state/state";
+import type { TraceDocument } from "./traces";
 import type { Door } from "./world";
 import type { ObjectId, ScriptZone, Trigger } from "../script/types";
 import type { TerminalId } from "../terminal/types";
@@ -32,7 +33,11 @@ export interface LocationMap extends GridSize {
   readonly areas: readonly (Point & GridSize & { readonly tile: number })[];
   readonly features: readonly (Point & { readonly tile: number })[];
   readonly actors?: readonly Spawn[];
-  readonly floorItems?: readonly (ItemStack & { readonly position: Point })[];
+  readonly floorItems?: readonly (ItemStack & {
+    readonly position: Point;
+    /** A note or a device that can be read. */
+    readonly readable?: TraceDocument;
+  })[];
   readonly doors?: readonly (Door & { readonly position: Point })[];
   readonly objects?: readonly {
     readonly position: Point;

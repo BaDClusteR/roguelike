@@ -1,5 +1,7 @@
+import type { KeypadLook } from "../../security/types";
 import { pdaDevice } from "../traces";
 import { RETURN_VISIT } from "./route";
+import { placeBadgeLocks } from "./badge-locks";
 import { dungeonRoute } from "./dungeon-route";
 import { placeTraces } from "./place-traces";
 import { furnishSurveillance } from "./surveillance-site";
@@ -7,7 +9,7 @@ import { chebyshevDistance } from "../../core/geometry";
 import { cellIndex, cellPoint } from "../../core/grid";
 import type { TemplateId } from "../../core/ids";
 import { createRngState, deriveSeed } from "../../core/rng";
-import type { Rng } from "../../core/rng";
+import { Rng } from "../../core/rng";
 import type { ObjectId } from "../../script/types";
 import type { ItemInstance, ItemTemplateId } from "../../state/items";
 import type { LocationState } from "../../state/state";
@@ -37,6 +39,8 @@ interface Spawn {
 }
 
 export interface GenerationTheme {
+  /** The housing of the code locks in such places. */
+  readonly keypad?: KeypadLook;
   readonly rooms?: readonly RoomTemplate[];
   readonly roomRoleCaps?: Readonly<Record<string, number>>;
   readonly entryRoom?: RoomTemplate;
@@ -103,6 +107,11 @@ export interface GenerationTheme {
   readonly danger: { readonly base: number; readonly perFloor: number };
   readonly supplies: number;
   readonly ammo: number;
+  readonly badgeLocks?: {
+    readonly roles: readonly string[];
+    readonly bonus: number;
+    readonly rewards: readonly ItemTemplateId[];
+  };
   readonly lootRoles?: readonly string[];
   readonly barrel?: ObjectId;
   readonly lever?: { readonly id: ObjectId; readonly doorTag: string };
@@ -670,6 +679,22 @@ function generateDungeonAttempt(
       supplies -= loot.cost;
     }
   }
+  const rewards =
+    theme.badgeLocks && furnished && furnishing && outbreak && "routes" in outbreak
+      ? placeBadgeLocks(
+          definition,
+          theme.badgeLocks,
+          furnishing,
+          furnished.facility,
+          graph,
+          doors,
+          entities,
+          tiles,
+          route,
+          locks.map((lock) => lock.control),
+          lootCells,
+        )
+      : undefined;
   // Roll once per room, so a large hall or a wall of lockers gets no extra tickets.
   const sites = graph.sections.map(({ id, role, deadEnd }) => ({
     id,
@@ -699,8 +724,17 @@ function generateDungeonAttempt(
       }
     }
   }
+  for (const [room, reward] of rewards ?? []) {
+    const site = sites[room]!;
+    if (site.lockers.length) {
+      site.lockers[0]!.push({ id: 0, templateId: reward, count: 1 });
+    } else {
+      item(site.cells[0]!, reward, 1);
+    }
+  }
   const available = sites.filter(
     (site) =>
+      !rewards?.has(site.id) &&
       (site.cells.length || site.lockers.length) &&
       route.roomDistance[site.id] !== -1 &&
       !sanitary.has(site.role ?? ""),
@@ -753,6 +787,45 @@ function generateDungeonAttempt(
       ammo -= loot.count;
     } else {
       supplies -= loot.cost;
+    }
+  }
+  const box = furnishing?.content.traces?.materials.badgeBox;
+  if (extendedLab && furnished && furnishing && box) {
+    // A wall-mounted drop box leaves the entire walking surface and the route intact.
+    const origin = exits.find((exit) => exit.kind === "up")?.position ?? entry;
+    const random = new Rng(
+      createRngState(deriveSeed(furnishing.plan.levels[definition.id]!.seed, "badge box")),
+    );
+    const blocked = new Set<number>();
+    for (const entity of Object.values(entities)) {
+      if (
+        entity.position &&
+        (entity.terminal ||
+          (entity.object &&
+            furnishing.content.objects?.[entity.object]?.pushStrength !== undefined))
+      ) {
+        blocked.add(cellIndex(entity.position, width));
+      }
+    }
+    const queue = new Set([cellIndex(origin, width)]);
+    for (const cell of queue) {
+      const adjacent = cardinalCells(source, cell);
+      const wall = adjacent.filter(
+        (i) => tiles[i] === source.wall && !occupied.has(i) && !doors[i],
+      );
+      if (wall.length) {
+        spawn(random.pick(wall), { object: box, container: true, inventory: { items: [] } });
+        break;
+      }
+      for (const i of adjacent) {
+        const door = doors[i];
+        if (
+          !blocked.has(i) &&
+          (door ? !door.locked && !door.powered : furnishing.content.tiles[tiles[i]!]?.passable)
+        ) {
+          queue.add(i);
+        }
+      }
     }
   }
   return {

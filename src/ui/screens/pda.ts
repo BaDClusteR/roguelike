@@ -1,34 +1,25 @@
 import type { Translator } from "../../i18n";
+import { deriveSeed } from "../../sim/core/rng";
 import type { Game } from "../../sim/game";
 import type { ContentRegistry } from "../../sim/templates";
-import { pdaDevice, staffPatronymic, traceStaff } from "../../sim/world/traces";
+import { staffPatronymic, traceStaff } from "../../sim/world/traces";
+import { deviceFor } from "../../sim/world/pda";
 import type { StaffRef, TraceDocument, TraceDocumentTemplate } from "../../sim/world/traces";
+import { drawPdaCase } from "./pda-case";
+import type { PdaCase } from "./pda-case";
+import { PDA_GLASS_CRACKS, pdaBlood, pdaCracks } from "./pda-wear";
 import { formatGameDate } from "../game-time";
 import { scriptText } from "../script-text";
 import type { ColorId, Terminal } from "../terminal";
+import { MIN_COLUMNS, MIN_ROWS } from "../terminal";
 import { fill, frame } from "../widgets/box";
 import { drawScrollbar } from "../widgets/scrollbar";
 import { drawTerminalKeys } from "../widgets/terminal-keys";
-import { print, printRight, wrapText } from "../widgets/text";
+import { print, wrapText } from "../widgets/text";
 
 const LONG_PAUSE_MINUTES = 30;
 type Contact = StaffRef | string;
 type Row = (y: number) => void;
-
-// Saves predating device metadata used the shift ID or the sender's round-robin index.
-function legacyOwner(document: TraceDocument) {
-  const { id, dispatches } = document;
-  if (id.startsWith("raid.")) {
-    return dispatches?.[Number(id.split(".").at(-1))]?.senderKey;
-  }
-  const param = document.params?.["staff"];
-  if (param?.kind === "staff") {
-    return param.staff;
-  }
-  return dispatches
-    ?.flatMap(({ sender, recipient }) => [sender, recipient])
-    .find((ref) => ref && id === `incident.pda.${ref.id}`);
-}
 
 export function createPdaView(
   game: Game,
@@ -38,8 +29,13 @@ export function createPdaView(
   template: TraceDocumentTemplate,
 ) {
   const { state } = game;
-  const { owner, charge } =
-    document.device ?? pdaDevice(state.core.meta.worldSeed, document.id, legacyOwner(document));
+  const seed = state.core.meta.worldSeed;
+  const { owner, charge, inventoryNumber, wear } = deviceFor(seed, document);
+  const casing = template.casing;
+  // The same device always wears the same marks: its number and ID seed their shapes.
+  const marks = deriveSeed(seed, "pda wear", String(inventoryNumber ?? ""), document.id);
+  const blood = wear?.blood ? pdaBlood(marks) : undefined;
+  const damage = PDA_GLASS_CRACKS && wear?.crack ? pdaCracks(marks) : undefined;
   const contacts = new Map<string, string>();
   function contact(who: Contact): string {
     const key = typeof who === "string" ? who : `${who.facility}:${who.id}`;
@@ -99,37 +95,43 @@ export function createPdaView(
         scriptText(text, content, state, { textKey, params: document.params }),
       );
 
-  return (term: Terminal, requested: number) => {
-    const { cols, rows } = term;
-    const rect = { x: 0, y: 0, width: cols, height: rows };
+  return (term: Terminal, requested: number, held: PdaCase["held"]) => {
+    if (term.cols > MIN_COLUMNS || term.rows > MIN_ROWS) {
+      term.tint({ x: 0, y: 0, width: term.cols, height: term.rows }, [
+        { color: "restDark", opacity: 0.65 },
+      ]);
+    }
+    const { panel, buttons } = drawPdaCase(term, text, {
+      charge,
+      // Raiders scraped the inventory labels off the devices they took.
+      ...(casing ? { casing } : { inventoryNumber }),
+      ...(wear?.lostKeys && { lostKeys: wear.lostKeys }),
+      ...(blood && { blood }),
+      held,
+    });
+    const { x: left, y: top, width: cols, height: rows } = panel;
     const footer = rows - 3;
     const page = footer - 3;
     const bg = "techBg";
-    fill(term, rect, bg);
-    frame(term, rect, "techDim", bg);
+    fill(term, panel, bg);
+    frame(term, panel, "techDim", bg);
+    const write = (x: number, y: number, value: string, color: ColorId, width = cols - x) =>
+      print(term, left + x, top + y, value, color, bg, width);
     const status = ` · ${text.t("ui.pda.charge", { charge })} `;
     const offline = ` ${text.t("ui.pda.offline")}`;
     const statusX = cols - 2 - status.length;
     const offlineX = statusX - offline.length;
-    print(term, 2, 0, ` ${title} `, "tech", bg, (offlineX > 15 ? offlineX : cols - 2) - 2);
+    write(2, 0, ` ${title} `, "tech", (offlineX > 15 ? offlineX : cols - 2) - 2);
     if (offlineX > 15) {
-      print(term, offlineX, 0, offline, "terminalError", bg);
-      printRight(term, cols - 3, 0, status, "techMuted", bg);
+      write(offlineX, 0, offline, "terminalError");
+      write(statusX, 0, status, "techMuted");
     }
-    print(term, 2, 1, heading, "tech", bg, cols - 4);
+    write(2, 1, heading, "tech", cols - 4);
     if (chat && subtitle) {
-      print(
-        term,
-        2 + heading.length,
-        1,
-        ` · ${subtitle}`,
-        "techMuted",
-        bg,
-        cols - heading.length - 4,
-      );
+      write(2 + heading.length, 1, ` · ${subtitle}`, "techMuted", cols - heading.length - 4);
     }
     for (const y of [2, footer]) {
-      print(term, 1, y, "─".repeat(cols - 2), "techDim", bg);
+      write(1, y, "─".repeat(cols - 2), "techDim");
     }
 
     const lines: Row[] = [];
@@ -138,7 +140,7 @@ export function createPdaView(
     const line =
       (x: number, value: string, color: ColorId): Row =>
       (y) =>
-        print(term, x, y, value, color, bg, right - x);
+        write(x, y, value, color, right - x);
     const senderX = 9;
     const nameWidth = Math.max(7, ...Array.from(contacts.values(), (name) => name.length));
     const stacked = cols < nameWidth + 38;
@@ -146,23 +148,16 @@ export function createPdaView(
     if (chat) {
       const noiseX = Math.max(14, bodyX);
       lines.push((y) => {
-        print(term, 2, y, "··:··", "techMuted", bg);
-        print(term, senderX, y, "████", "techDim", bg);
-        print(
-          term,
-          noiseX,
-          y,
-          "▓█▓▒ ▒▓██ ░██▓▓██ ▒▓▓█ ██ ░█▓▒ ▓██▓ ▒▓█",
-          "techDim",
-          bg,
-          right - noiseX,
-        );
+        write(2, y, "··:··", "techMuted");
+        write(senderX, y, "████", "techDim");
+        write(noiseX, y, "▓█▓▒ ▒▓██ ░██▓▓██ ▒▓▓█ ██ ░█▓▒ ▓██▓ ▒▓█", "techDim", right - noiseX);
       });
       const damaged = text.t("ui.pda.damaged");
       const x = Math.max(2, Math.min(bodyX, right - damaged.length));
       for (const part of wrapText(damaged, right - x)) {
         lines.push(line(x, part, "techMuted"));
       }
+      lines.push(blank);
     }
     for (const [index, message] of (messages ?? []).entries()) {
       const previous = messages?.[index - 1];
@@ -212,7 +207,7 @@ export function createPdaView(
     lines.slice(offset, offset + page).forEach((draw, i) => draw(3 + i));
     const scrollBar = drawScrollbar(
       term,
-      { x: cols - 2, y: 3 },
+      { x: left + cols - 2, y: top + 3 },
       page,
       lines.length,
       offset,
@@ -220,10 +215,15 @@ export function createPdaView(
       "techDim",
       bg,
     );
-    const [scroll, close] = drawTerminalKeys(term, footer + 1, [
-      ["↑↓", text.t("ui.pda.scroll")],
-      ["Esc", text.t("ui.pda.close")],
-    ]);
-    return { offset, page, limit, scrollBar, close, scroll };
+    const [scroll, close] = drawTerminalKeys(
+      term,
+      top + footer + 1,
+      [
+        ["↑↓", text.t("ui.pda.scroll")],
+        ["Esc", text.t("ui.pda.close")],
+      ],
+      panel,
+    );
+    return { buttons, panel, offset, page, limit, scrollBar, close, scroll, damage };
   };
 }

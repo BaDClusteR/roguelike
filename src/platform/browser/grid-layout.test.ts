@@ -43,3 +43,12 @@ it("converts pixels to cells without treating the margins or outer edges as cell
   expect(gridCellAt(layout, 1603, 1002)).toBeUndefined();
   expect(gridCellAt(layout, 1602, 1003)).toBeUndefined();
 });
+
+it("expands the canvas to the minimum grid at the selected cell size", () => {
+  const minimum = { minCols: 80, minRows: 25 };
+  const grid = calculateGrid(320, 200, 1.25, 9.6, 18.5, minimum);
+  expect(grid).toMatchObject({ width: 960, height: 575, cols: 80, rows: 25, left: 0, top: 0 });
+  expect(gridCellAt(grid, 959, 574)).toEqual({ x: 79, y: 24 });
+  expect(calculateGrid(1010, 200, 1, 10, 20, minimum)).toMatchObject({ cols: 101, rows: 25 });
+  expect(calculateGrid(320, 620, 1, 10, 20, minimum)).toMatchObject({ cols: 80, rows: 31 });
+});

@@ -1,3 +1,4 @@
+import { numberPdas, wearPdas } from "./world/pda";
 import { validateTraces } from "./world/validate-traces";
 import type { BlastCause } from "./state/statistics";
 import { zoneContains } from "./world/facility";
@@ -49,6 +50,9 @@ import { initialNeeds } from "./rules/needs";
 import { expireDevices } from "./commands/throw";
 import { travel } from "./commands/travel";
 import type { NpcTurnPlan } from "./commands/turn";
+import { executeInventory } from "./commands/inventory-turn";
+import { inspectLock } from "./commands/doors";
+import { markMemoRead } from "./rules/memo";
 import { executeTurn } from "./commands/turn";
 import { companionSpeech, reactToPartyDamage } from "./commands/party-turn";
 import { companionsOf, sameParty } from "./rules/party";
@@ -79,6 +83,7 @@ import { Rng } from "./core/rng";
 import { nextActor, TICKS_PER_MINUTE, TICKS_PER_SECOND } from "./core/time";
 import type { GameEvent } from "./events/event";
 import { runReactors } from "./events/reactors";
+import { alarmBeeps } from "./security/alarm";
 import { lineOfFire } from "./rules/line-of-fire";
 import { maximumHealth, meleeWeapon } from "./rules/combat";
 import { ammoAvailable, heldGun } from "./rules/items";
@@ -229,6 +234,8 @@ export function createGame({ content, seed, start, world, ...options }: CreateGa
     installExits(state.location, index[state.location.id]!, content);
     state.location.lastSimulatedAt = state.core.time;
   }
+  numberPdas(content, seed, state.location, Object.values(state.core.world?.locations ?? {}));
+  wearPdas(content, seed, state.location);
   applyBusinessHours(state.location, content, state.core.time);
   placeScheduledActors(state.location, content, state.core.time);
   initializeNamedNpcs(state, locations, content);
@@ -463,12 +470,16 @@ function bindGame(
       sound = source;
     } else if (source.type === "explosion") {
       sound = { position: source.center, kind: "blast" };
+    } else if (source.type === "keypadAlarm") {
+      sound = { position: source.position, kind: "alarm" };
     } else if (
       source.type === "doorOpened" ||
       source.type === "doorClosed" ||
       source.type === "doorForced"
     ) {
       sound = { position: source.position, kind: "door" };
+    } else if (source.type === "terrainDestroyed" && source.loudness) {
+      sound = { position: source.position, kind: "impact", loudness: source.loudness };
     } else {
       return [];
     }
@@ -531,7 +542,7 @@ function bindGame(
         type === "powerChanged",
     );
     const atmosphereChanged = events.some(
-      ({ type }) => type === "itemThrown" || type === "explosion",
+      ({ type }) => type === "itemThrown" || type === "explosion" || type === "keypadAlarm",
     );
     if (terrainChanged) {
       invalidateLighting(state.location);
@@ -678,7 +689,12 @@ function bindGame(
     let sound: NoiseSource | undefined;
     if (content.noise && from && ableToAct) {
       if ((command.type === "move" || command.type === "swap") && actor.position) {
-        sound = { position: actor.position, kind: "step" };
+        const rattle = tileAt(content, state.location, actor.position)?.rattle;
+        sound = {
+          position: actor.position,
+          kind: "step",
+          ...(rattle && { loudness: Math.max(rattle, content.noise.loudness.step) }),
+        };
       } else if (command.type === "attack" || command.type === "fire") {
         sound = { position: from, kind: command.type === "attack" ? "melee" : "shot", loudness };
       } else if (command.type === "shout") {
@@ -1499,6 +1515,7 @@ function bindGame(
   ): void {
     const { location, core } = state;
     const previousWeather = localWeather(content, core, location)?.kind;
+    const before = core.time;
     advanceTimedEffects(
       state,
       content,
@@ -1546,6 +1563,21 @@ function bindGame(
       }
     }
     refreshAtmosphere();
+    // A lock that has been guessed at keeps calling for a few seconds.
+    const beeps = alarmBeeps(content, location, before, core.time);
+    if (beeps.length) {
+      events?.push(
+        ...react(
+          beeps.map(({ position, at }) => ({
+            type: "noiseEmitted" as const,
+            actor: core.playerId,
+            at,
+            position,
+            kind: "alarm" as const,
+          })),
+        ),
+      );
+    }
     const weatherEvents = weatherChange(previousWeather);
     if (weatherEvents.length > 0) {
       const resolved = react(weatherEvents);
@@ -1735,6 +1767,18 @@ function bindGame(
         ? { ok: true, events }
         : { ok: false, reason: "command.noEncounter" };
     }
+    if (command.type === "readMemo") {
+      markMemoRead(state, content, command.topic);
+      return { ok: true, events: [] };
+    }
+    // A badge shown in a shop or in someone's locker is copied right there.
+    if (
+      command.type === "copyBadges" &&
+      (core.interaction?.kind === "trade" || core.interaction?.kind === "transfer")
+    ) {
+      const result = executeInventory(state, content, actor, command);
+      return result.ok ? { ...result, events: react(result.events) } : result;
+    }
     if (command.type === "read") {
       const result = readDocument(command, {
         state,
@@ -1852,6 +1896,10 @@ function bindGame(
     }
     if (core.interaction) {
       return { ok: false, reason: "command.interactionActive" };
+    }
+    if (command.type === "inspectLock") {
+      const result = inspectLock(state, actor, command);
+      return result.ok ? { ...result, events: react(result.events) } : result;
     }
     if (command.type === "readQuest") {
       const quest = Object.hasOwn(core.quests ?? {}, command.quest) && core.quests?.[command.quest];

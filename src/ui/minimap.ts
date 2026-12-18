@@ -17,6 +17,7 @@ interface MinimapPixel {
   readonly circuit?: string;
   readonly powerChange?: boolean;
   readonly priority: number;
+  readonly alsoHere?: string;
 }
 
 interface Minimap {
@@ -59,8 +60,10 @@ export function buildMinimap(
   const overworld = core.world?.overworld === location.id;
   const locationName = (id: LocationId) => core.world?.locations[id]?.nameKey ?? `${id}.name`;
 
+  const pixelIndex = (point: Point) =>
+    Math.floor(point.y / scale) * width + Math.floor(point.x / scale);
   function plot(point: Point, pixel: MinimapPixel): void {
-    const index = Math.floor(point.y / scale) * width + Math.floor(point.x / scale);
+    const index = pixelIndex(point);
     const existing = pixels[index];
     if (!existing || existing.priority < pixel.priority) {
       pixels[index] = pixel;
@@ -131,6 +134,33 @@ export function buildMinimap(
   const hero = location.entities[core.playerId]?.position;
   if (hero) {
     plot(hero, { color: "hero", labelKey: "ui.minimap.hero", priority: 7 });
+  }
+
+  const box = content.traces?.materials.badgeBox;
+  if (box && location.facility) {
+    for (const entity of Object.values(location.entities)) {
+      if (
+        entity.object !== box ||
+        !entity.position ||
+        !location.explored[cellIndex(entity.position, location.width)]
+      ) {
+        continue;
+      }
+      const full = !!entity.inventory?.items.length;
+      const index = pixelIndex(entity.position);
+      const existing = pixels[index];
+      const labelKey = full ? "ui.box.full" : "ui.box.name";
+      // At low resolution the stairs and wall box can share a pixel.
+      pixels[index] =
+        existing && existing.priority > 4
+          ? { ...existing, alsoHere: labelKey }
+          : {
+              color: full ? "item" : "badgeLock",
+              labelKey,
+              priority: 4,
+              ...(existing?.priority === 4 && { alsoHere: existing.labelKey }),
+            };
+    }
   }
 
   return { width, height, scale, pixels };

@@ -1,6 +1,6 @@
 import type { CalendarStart } from "../sim/core/calendar";
 import { TICKS_PER_MINUTE } from "../sim/core/time";
-import type { DayCycle, ScheduleEntry, ScheduleId } from "../sim/world/schedule";
+import type { DayCycle } from "../sim/world/schedule";
 
 export const storyStart = {
   year: 2148,
@@ -25,38 +25,3 @@ export const witnessAppointment = {
   location: "location.wastes",
   place: { zone: "witnessCache" },
 } as const;
-
-export const schedules = {
-  "schedule.merchant": [
-    {
-      from: shopHours.from,
-      to: shopHours.to - 1,
-      place: { zone: "shopCounter" },
-      activity: "work",
-    },
-    {
-      from: shopHours.to - 1,
-      to: shopHours.from,
-      place: { zone: "merchantHome" },
-      activity: "sleep",
-    },
-  ],
-  "schedule.guard": [
-    { ...shopHours, place: { zone: "shopWatch" }, activity: "guard" },
-    { from: shopHours.to, to: shopHours.from, place: { zone: "nightWatch" }, activity: "guard" },
-  ],
-  "schedule.settler": [
-    { from: 6 * 60, to: 22 * 60, place: { zone: "settlerSquare" }, activity: "wander" },
-    { from: 22 * 60, to: 6 * 60, place: { zone: "settlerHome" }, activity: "sleep" },
-  ],
-  "schedule.lodger": [
-    { from: 5 * 60, to: 22 * 60, place: { zone: "lodgerWork" }, activity: "work" },
-    {
-      from: 22 * 60,
-      to: 5 * 60,
-      location: "location.wastes",
-      place: { zone: "lodgerShelter" },
-      activity: "sleep",
-    },
-  ],
-} as const satisfies Record<ScheduleId, readonly ScheduleEntry[]>;

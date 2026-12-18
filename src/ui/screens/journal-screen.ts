@@ -11,16 +11,35 @@ import type { Rect } from "../widgets/box";
 import { contains, highlightRow, titledFrame } from "../widgets/box";
 import { drawScrollbar } from "../widgets/scrollbar";
 import { print, printRight, wrapText } from "../widgets/text";
+import { createNotebook } from "./notebook";
+import type { AnimatePage } from "./notebook";
 import type { Screen, ScreenStack } from "./screen-stack";
+
+type Section = "quests" | "habits" | "findings" | "codes";
+
+const titles: Readonly<Record<Section, string>> = {
+  quests: "ui.journal.title",
+  habits: "ui.journal.habits",
+  findings: "ui.journal.findings",
+  codes: "ui.notebook.title",
+};
+const switches: Readonly<Record<Section, string>> = {
+  quests: "ui.journal.showQuests",
+  habits: "ui.journal.showHabits",
+  findings: "ui.journal.showFindings",
+  codes: "ui.journal.showCodes",
+};
 
 export function createJournalScreen(
   stack: ScreenStack,
   game: Game,
   content: ContentRegistry,
   text: Translator,
+  animatePage?: AnimatePage,
 ): Screen {
   let all = false;
-  let section: "quests" | "habits" | "findings" = "quests";
+  let section: Section = "quests";
+  const notebook = createNotebook(game, content, text, animatePage);
   let selected: QuestId | undefined;
   let hovered: QuestId | undefined;
   let first = 0;
@@ -57,6 +76,16 @@ export function createJournalScreen(
     if (row && row.quest.read < row.quest.entries.length) {
       game.execute({ type: "readQuest", actor: game.state.core.playerId, quest: row.id });
     }
+  }
+
+  function following(): Section {
+    const sections: Section[] = [
+      "quests",
+      "habits",
+      ...(Object.keys(game.state.core.findings ?? {}).length ? (["findings"] as const) : []),
+      ...(notebook.hasCodes() ? (["codes"] as const) : []),
+    ];
+    return sections[(sections.indexOf(section) + 1) % sections.length]!;
   }
 
   function scroll(delta: number): void {
@@ -127,6 +156,9 @@ export function createJournalScreen(
     onEnter() {
       select(0);
     },
+    onExit() {
+      notebook.stop();
+    },
     onAction(action) {
       const items = quests();
       hovered =
@@ -151,14 +183,14 @@ export function createJournalScreen(
       ) {
         stack.pop();
       } else if (action.type === "switchPanel" || (cell && tab && contains(tab, cell))) {
-        const hasFindings = !!Object.keys(game.state.core.findings ?? {}).length;
-        section =
-          section === "quests"
-            ? "habits"
-            : section === "habits" && hasFindings
-              ? "findings"
-              : "quests";
+        section = following();
         offset = 0;
+        notebook.stop();
+        if (section === "codes") {
+          notebook.enter();
+        }
+      } else if (section === "codes") {
+        notebook.onAction(action);
       } else if (section !== "quests") {
         if (scrollDelta !== undefined) {
           scroll(scrollDelta);
@@ -215,21 +247,29 @@ export function createJournalScreen(
       titledFrame(
         term,
         { x: 0, y: 0, width: term.cols, height: term.rows },
-        text.t(
-          section === "habits"
-            ? "ui.journal.habits"
-            : section === "findings"
-              ? "ui.journal.findings"
-              : "ui.journal.title",
-        ),
+        text.t(titles[section]),
       );
-      const tabLabel = text.t(
-        section === "quests"
-          ? "ui.journal.showHabits"
-          : section === "habits" && Object.keys(game.state.core.findings ?? {}).length
-            ? "ui.journal.showFindings"
-            : "ui.journal.showQuests",
-      );
+      const tabLabel = text.t(switches[following()]);
+      if (section === "codes") {
+        notebook.render(term);
+        const end = text.t("ui.journal.close");
+        close = {
+          x: term.cols - gutter - [...end].length,
+          y: footer,
+          width: [...end].length,
+          height: 1,
+        };
+        tab = {
+          x: close.x - 3 - [...tabLabel].length,
+          y: footer,
+          width: [...tabLabel].length,
+          height: 1,
+        };
+        print(term, gutter, footer, text.t("ui.notebook.keys"), "dim");
+        print(term, tab.x, footer, tabLabel, "text");
+        print(term, close.x, footer, end, "text");
+        return;
+      }
       tab = {
         x: term.cols - gutter - [...tabLabel].length,
         y: footer - 1,

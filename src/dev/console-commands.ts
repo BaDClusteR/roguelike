@@ -407,8 +407,31 @@ export function createConsoleCommands(context: CommandContext) {
         context.output(text.t("dev.result.hp", { hp }));
       },
     },
+    set: {
+      usage: "set health|psi|strength|dexterity|intelligence|attention value",
+      min: 2,
+      max: 2,
+      run(args) {
+        const game = active();
+        const actor = game.state.core.playerId;
+        const [what] = args;
+        const value = integer(args[1]);
+        if (what === "health" || what === "hp") {
+          context.execute(game, { type: "dev.setHealth", actor, target: actor, hp: value });
+          context.output(text.t("dev.result.hp", { hp: value }));
+        } else if (what === "psi") {
+          context.execute(game, { type: "dev.setPsi", actor, points: value });
+          context.output(text.t("dev.result.psi", { points: value }));
+        } else if (isAttribute(what)) {
+          context.execute(game, { type: "dev.setStat", actor, attribute: what, value });
+          context.output(text.t("dev.result.stat", { attribute: `attribute.${what}`, value }));
+        } else {
+          throw new ConsoleError("command.invalidStat");
+        }
+      },
+    },
     stat: {
-      usage: "stat strength|dexterity|intelligence value",
+      usage: "stat strength|dexterity|intelligence|attention value",
       min: 2,
       max: 2,
       run(args) {
@@ -1162,6 +1185,24 @@ export function createConsoleCommands(context: CommandContext) {
         context.output(text.t("dev.result.code", { code: value }));
       },
     },
+    codes: {
+      usage: "codes [places]",
+      min: 0,
+      max: 1,
+      run([places]) {
+        if (places !== undefined && places !== "places") {
+          throw new ConsoleError("dev.error.usage");
+        }
+        const game = active();
+        context.execute(game, {
+          type: "dev.noteCodes",
+          actor: game.state.core.playerId,
+          places: places === "places",
+        });
+        const count = Object.keys(game.state.core.codes ?? {}).length;
+        context.output(text.t("dev.result.codes", { count }));
+      },
+    },
     hack: {
       usage: "hack secret|win",
       min: 1,
@@ -1508,6 +1549,23 @@ export function createConsoleCommands(context: CommandContext) {
             ).join(""),
           );
         }
+      },
+    },
+    memo: {
+      usage: "memo open|reset",
+      min: 1,
+      max: 1,
+      run([verb]) {
+        if (verb !== "open" && verb !== "reset") {
+          throw new ConsoleError("dev.error.usage");
+        }
+        const game = active();
+        context.execute(game, {
+          type: "dev.memo",
+          actor: game.state.core.playerId,
+          open: verb === "open",
+        });
+        context.output(text.t(`dev.memo.${verb}`));
       },
     },
     weather: {

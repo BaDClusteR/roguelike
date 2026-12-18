@@ -6,10 +6,18 @@ export type ItemTemplateId = `item.${string}`;
 export const EQUIP_SLOTS = ["hand", "body", "light"] as const;
 export type EquipSlot = (typeof EQUIP_SLOTS)[number];
 
+export interface BadgeCopy extends StaffRef {
+  readonly barcode: string;
+  readonly revision: number;
+}
+
 export interface ItemInstance {
+  badgeCopies?: readonly BadgeCopy[];
   readonly readable?: TraceDocument;
   readonly staff?: StaffRef;
   readonly access?: string;
+  charred?: true;
+  protectedBadge?: true;
   readonly id: ItemId;
   readonly templateId: ItemTemplateId;
   count: number;

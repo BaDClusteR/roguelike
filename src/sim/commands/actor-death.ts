@@ -4,6 +4,7 @@ import { cellIndex, neighbors } from "../core/grid";
 import type { EntityId } from "../core/ids";
 import type { Rng } from "../core/rng";
 import type { Combatant, GameEvent } from "../events/event";
+import { isOwnBadge } from "../rules/badge";
 import { placeItem } from "../rules/items";
 import { tileAt } from "../rules/terrain";
 import type { SpatialIndex } from "../state/spatial-index";
@@ -74,6 +75,11 @@ export function removeActor(
         !blocked.has(cellIndex(point, location.width)),
     );
     for (const item of items) {
+      if (isOwnBadge(content, entity, item)) {
+        // It stays clipped to the clothes, so the body can still be told by name.
+        placeItem(content, location, fallen.position, item);
+        continue;
+      }
       let landing: Point | undefined;
       if (impulse) {
         const { position: from } = fallen;

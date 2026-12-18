@@ -2,16 +2,18 @@ import type {
   CellArea,
   ColorId,
   CrtMode,
+  GlyphFit,
   PointerCell,
   Terminal,
   Theme,
   Tint,
 } from "../../ui/terminal";
 import { CrtDisplay, crtSourcePoint } from "./crt-display";
-import { boxRectangles } from "./box-drawing";
+import { boxRectangles, quarterRectangles } from "./box-drawing";
 import { calculateGrid, gridCellAt } from "./grid-layout";
 import type { GridLayout } from "./grid-layout";
 
+const SLANT = -0.2;
 const fontFace = '"JetBrains Mono", "Cascadia Mono", Menlo, Consolas, monospace';
 
 interface Cell {
@@ -20,9 +22,11 @@ interface Cell {
   readonly bg: ColorId;
   readonly opacity?: number;
   readonly haze?: Tint;
-  readonly struck?: true;
+  readonly struck?: true | ColorId;
+  readonly slanted?: true;
   readonly layers?: readonly Tint[];
-  readonly overlay?: { ch: string; fg: ColorId; opacity: number };
+  readonly overlay?: { ch: string; fg: ColorId; opacity: number; fit?: GlyphFit };
+  readonly faded?: number;
 }
 
 function sameLayers(a: readonly Tint[] | undefined, b: readonly Tint[] | undefined): boolean {
@@ -35,17 +39,24 @@ function sameLayers(a: readonly Tint[] | undefined, b: readonly Tint[] | undefin
         (layer, i) =>
           layer.color === b[i]?.color &&
           layer.opacity === b[i]?.opacity &&
-          layer.backgroundOnly === b[i]?.backgroundOnly,
+          layer.backgroundOnly === b[i]?.backgroundOnly &&
+          layer.quarters === b[i]?.quarters &&
+          layer.band?.[0] === b[i]?.band?.[0] &&
+          layer.band?.[1] === b[i]?.band?.[1],
       ))
   );
+}
+
+function sameFit(a: GlyphFit | undefined, b: GlyphFit | undefined): boolean {
+  return a === b || (a?.scale === b?.scale && a?.dx === b?.dx && a?.dy === b?.dy);
 }
 
 interface CanvasOptions {
   readonly theme: Theme;
   readonly minCols: number;
   readonly minRows: number;
-  readonly minFontSize: number;
-  readonly smallWindowMessage: string;
+  readonly initialFontSize: number;
+  readonly fadedColor: (theme: Theme, role: ColorId, amount: number) => string;
 }
 
 export class CanvasTerminal implements Terminal {
@@ -77,7 +88,7 @@ export class CanvasTerminal implements Terminal {
     this.context = context;
     this.crt = new CrtDisplay(canvas);
     this.theme = options.theme;
-    this.preferredFontSize = options.minFontSize;
+    this.preferredFontSize = options.initialFontSize;
 
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.watchPixelRatio();
@@ -148,21 +159,49 @@ export class CanvasTerminal implements Terminal {
     }
   }
 
-  strike(x: number, y: number, width: number): void {
+  strike(x: number, y: number, width: number, pen?: ColorId): void {
+    this.mark(x, y, width, { struck: pen ?? true });
+  }
+
+  slant(x: number, y: number, width: number): void {
+    this.mark(x, y, width, { slanted: true });
+  }
+
+  private mark(
+    x: number,
+    y: number,
+    width: number,
+    change: Partial<Pick<Cell, "struck" | "slanted">>,
+  ): void {
     for (let column = Math.max(0, x); column < Math.min(this.cols, x + width); column += 1) {
       const index = y * this.cols + column;
       const cell = this.current[index];
       if (cell) {
-        this.current[index] = { ...cell, struck: true };
+        this.current[index] = { ...cell, ...change };
       }
     }
   }
 
-  overlayGlyph(x: number, y: number, ch: string, fg: ColorId, opacity: number): void {
+  letter(x: number, y: number, ch: string, fg: ColorId): void {
     if (x >= 0 && x < this.cols && y >= 0 && y < this.rows) {
       const index = y * this.cols + x;
       const base = this.current[index] ?? { ch: " ", fg: "text", bg: "background" };
-      this.current[index] = { ...base, overlay: { ch, fg, opacity } };
+      this.current[index] = { ...base, ch, fg };
+    }
+  }
+
+  overlayGlyph(
+    x: number,
+    y: number,
+    ch: string,
+    fg: ColorId,
+    opacity: number,
+    fit?: GlyphFit,
+  ): void {
+    if (x >= 0 && x < this.cols && y >= 0 && y < this.rows) {
+      const index = y * this.cols + x;
+      const base = this.current[index] ?? { ch: " ", fg: "text", bg: "background" };
+      this.current[index] = { ...base, overlay: { ch, fg, opacity, ...(fit && { fit }) } };
     }
   }
 
@@ -176,17 +215,28 @@ export class CanvasTerminal implements Terminal {
     }
   }
 
+  fade(x: number, y: number, amount: number): void {
+    const index = y * this.cols + x;
+    const cell = this.current[index];
+    if (cell && x >= 0 && x < this.cols) {
+      this.current[index] = { ...cell, faded: amount };
+    }
+  }
+
   clear(): void {
     this.current.fill(undefined);
   }
 
   flush(): void {
     const { canvas, context, layout } = this;
+    if (!layout) {
+      return;
+    }
     let changed = this.bitmapDirty || this.paletteDirty;
     if (changed) {
       if (this.bitmapDirty) {
-        canvas.width = Math.round(this.width * this.dpr);
-        canvas.height = Math.round(this.height * this.dpr);
+        canvas.width = layout.width;
+        canvas.height = layout.height;
         context.textAlign = "center";
         context.font = this.font;
       }
@@ -195,13 +245,6 @@ export class CanvasTerminal implements Terminal {
       context.fillStyle = this.theme.background;
       context.fillRect(0, 0, canvas.width, canvas.height);
       this.shown.fill(undefined);
-      if (!layout) {
-        this.drawSmallWindow();
-      }
-    }
-    if (!layout) {
-      this.crt.present(undefined, changed);
-      return;
     }
 
     for (let i = 0; i < this.current.length; i += 1) {
@@ -210,12 +253,15 @@ export class CanvasTerminal implements Terminal {
       if (
         next?.ch === previous?.ch &&
         next?.struck === previous?.struck &&
+        next?.slanted === previous?.slanted &&
+        next?.faded === previous?.faded &&
         next?.fg === previous?.fg &&
         next?.bg === previous?.bg &&
         next?.opacity === previous?.opacity &&
         next?.overlay?.ch === previous?.overlay?.ch &&
         next?.overlay?.fg === previous?.overlay?.fg &&
         next?.overlay?.opacity === previous?.overlay?.opacity &&
+        sameFit(next?.overlay?.fit, previous?.overlay?.fit) &&
         next?.haze?.color === previous?.haze?.color &&
         next?.haze?.opacity === previous?.haze?.opacity &&
         sameLayers(next?.layers, previous?.layers)
@@ -254,30 +300,23 @@ export class CanvasTerminal implements Terminal {
     this.width = width;
     this.height = height;
     this.dpr = dpr;
-    this.layout = undefined;
-
-    for (let size = this.preferredFontSize; size >= this.options.minFontSize; size -= 1) {
-      const font = `${size * dpr}px ${fontFace}`;
-      this.context.font = font;
-      const metrics = this.context.measureText("М");
-      const ascent = metrics.fontBoundingBoxAscent ?? metrics.actualBoundingBoxAscent;
-      const descent = metrics.fontBoundingBoxDescent ?? metrics.actualBoundingBoxDescent;
-      const layout = calculateGrid(
-        width,
-        height,
-        dpr,
-        metrics.width / dpr,
-        (ascent + descent) / dpr,
-      );
-      if (layout.cols < this.options.minCols || layout.rows < this.options.minRows) {
-        continue;
-      }
-
-      this.layout = layout;
-      this.font = font;
-      this.baseline = Math.round((layout.cellHeight + ascent - descent) / 2);
-      break;
-    }
+    this.font = `${this.preferredFontSize * dpr}px ${fontFace}`;
+    this.context.font = this.font;
+    const metrics = this.context.measureText("М");
+    const ascent = metrics.fontBoundingBoxAscent ?? metrics.actualBoundingBoxAscent;
+    const descent = metrics.fontBoundingBoxDescent ?? metrics.actualBoundingBoxDescent;
+    const layout = calculateGrid(
+      width,
+      height,
+      dpr,
+      metrics.width / dpr,
+      (ascent + descent) / dpr,
+      this.options,
+    );
+    this.layout = layout;
+    this.canvas.style.minWidth = `${(layout.cellWidth * this.options.minCols) / dpr}px`;
+    this.canvas.style.minHeight = `${(layout.cellHeight * this.options.minRows) / dpr}px`;
+    this.baseline = Math.round((layout.cellHeight + ascent - descent) / 2);
 
     this.current = new Array(this.cols * this.rows);
     this.shown = new Array(this.current.length);
@@ -287,27 +326,24 @@ export class CanvasTerminal implements Terminal {
     }
   }
 
-  private drawSmallWindow(): void {
-    const { canvas, context, dpr } = this;
-    context.fillStyle = this.theme.text;
-    context.font = `${14 * dpr}px ${fontFace}`;
-    context.textBaseline = "middle";
-    context.fillText(
-      this.options.smallWindowMessage,
-      canvas.width / 2,
-      canvas.height / 2,
-      Math.max(1, canvas.width - 8 * dpr),
-    );
-  }
-
   private drawCell(x: number, y: number, width: number, height: number, cell?: Cell): void {
     const { context } = this;
-    context.fillStyle = this.theme[cell?.bg ?? "background"];
+    const faded = cell?.faded ?? 0;
+    context.fillStyle = this.color(cell?.bg ?? "background", faded);
     context.fillRect(x, y, width, height);
-    const paintTint = ({ color, opacity }: Tint): void => {
-      context.fillStyle = this.theme[color];
+    const paintTint = ({ color, opacity, quarters, band }: Tint): void => {
+      context.fillStyle = this.color(color, faded);
       context.globalAlpha = opacity;
-      context.fillRect(x, y, width, height);
+      if (band) {
+        const top = Math.round(height * band[0]);
+        context.fillRect(x, y + top, width, Math.max(1, Math.round(height * band[1]) - top));
+      } else if (quarters === undefined) {
+        context.fillRect(x, y, width, height);
+      } else {
+        for (const rect of quarterRectangles(quarters, width, height)) {
+          context.fillRect(x + rect.x, y + rect.y, rect.width, rect.height);
+        }
+      }
       context.globalAlpha = 1;
     };
     if (cell?.haze) {
@@ -318,11 +354,17 @@ export class CanvasTerminal implements Terminal {
         paintTint(layer);
       }
     }
-    this.drawGlyph(x, y, width, height, cell);
-    this.drawGlyph(x, y, width, height, cell?.overlay);
+    this.drawGlyph(x, y, width, height, faded, cell);
+    this.drawGlyph(x, y, width, height, faded, cell?.overlay);
     if (cell?.struck) {
-      context.fillStyle = this.theme[cell.fg];
-      context.fillRect(x, y + Math.floor(height / 2), width, Math.max(1, Math.round(this.dpr)));
+      const pen = cell.struck === true ? undefined : cell.struck;
+      context.fillStyle = this.color(pen ?? cell.fg, faded);
+      const thickness = pen
+        ? Math.max(2, Math.round(width / 5))
+        : Math.max(1, Math.round(this.dpr));
+      // A hand does not draw straight lines.
+      const tremor = pen ? Math.round((((x * 7 + y * 13) % 5) - 2) * height * 0.02) : 0;
+      context.fillRect(x, y + Math.floor(height / 2) + tremor, width, thickness);
     }
     for (const layer of cell?.layers ?? []) {
       if (!layer.backgroundOnly) {
@@ -331,19 +373,24 @@ export class CanvasTerminal implements Terminal {
     }
   }
 
+  private color(role: ColorId, faded: number): string {
+    return faded > 0 ? this.options.fadedColor(this.theme, role, faded) : this.theme[role];
+  }
+
   private drawGlyph(
     x: number,
     y: number,
     width: number,
     height: number,
-    cell?: Pick<Cell, "ch" | "fg" | "opacity">,
+    faded: number,
+    cell?: Pick<Cell, "ch" | "fg" | "opacity" | "slanted"> & { readonly fit?: GlyphFit },
   ): void {
     if (!cell || cell.ch === " ") {
       return;
     }
 
     const { context } = this;
-    context.fillStyle = this.theme[cell.fg];
+    context.fillStyle = this.color(cell.fg, faded);
     context.globalAlpha = cell.opacity ?? 1;
     const rectangles = boxRectangles(cell.ch, width, height, this.dpr);
     if (rectangles) {
@@ -358,7 +405,19 @@ export class CanvasTerminal implements Terminal {
     context.beginPath();
     context.rect(x, y, width, height);
     context.clip();
-    context.fillText(cell.ch, x + width / 2, y + this.baseline);
+    if (cell.fit) {
+      // Scaled around the middle of the cell, then moved.
+      const { scale, dx, dy } = cell.fit;
+      context.translate(x + width * (0.5 + dx), y + height * (0.5 + dy));
+      context.scale(scale, scale);
+      context.fillText(cell.ch, 0, this.baseline - height / 2);
+    } else if (cell.slanted) {
+      context.translate(x + width / 2, y + this.baseline);
+      context.transform(1, 0, SLANT, 1, -SLANT * height * 0.28, 0);
+      context.fillText(cell.ch, 0, 0);
+    } else {
+      context.fillText(cell.ch, x + width / 2, y + this.baseline);
+    }
     context.restore();
     context.globalAlpha = 1;
   }

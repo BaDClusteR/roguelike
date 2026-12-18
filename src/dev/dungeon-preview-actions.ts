@@ -10,6 +10,7 @@ import type { ContentRegistry } from "../sim/templates";
 import { createDialogScreen } from "../ui/screens/dialog-screen";
 import { createHackScreen } from "../ui/screens/hack-screen";
 import { createInventoryScreen } from "../ui/screens/inventory-screen";
+import { showBadgeLock } from "../ui/screens/badge-lock-screen";
 import { createKeypadScreen } from "../ui/screens/keypad-screen";
 import { createReadableScreen } from "../ui/screens/readable-screen";
 import type { Screen, ScreenStack } from "../ui/screens/screen-stack";
@@ -63,7 +64,7 @@ export function createDungeonPreviewActions(
         );
         break;
       case "keypad":
-        screen = createKeypadScreen(game, text, submit);
+        screen = createKeypadScreen(game, content, text, submit);
         break;
       case "hack":
         screen = createHackScreen(game, content, text, submit);
@@ -194,6 +195,12 @@ export function createDungeonPreviewActions(
       }
       if (!approach(point, !!pickup || command.type === "travel", !door && !entity?.terminal)) {
         update({ label: text.t("command.outOfReach"), error: true });
+        return;
+      }
+      if (
+        command.type === "openDoor" &&
+        showBadgeLock(stack, game, content, text, point, submit, animate)
+      ) {
         return;
       }
       if (submit(command).ok && command.type === "travel" && exitFloor !== undefined) {

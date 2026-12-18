@@ -297,7 +297,7 @@ it("shows a staff member's intent, route events and outcome on their remains", (
   expect(card).not.toContain("trace.shift.first");
 });
 
-it("connects a powered lift to the main switch on another floor", () => {
+it("connects a powered lift to the main switch on another floor", { tags: "slow" }, () => {
   const { term, stack, command } = mount("depot", false);
   command("gen view lab 1 alpha");
   expect(term.toText()).toContain("Сид alpha");
@@ -397,10 +397,12 @@ it("reads the actual PDA and terminal mail and uses the code keypad in a private
   expect(dependency).toBeDefined();
   clickMap(term, stack, grid, dependency!.holder, true);
   expect(term.toText()).toContain(dependency!.code);
-  expect(term.toText()).not.toContain("ОСМОТР ГЕНЕРАЦИИ");
+  expect(stack.showsCrt).toEqual({ pda: { x: 60, y: 28, width: 80, height: 25 } });
+  expect(term.toText()).toContain("ОСМОТР ГЕНЕРАЦИИ");
+  expect(term.cellAt(0, 0)?.layers?.at(-1)?.color).toBe("restDark");
   stack.handle({ type: "cancel" });
   clickMap(term, stack, grid, dependency!.barrier, true);
-  expect(term.toText()).toContain("КОДОВЫЙ ЗАМОК");
+  expect(term.toText()).toMatch(/⌫ +0 +↵/u);
   for (const digit of dependency!.code!) {
     stack.handle({ type: "selectNumber", number: Number(digit) });
   }
@@ -442,79 +444,85 @@ it("reads the actual PDA and terminal mail and uses the code keypad in a private
   expect(term.toText()).toContain("Запертая дверь");
 });
 
-it("honors access cards and displays a creature's in-game color and health", () => {
-  const candidates = [
-    "alpha",
-    "beta",
-    "gamma",
-    "delta",
-    "epsilon",
-    "facility-card",
-    "preview-card",
-  ].flatMap((seed) => {
-    const previews = prepareDungeonPreviews(depotContent, generatedDungeons, "lab", seed);
-    return previews.depths.map((depth) => {
-      const raw = previews.floor(depth)!;
-      const dependency = raw.facility?.traces?.patterns.find(
-        ({ dependency }) =>
-          dependency?.method === "key" &&
-          Object.values(raw.entities).some(
-            ({ position, container }) =>
-              position &&
-              container &&
-              cellIndex(position, raw.definition.source.width) === dependency.holder,
-          ),
-      )?.dependency;
-      return { seed, depth, raw, dependency };
-    });
-  });
-  const candidate = candidates.find(
-    ({ dependency, raw }) =>
-      dependency &&
-      Object.values(raw.entities).some(({ templateId }) => templateId === "creature.mutant"),
-  )!;
-  const { raw, depth, seed } = candidate;
-  const grid = raw.definition.source;
-  const dependency = candidate.dependency!;
-  const { term, stack, command } = mount(seed, true, {
-    ...depotContent,
-    creatures: {
-      ...depotContent.creatures,
-      "creature.mutant": {
-        ...depotContent.creatures["creature.mutant"]!,
-        startingItems: [{ templateId: "item.bandage", count: 2 }],
+it(
+  "honors access cards and displays a creature's in-game color and health",
+  { tags: "slow" },
+  () => {
+    function findFloor() {
+      for (const seed of [
+        "alpha",
+        "beta",
+        "gamma",
+        "delta",
+        "epsilon",
+        "facility-card",
+        "preview-card",
+      ]) {
+        const previews = prepareDungeonPreviews(depotContent, generatedDungeons, "lab", seed);
+        for (const depth of previews.depths) {
+          const raw = previews.floor(depth)!;
+          const dependency = raw.facility?.traces?.patterns.find(
+            ({ dependency }) =>
+              dependency?.method === "key" &&
+              Object.values(raw.entities).some(
+                ({ position, container }) =>
+                  position &&
+                  container &&
+                  cellIndex(position, raw.definition.source.width) === dependency.holder,
+              ),
+          )?.dependency;
+          if (
+            dependency &&
+            Object.values(raw.entities).some(({ templateId }) => templateId === "creature.mutant")
+          ) {
+            return { seed, depth, raw, dependency };
+          }
+        }
+      }
+      throw new Error("No floor with both a key card and a mutant.");
+    }
+    const { raw, depth, seed, dependency } = findFloor();
+    const grid = raw.definition.source;
+    const { term, stack, command } = mount(seed, true, {
+      ...depotContent,
+      creatures: {
+        ...depotContent.creatures,
+        "creature.mutant": {
+          ...depotContent.creatures["creature.mutant"]!,
+          startingItems: [{ templateId: "item.bandage", count: 2 }],
+        },
       },
-    },
-  });
-  term.resize(grid.width + 46, Math.ceil(grid.height / 2) + 8);
-  command(`gen view lab ${depth}`);
-  clickMap(term, stack, grid, dependency.barrier, true);
-  expect(term.toText()).toContain("Дверь заперта.");
-  clickMap(term, stack, grid, dependency.holder, true);
-  expect(term.toText()).toContain("ОБЫСК");
-  stack.handle({ type: "confirm" });
-  stack.handle({ type: "commitTrade" });
-  expect(term.toText()).toContain("Вещи переданы.");
-  stack.handle({ type: "cancel" });
-  clickMap(term, stack, grid, dependency.barrier, true);
-  expect(term.toText()).toContain("Открытая дверь");
+    });
+    term.resize(grid.width + 46, Math.ceil(grid.height / 2) + 8);
+    command(`gen view lab ${depth}`);
+    clickMap(term, stack, grid, dependency.barrier, true);
+    expect(term.toText()).toContain("Дверь заперта.");
+    clickMap(term, stack, grid, dependency.holder, true);
+    expect(term.toText()).toContain("ОБЫСК");
+    stack.handle({ type: "confirm" });
+    stack.handle({ type: "commitTrade" });
+    expect(term.toText()).toContain("Вещи переданы.");
+    stack.handle({ type: "cancel" });
+    clickMap(term, stack, grid, dependency.barrier, true);
+    expect(term.toText()).toContain("Открытая дверь");
 
-  const mutant = Object.values(raw.entities).find(
-    ({ templateId }) => templateId === "creature.mutant",
-  )!;
-  const mutantCell = cellIndex(mutant.position!, grid.width);
-  clickMap(term, stack, grid, mutantCell);
-  expect(term.toText()).toContain("Мутант");
-  expect(term.toText()).toContain("Здоровье");
-  expect(term.toText()).toContain("Рюкзак");
-  expect(term.toText()).toContain("Бинт ×2");
-  stack.handle({ type: "confirm" });
-  const glyph = term
-    .toText()
-    .split("\n")
-    .flatMap((row, y) => [...row].flatMap((ch, x) => (ch === "m" ? [term.cellAt(x, y)] : [])));
-  expect(glyph).toContainEqual(expect.objectContaining({ fg: "hostile", bg: "selection" }));
-});
+    const mutant = Object.values(raw.entities).find(
+      ({ templateId }) => templateId === "creature.mutant",
+    )!;
+    const mutantCell = cellIndex(mutant.position!, grid.width);
+    clickMap(term, stack, grid, mutantCell);
+    expect(term.toText()).toContain("Мутант");
+    expect(term.toText()).toContain("Здоровье");
+    expect(term.toText()).toContain("Рюкзак");
+    expect(term.toText()).toContain("Бинт ×2");
+    stack.handle({ type: "confirm" });
+    const glyph = term
+      .toText()
+      .split("\n")
+      .flatMap((row, y) => [...row].flatMap((ch, x) => (ch === "m" ? [term.cellAt(x, y)] : [])));
+    expect(glyph).toContainEqual(expect.objectContaining({ fg: "hostile", bg: "selection" }));
+  },
+);
 
 it("shows the original route and detour costs in both preview scales", () => {
   const { term, stack, game, command } = mount("alpha");

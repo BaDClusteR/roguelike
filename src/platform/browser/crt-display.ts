@@ -1,4 +1,4 @@
-import type { CrtMode } from "../../ui/terminal";
+import type { CrtMode, GlassDamage } from "../../ui/terminal";
 import type { GridLayout } from "./grid-layout";
 
 const CRT_CURVATURE = 0.005;
@@ -43,6 +43,8 @@ export class CrtDisplay {
   private readonly image = document.createElement("canvas").getContext("2d", { alpha: false });
   private readonly horizontal = document.createElement("canvas").getContext("2d");
   private readonly interference = document.createElement("canvas").getContext("2d");
+  private readonly cracks = document.createElement("canvas").getContext("2d");
+  private damage: GlassDamage | undefined;
   private layout: GridLayout | undefined;
   private timeout: number | undefined;
   private frame: number | undefined;
@@ -56,6 +58,10 @@ export class CrtDisplay {
     if (this.image && this.horizontal && this.interference) {
       this.glass.append(this.image.canvas, this.interference.canvas);
       source.after(this.glass);
+    }
+    if (this.cracks) {
+      this.cracks.canvas.className = "cracks";
+      this.glass.append(this.cracks.canvas);
     }
     this.contrast.addEventListener("change", () => this.present(this.layout, true));
     this.motion.addEventListener("change", this.restartSweep);
@@ -75,6 +81,7 @@ export class CrtDisplay {
   }
 
   present(layout: GridLayout | undefined, changed: boolean): void {
+    const resized = layout !== this.layout;
     this.layout = layout;
     const { image, horizontal, interference } = this;
     const show =
@@ -84,7 +91,9 @@ export class CrtDisplay {
       !!image &&
       !!horizontal &&
       !!interference;
-    const flat = this.requested === "pda";
+    const panel = typeof this.requested === "object" ? this.requested.pda : undefined;
+    const damage = typeof this.requested === "object" ? this.requested.damage : undefined;
+    const flat = !!panel;
     const entering = show && (!this.active || flat !== this.flat);
     if (entering || show !== this.active) {
       this.flat = flat;
@@ -93,20 +102,33 @@ export class CrtDisplay {
       this.source.toggleAttribute("data-crt", show);
       this.restartSweep();
     }
-    if (!show || (!entering && !changed)) {
+    if (show && panel && (entering || resized || damage !== this.damage)) {
+      this.damage = damage;
+      this.drawDamage(panel.width * layout.cellWidth, panel.height * layout.cellHeight, layout);
+    }
+    if (!show || (!entering && !resized && !changed)) {
       return;
     }
 
-    const { width, height } = layout;
+    const { width, height, left, top, cellWidth, cellHeight } = layout;
+    if (entering || resized) {
+      const bounds = this.source.getBoundingClientRect();
+      const scaleX = bounds.width / width;
+      const scaleY = bounds.height / height;
+      const { style } = this.glass;
+      style.left = `${panel ? (left + panel.x * cellWidth) * scaleX : 0}px`;
+      style.top = `${panel ? (top + panel.y * cellHeight) * scaleY : 0}px`;
+      style.width = `${panel ? panel.width * cellWidth * scaleX : bounds.width}px`;
+      style.height = `${panel ? panel.height * cellHeight * scaleY : bounds.height}px`;
+    }
+    if (flat) {
+      return;
+    }
     for (const { canvas } of [image, horizontal, interference]) {
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width;
         canvas.height = height;
       }
-    }
-    if (flat) {
-      image.drawImage(this.source, 0, 0);
-      return;
     }
     horizontal.clearRect(0, 0, width, height);
     image.fillStyle = "#020806";
@@ -123,6 +145,52 @@ export class CrtDisplay {
       const step = Math.min(colStep, width - x);
       const inset = glassInset(height, width, x);
       image.drawImage(horizontal.canvas, x, 0, step, height, x, inset, step, height - 2 * inset);
+    }
+  }
+
+  // Cracks lie on the glass over the text: a thin light line with a dark twin beside it.
+  private drawDamage(width: number, height: number, layout: GridLayout): void {
+    const { cracks: context, damage } = this;
+    if (!context) {
+      return;
+    }
+    context.canvas.width = width;
+    context.canvas.height = height;
+    if (!damage) {
+      return;
+    }
+    const { cellWidth, cellHeight } = layout;
+    const line = Math.max(1, cellWidth / 10);
+    context.lineCap = "round";
+    context.lineJoin = "round";
+    for (const chip of damage.chips) {
+      context.beginPath();
+      chip.forEach(({ x, y }, index) => {
+        if (index) {
+          context.lineTo(x * cellWidth, y * cellHeight);
+        } else {
+          context.moveTo(x * cellWidth, y * cellHeight);
+        }
+      });
+      context.closePath();
+      context.fillStyle = "rgb(220 245 235 / 12%)";
+      context.fill();
+      context.strokeStyle = "rgb(220 245 235 / 55%)";
+      context.lineWidth = line;
+      context.stroke();
+    }
+    for (const light of [false, true]) {
+      const shift = light ? 0 : line * 0.9;
+      for (const { x1, y1, x2, y2, opacity, wide } of damage.cracks) {
+        context.strokeStyle = light
+          ? `rgb(220 245 235 / ${opacity})`
+          : `rgb(0 0 0 / ${opacity * 0.7})`;
+        context.lineWidth = line * (wide ? 1.5 : 1);
+        context.beginPath();
+        context.moveTo(x1 * cellWidth + shift, y1 * cellHeight + shift);
+        context.lineTo(x2 * cellWidth + shift, y2 * cellHeight + shift);
+        context.stroke();
+      }
     }
   }
 

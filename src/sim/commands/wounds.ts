@@ -1,8 +1,10 @@
+import { Rng } from "../core/rng";
 import { TICKS_PER_SECOND } from "../core/time";
 import type { EntityId } from "../core/ids";
 import type { GameEvent } from "../events/event";
 import { maximumHealth } from "../rules/combat";
 import { recoveryPercent } from "../rules/needs";
+import { pdaWearOdds, wearPda } from "../rules/pda";
 import { slotItem } from "../rules/items";
 import { woundsOf } from "../rules/wounds";
 import type { Actor, Entity, GameView } from "../state/state";
@@ -66,6 +68,7 @@ export function inflictWound(
       penalty.bleeding === "persistent" ? Number.MAX_SAFE_INTEGER - at : 8 * TICKS_PER_SECOND,
     );
   }
+  batterPda(state, content, target);
   const events: GameEvent[] = [
     {
       type: "woundInflicted",
@@ -92,6 +95,25 @@ export function inflictWound(
     }
   }
   return events;
+}
+
+// A wound can soil or crack one of the devices the victim carries. Nothing is rolled
+// for those who carry none, so their fights keep the same random sequence.
+function batterPda(state: GameView, content: ContentRegistry, carrier: Entity): void {
+  const devices = (carrier.inventory?.items ?? []).flatMap(({ readable }) =>
+    readable?.device && content.traces?.documents[readable.template]?.media === "device"
+      ? [{ document: readable, device: readable.device }]
+      : [],
+  );
+  if (!devices.length) {
+    return;
+  }
+  const rng = new Rng(state.core.rng);
+  const { document, device } = rng.pick(devices);
+  const wear = wearPda(rng, pdaWearOdds.wounded, device.wear);
+  if (wear) {
+    document.device = { ...device, wear };
+  }
 }
 
 export function treatWounds(

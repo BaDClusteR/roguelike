@@ -5,8 +5,9 @@ import type { DeepReadonly } from "../../sim/state/readonly";
 import type { LocationState } from "../../sim/state/state";
 import type { ContentRegistry, TileTemplate } from "../../sim/templates";
 
-const connections = ["north", "east", "south", "west"] as const;
-const doubleWalls = [
+export const connections = ["north", "east", "south", "west"] as const;
+/** Wall shapes by the sides they continue to: the bits follow the order of connections. */
+export const doubleWalls = [
   "■",
   "║",
   "═",

@@ -8,18 +8,18 @@ exports[`prints an overlay of lab alpha floor 1 1`] = `
 █###########################################################
 █###########################################################
 █###XXX!XXX#################################################
-█###X@X%X<XXXXXXXXXXXXXXXXXXXXXXXXXXXXX#####################
-█###X?!A!!!AAAAAAAAAAAAAAA!AA!AAAAA!AAX#####################
+█###X@X%X<OXXXXXXXXXXXXXXXXXXXXXXXXXXXX#####################
+█###X?!A!!!!AAA!AAAAAAAAAAAAA!eAAAAAAAX#####################
 █###X=XXXXXXXXXXXAXAXAXXXAXXXHXXXXXXXAXXXXXXXXXXXXXXXXXXXXX#
-█###XAX#########XAXAXAX#XAXOAAOTOOOOXAAAAAAAAAAA!AAAAAA!AAX#
-█###XAX#########XAXAXAX#X!XAAAAAAeAOXXXXXXXAXXXXXXXXXXXXXAXX
-█###X!X#########XAXAXAX#XAXOAAA*XAAOX#####XAXAAAAAAAX###XAAA
-█###X!XXXXXXXXXXXAXAXAX#XAXAOAAAAAOAX#####XAXAAAAOAAX###XXXA
-█###XOXAAAAAAAAAXAXAXAX#XAXOOOAOAATAX#####XAXAAAA*AAX#####XA
-█###XAXeAAAAAAAAXAXAXAX#XAXXXXXXXXXXX#####XAXOAAXAAAX#####XA
-█###XAXAAA*AAAAAMAXAXAX#XAX###############XAXAAAAAAAX#####XA
-█###XAXAAAAXAAAAXXXAX!X#XAXXXXXXXXXXX#####XAXAAAAAAAX#####XA
-█###XAXAAAAAAAAAX#XAXAX#XAA!AAAAAAAAX#####XAXAAAAAAAX#####XA"
+█###XAX#########XAXAXAX#XAXOAAOTOOAOXAAO!AAAAAAAAAAAAAAA!AX#
+█###XAX#########XAXAXAX#XAXAAAAAAeAAXXXXXXXAXXXXXXXXXXXXXAXX
+█###X!X#########XAXAXAX#XAXOAAA*XAXXX#####XAXXXXXXAAX###XAA!
+█###X!XXXXXXXXXXXAXAXAX#XAXAAAAAAAAAX#####XAXAAAAAAAX###XXX!
+█###X!XAAAAAAAAAXAXAXAX#XAXOOOXXOATAX#####XAXAAAA*AXX#####XA
+█###XAXeXXXXAAXAXAXAXAX#XAXXXXXXXXXXX#####XAXOAAXAAXX#####XA
+█###XAXAAA*AAAAAMAXAXAX#XAX###############XAXAAAAOAXX#####XA
+█###XAXAAAAXAAAAXXXAXAX#XAXXXXXXXXXXX#####XAXAAAAAAXX#####XA
+█###XAXAXXAXAAXAX#XAXAX#XAA!AAAAAA!AX#####XAXXAAAAAXX#####XA"
 `;
 
 exports[`prints an overlay of lab beta floor 4 1`] = `
@@ -29,19 +29,19 @@ exports[`prints an overlay of lab beta floor 4 1`] = `
 █###########################################################
 █###########################################################
 █###################X~X#####################################
-█###XXX#############XAX#####################################
+█###XOX#############XAX#####################################
 █###X@XXXXXXXXXXXXXXXAXXXXXXXXXXXXXXXXXXXXX###############XX
 █###X?!AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAX###############XA
 █###X%XXXAXXXXXXXXXXXXXXXAXAXXX+XXXXXXXXXAXXXXX#########XXX+
-█####!##X!X#############XAAAXOAeOAAOTOX#XAXAAAX#########XAAO
-█#######X!X###XXXXXXXXXXXAXOXAAAAXAAAAX#XAXAAAX#########XAAA
-█#######XAX###XOOOOAAAAAXAXAXAAAA*AAATX#XA+AAAX#########XAAA
-█#######XAX###XAAAAAAAAAXAXAXAAAAAAAAAX#XAXOAAX#########XAAO
-█#######XAX###XAAA*AAAAAXAXAXOAOAAOOAAX#XAX/OAX#########XAAO
+█####!##X!X#############XAAAXOAeOAAOTOX#XAXAAAX#########XAAA
+█#######X!X###XXXXXXXXXXXAXAXAAAAXAAAAX#XAXAAAX#########XAAA
+█#######XAX###XAAAAAAAAAXAXAXXXAA*AAATX#XA+AAAX#########XAAA
+█#######XAX###XAAOAAAAAAX!XAXAAAAAAAAXX#XAXOAAX#########XAAO
+█#######XAX###XAAA*AAAAAXAXAXOAOAAOOAXX#XAX/OAX#########XAAO
 █#######XAX###XAAAAAAAAAXAXAXXXXXXXXXXX#XAXXXXXXXXXXXXXXXAAA
-█#######XAX###XAAAAAOAAA+AXAX###########XAAAAAAAAAAAAAAAXAAA
+█#######XAX###XAAAAAAAAAOAXAX###########XAAAAAAAAAAAAAAAXAAA
 █#######XAX###XAAAAAAAAAX?XAX###########XXXAXXXXXXXXXXXAXAAX
-█#######XAX###XAAAAAAAAAXCXAX#############XAX#########XAXAAA"
+█#######XAX###XAAAAAAAAAXOXAX#############XAX#########XAXAAA"
 `;
 
 exports[`prints an overlay of ship gamma floor 1 1`] = `
@@ -53,22 +53,22 @@ exports[`prints an overlay of ship gamma floor 1 1`] = `
 #XAX###########################################################
 #XAX###########################################################
 #XAX########################XXXXXXX############################
-#XAX############XXXXXXX#####XBBBBBX####XXXXXXX#################
-#XAX###XXXXXXXX#XAAAAAX#####XXTBBBX####XCCCCOX#XXXXXXXXX#######
-#XAX###X!AAAAAX#XAOeAAX#####XBBBBBX####XCXCCCX#XO/CCCTOX#######
-#XAX###XAAAAAAX#XAXXTAX#####XXBBBBX####XeCCCCX#XCCCC*CCX#######
-#XAX###XAAX*AAX#XAA*AAX#####XBB!*BX####XCCXCCX#XCCCCCCCX#######
-#XAX###XAAAAAOX#XAAA!AX#####XBBBBBX####XCCC*CX#XCCCCCOCX#######
-#XAX###XAAAAA/X#XAAAOeX#####XBBBXBX####XOC!CCX#XCOCCCCeX#######
+#XAX############XXXXXXX#####XBBBXXX####XXXXXXX#################
+#XAX###XXXXXXXX#XA!AXXX#####XXTBBXX####XCCCCOX#XXXXXXXXX#######
+#XAX###X!XXXXXX#XAOAAAX#####XBBBBBX####XCXCCCX#XO/CCCTOX#######
+#XAX###XAXXXXAX#XAXXTAX#####XXXBBBX####XeCCCXX#XXXCC*CCX#######
+#XAX###XAAX*AAX#XAA*XAX#####XBX!*BX####XCCXCXX#XXXCCCeCX#######
+#XAX###XAAAAAOX#XAAAAXX#####XBBBBBX####XCCC*XX#XXXCCCOCX#######
+#XAX###XAAAXA/X#XeAAAeX#####XBBBXBX####XOC!CXX#XCCCCCCCX#######
 #X?XXXXXX+XXXXXXXXXXHXXXXXXXXXXLXXXXXXXXXKXXXXXXX+XXXXXXXXXXX##
-#X@A+!OAAAAAAAAA+AAAA/?BBB+BBBBBBBBB+BBBB?CCCC+eCCCCCCCCCCC+CX#
+#X@A+!!AAAAAAAAA+AAAA/?BBB+BBBBBBBBB+BBBB?CCCC+eCCCCCCCCCCC+CX#
 #XAXXXXXX+XXXXXXXXXXOXXXXXXXXXXHXXXXXXXXX+XXXXXXX+XXXXXXXXXXX##
-#XA%!##XOOXAAOX#XAAAOAX#####XOBBBBX####X!CCCCX#X!CCCCCOX#######
-#XAX###XOAOAAAX#XAAAAAX#####XBBBBBX####XCCC*CX#XCTCC!OCX#######
-#XAX###XAAX*OOX#XAA*XTX#####XBBB*BX####XCCXCCX#XCCCCCCCX#######
-#XAX###XA/!AAAX#XAAXAAX#####XBBBBBX####XCCCCCX#XCCCC*CCX#######
-#XAX###XOAXAXOX#XAOAOAX#####XBBBBBX####X/X!CCX#XOCCCCCCX#######
-#XAX###XXXXXXXX#XAAAAAX#####XB!BOXX####XOCCCCX#XXXXXXXXX#######
+#XA%!##XOAXAOOX#XXXAOAX#####XOBBXXX####X!CCXXX#X!CCCCCOX#######
+#XAX###XAAAAAAX#XXAAAAX#####XBBBXXX####XCCC*XX#XCTCC!OCX#######
+#XAX###XXAX*A!X#XXA*XTX#####XBBB*XX####XXCXXXX#XCCCCCCCX#######
+#XAX###XX/AAAAX#XAXXAAX#####XBBBBBX####XCCCXXX#XCCCC*CCX#######
+#XAX###XOOXAXOX#XAOAAAX#####XBBBBBX####X/X!XXX#XOCXXXXXX#######
+#XAX###XXXXXXXX#XAAAAAX#####XB!BOXX####XOCCXXX#XXXXXXXXX#######
 #XAX############XXXXXXX#####XBBBXXX####XXXXXXX#################
 #XAX########################XXXXXXX############################
 #XAX###########################################################
@@ -130,31 +130,31 @@ event looting · #27
 `;
 
 exports[`reads only the selected schematic and inspects remembered terrain without issuing a turn > inspection 1`] = `
-"┌─ ИССЛЕДОВАТЕЛЬСКИЙ КОМПЛЕКС · УРОВЕНЬ 2 ─────────────────────────────────────┐
-│  Вы вошли в локацию «Исследовательский комплекс · уровень 2».                │
-│  Вы видите: Схема этажа.                                                     │
-│  Схема добавлена на мини-карту · рабочий блок.                               │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                           ║.╚═══════╗                                        │
-│                           ║@.       ║                                        │
-│                           ║.║ ╔════+╚═╗                                   ╔═ │
-│                           ║ ║ ║       ║                                   ║  │
-│                 ╔═════╗   ║ ║ ║       ║                           ╔═════╦═╝  │
-│                 ║     ║   ║ ║ ║       ║                           ║     ║ +  │
-│               ╔═╝+══╗ ╚═╗ ║ ║ ║       ║                   ╔═══════╝+══╗ ║ ║  │
-│               ║     ║   ║ ║ ║ ║       ║                   ║           ║   ║  │
-│               ║     ╠═╗ ║ ║ ║ ║       ║                   ║           ║ ║ ║  │
-│                                                                  Схема этажа │
-│  ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках кулаки           Груз 0/15 кг  │
-│  20 июля, 03:28 · ночь                                         F1 — справка  │
-└──────────────────────────────────────────────────────────────────────────────┘"
+"   ИССЛЕДОВАТЕЛЬСКИЙ КОМПЛЕКС · УРОВЕНЬ 2
+ ▌· Вы вошли в локацию «Исследовательский комплекс · уровень 2».
+ ▌◆ Вы видите: Схема этажа.
+ ▌◆ Схема добавлена на мини-карту · рабочий блок.
+
+                            ║.║
+                            ║.║
+                            ║.║
+                            ║.║
+                            ║.║
+                            ║.║┌────────────────────────────────────┐
+                            ║.║│ ▀▀▀▀▀▀▀▀▀▀▀▀  Схема этажа          │
+                            ║.╚│ ▀▀▀▀▀▀▀▀▀▀▀▀  Крестик «вы здесь»   │
+                            ▐@.│ ▀▀▀▀▀▀▀▀▀▀▀▀  стёрли пальцем.      │
+                            ║.║│ ▀▀▀▀▀▀▀▀▀▀▀▀                       │       ╔═
+                            ║ ║│ ▀▀▀▀▀▀▀▀▀▀▀▀                       │       ║
+                  ╔═════╗   ║ ║└──────────────────── E — прочитать ─┘═════╦═╝
+                  ║     ║   ║ ║ ║       ║                           ║     ║ +
+                ╔═╝+══╗ ╚═╗ ║ ║ ║       ║                   ╔═══════╝+══╗ ║ ║
+                ║     ║   ║ ║ ║ ║       ║                   ║           ║   ║
+                ║     ╠═╗ ║ ║ ║ ║       ║                   ║           ║ ║ ║
+
+   ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках кулаки           Груз 0/15 кг
+   20 июля, 03:28 · ночь                                         F1 — справка
+"
 `;
 
 exports[`reads only the selected schematic and inspects remembered terrain without issuing a turn > schematic minimap 1`] = `
@@ -162,13 +162,13 @@ exports[`reads only the selected schematic and inspects remembered terrain witho
 │                                                                              │
 │                     ▀▀                                                       │
 │                     ▀▀                                                       │
+│                     ▀▀                                                       │
+│                     ▀                                                        │
 │                                                                              │
 │                                                                              │
 │                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                              ▀                               │
+│                            ▀▀                                                │
+│                            ▀▀                ▀                               │
 │                            ▀▀▀▀▀           ▀▀▀▀▀  ▀▀▀▀                       │
 │                        ▀▀▀▀▀▀▀▀▀      ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                       │
 │                        ▀▀▀▀▀▀▀▀▀▀▀▀   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                       │

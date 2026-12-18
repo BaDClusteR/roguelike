@@ -34,7 +34,7 @@ export interface MapEndpoint {
 }
 
 export interface MapLink {
-  readonly method: "code" | "key" | "power" | "lever";
+  readonly method: "badge" | "code" | "key" | "power" | "lever";
   readonly target: MapEndpoint;
   readonly holder: MapEndpoint;
   readonly clue?: MapEndpoint;
@@ -116,12 +116,21 @@ export function inspectFloor(content: ContentRegistry, floor: DungeonPreviewFloo
       ? (livePlan?.mainOn ?? plan?.mainOn) === true
       : power?.[circuit] === true;
   const departure = facility?.traces?.departure;
+  const badgeLocations = new Map<number, number>();
   const entitiesByCell = new Map<number, DeepReadonly<Entity>>();
   for (const entity of Object.values(entities)) {
     if (entity.id === core?.playerId || !entity.position) {
       continue;
     }
     const cell = at(entity.position);
+    for (const item of entity.item ? [entity.item] : (entity.inventory?.items ?? [])) {
+      if (item.protectedBadge && item.staff && item.staff.facility === facility?.id) {
+        const person = (livePlan ?? plan)?.traces?.staff.find((p) => p.id === item.staff!.id);
+        if (person?.work.level === definition.id) {
+          badgeLocations.set(person.work.room, cell);
+        }
+      }
+    }
     const prior = entitiesByCell.get(cell);
     if (!prior || entity.actor || (!prior.actor && !prior.object && !prior.terminal)) {
       entitiesByCell.set(cell, entity);
@@ -158,14 +167,22 @@ export function inspectFloor(content: ContentRegistry, floor: DungeonPreviewFloo
       const unpowered = door.powered && !hasPower(door.powered.circuit);
       return {
         ch: door.open ? "/" : "+",
-        color: unpowered ? "powerOff" : door.locked ? "warn" : "door",
+        color: unpowered
+          ? "powerOff"
+          : door.badgeLock
+            ? "badgeLock"
+            : door.locked
+              ? "warn"
+              : "door",
         label: door.open
           ? "dev.inspect.openDoor"
-          : door.locked
-            ? "dev.inspect.lockedDoor"
-            : unpowered
-              ? "dev.inspect.unpoweredDoor"
-              : "dev.inspect.door",
+          : door.badgeLock
+            ? "ui.reader.door"
+            : door.locked
+              ? "dev.inspect.lockedDoor"
+              : unpowered
+                ? "dev.inspect.unpoweredDoor"
+                : "dev.inspect.door",
         priority: door.locked || unpowered ? 5 : 2,
       };
     }
@@ -247,6 +264,7 @@ export function inspectFloor(content: ContentRegistry, floor: DungeonPreviewFloo
     on,
     cells,
     entitiesByCell,
+    badgeLocations,
     exitsByCell,
     reachable,
     hasPower,
@@ -303,6 +321,12 @@ export function dungeonLinks(
       }
     }
     for (const [cell, door] of Object.entries(doors)) {
+      if (door.badgeLock) {
+        const key = floor.badgeLocations.get(door.badgeLock.room);
+        if (key !== undefined) {
+          links.push({ method: "badge", target: on(Number(cell)), holder: on(key) });
+        }
+      }
       if (door.powered) {
         addPowerLink(Number(cell), door.powered.circuit);
       }

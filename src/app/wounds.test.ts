@@ -164,7 +164,9 @@ it("records the chosen zone and teaches a visible weakness, while rejecting call
   const game = recording.game;
   const { stack, term } = screen(game);
   stack.handle({ type: "aimZone" });
-  expect(term.toText()).toContain("ЗОНЫ ТЕЛА");
+  // The parts of the body stand around the target, each on the side of its key.
+  expect(term.toText()).toMatch(/▌ Голова \d+% ↑/u);
+  expect(term.toText()).toMatch(/▌ Нога \d+% ↓/u);
   expect(term.toText()).not.toContain("уязвима");
   expect(term.toText()).not.toContain("бронирована");
   expect(term.toText()).toMatchSnapshot("unknown zones");
@@ -312,7 +314,7 @@ it("shows targeted melee, visible limping and treatment in the document", () => 
   expect(term.toText()).toMatchSnapshot("limping enemy");
   stack.handle({ type: "aimZone" });
   expect(term.toText()).toContain("Прицельный удар");
-  expect(term.toText()).toContain("ЗОНЫ ТЕЛА");
+  expect(term.toText()).toContain("↑ ↓ ← → — зона");
   stack.handle({ type: "cancel" });
 
   wound(game, "leg", "heavy");

@@ -22,6 +22,10 @@ void import("./app/start")
     screen.querySelector("progress")?.remove();
     message.remove();
     error.textContent = loadingText.error;
+    // A mistake in a conversation names its file and line: the author sees it right here.
+    if (import.meta.env.DEV && reason instanceof Error) {
+      error.append(document.createElement("br"), reason.message);
+    }
     retry.textContent = loadingText.retry;
     retry.hidden = false;
     retry.addEventListener("click", () => location.reload());

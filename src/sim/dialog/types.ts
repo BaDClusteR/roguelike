@@ -11,6 +11,7 @@ export type DialogId = `dialog.${string}`;
 export interface DialogTurn {
   readonly node: string;
   readonly choice: string;
+  readonly lines?: readonly string[];
   readonly handover?: readonly { readonly id: ItemTemplateId; readonly count: number }[];
 }
 
@@ -20,6 +21,10 @@ export interface DialogInteraction {
   readonly npcId: EntityId;
   readonly dialogId: DialogId;
   readonly nodeId: string;
+  // What was said and offered when the node ran. Its conditions are not checked again: the node
+  // may have changed the very things it asks about. Absent in conversations from older saves.
+  readonly lines?: readonly string[];
+  readonly choices?: readonly string[];
 }
 
 export type Interaction =
@@ -35,7 +40,7 @@ export type DialogParam =
   | { readonly kind: "hero" }
   | { readonly kind: "item"; readonly id: ItemTemplateId }
   | { readonly kind: "location"; readonly id: string }
-  | { readonly kind: "code"; readonly key: string }
+  | { readonly kind: "code"; readonly key: string; readonly place?: string }
   | {
       readonly kind: "staff";
       readonly staff: StaffRef;
@@ -51,20 +56,36 @@ export interface DialogLine {
 }
 
 export interface DialogChoice extends DialogLine {
+  /** The place it leads to; `bye` ends the conversation. */
   readonly id: string;
+  /** Why the reply is offered, for the marks next to it. */
   readonly if?: Condition;
-  readonly do?: readonly Effect[];
   readonly next?: string;
+  /** What happens right after the reply when nothing is said. */
+  readonly leads?: "trade" | "transfer" | "away";
 }
 
-export interface DialogNode extends DialogLine {
-  readonly action?: DialogLine;
-  readonly important?: DialogLine;
-  readonly choices: readonly DialogChoice[];
+export interface DialogSpeech extends DialogLine {
+  /** Unique within the conversation: the place and the number of the line in it. */
+  readonly id: string;
+  readonly as: "speech" | "action" | "note";
 }
 
+export type DialogStep =
+  | (DialogSpeech & { readonly type: "line" })
+  | (DialogChoice & { readonly type: "choice" })
+  | { readonly type: "do"; readonly effect: Effect }
+  | {
+      readonly type: "if";
+      readonly if: Condition;
+      readonly then: readonly DialogStep[];
+      readonly else?: readonly DialogStep[];
+    }
+  | { readonly type: "random"; readonly of: readonly DialogStep[] }
+  | { readonly type: "goto"; readonly node: string };
+
+/** A conversation is a set of places. Entering one runs its steps from top to bottom. */
 export interface DialogTemplate {
-  readonly randomStart?: true;
-  readonly starts: readonly { readonly node: string; readonly if?: Condition }[];
-  readonly nodes: Readonly<Record<string, DialogNode>>;
+  readonly start: string;
+  readonly nodes: Readonly<Record<string, readonly DialogStep[]>>;
 }

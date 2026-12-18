@@ -29,7 +29,7 @@ export const terminals = {
         date: { year: 2148, month: 7, day: 19, hour: 23, minute: 48 },
         params: {
           settlement: { kind: "location", id: "location.settlement" },
-          code: { kind: "code", key: labCodeKey },
+          code: { kind: "code", key: labCodeKey, place: "door.labService.name" },
         },
       },
       {

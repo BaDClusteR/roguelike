@@ -37,6 +37,8 @@ export interface StaffJob {
   readonly count: number;
   readonly clearance: number;
   readonly workRoles: readonly string[];
+  /** Rooms where this job can have independent access to its assigned workplace. */
+  readonly badgeRoles?: readonly string[];
   readonly zone?: string;
   readonly fates: readonly StaffFate[];
   readonly rank?: number;
@@ -103,6 +105,8 @@ export interface TracePattern {
 export interface TraceDocumentTemplate {
   readonly title: string;
   readonly media: "paper" | "device";
+  // Whose hands the device passed through decides how its housing looks.
+  readonly casing?: "raider";
   readonly pages: readonly string[];
   readonly params?: Readonly<
     Record<string, "staff" | "job" | "room" | "code" | "oldCode" | "holder">
@@ -121,6 +125,7 @@ export interface TracesContent {
     readonly remains: ObjectId;
     readonly corpse?: ObjectId;
     readonly locker: ObjectId;
+    readonly badgeBox?: ObjectId;
     readonly safe: ObjectId;
     readonly wreckage: ObjectId;
     readonly barricade: ObjectId;
@@ -162,18 +167,30 @@ export interface FacilityTracesPlan {
   readonly commonOnly?: true;
 }
 
+export interface PdaWear {
+  readonly blood?: true;
+  readonly crack?: true;
+  // One bit per function key under the display, lowest bit for the leftmost key.
+  readonly lostKeys?: number;
+}
+
 export interface PdaDevice {
+  readonly inventoryNumber?: number;
   readonly charge: number;
   readonly owner?: StaffRef | string;
+  readonly wear?: PdaWear;
 }
 
 export function pdaDevice(seed: string, id: string, owner?: PdaDevice["owner"]): PdaDevice {
   const rng = new Rng(createRngState(deriveSeed(seed, "pda battery", id)));
-  return { charge: rng.int(1, 20), ...(owner && { owner }) };
+  return {
+    charge: typeof owner === "string" ? rng.int(5, 95) : rng.int(1, 20),
+    ...(owner && { owner }),
+  };
 }
 
 export interface TraceDocument {
-  readonly device?: PdaDevice;
+  device?: PdaDevice;
   readonly id: string;
   readonly template: string;
   readonly params?: DialogLine["params"];

@@ -12,6 +12,16 @@ export function fixtureLight(point: Point, kind: number, ceiling: boolean, phase
   return 1;
 }
 
+/** Small lights of a working machine: each one blinks in its own rhythm. */
+export function machineBlink(point: Point, phase?: number): number {
+  if (phase === undefined) {
+    return 1;
+  }
+  const beat = Math.floor(phase * 60);
+  const roll = (Math.imul(point.x + 7 * beat, 731) ^ Math.imul(point.y + 13 * beat, 919)) >>> 0;
+  return roll % 5 === 0 ? 0.62 : roll % 5 === 1 ? 0.8 : 1;
+}
+
 export function campfireFlicker(point: Point, phase?: number): number {
   if (phase === undefined) {
     return 1;
@@ -32,4 +42,11 @@ export function fluorescentStart(progress: number): number {
     progress >= 0.74
     ? 1
     : 0;
+}
+
+/** The picture of a turning machine at this moment. Neighbours turn out of step. */
+export function fanFrame(frames: readonly string[], point: Point, phase: number): string {
+  // The phase goes round in 24 seconds: six pictures a second.
+  const step = Math.floor(phase * 24 * 6) + ((point.x * 5 + point.y * 3) % frames.length);
+  return frames[step % frames.length]!;
 }

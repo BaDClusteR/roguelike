@@ -1,4 +1,4 @@
-import type { Terminal } from "../terminal";
+import type { ColorId, Terminal } from "../terminal";
 
 // a b c d e f g
 const segments: Readonly<Record<string, string>> = {
@@ -13,41 +13,55 @@ const segments: Readonly<Record<string, string>> = {
   "8": "abcdefg",
   "9": "abcdfg",
   "-": "g",
-  E: "adefg",
-  r: "eg",
-  O: "abcdef",
-  P: "abefg",
-  n: "ceg",
-  b: "cdefg",
-  L: "def",
-  C: "adef",
+  _: "d",
 };
 
-export const digitWidth = (scale: number) => 2 * scale + 3;
-export const digitHeight = (scale: number) => 2 * scale + 3;
+export const DIGIT_WIDTH = 6;
+export const DIGIT_HEIGHT = 7;
 
-export function drawDigit(term: Terminal, x: number, y: number, value: string, scale = 1): void {
-  const on = segments[value] ?? "";
-  const edge = digitWidth(scale) - 2;
-  const middle = scale + 1;
-  function put(dx: number, dy: number, ch: string, segment: string) {
-    term.put(
-      x + dx,
-      y + dy,
-      ch,
-      on.includes(segment) ? "keypadSegment" : "keypadGreenOff",
-      "techBg",
-    );
+// Rows of the digit in half cells.
+const MIDDLE = 6;
+const BOTTOM = 12;
+
+function segmentAt(x: number, y: number): string | undefined {
+  const inside = x > 0 && x < DIGIT_WIDTH - 1;
+  if (y === 0 || y === MIDDLE || y === BOTTOM) {
+    return inside ? (y === 0 ? "a" : y === MIDDLE ? "g" : "d") : undefined;
   }
-  for (let offset = 1; offset < edge; offset += 1) {
-    put(offset, 0, "━", "a");
-    put(offset, middle, "━", "g");
-    put(offset, 2 * middle, "━", "d");
+  if (inside || y > BOTTOM) {
+    return;
   }
-  for (let offset = 1; offset <= scale; offset += 1) {
-    put(0, offset, "┃", "f");
-    put(edge, offset, "┃", "b");
-    put(0, middle + offset, "┃", "e");
-    put(edge, middle + offset, "┃", "c");
+  return x === 0 ? (y < MIDDLE ? "f" : "e") : y < MIDDLE ? "b" : "c";
+}
+
+export interface DigitColors {
+  readonly on: ColorId;
+  readonly off: ColorId;
+  readonly glass: ColorId;
+  /** The lower left segment hardly glows. */
+  readonly weak?: boolean;
+}
+
+/** A digit of lamps on dark glass. Each cell holds two lamps, one over the other. */
+export function drawDigit(
+  term: Terminal,
+  x: number,
+  y: number,
+  value: string,
+  { on, off, glass, weak }: DigitColors,
+): void {
+  const lit = segments[value] ?? "";
+  for (let row = 0; row < DIGIT_HEIGHT; row += 1) {
+    for (let col = 0; col < DIGIT_WIDTH; col += 1) {
+      const [upper, lower] = [2 * row, 2 * row + 1].map((half) => {
+        const segment = segmentAt(col, half);
+        return segment ? (lit.includes(segment) ? on : off) : glass;
+      }) as [ColorId, ColorId];
+      const same = upper === lower;
+      term.put(x + col, y + row, same ? " " : "▀", upper, lower);
+      if (weak && col === 0 && 2 * row > MIDDLE && lit.includes("e")) {
+        term.tint({ x, y: y + row, width: 1, height: 1 }, [{ color: off, opacity: 0.65 }]);
+      }
+    }
   }
 }

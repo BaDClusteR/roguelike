@@ -87,6 +87,8 @@ export interface IncidentRoute {
 export interface IncidentTopic {
   readonly id: string;
   readonly variants: number;
+  /** Which sign is quoted by this exchange, if any. */
+  readonly roomSource?: "sender" | "shelter";
   readonly relations?: readonly IncidentRelation[];
   readonly medium?: "pda";
   readonly item?: ItemTemplateId;

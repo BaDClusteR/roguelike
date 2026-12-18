@@ -42,6 +42,25 @@ function readCommand(value: unknown): Command | undefined {
   }
   const { actor, type } = value;
   switch (type) {
+    case "readMemo": {
+      if (isScriptKey(value.topic)) {
+        return { type, actor, topic: value.topic };
+      }
+      break;
+    }
+    case "dev.memo": {
+      if (typeof value.open === "boolean") {
+        return { type, actor, open: value.open };
+      }
+      break;
+    }
+    case "inspectLock": {
+      const target = readPoint(value.target);
+      if (target) {
+        return { type, actor, target };
+      }
+      break;
+    }
     case "readQuest": {
       if (isScriptKey(value.quest) && value.quest.startsWith("quest.")) {
         return { type, actor, quest: value.quest as QuestId };
@@ -244,6 +263,12 @@ function readCommand(value: unknown): Command | undefined {
       }
       break;
     }
+    case "dev.noteCodes": {
+      if (typeof value.places === "boolean") {
+        return { type, actor, places: value.places };
+      }
+      break;
+    }
     case "dev.power": {
       if (isScriptKey(value.circuit) && typeof value.on === "boolean") {
         return { type, actor, circuit: value.circuit, on: value.on };
@@ -262,7 +287,24 @@ function readCommand(value: unknown): Command | undefined {
       }
       break;
     }
-    case "openDoor":
+    case "openDoor": {
+      const target = readPoint(value.target);
+      const { badge, copy } = value;
+      if (
+        target &&
+        (badge === undefined || (isInt(badge) && badge > 0)) &&
+        (copy === undefined || (badge !== undefined && isInt(copy) && copy >= 0))
+      ) {
+        return {
+          type,
+          actor,
+          target,
+          ...(badge !== undefined && { badge }),
+          ...(copy !== undefined && { copy }),
+        };
+      }
+      break;
+    }
     case "forceDoor":
     case "prepareAttack":
     case "closeDoor": {
@@ -294,6 +336,13 @@ function readCommand(value: unknown): Command | undefined {
       const { attribute, value: points } = value;
       if (isAttribute(attribute) && isInt(points) && points >= 0 && points <= 99) {
         return { type, actor, attribute, value: points };
+      }
+      break;
+    }
+    case "copyBadges": {
+      const { item, badge } = value;
+      if (isInt(item) && item > 0 && (badge === undefined || (isInt(badge) && badge > 0))) {
+        return { type, actor, item, ...(badge === undefined ? {} : { badge }) };
       }
       break;
     }

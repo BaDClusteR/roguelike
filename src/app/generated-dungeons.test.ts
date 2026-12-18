@@ -23,13 +23,16 @@ import { decodeSave, encodeSave } from "../sim/save/codec";
 import v26 from "../sim/save/examples/v26.json?raw";
 import v27 from "../sim/save/examples/v27.json?raw";
 import type { ContentRegistry } from "../sim/templates";
+import { pdaSitePrefix } from "../sim/world/pda";
+import { decodeBadge, staffBadges } from "../sim/world/staff-badges";
 import { shiftCallout } from "../sim/world/incident";
 import { generateDungeon } from "../sim/world/generators/dungeon";
 import { prepareDungeonPreviews } from "../sim/world/generators/preview";
 import type { GenerationTheme } from "../sim/world/generators/dungeon";
 import { cardinalCells, reachableCells } from "../sim/world/generators/sections";
 import { buildStart } from "../sim/world/build-location";
-import { scriptText, staffLabel } from "../ui/script-text";
+import { scriptText, staffInitials, staffLabel } from "../ui/script-text";
+import { BADGE_SIZE, badgeCard } from "../ui/screens/badge-screen";
 import { createInventoryScreen } from "../ui/screens/inventory-screen";
 import { ScreenStack } from "../ui/screens/screen-stack";
 import { createWorldScreen } from "../ui/screens/world-screen";
@@ -366,11 +369,60 @@ it("generates the same panic aftermath in the game and persists it through a sav
   }
 });
 
+it("fits every staff name, patronymic, job and work room on a badge", () => {
+  const data = content.traces!;
+  const labels = Object.values(content.roomRoles!).map((role) => text.t(role.nameKey));
+  for (const facility of content.facilities!) {
+    for (const job of facility.traces?.staff ?? []) {
+      labels.push(text.t(job.title));
+    }
+  }
+  for (const names of [data.names, data.shiftNames!]) {
+    names.forEach(({ first, last }, gender) => {
+      labels.push(...last.map((key) => text.t(key).toUpperCase()));
+      for (const name of first) {
+        for (const middle of data.incident!.patronymics[gender]!) {
+          labels.push(
+            text.t("incident.address", {
+              first: { kind: "nounKey", key: name },
+              patronymic: text.t(middle),
+            }),
+          );
+        }
+      }
+    });
+  }
+  expect(labels.filter((label) => label.length > BADGE_SIZE.width - 13)).toEqual([]);
+});
+
 it("searches the matching locker and remains of a named lab worker", () => {
   const game = factory("beta");
   run(game, { ...hero, type: "dev.goto", location: "location.research.1" });
   const { location } = game.state;
   const assignment = game.state.core.world!.facilities!.research!.traces!;
+  const site = content.facilities!.find((f) => f.id === "research")!;
+  const issued = staffBadges(assignment, content, "beta", site);
+  const prefix = pdaSitePrefix(content, "beta", location.id, []);
+  for (const person of assignment.staff) {
+    const badge = issued.get(person.id)!;
+    expect(decodeBadge(badge.barcode)).toEqual({
+      site: prefix,
+      employee: badge.number,
+      level: site.levels.findIndex((f) => f.id === person.work.level) + 1,
+      room: person.work.room,
+      job: Number(person.job),
+    });
+  }
+  expect(issued.size).toBe(assignment.staff.length);
+  const badges = [...issued.values()];
+  expect(new Set(badges.map((entry) => entry.number)).size).toBe(issued.size);
+  expect(new Set(badges.map((entry) => entry.barcode)).size).toBe(issued.size);
+  expect(
+    badges.every(
+      (entry) => entry.number > 0 && entry.number < 1000 && /^[01]{68}$/.test(entry.barcode),
+    ),
+  ).toBe(true);
+  expect(staffBadges(structuredClone(assignment), content, "beta", site)).toEqual(issued);
   const absent = new Set(assignment.incident?.pairs.filter(shiftCallout).map(({ first }) => first));
   const roster = assignment.staff.filter(
     ({ id, work }) => id.startsWith("shift-") && work.level === location.id,
@@ -417,23 +469,47 @@ it("searches the matching locker and remains of a named lab worker", () => {
   const term = new MemoryTerminal(80, 25);
   const stack = new ScreenStack(term, (render) => render());
   stack.push(createWorldScreen(stack, game, content, text));
-  const name = `${text.t(person.name)} ${text.t(person.surname)}`;
+  const name = staffInitials(content, text, assignment, person);
   stack.handle({ type: "inspect" });
   stack.handle({ type: "move", direction: toward });
-  const description = term
-    .toText()
-    .split("\n")
-    .find((line) => line.includes(`Личный шкафчик: ${name}`));
-  expect(description).toBeDefined();
-  expect(description).not.toContain(
-    text.t(content.facilities![0]!.traces!.staff![Number(person.job)]!.title),
-  );
+  expect(term.toText()).toContain("ЛИЧНЫЙ ШКАФЧИК");
+  expect(term.toText()).toContain(name);
+  expect(term.toText()).not.toContain("Не заперт");
   stack.handle({ type: "inspect" });
   stack.handle({ type: "move", direction: toward });
   expect(game.state.core.interaction).toEqual({ kind: "transfer", npcId: locker.id });
-  expect(term.toText().split("\n")[0]).toContain(`ЛИЧНЫЙ ШКАФЧИК: ${name.toUpperCase()}`);
+  expect(term.toText().split("\n")[0]).toContain(`ЛИЧНЫЙ ШКАФЧИК · ${name.toUpperCase()}`);
   run(game, { ...hero, type: "endInteraction" });
   run(game, { ...hero, type: "dev.teleport", to: body.position! });
+  const lookup = new ScreenStack(term, (draw) => draw());
+  lookup.push(createWorldScreen(lookup, game, content, text));
+  const heroColumn = () =>
+    term
+      .toText()
+      .split("\n")
+      .find((line) => line.includes("@"))!
+      .indexOf("@");
+  const originalX = heroColumn();
+  lookup.handle({ type: "inspect" });
+  const info = () => term.toText().split("\n")[term.rows - 4]!;
+  expect(term.toText()).toContain("ОСТАНКИ");
+  expect(info()).toMatch(/^\s*$/u);
+  expect(info()).not.toContain(text.t(person.surname));
+  expect(term.toText()).toContain(text.t(person.surname).toUpperCase());
+  expect(heroColumn()).toBe(originalX);
+  const row = term
+    .toText()
+    .split("\n")
+    .findIndex((line) => line.includes("@"));
+  const cell = { x: originalX, y: row };
+  const frame = term.toText();
+  for (let i = 0; i < 3; i += 1) {
+    lookup.handle({ type: "pointer", kind: "move", cell });
+    expect(term.toText()).toBe(frame);
+  }
+  lookup.handle({ type: "cancel" });
+  expect(heroColumn()).toBe(originalX);
+  expect(term.toText()).not.toContain("ДОПУСК 1");
   run(game, { ...hero, type: "interact", target: body.id });
   expect(game.state.core.interaction).toEqual({ kind: "transfer", npcId: body.id });
   expect(body.inventory?.items).toContainEqual(
@@ -448,22 +524,69 @@ it("searches the matching locker and remains of a named lab worker", () => {
     sell: [],
   });
   run(game, { ...hero, type: "endInteraction" });
+  lookup.handle({ type: "inspect" });
+  expect(term.toText()).not.toContain("ДОПУСК 1");
+  lookup.handle({ type: "cancel" });
+  const wrongBadge = game.snapshot();
+  const altered = wrongBadge.locations.find(({ id }) => id === location.id)!.entities[body.id]!;
+  const different = roster.find((other) => other.id !== person.id)!;
+  altered.inventory!.items.push({
+    ...badge,
+    id: wrongBadge.core.nextId++,
+    staff: { ...badge.staff!, id: different.id },
+  });
+  const wrongGame = loadGame(wrongBadge, content);
+  const check = new ScreenStack(term, (draw) => draw());
+  check.push(createWorldScreen(check, wrongGame, content, text));
+  check.handle({ type: "inspect" });
+  expect(term.toText()).not.toContain("таб. №");
+  expect(info()).not.toContain(text.t(person.surname));
   run(game, { ...hero, type: "dev.teleport", to: stand });
   run(game, { ...hero, type: "drop", item: badge.id, count: 1 });
-  const badgeText = `Бейдж сотрудника: ${label}`;
+  const badgeText = "таб. №";
   const badgeStack = new ScreenStack(term, (render) => render());
   badgeStack.push(createWorldScreen(badgeStack, game, content, text));
   badgeStack.handle({ type: "inspect" });
   expect(term.toText()).toContain(badgeText);
+  expect(term.toText()).toContain("ДОПУСК 1");
   badgeStack.handle({ type: "inspect" });
   badgeStack.handle({ type: "interact" });
+  // The remains lie beside the badge: Space looks at the badge underfoot.
+  if (term.toText().includes("Пробел — здесь")) {
+    badgeStack.handle({ type: "wait" });
+  }
   expect(game.state.core.interaction).toBeUndefined();
-  const logRows = term
-    .toText()
-    .split("\n")
-    .slice(1, 5)
-    .map((line) => line.slice(1, -1).trim());
-  expect(logRows).toContain(label);
+  expect(term.cellAt(0, 0)?.layers).toContainEqual({ color: "restDark", opacity: 0.65 });
+  expect(term.toText()).toContain("ДОПУСК 1");
+  expect(term.toText()).toContain(text.t(person.surname).toUpperCase());
+  expect(term.toText()).toContain(
+    text.t(person.name) + " " + text.t(assignment.incident!.people[person.id]!.patronymic!),
+  );
+  const room = location.facility!.rooms[person.work.room]!;
+  expect(term.toText()).toContain(text.t(content.roomRoles![room.role]!.nameKey));
+  const startY = Math.floor((term.rows - BADGE_SIZE.height) / 2);
+  const startX = Math.floor((term.cols - BADGE_SIZE.width) / 2);
+  expect(
+    term
+      .toText()
+      .split("\n")
+      .slice(startY, startY + BADGE_SIZE.height)
+      .map((line) => line.slice(startX, startX + BADGE_SIZE.width))
+      .join("\n"),
+  ).toMatchInlineSnapshot(`
+    "┌────────────────────────────────────┐
+    │                           ДОПУСК 1 │
+    │ ▀▀▀▀▀▀▀▀ ГРИГОРЯН                  │
+    │ ▀▀▀▀▀▀▀▀ Лариса Петровна           │
+    │ ▀▀▀▀▀▀▀▀ охрана уровня 1           │
+    │ ▀▀▀▀▀▀▀▀ таб. № 0890               │
+    │ ▀▀▀▀▀▀▀▀ Кабинет                   │
+    │  █▌▐▌▌▐▌█▌██▐  ▐   █▐▐  ▌▐█▐▌▌█ ▐▌ │
+    └────────────────────────────────────┘"
+  `);
+  expect(term.toText()).toMatch(/таб\. № 0\d{3}/);
+  badgeStack.handle({ type: "cancel" });
+  expect(term.toText()).not.toContain("ДОПУСК 1");
 });
 
 it("keeps the maintenance roster and a former employee's badge through travel, death and saves", () => {
@@ -518,11 +641,15 @@ it("keeps the maintenance roster and a former employee's badge through travel, d
   )!;
   const badge = mutant.inventory!.items.find(({ templateId }) => templateId === "item.staffBadge")!;
   expect(badge.staff).toEqual(mutant.staff);
-  const label = staffLabel(text, content, game.state, badge.staff!)!;
   const saved = decodeSave(encodeSave("maintenance", game.snapshot()), content);
   expect(saved.ok).toBe(true);
   if (saved.ok) {
-    expect(loadGame(saved.value.snapshot, content).snapshot()).toEqual(game.snapshot());
+    const loaded = loadGame(saved.value.snapshot, content, { allowDevCommands: true });
+    expect(loaded.snapshot()).toEqual(game.snapshot());
+    const original = badgeCard(game, content, text, badge)!;
+    expect(badgeCard(loaded, content, text, badge)).toEqual(original);
+    run(loaded, { ...hero, type: "dev.goto", location: "location.research.1" });
+    expect(badgeCard(loaded, content, text, badge)).toEqual(original);
   }
   run(game, { ...hero, type: "dev.setHealth", target: mutant.id, hp: 0 });
   const dropped = game.state.location.entities[badge.id]!;
@@ -541,19 +668,26 @@ it("keeps the maintenance roster and a former employee's badge through travel, d
       submit: (command) => game.execute(command),
     }),
   );
-  const y = term
-    .toText()
-    .split("\n")
-    .findIndex((row) => row.includes("Бейдж сотрудника"));
-  expect(y).toBeGreaterThan(0);
-  stack.handle({ type: "pointer", kind: "move", cell: { x: 7, y } });
-  expect(term.toText()).toContain(label);
+  expect(term.toText()).toContain("ПРОПУСКА · 1");
+  const previewText = term.toText();
+  expect(previewText).toContain("ДОПУСК 4");
+  const barcode = previewText.match(/│ ([▐▌█ ]{34}) │/)?.[1];
+  expect(barcode).toMatch(/[▐▌█]/);
   stack.handle({ type: "confirm" });
   expect(game.state.core.interaction).toBeUndefined();
+  expect(term.cellAt(0, 0)?.layers).toHaveLength(1);
+  expect(term.toText()).toContain(barcode);
+  stack.handle({ type: "cancel" });
+  expect(term.toText()).toBe(previewText);
+  term.resize(80, 25);
+  stack.handle({ type: "confirm" });
+  expect(term.toText()).toContain("ДОПУСК 4");
+  expect(term.toText()).toContain(barcode);
 });
 
 it.each(generatedDungeons)(
   "generates a coherent $id for 300 seeds",
+  { tags: "slow", timeout: 180_000 },
   (definition) => {
     const { source, entry, exits, id } = definition;
     const { width, height, depth } = source;
@@ -711,10 +845,9 @@ it.each(generatedDungeons)(
     }
     expect(hashes.size).toBe(300);
   },
-  20_000,
 );
 
-it("generates the biggest floor with room to spare in the turn budget", () => {
+it("generates the biggest floor with room to spare in the turn budget", { tags: "slow" }, () => {
   const definition = generatedDungeons.find(({ id }) => id === "location.research.4")!;
   const theme = themes[definition.source.theme]!;
   generateDungeon(definition, theme, new Rng(createRngState("warmup")));

@@ -1,4 +1,5 @@
 import { daysInMonth } from "../core/calendar";
+import { dialogEffects } from "../dialog/steps";
 import { isScriptKey } from "../script/types";
 import { scriptValidator, validateNamedEvent } from "../script/validate";
 import type { ContentRegistry } from "../templates";
@@ -38,6 +39,7 @@ export function validateQuests(
       ),
     );
   const locations = world && new Set(world.map(({ id }) => id));
+  const talks = dialogEffects(content);
   for (const [id, quest] of Object.entries(content.quests ?? {})) {
     function require(test: unknown, detail: string): asserts test {
       if (!test) {
@@ -72,12 +74,17 @@ export function validateQuests(
           )), "unknown trigger stage");
       script(trigger);
     }
+    // Conversations move quests too, at any stage: their own conditions decide when.
+    const moves: readonly Pick<(typeof quest.triggers)[number], "from" | "do">[] = [
+      ...quest.triggers,
+      ...talks.map((effect) => ({ do: [effect] })),
+    ];
     const reachable = new Set([quest.start]);
     let canFinish = false;
     let expanded = true;
     while (expanded && !canFinish) {
       expanded = false;
-      for (const trigger of quest.triggers) {
+      for (const trigger of moves) {
         if (trigger.from && !trigger.from.some((stage) => reachable.has(stage))) {
           continue;
         }

@@ -38,7 +38,10 @@ export function placeIncidentCorrespondence(
   const ref = ({ id }: StaffMember) => ({ id, facility: plan.id });
   const owner = (entity: Entity, person: StaffMember) =>
     entity.staff?.facility === plan.id && entity.staff.id === person.id;
-  const room = (index: number) => map.rooms[map.byCell[index]! - 1]?.role ?? "empty";
+  const signedRoom = (index: number | undefined) => {
+    const role = index === undefined ? undefined : map.rooms[map.byCell[index]! - 1]?.role;
+    return role && role !== "empty" ? ({ kind: "room", role } as const) : undefined;
+  };
   const staffDesk: TerminalId = "terminal.incidentDesk";
   const paper = traces.materials.papers.paper;
   const device = traces.materials.papers.device;
@@ -146,10 +149,17 @@ export function placeIncidentCorrespondence(
     const mode = tone === "friends" || topic.private ? "vocative" : "address";
     const key = `incident.topic.${topic.id}.${variant}`;
     const subjectKey = `incident.subject.${topic.id}`;
-    const reached = paths.get(recipient.id);
+    const room =
+      topic.roomSource === "shelter"
+        ? signedRoom(paths.get(recipient.id)?.target)
+        : topic.roomSource === "sender"
+          ? signedRoom(paths.get(sender.id)?.start)
+          : undefined;
+    if (topic.roomSource && !room) {
+      return [];
+    }
     const address = (person: StaffMember) =>
       ({ kind: "staff", staff: ref(person), field: mode }) as const;
-    const discussed = (index: number) => ({ kind: "room", role: room(index) }) as const;
     const first: IncidentDispatch = {
       id,
       subjectKey,
@@ -161,11 +171,7 @@ export function placeIncidentCorrespondence(
       textKey: `${key}.${tone}.first`,
       params: {
         recipient: address(recipient),
-        room: discussed(
-          topic.id === "hide"
-            ? (reached?.target ?? reached?.start ?? 0)
-            : (paths.get(sender.id)?.start ?? 0),
-        ),
+        ...(room && topic.roomSource === "sender" && { room }),
       },
     };
     const reply: IncidentDispatch = {
@@ -179,9 +185,7 @@ export function placeIncidentCorrespondence(
       textKey: `${key}.${tone}.reply`,
       params: {
         recipient: address(sender),
-        room: discussed(
-          topic.id === "hide" ? (reached?.target ?? reached?.start ?? 0) : (reached?.start ?? 0),
-        ),
+        ...(room && topic.roomSource === "shelter" && { room }),
       },
       ...((medium === "mail" || topic.personnel) && {
         quote: { textKey: first.textKey, params: first.params },
@@ -238,7 +242,7 @@ export function placeIncidentCorrespondence(
     recipient: StaffMember,
     minute: number,
     key: string,
-    place?: number,
+    room?: ReturnType<typeof signedRoom>,
   ): IncidentDispatch => ({
     id: `incident.${id}`,
     subjectKey: "incident.pda",
@@ -250,7 +254,7 @@ export function placeIncidentCorrespondence(
     date: dateAt(history.start, minute),
     params: {
       recipient: { kind: "staff", staff: ref(recipient), field: "vocative" },
-      ...(place !== undefined && { room: { kind: "room", role: room(place) } }),
+      ...(room && { room }),
     },
   });
   function unanswered(id: string, sender: StaffMember, recipient: StaffMember, minute: number) {
@@ -302,7 +306,8 @@ export function placeIncidentCorrespondence(
       const route = paths.get(second.id);
       if (pair.relation === "friends" && route && route.at > intrusion && rng.chance(65)) {
         const trapped = route.events.find(({ kind }) => kind === "trapped");
-        const variant = trapped ? rng.int(0, 2) : 0;
+        const room = trapped && signedRoom(route.end);
+        const variant = room ? rng.int(0, 2) : 0;
         const id = `substitute.${second.id}`;
         const minute = Math.min(route.at, intrusion + 1);
         if (variant !== 2) {
@@ -317,7 +322,7 @@ export function placeIncidentCorrespondence(
               first,
               last,
               variant === 1 ? "substitute.trapped" : "substitute.both",
-              route.end,
+              room,
             ),
           );
         }
@@ -358,7 +363,7 @@ export function placeIncidentCorrespondence(
       history.start,
       minute,
     );
-    if (rng.chance(23)) {
+    if (emergency.length && rng.chance(23)) {
       emergency.pop();
       if (pair.relation === "friends" && minute + 2 < (paths.get(first.id)?.at ?? 0)) {
         emergency.push(...unanswered(`emergency.${first.id}`, first, second, minute + 2));
@@ -380,6 +385,7 @@ export function placeIncidentCorrespondence(
     }
     const helper = paths.get(second.id);
     if (
+      emergency.length &&
       episode.id === "help" &&
       helper?.intent === "help" &&
       helper.outcome !== "escaped" &&
@@ -444,7 +450,8 @@ export function placeIncidentCorrespondence(
   for (const route of routes) {
     const trapped = route.events.find(({ kind }) => kind === "trapped");
     const person = local.get(route.staff);
-    if (!trapped || !person || !rng.chance(88)) {
+    const room = signedRoom(route.end);
+    if (!trapped || !person || !room || !rng.chance(88)) {
       continue;
     }
     const key = `incident.trapped.${person.id}`;
@@ -455,7 +462,7 @@ export function placeIncidentCorrespondence(
       sender: ref(person),
       date: dateAt(history.start, trapped.minute + 1),
       textKey: `incident.trapped.guard.${rng.int(0, 2)}`,
-      params: { room: { kind: "room", role: room(route.end) } },
+      params: { room },
     };
     alerts.push(message);
     const friendPair = history.pairs.find(

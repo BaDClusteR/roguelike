@@ -203,3 +203,18 @@ it("counts concurrent save requests in order and does not count exporting or imp
   expect(copy.summary.saves).toBe(1);
   expect(game.state.core.statistics.saves).toBe(2);
 });
+
+it("names the seed of the newest save, even when its header was written without one", async () => {
+  const { saves, game, storage } = fixture();
+  expect(await saves.latest()).toBeUndefined();
+  const saved = await saves.save(game, "manual", "Старое");
+  const { worldSeed } = game.state.core.meta;
+  expect(saved.summary.seed).toBe(worldSeed);
+  await storage.transaction("readwrite", async (tx) => {
+    const [entry] = await tx.list();
+    const { seed: _seed, ...summary } = entry!.summary;
+    await tx.put({ ...entry!, summary }, (await tx.read(entry!.id))!);
+  });
+  expect((await saves.list())[0]?.summary.seed).toBeUndefined();
+  expect(await saves.latest()).toMatchObject({ id: saved.id, summary: { seed: worldSeed } });
+});

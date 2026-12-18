@@ -16,6 +16,7 @@ import {
   terminalPassword,
 } from "../security/rules";
 import type { HackInteraction } from "../security/types";
+import { lockPlace, spendLock } from "../security/codes";
 import type { Actor } from "../state/state";
 import { terminalAt } from "../terminal/terminal";
 import type { TerminalInteraction } from "../terminal/types";
@@ -81,12 +82,16 @@ function keypad(
     return { ok: true, events: [] };
   }
   const complete = interaction.entered.length === profile.length;
+  const position = cellPoint(interaction.cell, location.width);
   if (interaction.entered !== core.flags?.[profile.codeKey]) {
-    if (complete && profile.lockout) {
+    const lockout = profile.lockout ?? context.content.keypadLockout;
+    let alarm = false;
+    if (complete && lockout) {
       const failures = (door.codeFailures ?? 0) + 1;
-      if (failures >= profile.lockout.failures) {
+      if (failures >= lockout.failures) {
         delete door.codeFailures;
-        door.codeLockedUntil = Math.min(Number.MAX_SAFE_INTEGER, at + profile.lockout.ticks);
+        door.codeLockedUntil = Math.min(Number.MAX_SAFE_INTEGER, at + lockout.ticks);
+        alarm = true;
       } else {
         door.codeFailures = failures;
       }
@@ -96,15 +101,21 @@ function keypad(
       ok: true,
       events: [
         { type: "keypadRejected", actor: actor.id, at },
-        ...(complete ? runEffects(profile.onError ?? [], context) : []),
+        ...(alarm ? [{ type: "keypadAlarm" as const, actor: actor.id, at, position }] : []),
+        ...(complete && !alarm ? runEffects(profile.onError ?? [], context) : []),
       ],
     };
   }
+  const place = lockPlace(context.content, location, interaction.cell, profile);
+  const known = core.codes?.[profile.codeKey];
+  if (known && place) {
+    core.codes![profile.codeKey] = { ...known, location: location.id, place };
+  }
+  spendLock(core, profile, "opened");
   delete door.locked;
   delete door.codeFailures;
   delete door.codeLockedUntil;
   core.interaction = { ...interaction, status: "open", entered: "" };
-  const position = cellPoint(interaction.cell, location.width);
   const events: GameEvent[] = [
     { type: "doorLockChanged", actor: actor.id, at, position, locked: false },
   ];

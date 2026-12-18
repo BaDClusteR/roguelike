@@ -20,6 +20,15 @@ export function validateSecurity(
       throw new Error(`Invalid door code ${key}.`);
     }
   }
+  const lockout = content.keypadLockout;
+  if (
+    lockout &&
+    (!between(lockout.failures, 1, 99) ||
+      !between(lockout.ticks, 1, Number.MAX_SAFE_INTEGER) ||
+      (lockout.alarm !== undefined && !between(lockout.alarm, 1, lockout.ticks)))
+  ) {
+    throw new Error("Invalid keypad lockout.");
+  }
   for (const [id, level] of Object.entries(content.hackLevels ?? {})) {
     if (
       !level ||

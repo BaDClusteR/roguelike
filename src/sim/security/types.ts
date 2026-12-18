@@ -7,12 +7,26 @@ export interface DoorCode {
   readonly fixed?: string;
 }
 
+export interface Lockout {
+  readonly failures: number;
+  readonly ticks: number;
+  /** How long a lock beeps and glows red once the errors run out. Only the common rule has it. */
+  readonly alarm?: number;
+}
+
 export interface CodeLock {
   readonly codeKey: string;
   readonly length: number;
-  readonly lockout?: { readonly failures: number; readonly ticks: number };
+  /** Its own limit of errors instead of the common one from the content. */
+  readonly lockout?: Lockout;
   readonly onError?: readonly Effect[];
+  /** The words on the lock itself when it does not close an ordinary room. */
+  readonly titleKey?: string;
+  readonly look?: KeypadLook;
 }
+
+export const keypadLooks = ["steel", "lab", "patched"] as const;
+export type KeypadLook = (typeof keypadLooks)[number];
 
 export interface KeypadInteraction {
   readonly kind: "keypad";

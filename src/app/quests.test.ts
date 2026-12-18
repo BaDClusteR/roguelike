@@ -247,7 +247,9 @@ it("starts a quest once, rejects unknown stages and validates that content can f
     [delivery]: { ...depotContent.quests[delivery], triggers: [] },
   };
   expect(() =>
-    validateQuests({ ...depotContent, quests: choices }, depotWorld, (key) => text.has(key)),
+    validateQuests({ ...depotContent, quests: choices, dialogs: {} }, depotWorld, (key) =>
+      text.has(key),
+    ),
   ).toThrow(/no reachable completion/u);
   expect(() => validateQuests(depotContent, depotWorld, (key) => text.has(key))).not.toThrow();
   expect(formatGameDate(86400 * TICKS_PER_SECOND, depotContent.calendar)).toEqual({

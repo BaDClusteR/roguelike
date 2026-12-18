@@ -2,12 +2,22 @@ import { TICKS_PER_SECOND } from "../sim/core/time";
 import type { ContentRegistry } from "../sim/templates";
 
 export const labCodeKey = "basement.serverCode";
+/** The storeroom under the first hall of the old warehouse: an example of two notes about one code. */
+export const depotClosetCodeKey = "depot.closetCode";
 export const warehouseGateTag = "settlement.warehouse";
 export const readerProgram = "program.relayReader";
 
 export const doorCodes = {
   [labCodeKey]: { length: 4 },
+  [depotClosetCodeKey]: { length: 4 },
 } as const satisfies ContentRegistry["doorCodes"];
+
+/** Three errors in a row, and the lock calls for the guard for a few seconds and stops listening. */
+export const keypadLockout = {
+  failures: 3,
+  ticks: 15 * TICKS_PER_SECOND,
+  alarm: 6 * TICKS_PER_SECOND,
+} as const satisfies ContentRegistry["keypadLockout"];
 
 export const hackLevels = {
   1: {

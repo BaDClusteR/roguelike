@@ -82,6 +82,38 @@ it("marks only the second click of a browser click sequence as a double-click", 
   ]);
 });
 
+it("reports where the main button went down and each release exactly once", () => {
+  const target = Object.assign(new EventTarget(), { setPointerCapture: vi.fn() });
+  const press = vi.fn();
+  const input = new BrowserInput(
+    target as unknown as HTMLCanvasElement,
+    () => undefined,
+    (x, y) => (x < 0 ? undefined : { x: Math.floor(x / 10), y: Math.floor(y / 10) }),
+    undefined,
+    press,
+  );
+  input.subscribe(vi.fn(), () => false);
+  const send = (type: string, clientX: number, extra: object = {}) =>
+    target.dispatchEvent(
+      event(type, { clientX, clientY: 12, pointerId: 7, button: 0, isPrimary: true, ...extra }),
+    );
+  send("pointerdown", 11, { button: 2 });
+  send("pointerdown", -5);
+  send("pointerup", 11);
+  expect(press).not.toHaveBeenCalled();
+  send("pointerdown", 11);
+  expect(press).toHaveBeenLastCalledWith({ x: 1, y: 1 });
+  send("pointerup", 31, { pointerId: 8 });
+  expect(press).toHaveBeenCalledTimes(1);
+  send("pointerup", 31);
+  send("lostpointercapture", 31);
+  expect(press.mock.calls).toEqual([[{ x: 1, y: 1 }], []]);
+  send("pointerdown", 11);
+  send("pointercancel", 11);
+  expect(press).toHaveBeenCalledTimes(4);
+  expect(press).toHaveBeenLastCalledWith();
+});
+
 it("captures a drag and suppresses the click generated on release", () => {
   const target = Object.assign(new EventTarget(), { setPointerCapture: vi.fn() });
   const receive = vi.fn();
@@ -261,4 +293,27 @@ it("routes native paste as plain text only while the active screen accepts it", 
   expect(receive).toHaveBeenCalledExactlyOnceWith({ type: "paste", text: "give item.ammo 5" });
   unsubscribe();
   expect(paste()).toBe(true);
+});
+
+it("lets the browser scroll an oversized canvas in the overflowing direction", () => {
+  const target = Object.assign(new EventTarget(), {
+    ownerDocument: { documentElement: { clientWidth: 400, clientHeight: 300 } },
+    clientWidth: 800,
+    clientHeight: 500,
+  });
+  const receive = vi.fn();
+  const input = new BrowserInput(
+    target as unknown as HTMLCanvasElement,
+    () => undefined,
+    () => ({ x: 1, y: 1 }),
+  );
+  input.subscribe(receive, () => false);
+  const wheel = (shiftKey = false) =>
+    target.dispatchEvent(event("wheel", { deltaY: 30, shiftKey }));
+  expect(wheel()).toBe(true);
+  target.clientHeight = 300;
+  expect(wheel(true)).toBe(true);
+  expect(receive).not.toHaveBeenCalled();
+  expect(wheel()).toBe(false);
+  expect(receive).toHaveBeenCalledOnce();
 });

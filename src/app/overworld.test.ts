@@ -21,7 +21,7 @@ import { replayScenario } from "../sim/testing/replay";
 import { stateHash } from "../sim/testing/scenario";
 import type { ContentRegistry } from "../sim/templates";
 import { buildLocation, buildStart } from "../sim/world/build-location";
-import { installOverworld } from "../sim/world/overworld";
+import { encounterLocation, installOverworld } from "../sim/world/overworld";
 import type { WorldIndex } from "../sim/world/world";
 import { MemoryTerminal } from "../ui/memory-terminal";
 import { ScreenStack } from "../ui/screens/screen-stack";
@@ -263,6 +263,39 @@ it("rolls a terrain encounter after a normal walk and keeps the elapsed time on 
   expect(game.state.core.time).toBe(ticks);
   run(game, travel);
   expect(game.state.location.entities[actor]?.position).toEqual(next.to);
+});
+
+it("meets sleepers by a fire only at night, and only where the profile allows a camp", () => {
+  const game = createDepotGame("camps", { allowDevCommands: true });
+  run(game, goto(overworld.id));
+  const map = structuredClone(game.state.location) as Parameters<typeof encounterLocation>[1];
+  const at = { x: 0, y: 0 };
+  const guests = (kind: "road" | "ruins", period: "night" | "day") => {
+    map.tiles[0] = overworld.landscape[kind];
+    return Array.from({ length: 60 }, (_, index) => {
+      const place = encounterLocation(overworld, map, at, period, index, "camps", true)!;
+      if (place.source.kind !== "map") {
+        throw new Error("Expected an authored map.");
+      }
+      const { actors, features } = place.source.map;
+      const [guest] = actors!;
+      const { fire } = overworld.encounters[kind].camp;
+      expect(features.some(({ tile }) => tile === fire)).toBe(guest!.activity === "sleep");
+      return guest!;
+    });
+  };
+  const asleep = guests("road", "night").filter(({ activity }) => activity === "sleep");
+  expect(asleep.length).toBeGreaterThan(15);
+  expect(asleep.length).toBeLessThan(45);
+  expect(new Set(asleep.map(({ templateId }) => templateId))).toEqual(
+    new Set(["creature.traveler"]),
+  );
+  expect(guests("road", "day").some(({ activity }) => activity)).toBe(false);
+  expect(
+    guests("ruins", "night").some(
+      ({ activity, templateId }) => activity === "sleep" && templateId === "creature.bandit",
+    ),
+  ).toBe(true);
 });
 
 it("loads versions 25 and 26 and adds the seeded world map to an older depot without changing its terrain", () => {

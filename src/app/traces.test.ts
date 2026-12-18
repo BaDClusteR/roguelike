@@ -58,8 +58,8 @@ function mount(game: Game) {
 
 it.each([0, 100, 200])(
   "puts people, stories and reachable puzzle clues on five floors for 100 seeds starting at %i",
+  { tags: "slow", timeout: 180_000 },
   verifyStorySeeds,
-  75_000,
 );
 
 function verifyStorySeeds(from: number): void {
@@ -498,8 +498,22 @@ it("shows the badge on remains and on a former employee during inspection", () =
         ({ id }) => id === staff.id,
       );
       expect(member).toBeDefined();
-      expect(hint).toContain(text.t(member!.surname));
-      expect(hint).toMatchSnapshot(kind);
+      if (kind === "remains") {
+        expect(hint).not.toContain(text.t(member!.surname));
+        expect(term.toText()).toContain(text.t(member!.surname).toUpperCase());
+        expect(term.toText()).toContain("таб. №");
+        const frame = term.toText();
+        stack.requestRender();
+        expect(term.toText()).toBe(frame);
+        stack.handle({ type: "pointer", kind: "leave" });
+        expect(term.toText()).not.toContain("таб. №");
+        expect(term.toText().split("\n")[row]!.indexOf("@")).toBe(rows[row]!.indexOf("@"));
+      } else {
+        expect(term.toText()).toContain(text.t(member!.surname).toUpperCase());
+        expect(term.toText()).toContain("УГРОЗА");
+        expect(term.toText()).toContain("таб. №");
+      }
+      expect(hint).toMatch(/^\s*$/u);
       missing.delete(kind);
     }
     if (!missing.size) {

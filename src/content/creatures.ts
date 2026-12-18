@@ -1,6 +1,8 @@
 import type { BrainProfileId, FactionId } from "../sim/core/ids";
-import type { BrainProfile, ContentRegistry, CreatureTemplate } from "../sim/templates";
+import type { BrainProfile, ContentRegistry } from "../sim/templates";
 import { TICKS_PER_SECOND } from "../sim/core/time";
+import { people } from "./characters";
+import { person } from "./characters/person";
 import { basementTags } from "./objects";
 
 const chase = [
@@ -264,6 +266,7 @@ const baseCreatures = {
   "creature.bandit": {
     id: "creature.bandit",
     body: "body.human",
+    bedding: true,
     nameKey: "creature.bandit.name",
     faction: bandits,
     brain: "brain.bandit",
@@ -303,22 +306,6 @@ const baseCreatures = {
       cueKey: "special.mutantSweep",
     },
     glyph: { ch: "m" },
-  },
-  "creature.settler": {
-    id: "creature.settler",
-    body: "body.human",
-    nameKey: "creature.settler.name",
-    talker: "dialog.settler",
-    faction: settlers,
-    brain: "brain.settler",
-    speed: 100,
-    sightRadius: 8,
-    maxHp: 12,
-    xp: 25,
-    blood: humanBlood,
-    stats: { strength: 5, dexterity: 5, intelligence: 5, armor: 0 },
-    naturalWeapon: { dice: [1, 3], verbKey: "verb.hit" },
-    glyph: { ch: "s" },
   },
   "creature.banditShooter": {
     id: "creature.banditShooter",
@@ -374,36 +361,16 @@ const baseCreatures = {
   },
 } as const satisfies ContentRegistry["creatures"];
 
-const tradeGuard = {
-  body: "body.human",
-  nameKey: "creature.tradeGuard.name",
-  brain: "brain.tradeGuard",
-  talker: "dialog.tradeGuard",
-  speed: 120,
-  sightRadius: 12,
-  maxHp: 150,
-  xp: 85,
-  blood: humanBlood,
-  stats: { strength: 10, dexterity: 10, intelligence: 6, armor: 6 },
-  naturalWeapon: { dice: [2, 5], verbKey: "verb.hit" },
-  startingItems: [
-    { templateId: "item.sawnOff", count: 1, loaded: 2 },
-    { templateId: "item.shell", count: 6 },
-    { templateId: "item.medkit", count: 1 },
-  ],
-  glyph: { ch: "g" },
-} as const satisfies Omit<CreatureTemplate, "id" | "faction">;
-
 export const creatures = {
   "creature.labTechnician": {
-    ...baseCreatures["creature.settler"],
+    ...person,
     id: "creature.labTechnician",
     nameKey: "creature.labTechnician.name",
     talker: undefined,
     glyph: { ch: "л" },
   },
   "creature.containmentGuard": {
-    ...baseCreatures["creature.settler"],
+    ...person,
     id: "creature.containmentGuard",
     nameKey: "creature.containmentGuard.name",
     talker: undefined,
@@ -443,29 +410,8 @@ export const creatures = {
     stats: { strength: 10, dexterity: 3, intelligence: 6, armor: 4 },
     xp: 100,
   },
-  "creature.companionFighter": {
-    ...baseCreatures["creature.settler"],
-    id: "creature.companionFighter",
-    nameKey: "creature.companionFighter.name",
-    talker: "dialog.companionFighter",
-    brain: "brain.companionFighter",
-    maxHp: 30,
-    startingItems: [
-      { templateId: "item.pistol", count: 1, loaded: 6 },
-      { templateId: "item.ammo", count: 12 },
-    ],
-    glyph: { ch: "В" },
-  },
-  "creature.companionTechnician": {
-    ...baseCreatures["creature.settler"],
-    id: "creature.companionTechnician",
-    nameKey: "creature.companionTechnician.name",
-    talker: "dialog.companionTechnician",
-    brain: "brain.companionTechnician",
-    maxHp: 23,
-    glyph: { ch: "И" },
-  },
   ...baseCreatures,
+  ...people,
   "creature.grenadier": {
     ...baseCreatures["creature.bandit"],
     id: "creature.grenadier",
@@ -477,77 +423,6 @@ export const creatures = {
       { templateId: "item.fragGrenade", count: 2 },
       { templateId: "item.knife", count: 1 },
     ],
-  },
-  "creature.witness": {
-    ...baseCreatures["creature.settler"],
-    id: "creature.witness",
-    nameKey: "creature.witness.name",
-    brain: "brain.townsfolk",
-    glyph: { ch: "w" },
-  },
-  "creature.lodger": {
-    ...baseCreatures["creature.settler"],
-    id: "creature.lodger",
-    nameKey: "creature.lodger.name",
-    brain: "brain.townsfolk",
-    glyph: { ch: "l" },
-  },
-  "creature.merchant": {
-    ...baseCreatures["creature.settler"],
-    id: "creature.merchant",
-    nameKey: "creature.merchant.name",
-    talker: "dialog.merchant",
-    merchant: "merchant.settlement",
-    npcGroup: { id: "settlement.shop", rank: 2, postRadius: 0, seeksProtection: true },
-    brain: "brain.townsfolk",
-    glyph: { ch: "t" },
-  },
-  "creature.settlementGuard": {
-    ...tradeGuard,
-    id: "creature.settlementGuard",
-    npcGroup: { id: "settlement.shop", rank: 1, postRadius: 1, protects: true },
-    faction: settlers,
-  },
-  "creature.scrapGuard": {
-    ...tradeGuard,
-    id: "creature.scrapGuard",
-    npcGroup: { id: "wastes.shop", rank: 1, postRadius: 1, protects: true },
-    faction: scrappers,
-  },
-  "creature.scrapBuyer": {
-    ...baseCreatures["creature.settler"],
-    id: "creature.scrapBuyer",
-    nameKey: "creature.scrapBuyer.name",
-    faction: scrappers,
-    talker: "dialog.merchant",
-    merchant: "merchant.scrap",
-    npcGroup: { id: "wastes.shop", rank: 2, postRadius: 0, seeksProtection: true },
-    brain: "brain.townsfolk",
-    glyph: { ch: "t" },
-  },
-  "creature.contact": {
-    ...baseCreatures["creature.settler"],
-    id: "creature.contact",
-    nameKey: "creature.contact.name",
-    talker: "dialog.contact",
-    brain: "brain.townsfolk",
-    glyph: { ch: "s" },
-  },
-  "creature.technician": {
-    ...baseCreatures["creature.settler"],
-    id: "creature.technician",
-    nameKey: "creature.technician.name",
-    talker: "dialog.technician",
-    brain: "brain.townsfolk",
-    glyph: { ch: "t" },
-  },
-  "creature.medic": {
-    ...baseCreatures["creature.settler"],
-    id: "creature.medic",
-    nameKey: "creature.medic.name",
-    talker: "dialog.medic",
-    brain: "brain.townsfolk",
-    glyph: { ch: "m" },
   },
   "creature.labGuard": {
     ...baseCreatures["creature.bandit"],

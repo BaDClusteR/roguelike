@@ -1,15 +1,34 @@
 import { expect, it } from "vitest";
 import { MemoryTerminal } from "../memory-terminal";
-import { digitHeight, digitWidth, drawDigit } from "./seven-segment";
+import { DIGIT_HEIGHT, DIGIT_WIDTH, drawDigit } from "./seven-segment";
 
-it.each([1, 2])("renders digits and the three status messages at scale %s", (scale) => {
-  const display = "0123456789-ErrOPEnbLOC";
-  const stride = digitWidth(scale) + 1;
-  const term = new MemoryTerminal(display.length * stride, digitHeight(scale));
-  [...display].forEach((digit, index) => drawDigit(term, index * stride, 0, digit, scale));
+const colors = { on: "tech", off: "padLabOff", glass: "techBg" } as const;
+
+function lamps(value: string) {
+  const term = new MemoryTerminal(DIGIT_WIDTH, DIGIT_HEIGHT);
+  drawDigit(term, 0, 0, value, colors);
   term.flush();
-  expect(term.toText()).toMatchSnapshot();
-  expect(term.toColorMap()).toMatchSnapshot();
-  expect(term.cellAt(1, 0)?.fg).toBe("keypadSegment");
-  expect(term.cellAt(stride + 1, 0)?.fg).toBe("keypadGreenOff");
+  return Array.from({ length: 2 * DIGIT_HEIGHT - 1 }, (_, half) =>
+    Array.from({ length: DIGIT_WIDTH }, (_, x) => {
+      const cell = term.cellAt(x, Math.floor(half / 2));
+      const color = cell?.ch === "▀" && half % 2 === 0 ? cell.fg : cell?.bg;
+      return color === "tech" ? "#" : ".";
+    }).join(""),
+  );
+}
+
+it("lights only the lamps of the digit", () => {
+  expect(lamps("4")).toEqual([
+    "......",
+    ...Array<string>(5).fill("#....#"),
+    ".####.",
+    ...Array<string>(5).fill(".....#"),
+    "......",
+  ]);
+  expect(lamps(" ").join("")).not.toContain("#");
+  expect(lamps("-").filter((row) => row.includes("#"))).toEqual([".####."]);
+});
+
+it("gives every digit a picture of its own", () => {
+  expect(new Set([..."0123456789"].map((digit) => lamps(digit).join("/"))).size).toBe(10);
 });

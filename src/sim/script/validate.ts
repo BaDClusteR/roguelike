@@ -1,3 +1,4 @@
+import { findChoice } from "../dialog/steps";
 import type { DialogId, DialogLine } from "../dialog/types";
 import { dayPeriods } from "../world/schedule";
 import { validHours } from "../world/schedule-validation";
@@ -15,6 +16,7 @@ import type { ContentRegistry } from "../templates";
 import type { LocationMap } from "../world/build-location";
 import { conditionHandlers } from "./conditions";
 import { effectHandlers } from "./effects";
+import { keypadLooks } from "../security/types";
 import { isFlagValue, isScriptKey } from "./types";
 
 type KeyExists = (key: string) => boolean;
@@ -401,6 +403,9 @@ export function validateScriptLine(
           source,
           `unknown door code ${param.key}`,
         );
+        if (param.place !== undefined) {
+          message(param.place, "code place");
+        }
         break;
       }
       case "staff": {
@@ -578,6 +583,7 @@ export function validateLocationScripts(
                 ({ dependency }) =>
                   dependency?.method === "code" && dependency.codeKey === lock.codeKey,
               ))) &&
+          (lock.look === undefined || keypadLooks.includes(lock.look)) &&
           (lock.lockout === undefined ||
             (record(lock.lockout) &&
               integer(lock.lockout.failures, 1) &&
@@ -585,6 +591,13 @@ export function validateLocationScripts(
         source,
         "invalid code lock",
       );
+      if (lock.titleKey !== undefined) {
+        requireValid(
+          isScriptKey(lock.titleKey) && (!keyExists || keyExists(lock.titleKey)),
+          source,
+          `unknown code lock title key ${String(lock.titleKey)}`,
+        );
+      }
       locks.push(lock);
     }
   }
@@ -768,9 +781,7 @@ export function validateNamedEvent(
       const dialog =
         typeof on.dialog === "string" ? content.dialogs?.[on.dialog as DialogId] : undefined;
       requireValid(
-        isScriptKey(on.node) &&
-          isScriptKey(on.choice) &&
-          dialog?.nodes[on.node]?.choices.some(({ id }) => id === on.choice),
+        isScriptKey(on.node) && isScriptKey(on.choice) && !!findChoice(dialog, on.node, on.choice),
         source,
         "unknown dialog choice",
       );

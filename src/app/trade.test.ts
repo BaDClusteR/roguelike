@@ -205,45 +205,49 @@ it("does not change a thing when either wallet, an item, or carry capacity fails
   expect(game.snapshot()).toEqual(before);
 });
 
-it("excludes equipped items and preserves sold inventory until the next period regardless of RNG use", () => {
-  const a = factory("trade-stock");
-  const b = factory("trade-stock");
-  for (const game of [a, b]) {
-    apply(game, goto);
-    apply(game, daylight);
-    apply(game, counter);
-  }
-  const id = npc(a).id;
-  apply(a, give("item.pipe"));
-  apply(a, { ...hero, type: "equip", item: item(a, 1, "item.pipe"), slot: "hand" });
-  open(a);
-  const pipe = item(a, 1, "item.pipe");
-  expect(a.execute(commit({ buy: [], sell: [{ item: pipe, count: 1 }] }))).toMatchObject({
-    ok: false,
-    reason: "command.tradeItem",
-  });
-  apply(a, leave);
-  apply(a, { ...hero, type: "unequip", slot: "hand" });
-  open(a);
-  apply(a, commit({ buy: [], sell: [{ item: pipe, count: 1 }] }));
-  apply(a, leave);
-  open(a);
-  expect(item(a, id, "item.pipe")).toBe(pipe);
-  apply(a, leave);
-  for (const game of [a, b]) {
-    apply(game, {
-      ...hero,
-      type: "dev.advanceTime",
-      ticks: trade.merchants["merchant.settlement"].period,
+it(
+  "excludes equipped items and preserves sold inventory until the next period regardless of RNG use",
+  { tags: "slow" },
+  () => {
+    const a = factory("trade-stock");
+    const b = factory("trade-stock");
+    for (const game of [a, b]) {
+      apply(game, goto);
+      apply(game, daylight);
+      apply(game, counter);
+    }
+    const id = npc(a).id;
+    apply(a, give("item.pipe"));
+    apply(a, { ...hero, type: "equip", item: item(a, 1, "item.pipe"), slot: "hand" });
+    open(a);
+    const pipe = item(a, 1, "item.pipe");
+    expect(a.execute(commit({ buy: [], sell: [{ item: pipe, count: 1 }] }))).toMatchObject({
+      ok: false,
+      reason: "command.tradeItem",
     });
-    const random = [...game.state.core.rng];
-    open(game);
-    expect(game.state.core.rng).toEqual(random);
-  }
-  expect(wallet(a, id)).toBe(50);
-  expect(stock(a, id)).toEqual(stock(b, id));
-  expect(stock(a, id)?.map(({ templateId }) => templateId)).not.toContain("item.pipe");
-});
+    apply(a, leave);
+    apply(a, { ...hero, type: "unequip", slot: "hand" });
+    open(a);
+    apply(a, commit({ buy: [], sell: [{ item: pipe, count: 1 }] }));
+    apply(a, leave);
+    open(a);
+    expect(item(a, id, "item.pipe")).toBe(pipe);
+    apply(a, leave);
+    for (const game of [a, b]) {
+      apply(game, {
+        ...hero,
+        type: "dev.advanceTime",
+        ticks: trade.merchants["merchant.settlement"].period,
+      });
+      const random = [...game.state.core.rng];
+      open(game);
+      expect(game.state.core.rng).toEqual(random);
+    }
+    expect(wallet(a, id)).toBe(50);
+    expect(stock(a, id)).toEqual(stock(b, id));
+    expect(stock(a, id)?.map(({ templateId }) => templateId)).not.toContain("item.pipe");
+  },
+);
 
 it("refuses a trade at low reputation while keeping the NPC available for dialogue", () => {
   const game = factory();

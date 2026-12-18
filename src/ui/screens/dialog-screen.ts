@@ -1,6 +1,6 @@
 import type { Translator } from "../../i18n";
 import type { DialogCommand } from "../../sim/commands/command";
-import { availableChoices, dialogNode } from "../../sim/dialog/dialog";
+import { dialogView } from "../../sim/dialog/dialog";
 import { disposition, replyRows, transcript } from "./dialog-lines";
 import type { Game } from "../../sim/game";
 import type { ContentRegistry } from "../../sim/templates";
@@ -42,12 +42,9 @@ export function createDialogScreen(
     }
     const player = location.entities[core.playerId];
     const npc = location.entities[interaction.npcId];
-    const node = dialogNode(content, interaction);
-    if (node) {
-      const context = { state: game.state, content, subject: player, speaker: npc };
-      const choices = availableChoices(interaction, context);
-      return { actor: core.playerId, interaction, node, npc, choices, context };
-    }
+    const context = { state: game.state, content, subject: player, speaker: npc };
+    const { lines, choices } = dialogView(interaction, context);
+    return { actor: core.playerId, interaction, lines, npc, choices, context };
   }
 
   function act(command: DialogCommand): void {
@@ -173,7 +170,7 @@ export function createDialogScreen(
         closeArea = undefined;
         return;
       }
-      const { interaction, node, npc, choices, context } = dialog;
+      const { interaction, lines, npc, choices, context } = dialog;
       const { core, location } = context.state;
       const x = term.cols >= 50 ? 3 : 2;
       const width = term.cols - 2 * x;
@@ -208,7 +205,7 @@ export function createDialogScreen(
         context,
         text,
         interaction,
-        node,
+        lines,
         name,
         width,
       );
@@ -225,13 +222,10 @@ export function createDialogScreen(
       if (!maxOffset) {
         historyFocus = false;
       }
-      rows.slice(lineOffset, lineOffset + pageSize).forEach(({ speaker, line, parts }, index) => {
+      rows.slice(lineOffset, lineOffset + pageSize).forEach(({ speaker, parts }, index) => {
         const y = top + index;
         if (speaker) {
           print(term, x, y, speaker.value, speaker.color, undefined, width);
-        }
-        if (line) {
-          print(term, x + indent, y, line.value, line.color, undefined, width - indent);
         }
         if (parts) {
           drawTextParts(term, x + indent, y, width - indent, parts, "dim");
@@ -253,7 +247,7 @@ export function createDialogScreen(
       firstChoice = Math.max(0, Math.min(firstChoice, replies.length - optionRows));
       replies
         .slice(firstChoice, firstChoice + optionRows)
-        .forEach(({ index, first, value, labels }, row) => {
+        .forEach(({ index, first, parts, labels }, row) => {
           const y = separator + 1 + row;
           const active = index === selection && !historyFocus;
           const bg = active ? "selection" : undefined;
@@ -263,7 +257,15 @@ export function createDialogScreen(
               term.put(x + 1, y, "›", "hero", bg);
             }
           }
-          print(term, x + 3, y, value, active ? "text" : "dim", bg, width - 4);
+          const spoken = active ? "text" : "dim";
+          const line = parts.map(
+            (part) =>
+              ({
+                text: part.text,
+                tone: part.action ? (active ? "dim" : "faint") : spoken,
+              }) as const,
+          );
+          drawTextParts(term, x + 3, y, width - 4, line, spoken, bg);
           let right = x + width - 2;
           for (const label of [...labels].reverse()) {
             printRight(term, right, y, label.value, label.color, bg);

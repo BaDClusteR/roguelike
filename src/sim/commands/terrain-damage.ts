@@ -3,6 +3,7 @@ import { cellIndex } from "../core/grid";
 import type { EntityId } from "../core/ids";
 import type { GameEvent } from "../events/event";
 import { tileAt } from "../rules/terrain";
+import { spendLock } from "../security/codes";
 import { bloodFacing } from "../state/blood";
 import type { GameView } from "../state/state";
 import type { ContentRegistry } from "../templates";
@@ -42,12 +43,19 @@ export function damageTerrain(
     }
   }
   if (location.doors?.[index]) {
+    spendLock(state.core, location.doors[index].codeLock, "broken");
     delete location.doors[index];
   }
   if (location.terrainDamage) {
     delete location.terrainDamage[index];
   }
-  return { type: "terrainDestroyed", actor, at: state.core.time, position: { ...position } };
+  return {
+    type: "terrainDestroyed",
+    actor,
+    at: state.core.time,
+    position: { ...position },
+    ...(destructible.loudness && { loudness: destructible.loudness }),
+  };
 }
 
 export function strikePartition(

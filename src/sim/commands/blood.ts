@@ -107,7 +107,9 @@ function stain(
       : { faces: {} };
     const mask = cellFaceMask(point, source);
     CELL_FACES.forEach((face, side) => {
-      if (mask & (1 << side)) {
+      // A face pressed against the next wall cannot be reached.
+      const beyond = tileAt(content, location, step(point, face));
+      if (mask & (1 << side) && beyond && beyond.stainSurface !== "wall") {
         const { next } = deposit(index, wall.faces[face], amount);
         if (next) {
           wall.faces[face] = next;
@@ -257,7 +259,11 @@ export function recordCorpse(
   if (!template) {
     return;
   }
-  const corpse: Corpse = { position: { ...position }, templateId: template.id };
+  const corpse: Corpse = {
+    position: { ...position },
+    templateId: template.id,
+    ...(entity.staff ? { staff: { ...entity.staff } } : {}),
+  };
   const at = state.core.time;
   const profile = bloodProfile(content, entity);
   if (profile && at < Number.MAX_SAFE_INTEGER) {

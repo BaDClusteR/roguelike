@@ -1,0 +1,129 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`reads places, conditions, replies and commands 1`] = `
+{
+  "hello": [
+    {
+      "as": "speech",
+      "id": "hello.1",
+      "textKey": "dialog.test.hello.1",
+      "type": "line",
+    },
+    {
+      "if": {
+        "of": {
+          "equals": true,
+          "key": "doctorGaveFreeMedkit",
+          "type": "flag",
+        },
+        "type": "not",
+      },
+      "then": [
+        {
+          "effect": {
+            "count": 2,
+            "item": "item.medkit",
+            "type": "giveItem",
+          },
+          "type": "do",
+        },
+        {
+          "effect": {
+            "key": "doctorGaveFreeMedkit",
+            "type": "setFlag",
+            "value": true,
+          },
+          "type": "do",
+        },
+        {
+          "as": "speech",
+          "id": "hello.2",
+          "textKey": "dialog.test.hello.2",
+          "type": "line",
+        },
+      ],
+      "type": "if",
+    },
+    {
+      "else": [
+        {
+          "if": {
+            "of": {
+              "equals": true,
+              "key": "doctorMissionTaken",
+              "type": "flag",
+            },
+            "type": "not",
+          },
+          "then": [
+            {
+              "id": "startMission",
+              "if": {
+                "of": {
+                  "equals": true,
+                  "key": "doctorMissionTaken",
+                  "type": "flag",
+                },
+                "type": "not",
+              },
+              "next": "startMission",
+              "textKey": "dialog.test.hello.to.startMission",
+              "type": "choice",
+            },
+          ],
+          "type": "if",
+        },
+      ],
+      "if": {
+        "equals": true,
+        "key": "doctorMissionCompleted",
+        "type": "flag",
+      },
+      "then": [
+        {
+          "id": "missionCompleted",
+          "if": {
+            "equals": true,
+            "key": "doctorMissionCompleted",
+            "type": "flag",
+          },
+          "next": "missionCompleted",
+          "textKey": "dialog.test.hello.to.missionCompleted",
+          "type": "choice",
+        },
+      ],
+      "type": "if",
+    },
+  ],
+  "missionCompleted": [
+    {
+      "as": "speech",
+      "id": "missionCompleted.1",
+      "textKey": "dialog.test.missionCompleted.1",
+      "type": "line",
+    },
+  ],
+  "startMission": [
+    {
+      "effect": {
+        "item": "item.package",
+        "type": "giveItem",
+      },
+      "type": "do",
+    },
+    {
+      "as": "speech",
+      "id": "startMission.1",
+      "textKey": "dialog.test.startMission.1",
+      "type": "line",
+    },
+    {
+      "effect": {
+        "quest": "quest.doctorMission",
+        "type": "startQuest",
+      },
+      "type": "do",
+    },
+  ],
+}
+`;

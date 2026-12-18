@@ -30,12 +30,12 @@ function setup() {
 
 it("lists unlocked perks and the nearest locked perk for each attribute", () => {
   const { term, stack, run } = setup();
-  run({ type: "dev.setStat", actor: 1, attribute: "strength", value: 9 });
+  run({ type: "dev.setStat", actor: 1, attribute: "strength", value: 11 });
   stack.handle({ type: "openCharacter" });
   stack.handle({ type: "showPerks" });
   expect(term.toText()).toContain("✓ Тяжёлая рука");
-  expect(term.toText()).toContain("✓ Плечом");
-  expect(term.toText()).toContain("○ Твёрдый хват · нужно 11");
+  expect(term.toText()).toContain("✓ Твёрдый хват");
+  expect(term.toText()).toContain("○ Плечом · нужно 18");
   expect(term.toText()).toContain("✓ Быстрые руки");
   expect(term.toText()).toContain("○ Намётанный глаз · нужно 7");
   expect(term.toText()).not.toContain("Холодный расчёт");
@@ -66,6 +66,10 @@ it("opens the document with and without points and lets the player confirm or ca
   stack.handle({ type: "confirm" });
   expect(term.toText()).toMatch(/Сила +7/u);
   expect(term.toText()).toContain("34/34");
+  stack.handle({ type: "move", direction: "north" });
+  stack.handle({ type: "confirm" });
+  expect(term.toText()).toContain("Повысить «Внимание»?");
+  stack.handle({ type: "cancel" });
   stack.handle({ type: "move", direction: "north" });
   stack.handle({ type: "confirm" });
   expect(term.toText()).toContain("Повысить «Интеллект»?");

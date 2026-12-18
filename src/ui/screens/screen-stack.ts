@@ -1,5 +1,5 @@
-import type { InputAction } from "../input/input";
-import type { CrtMode, Terminal } from "../terminal";
+import type { Direction, InputAction } from "../input/input";
+import type { CellPosition, CrtMode, Terminal } from "../terminal";
 
 export interface Screen {
   readonly transparent?: boolean;
@@ -9,6 +9,9 @@ export interface Screen {
   readonly nativePanRepeat?: boolean;
   readonly crt?: CrtMode;
   onAction(action: InputAction): void;
+  onArrow?(direction: Direction, pressed: boolean): void;
+  // The cell where the main pointer button went down, or nothing once it is released.
+  onPress?(cell?: CellPosition): void;
   render(term: Terminal): void;
   onEnter?(): void;
   onCover?(): void;
@@ -84,6 +87,22 @@ export class ScreenStack {
       this.screens.pop()?.onExit?.();
     }
     this.push(screen);
+  }
+
+  setArrow(direction: Direction, pressed: boolean): void {
+    const top = this.screens.at(-1);
+    if (top?.onArrow) {
+      top.onArrow(direction, pressed);
+      this.requestRender();
+    }
+  }
+
+  setPress(cell?: CellPosition): void {
+    const top = this.screens.at(-1);
+    if (top?.onPress) {
+      top.onPress(cell);
+      this.requestRender();
+    }
   }
 
   handle(action: InputAction): void {

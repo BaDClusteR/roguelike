@@ -251,37 +251,41 @@ it("replays AI choices, fight results and the state hash deterministically", () 
   expect(first.state).toEqual(second.state);
 });
 
-it("maintains clock, occupancy, health and clone invariants for 5,000 turns with 20 NPCs", () => {
-  const content = withPlayerHealth(100_000);
-  const game = encounter(arena, { seed: "long-walk", content });
-  expect(Object.keys(game.state.location.entities)).toHaveLength(21);
-  const driver = new Rng(createRngState("long-walk-input"));
-  for (let turn = 0; turn < 5_000; turn += 1) {
-    const at = game.state.core.time;
-    walk(game, driver.pick(DIRECTIONS), content);
-    if (game.state.core.time <= at) {
-      throw new Error(`Clock stalled after turn ${turn}.`);
-    }
-    const seen = new Set<number>();
-    for (const { id, position, health, templateId } of Object.values(
-      game.state.location.entities,
-    )) {
-      if (
-        !position ||
-        !health ||
-        health.hp < 1 ||
-        !templateId ||
-        health.hp > (content.creatures[templateId]?.maxHp ?? 0)
-      ) {
-        throw new Error(`Invalid surviving actor ${id} on turn ${turn}.`);
+it(
+  "maintains clock, occupancy, health and clone invariants for 5,000 turns with 20 NPCs",
+  { tags: "slow" },
+  () => {
+    const content = withPlayerHealth(100_000);
+    const game = encounter(arena, { seed: "long-walk", content });
+    expect(Object.keys(game.state.location.entities)).toHaveLength(21);
+    const driver = new Rng(createRngState("long-walk-input"));
+    for (let turn = 0; turn < 5_000; turn += 1) {
+      const at = game.state.core.time;
+      walk(game, driver.pick(DIRECTIONS), content);
+      if (game.state.core.time <= at) {
+        throw new Error(`Clock stalled after turn ${turn}.`);
       }
-      const cell = cellIndex(position, game.state.location.width);
-      if (seen.has(cell) || game.actorAt(position) !== id) {
-        throw new Error(`Actor ${id} overlaps another actor on turn ${turn}.`);
+      const seen = new Set<number>();
+      for (const { id, position, health, templateId } of Object.values(
+        game.state.location.entities,
+      )) {
+        if (
+          !position ||
+          !health ||
+          health.hp < 1 ||
+          !templateId ||
+          health.hp > (content.creatures[templateId]?.maxHp ?? 0)
+        ) {
+          throw new Error(`Invalid surviving actor ${id} on turn ${turn}.`);
+        }
+        const cell = cellIndex(position, game.state.location.width);
+        if (seen.has(cell) || game.actorAt(position) !== id) {
+          throw new Error(`Actor ${id} overlaps another actor on turn ${turn}.`);
+        }
+        seen.add(cell);
       }
-      seen.add(cell);
     }
-  }
-  expect(game.state.core.time).toBe(500_000);
-  expect(structuredClone(game.state)).toEqual(game.state);
-});
+    expect(game.state.core.time).toBe(500_000);
+    expect(structuredClone(game.state)).toEqual(game.state);
+  },
+);

@@ -83,6 +83,46 @@ function doubleRectangles(
   return rectangles.filter((rect) => rect.width > 0 && rect.height > 0);
 }
 
+/** A double wall with a thick ledge to one side. */
+const ledges: Readonly<Partial<Record<string, { wall: string; side: string }>>> = {
+  "╤": { wall: "lr", side: "d" },
+  "╧": { wall: "lr", side: "u" },
+  "╟": { wall: "ud", side: "r" },
+  "╢": { wall: "ud", side: "l" },
+};
+
+function ledgeRectangles(
+  { wall, side }: { wall: string; side: string },
+  width: number,
+  height: number,
+  thickness: number,
+): PixelRect[] {
+  const lines = doubleRectangles(wall, width, height, thickness);
+  const half = Math.ceil(1.5 * thickness);
+  const span = wall === "lr" ? Math.max(3, Math.round(width * 0.4)) : Math.round(height * 0.3);
+  const centerX = Math.floor(width / 2);
+  const centerY = Math.floor(height / 2);
+  const ledge =
+    side === "d"
+      ? { x: centerX - Math.floor(span / 2), y: centerY, width: span, height: height - centerY }
+      : side === "u"
+        ? { x: centerX - Math.floor(span / 2), y: 0, width: span, height: centerY }
+        : side === "r"
+          ? { x: centerX, y: centerY - Math.floor(span / 2), width: width - centerX, height: span }
+          : { x: 0, y: centerY - Math.floor(span / 2), width: centerX, height: span };
+  // It stops short of the next cell, so it reads as a thing and not as another wall.
+  const gap = wall === "lr" ? Math.round(height * 0.14) : 0;
+  return [
+    ...lines,
+    {
+      x: ledge.x + (side === "l" ? gap : side === "r" ? half : 0),
+      y: ledge.y + (side === "u" ? gap : side === "d" ? half : 0),
+      width: ledge.width - (wall === "ud" ? gap + (side === "r" ? half : 0) : 0),
+      height: ledge.height - (wall === "lr" ? gap + (side === "d" ? half : 0) : 0),
+    },
+  ];
+}
+
 export function boxRectangles(
   ch: string,
   width: number,
@@ -92,8 +132,22 @@ export function boxRectangles(
   if (ch === "█") {
     return [{ x: 0, y: 0, width, height }];
   }
+  if (ch === "▌" || ch === "▐") {
+    const split = Math.ceil(width / 2);
+    return ch === "▌"
+      ? [{ x: 0, y: 0, width: split, height }]
+      : [{ x: split, y: 0, width: width - split, height }];
+  }
   if (ch === "▀") {
     return [{ x: 0, y: 0, width, height: Math.ceil(height / 2) }];
+  }
+  if (ch === "▄") {
+    const split = Math.ceil(height / 2);
+    return [{ x: 0, y: split, width, height: height - split }];
+  }
+  const ledge = Object.hasOwn(ledges, ch) ? ledges[ch] : undefined;
+  if (ledge) {
+    return ledgeRectangles(ledge, width, height, Math.max(1, Math.round(pixelRatio)));
   }
   const doubled = Object.hasOwn(doubleBranches, ch) ? doubleBranches[ch] : undefined;
   const line = doubled ?? (Object.hasOwn(branches, ch) ? branches[ch] : undefined);
@@ -133,4 +187,20 @@ export function boxRectangles(
     rectangles.push({ x: centerX, y, width: thickness, height: end - y });
   }
   return rectangles;
+}
+
+/** Parts of a cell for the bits of CELL_QUARTERS; the split goes through the middle of a wall line. */
+export function quarterRectangles(
+  quarters: number,
+  width: number,
+  height: number,
+): readonly PixelRect[] {
+  const x = Math.floor(width / 2);
+  const y = Math.floor(height / 2);
+  return [
+    { x: 0, y: 0, width: x, height: y },
+    { x, y: 0, width: width - x, height: y },
+    { x, y, width: width - x, height: height - y },
+    { x: 0, y, width: x, height: height - y },
+  ].filter((_, index) => quarters & (1 << index));
 }

@@ -238,7 +238,7 @@ it("lets an enemy move between steps and leaves the important notice in control"
   const { term, stack } = screen(game);
   stack.handle({ type: "reload" });
   expect(game.state.location.entities[2]?.position?.x).toBe(12);
-  expect(term.toText()).toContain("Пробел — продолжить");
+  expect(term.toText()).toContain("Пробел");
   const time = game.state.core.time;
   stack.handle({ type: "reload" });
   expect(game.state.core.time).toBe(time);

@@ -1,9 +1,11 @@
 import {
   bresenhamLine,
   CELL_FACES,
-  cellFaceMask,
+  CELL_QUARTERS,
+  cellQuarterMask,
   chebyshevDistance,
   distanceSquared,
+  step,
 } from "../core/geometry";
 import { powered } from "../world/facility";
 import type { Point } from "../core/geometry";
@@ -17,11 +19,13 @@ import type { DayPeriod } from "../world/schedule";
 import type { Weather } from "../world/weather";
 import { weatherModifier } from "../world/weather";
 import { fieldOfView } from "./field-of-view";
+import { ringingLocks } from "../security/alarm";
 import { activeFlares } from "./flares";
 import { slotItem } from "./items";
 import { SIGHT_UNITS_PER_CELL, smokeField, smokeSightCost } from "./smoke";
 
 export const MAX_LIGHT = 100;
+const BLOCK_LIGHT = 20;
 export type Lighting = "dark" | "lit" | "outdoor";
 export type Visibility = "unseen" | "outline" | "visible";
 export const lightTone = {
@@ -33,8 +37,11 @@ export const lightTone = {
   fire: 5,
   flashlight: 6,
   terminal: 7,
+  alarm: 8,
 } as const;
-type SourceTone = Exclude<keyof typeof lightTone, "ordinary" | "flare" | "terminal">;
+type SourceTone = Exclude<keyof typeof lightTone, "ordinary" | "flare" | "terminal" | "alarm">;
+/** The red light of a lock that calls for the guard. */
+const ALARM_LIGHT = { radius: 5, intensity: 80 } as const;
 export interface LightSource {
   readonly radius: number;
   readonly intensity: number;
@@ -51,11 +58,16 @@ export interface LightingRules {
 
 export interface LightField {
   readonly ambient: number;
+  /** Quarters of a wall cell lit by the power of its block. */
+  readonly blockQuarters?: Uint8Array;
   readonly levels: Uint8Array;
   readonly glow: Uint8Array;
   readonly kind: Uint8Array;
   readonly glowScale?: Float32Array;
-  readonly faces: ReadonlyMap<number, FaceLight>;
+  /** Light on the quarters of wall cells: each side of a wall has its own. */
+  readonly walls: ReadonlyMap<number, WallLight>;
+  /** Where the wall goes on from each opaque cell, bits of CELL_FACES. */
+  readonly arms: Uint8Array;
   readonly shadow?: Float32Array;
 }
 
@@ -65,7 +77,7 @@ export type LightAppearance = (
   ceiling: boolean,
 ) => number | { readonly glowScale: number };
 
-interface FaceLight {
+interface WallLight {
   readonly levels: Uint8Array;
   readonly glow: Uint8Array;
   readonly kind: Uint8Array;
@@ -83,11 +95,13 @@ interface Source {
 
 interface Projection {
   readonly source: Source;
-  readonly cells: readonly { index: number; distance: number; faces: number }[];
+  readonly cells: readonly { index: number; distance: number; quarters: number }[];
 }
 
 interface CachedLocation {
   static?: readonly Projection[];
+  arms?: Uint8Array;
+  block?: { levels: Uint8Array; quarters: Uint8Array };
   moving?: ReadonlyMap<string, Projection>;
   result?: { key: string; field: LightField };
 }
@@ -107,15 +121,36 @@ export function validLight(source: LightSource): boolean {
   );
 }
 
+export interface SurfaceLight {
+  readonly level: number;
+  readonly glow: number;
+  readonly kind: number;
+  readonly glowScale: number;
+}
+
+function wallQuarters(
+  map: DeepReadonly<LocationState>,
+  field: LightField,
+  point: Point,
+  eye: Point | undefined,
+): { surface?: WallLight; block: number; seen: number } | undefined {
+  const index = cellIndex(point, map.width);
+  const surface = field.walls.get(index);
+  const block = field.blockQuarters?.[index] ?? 0;
+  return eye && (surface || block)
+    ? { surface, block, seen: cellQuarterMask(point, eye, field.arms[index] ?? 0) }
+    : undefined;
+}
+
 export function surfaceLight(
   map: DeepReadonly<LocationState>,
   field: LightField,
   point: Point,
   eye?: Point,
-) {
-  const index = cellIndex(point, map.width);
-  const surface = field.faces.get(index);
-  if (!eye || !surface) {
+): SurfaceLight {
+  const wall = wallQuarters(map, field, point, eye);
+  if (!wall) {
+    const index = cellIndex(point, map.width);
     return {
       level: field.levels[index] ?? 0,
       glow: field.glow[index] ?? 0,
@@ -123,22 +158,61 @@ export function surfaceLight(
       glowScale: field.glowScale?.[index] ?? 1,
     };
   }
-  const sides = cellFaceMask(point, eye);
-  let level = field.ambient;
+  const { surface, block, seen } = wall;
+  let level = block & seen ? BLOCK_LIGHT : field.ambient;
   let glow = 0;
   let kind = 0;
   let glowScale = 1;
-  for (let side = 0; side < CELL_FACES.length; side += 1) {
-    if (sides & (1 << side)) {
-      level = Math.max(level, surface.levels[side]!);
-      if (surface.glow[side]! > glow) {
-        glow = surface.glow[side]!;
-        kind = surface.kind[side]!;
-        glowScale = surface.glowScale?.[side] ?? 1;
+  for (let quarter = 0; surface && quarter < CELL_QUARTERS; quarter += 1) {
+    if (seen & (1 << quarter)) {
+      level = Math.max(level, surface.levels[quarter]!);
+      if (surface.glow[quarter]! > glow) {
+        glow = surface.glow[quarter]!;
+        kind = surface.kind[quarter]!;
+        glowScale = surface.glowScale?.[quarter] ?? 1;
       }
     }
   }
   return { level, glow, kind, glowScale };
+}
+
+export interface SurfaceGlow extends Omit<SurfaceLight, "level"> {
+  /** Bits of the lit quarters; absent when the whole cell is lit. */
+  readonly quarters?: number;
+}
+
+/** The colored light to paint on a cell: on a wall only its lit quarters that the eye can see. */
+export function surfaceGlow(
+  map: DeepReadonly<LocationState>,
+  field: LightField,
+  point: Point,
+  eye?: Point,
+): readonly SurfaceGlow[] {
+  const wall = wallQuarters(map, field, point, eye);
+  if (!wall) {
+    const { glow, kind, glowScale } = surfaceLight(map, field, point, eye);
+    return glow > 0 ? [{ glow, kind, glowScale }] : [];
+  }
+  const { surface, seen } = wall;
+  const result: (SurfaceGlow & { quarters: number })[] = [];
+  for (let quarter = 0; surface && quarter < CELL_QUARTERS; quarter += 1) {
+    const bit = 1 << quarter;
+    const glow = surface.glow[quarter]!;
+    if (!(seen & bit) || glow === 0) {
+      continue;
+    }
+    const kind = surface.kind[quarter]!;
+    const glowScale = surface.glowScale?.[quarter] ?? 1;
+    const same = result.findIndex(
+      (entry) => entry.glow === glow && entry.kind === kind && entry.glowScale === glowScale,
+    );
+    if (same < 0) {
+      result.push({ glow, kind, glowScale, quarters: bit });
+    } else {
+      result[same] = { ...result[same]!, quarters: result[same]!.quarters | bit };
+    }
+  }
+  return result;
 }
 
 export function invalidateLighting(location: DeepReadonly<LocationState>): void {
@@ -155,9 +229,30 @@ export function invalidateLightLevels(
   }
 }
 
+function wallArms(content: ContentRegistry, map: DeepReadonly<LocationState>): Uint8Array {
+  const arms = new Uint8Array(map.tiles.length);
+  const opaque = (index: number) => !content.tiles[map.tiles[index]!]?.transparent;
+  // An open door lets the light through, but the wall still goes on behind its frame.
+  const wall = (index: number) => opaque(index) || map.doors?.[index] !== undefined;
+  for (let index = 0; index < arms.length; index += 1) {
+    if (!opaque(index)) {
+      continue;
+    }
+    const point = cellPoint(index, map.width);
+    for (const [side, direction] of CELL_FACES.entries()) {
+      const next = step(point, direction);
+      if (!isInBounds(map, next) || wall(cellIndex(next, map.width))) {
+        arms[index] = arms[index]! | (1 << side);
+      }
+    }
+  }
+  return arms;
+}
+
 function project(
   content: ContentRegistry,
   map: DeepReadonly<LocationState>,
+  arms: Uint8Array,
   source: Source,
 ): Projection {
   const { point, radius } = source;
@@ -179,13 +274,13 @@ function project(
       const index = y * map.width + x;
       const squared = distanceSquared(point, { x, y });
       if (geometry[index] && squared <= radius ** 2) {
-        const faces = content.tiles[map.tiles[index]!]?.transparent
+        const quarters = content.tiles[map.tiles[index]!]?.transparent
           ? 0
-          : cellFaceMask({ x, y }, point);
+          : cellQuarterMask({ x, y }, point, arms[index]!);
         cells.push({
           index,
           distance: Math.ceil(Math.sqrt(squared) * SIGHT_UNITS_PER_CELL),
-          faces,
+          quarters,
         });
       }
     }
@@ -203,9 +298,45 @@ function source(point: Point, settings: LightSource): Source {
   };
 }
 
+// Built alongside static light projections. Switching a circuit or changing terrain
+// invalidates both. A shared wall only receives light on the side facing the block.
+function blockLighting(
+  content: ContentRegistry,
+  map: DeepReadonly<LocationState>,
+  arms: Uint8Array,
+) {
+  const levels = new Uint8Array(map.tiles.length);
+  const quarters = new Uint8Array(map.tiles.length);
+  for (const room of map.facility!.rooms) {
+    if (!map.power?.[room.zone]) {
+      continue;
+    }
+    for (const cell of [...room.cells, ...room.doors]) {
+      if (!content.tiles[map.tiles[cell]!]?.transparent) {
+        continue;
+      }
+      levels[cell] = BLOCK_LIGHT;
+      const point = cellPoint(cell, map.width);
+      for (const direction of CELL_FACES) {
+        const next = step(point, direction);
+        if (!isInBounds(map, next)) {
+          continue;
+        }
+        const neighbor = cellIndex(next, map.width);
+        if (!content.tiles[map.tiles[neighbor]!]?.transparent) {
+          levels[neighbor] = BLOCK_LIGHT;
+          quarters[neighbor] = quarters[neighbor]! | cellQuarterMask(next, point, arms[neighbor]!);
+        }
+      }
+    }
+  }
+  return { levels, quarters };
+}
+
 function staticLights(
   content: ContentRegistry,
   map: DeepReadonly<LocationState>,
+  arms: Uint8Array,
 ): readonly Projection[] {
   const statics: Projection[] = [];
   if (content.tiles.some(({ light }) => !!light)) {
@@ -213,7 +344,7 @@ function staticLights(
       const settings = content.tiles[map.tiles[index]!]?.light;
       if (settings && powered(map, map.facility?.lamps[index])) {
         statics.push(
-          project(content, map, {
+          project(content, map, arms, {
             ...source(cellPoint(index, map.width), settings),
             ceiling: content.tiles[map.tiles[index]!]?.hiddenLight === true,
           }),
@@ -283,6 +414,9 @@ export function lightField(
       }
     }
   }
+  for (const point of ringingLocks(content, map, at)) {
+    moving.push({ point, ...ALARM_LIGHT, kind: lightTone.alarm });
+  }
   for (const flare of activeFlares(content, map, at)) {
     const scale = ignition?.device === flare.id ? ignition.scale : 1;
     moving.push({
@@ -301,13 +435,20 @@ export function lightField(
   }
   function calculate(): LightField {
     const size = map.tiles.length;
+    const arms = (cache.arms ??= wallArms(content, map));
+    if (map.lighting === "dark" && map.facility && map.power) {
+      cache.block ??= blockLighting(content, map, arms);
+    }
+    const block = map.lighting === "dark" ? cache.block : undefined;
     const field = {
       ambient,
-      levels: new Uint8Array(size).fill(ambient),
+      blockQuarters: block?.quarters,
+      arms,
+      levels: block ? block.levels.slice() : new Uint8Array(size).fill(ambient),
       glow: new Uint8Array(size),
       kind: new Uint8Array(size),
       glowScale: visual && new Float32Array(size),
-      faces: new Map<number, FaceLight>(),
+      walls: new Map<number, WallLight>(),
     };
     const smoke = smokeField(content, map, at);
     const shadow = visual && new Float32Array(size);
@@ -322,11 +463,11 @@ export function lightField(
     const projections = new Map(
       moving.map((entry) => {
         const id = sourceKey(entry);
-        return [id, cache.moving?.get(id) ?? project(content, map, entry)] as const;
+        return [id, cache.moving?.get(id) ?? project(content, map, arms, entry)] as const;
       }),
     );
     cache.moving = projections;
-    cache.static ??= staticLights(content, map);
+    cache.static ??= staticLights(content, map, arms);
     for (const { source: light, cells } of [...cache.static, ...projections.values()]) {
       if (light.nightOnly && !night) {
         continue;
@@ -341,7 +482,7 @@ export function lightField(
         const distance = distanceSquared(blocker, light.point);
         return distance > 0 && distance < light.radius ** 2;
       });
-      for (const { index, distance, faces } of cells) {
+      for (const { index, distance, quarters } of cells) {
         const point = cellPoint(index, map.width);
         const cost = distance + (smoke ? smokeSightCost(smoke, map.width, light.point, point) : 0);
         if (cost > light.radius * SIGHT_UNITS_PER_CELL) {
@@ -382,26 +523,26 @@ export function lightField(
             fills[index] = fills[index]! + 1;
           }
         }
-        if (faces) {
-          const sides = field.faces.get(index) ?? {
-            levels: new Uint8Array(CELL_FACES.length),
-            glow: new Uint8Array(CELL_FACES.length),
-            kind: new Uint8Array(CELL_FACES.length),
-            glowScale: visual && new Float32Array(CELL_FACES.length),
+        if (quarters) {
+          const wall = field.walls.get(index) ?? {
+            levels: new Uint8Array(CELL_QUARTERS),
+            glow: new Uint8Array(CELL_QUARTERS),
+            kind: new Uint8Array(CELL_QUARTERS),
+            glowScale: visual && new Float32Array(CELL_QUARTERS),
           };
-          for (let side = 0; side < CELL_FACES.length; side += 1) {
-            if (faces & (1 << side)) {
-              sides.levels[side] = Math.max(sides.levels[side]!, value);
-              if (appearance && value > sides.glow[side]!) {
-                sides.glow[side] = value;
-                sides.kind[side] = light.kind;
-                if (sides.glowScale) {
-                  sides.glowScale[side] = glowScale;
+          for (let quarter = 0; quarter < CELL_QUARTERS; quarter += 1) {
+            if (quarters & (1 << quarter)) {
+              wall.levels[quarter] = Math.max(wall.levels[quarter]!, value);
+              if (appearance && value > wall.glow[quarter]!) {
+                wall.glow[quarter] = value;
+                wall.kind[quarter] = light.kind;
+                if (wall.glowScale) {
+                  wall.glowScale[quarter] = glowScale;
                 }
               }
             }
           }
-          field.faces.set(index, sides);
+          field.walls.set(index, wall);
         }
         field.levels[index] = Math.max(field.levels[index]!, value);
         if (appearance && value > field.glow[index]!) {

@@ -76,6 +76,12 @@ export interface OverworldRules extends GridSize {
           readonly creature: TemplateId;
           readonly floor: number;
           readonly obstacle: number;
+          /** At night somebody may be sleeping by a fire there instead of the usual guest. */
+          readonly camp?: {
+            readonly percent: number;
+            readonly creature: TemplateId;
+            readonly fire: number;
+          };
         }
       >
     >
@@ -455,8 +461,13 @@ export function encounterLocation(
   if (!force && rng.int(1, 100) > profile.chance * (night ? 2 : 1)) {
     return;
   }
+  const camp =
+    period === "night" && profile.camp && rng.int(1, 100) <= profile.camp.percent
+      ? profile.camp
+      : undefined;
   const id = `location.encounter.${time}`;
   const entry = { x: 2, y: 7 };
+  const guest = { x: rng.int(15, 19), y: rng.int(6, 8) };
   return {
     id,
     nameKey: "location.encounter.name",
@@ -473,16 +484,20 @@ export function encounterLocation(
         height: 16,
         background: profile.obstacle,
         areas: [{ x: 1, y: 1, width: 22, height: 14, tile: profile.floor }],
-        features: Array.from({ length: 12 }, () => ({
-          x: rng.int(5, 19),
-          y: rng.int(2, 13),
-          tile: profile.obstacle,
-        })).filter(({ y }) => y < 6 || y > 8),
+        features: [
+          ...Array.from({ length: 12 }, () => ({
+            x: rng.int(5, 19),
+            y: rng.int(2, 13),
+            tile: profile.obstacle,
+          })).filter(({ y }) => y < 6 || y > 8),
+          ...(camp ? [{ x: guest.x - 1, y: guest.y, tile: camp.fire }] : []),
+        ],
         actors: [
           {
             id: 1,
-            position: { x: rng.int(15, 19), y: rng.int(6, 8) },
-            templateId: profile.creature,
+            position: guest,
+            templateId: camp?.creature ?? profile.creature,
+            ...(camp && { activity: "sleep" as const }),
           },
         ],
       },

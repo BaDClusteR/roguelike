@@ -167,7 +167,15 @@ it("keeps once triggers, objects and flags in the save and allows the chest to b
     reward
       .filter((event) => event.actor === actor && event.type !== "noiseHeard")
       .map(({ type }) => type),
-  ).toEqual(["interacted", "scriptItemChanged", "xpGained", "levelUp", "flagSet", "scriptMessage"]);
+  ).toEqual([
+    "interacted",
+    "scriptItemChanged",
+    "xpGained",
+    "levelUp",
+    "memoOpened",
+    "flagSet",
+    "scriptMessage",
+  ]);
   expect(restored.execute(command)).toMatchObject({
     ok: false,
     messageKey: "script.basement.chestEmpty",
@@ -265,10 +273,12 @@ it("evaluates nested conditions and applies script effects through the regular r
     "scriptItemChanged",
     "xpGained",
     "levelUp",
+    "memoOpened",
     "doorLockChanged",
     "doorOpened",
     "effectApplied",
     "weaknessLearned",
+    "memoOpened",
     "scriptMessage",
   ]);
   const player = game.state.location.entities[actor]!;
@@ -299,10 +309,14 @@ it("renders the lever, its hover name, and an ambush notice that blocks repeated
   stack.push(
     createWorldScreen(stack, game, depotContent, createTranslator("ru", ruMessages, ruLexicon)),
   );
+  // The guard's key lies underfoot and the door is beside: the hero asks where.
   stack.handle({ type: "interact" });
+  expect(term.toText()).toContain("Пробел — здесь");
+  stack.handle({ type: "move", direction: "east" });
   expect(term.toText()).toContain("Нужен ключ от подвала");
   execute(game, { ...hero, type: "dev.give", templateId: "item.labKey", count: 1 });
   stack.handle({ type: "interact" });
+  stack.handle({ type: "move", direction: "east" });
   expect(term.toText()).toContain("Ключ подошёл");
   execute(game, { ...hero, type: "dev.teleport", to: { x: 10, y: 5 } });
   stack.requestRender();
@@ -320,13 +334,13 @@ it("renders the lever, its hover name, and an ambush notice that blocks repeated
   execute(game, { ...hero, type: "dev.teleport", to: { x: 16, y: 5 } });
   stack.handle({ type: "move", direction: "east" });
   expect(term.toText()).toContain("Крысы бросаются");
-  expect(term.toText()).toContain("Пробел — продолжить");
+  expect(term.toText()).toContain("Пробел");
   const time = game.state.core.time;
   stack.handle({ type: "move", direction: "east", repeat: true });
   expect(game.state.core.time).toBe(time);
   stack.handle({ type: "wait" });
   stack.handle({ type: "wait" });
-  expect(term.toText()).not.toContain("Пробел — продолжить");
+  expect(term.toText()).not.toContain("Пробел");
   expect(game.state.core.time).toBe(time);
 });
 
@@ -352,7 +366,12 @@ it.each([
 ])("reports an invalid effect %j", (effect, error) => {
   const trigger = { id: "test", on: { type: "locationEntered" }, do: [effect] } as Trigger;
   expect(() =>
-    validateMapScripts(depotContent, { ...depot, triggers: [trigger] }, () => false),
+    // Only the name of the storeroom lock exists: everything else is unknown.
+    validateMapScripts(
+      depotContent,
+      { ...depot, triggers: [trigger] },
+      (key) => key === "door.depotCloset.name",
+    ),
   ).toThrow(error);
 });
 

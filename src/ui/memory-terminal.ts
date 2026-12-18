@@ -1,4 +1,4 @@
-import type { CellArea, ColorId, Terminal, Tint } from "./terminal";
+import type { CellArea, ColorId, GlyphFit, Terminal, Tint } from "./terminal";
 
 interface Cell {
   readonly ch: string;
@@ -6,9 +6,11 @@ interface Cell {
   readonly bg: ColorId;
   readonly opacity?: number;
   readonly haze?: Tint;
-  readonly struck?: true;
+  readonly struck?: true | ColorId;
+  readonly slanted?: true;
   readonly layers?: readonly Tint[];
-  readonly overlay?: { ch: string; fg: ColorId; opacity: number };
+  readonly overlay?: { ch: string; fg: ColorId; opacity: number; fit?: GlyphFit };
+  readonly faded?: number;
 }
 
 export class MemoryTerminal implements Terminal {
@@ -56,21 +58,49 @@ export class MemoryTerminal implements Terminal {
     }
   }
 
-  strike(x: number, y: number, width: number): void {
+  strike(x: number, y: number, width: number, pen?: ColorId): void {
+    this.mark(x, y, width, { struck: pen ?? true });
+  }
+
+  slant(x: number, y: number, width: number): void {
+    this.mark(x, y, width, { slanted: true });
+  }
+
+  private mark(
+    x: number,
+    y: number,
+    width: number,
+    change: Partial<Pick<Cell, "struck" | "slanted">>,
+  ): void {
     for (let column = Math.max(0, x); column < Math.min(this.cols, x + width); column += 1) {
       const index = y * this.cols + column;
       const cell = this.cells[index];
       if (cell) {
-        this.cells[index] = { ...cell, struck: true };
+        this.cells[index] = { ...cell, ...change };
       }
     }
   }
 
-  overlayGlyph(x: number, y: number, ch: string, fg: ColorId, opacity: number): void {
+  letter(x: number, y: number, ch: string, fg: ColorId): void {
     if (x >= 0 && x < this.cols && y >= 0 && y < this.rows) {
       const index = y * this.cols + x;
       const base = this.cells[index] ?? { ch: " ", fg: "text", bg: "background" };
-      this.cells[index] = { ...base, overlay: { ch, fg, opacity } };
+      this.cells[index] = { ...base, ch, fg };
+    }
+  }
+
+  overlayGlyph(
+    x: number,
+    y: number,
+    ch: string,
+    fg: ColorId,
+    opacity: number,
+    fit?: GlyphFit,
+  ): void {
+    if (x >= 0 && x < this.cols && y >= 0 && y < this.rows) {
+      const index = y * this.cols + x;
+      const base = this.cells[index] ?? { ch: " ", fg: "text", bg: "background" };
+      this.cells[index] = { ...base, overlay: { ch, fg, opacity, ...(fit && { fit }) } };
     }
   }
 
@@ -81,6 +111,14 @@ export class MemoryTerminal implements Terminal {
         const cell = this.cells[i] ?? { ch: " ", fg: "text", bg: "background" };
         this.cells[i] = { ...cell, layers: [...(cell.layers ?? []), ...layers] };
       }
+    }
+  }
+
+  fade(x: number, y: number, amount: number): void {
+    const index = y * this.cols + x;
+    const cell = this.cells[index];
+    if (cell && x >= 0 && x < this.cols) {
+      this.cells[index] = { ...cell, faded: amount };
     }
   }
 

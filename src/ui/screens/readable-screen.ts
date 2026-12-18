@@ -2,9 +2,13 @@ import type { Translator } from "../../i18n";
 import type { Command } from "../../sim/commands/command";
 import type { Game } from "../../sim/game";
 import type { ContentRegistry } from "../../sim/templates";
+import { drawOldPaper, paperSeed } from "../old-paper";
 import { scriptText } from "../script-text";
+import type { Direction } from "../input/input";
+import type { PdaButton } from "./pda-case";
 import { createPdaView } from "./pda";
-import { contains, fill, titledFrame } from "../widgets/box";
+import type { CellPosition, GlassDamage } from "../terminal";
+import { contains } from "../widgets/box";
 import type { Rect } from "../widgets/box";
 import { drawScrollbar } from "../widgets/scrollbar";
 import { print, printRight, wrapText } from "../widgets/text";
@@ -23,6 +27,23 @@ export function createReadableScreen(
     document && template?.media === "device"
       ? createPdaView(game, content, text, document, template)
       : undefined;
+  const held = new Set<Direction | "close">();
+  // The power key lights while the pointer holds it and closes the device on release.
+  let power: { over: boolean; dragged: boolean } | undefined;
+  let damage: GlassDamage | undefined;
+  let buttons: PdaButton[] = [];
+  const onPower = (cell: CellPosition) =>
+    buttons.some((button) => button.action === "close" && contains(button, cell));
+  const shut = () => submit({ type: "endInteraction", actor: game.state.core.playerId });
+  function hold(next: typeof power): void {
+    power = next;
+    if (power?.over) {
+      held.add("close");
+    } else {
+      held.delete("close");
+    }
+  }
+  let panel: Rect | undefined;
   let scroll: Rect | undefined;
   let offset = 0;
   let page = 1;
@@ -30,15 +51,51 @@ export function createReadableScreen(
   let close: Rect | undefined;
   let scrollBar: ReturnType<typeof drawScrollbar>;
   return {
-    crt: pda ? "pda" : false,
+    transparent: true,
+    get crt() {
+      return panel ? { pda: panel, ...(damage && { damage }) } : false;
+    },
+    onCover() {
+      held.clear();
+      power = undefined;
+    },
+    onPress(cell) {
+      if (cell) {
+        hold(onPower(cell) ? { over: true, dragged: false } : undefined);
+        return;
+      }
+      // An unmoved press is followed by a click, which closes the device itself.
+      const released = power;
+      hold(undefined);
+      if (released?.dragged && released.over) {
+        shut();
+      }
+    },
+    onArrow(direction, pressed) {
+      if (pressed) {
+        held.add(direction);
+      } else {
+        held.delete(direction);
+      }
+    },
     onAction(action) {
+      if (power && action.type === "pointer" && action.kind === "move" && action.dragFrom) {
+        hold({ over: onPower(action.cell), dragged: true });
+      }
       const click = action.type === "pointer" && action.kind === "click" ? action.cell : undefined;
-      if (action.type === "cancel" || (click && close && contains(close, click))) {
-        submit({ type: "endInteraction", actor: game.state.core.playerId });
+      const button = click && buttons.find((rect) => contains(rect, click))?.action;
+      if (
+        action.type === "cancel" ||
+        button === "close" ||
+        (click && close && contains(close, click))
+      ) {
+        shut();
         return;
       }
       let shift = 0;
-      if (click && scroll && contains(scroll, click)) {
+      if (button) {
+        shift = { north: -1, south: 1, west: -page, east: page }[button];
+      } else if (click && scroll && contains(scroll, click)) {
         shift = click.x === scroll.x ? -1 : 1;
       } else if (action.type === "scrollText") {
         shift = action.delta * (action.line ? 1 : page);
@@ -46,7 +103,9 @@ export function createReadableScreen(
         shift = action.direction === "north" || action.direction === "west" ? -1 : 1;
       } else if (action.type === "pointer") {
         if (action.kind === "wheel") {
-          shift = action.delta;
+          if (!panel || contains(panel, action.cell)) {
+            shift = action.delta;
+          }
         } else if (action.kind === "click" || (action.kind === "move" && action.dragFrom)) {
           shift =
             scrollBar?.(action.cell, action.kind === "move" ? action.dragFrom : undefined) ?? 0;
@@ -59,52 +118,91 @@ export function createReadableScreen(
         return;
       }
       if (pda) {
-        ({ offset, page, limit, scrollBar, close, scroll } = pda(term, offset));
+        ({ buttons, panel, offset, page, limit, scrollBar, close, scroll, damage } = pda(
+          term,
+          offset,
+          held,
+        ));
         return;
       }
-      const rect = { x: 0, y: 0, width: term.cols, height: term.rows };
-      const bg = "background";
-      const fg = "text";
-      const dim = "dim";
-      fill(term, rect, bg);
-      titledFrame(term, rect, text.t(template.title), text.t("ui.readable.paper"), fg);
-      const x = 3;
-      const y = 2;
-      const width = term.cols - x * 2;
-      page = term.rows - 5;
+      // A sheet of old paper over the dimmed map, and what is known of it beside the sheet.
+      term.tint({ x: 0, y: 0, width: term.cols, height: term.rows }, [
+        { color: "background", opacity: 0.84 },
+      ]);
+      const side = term.cols >= 60 ? Math.min(30, Math.floor(term.cols * 0.36)) : 0;
+      const width = Math.max(14, Math.min(46, term.cols - side - 6));
+      const sheetX = Math.max(1, Math.floor((term.cols - side - width) / 2));
+      const inner = width - 6;
       const lines = template.pages.flatMap((textKey, index) => [
         ...(index ? [""] : []),
         ...wrapText(
           scriptText(text, content, game.state, { textKey, params: document.params }),
-          width - 1,
+          inner,
         ),
       ]);
+      const height = Math.min(term.rows - 4, Math.max(9, lines.length + 5));
+      const sheet = {
+        x: sheetX,
+        y: Math.max(1, Math.floor((term.rows - height) / 2)),
+        width,
+        height,
+      };
+      page = height - 5;
       limit = Math.max(0, lines.length - page);
       offset = Math.min(offset, limit);
-      lines
-        .slice(offset, offset + page)
-        .forEach((line, row) => print(term, x, y + row, line, fg, bg, width - 1));
-      scrollBar = drawScrollbar(term, { x: x + width, y }, page, lines.length, offset, fg, dim, bg);
-      const footer = term.rows - 2;
-      const closeLabel = text.t("ui.dialog.close");
-      const right = term.cols - 3;
-      printRight(term, right, footer, closeLabel, fg, bg);
+      drawOldPaper(term, sheet, paperSeed(document.id));
+      const x = sheet.x + 3;
+      const y = sheet.y + 2;
+      lines.slice(offset, offset + page).forEach((line, row) => {
+        [...line].forEach((ch, index) => term.letter(x + index, y + row, ch, "noteInk"));
+        term.slant(x, y + row, [...line].length);
+      });
+      scrollBar = drawScrollbar(
+        term,
+        { x: sheet.x + width - 2, y },
+        page,
+        lines.length,
+        offset,
+        "noteInk",
+        "noteAged",
+        "notePaper",
+      );
+      const panelX = side ? sheet.x + width + 3 : sheet.x;
+      const panelWidth = side ? term.cols - panelX - 2 : width;
+      const title = text.t(template.title).toUpperCase();
+      if (side) {
+        print(term, panelX, sheet.y + 1, title, "hero", "background", panelWidth);
+        print(
+          term,
+          panelX,
+          sheet.y + 2,
+          text.t("ui.readable.paper"),
+          "dim",
+          "background",
+          panelWidth,
+        );
+        if (limit) {
+          print(
+            term,
+            panelX,
+            sheet.y + 4,
+            text.t("ui.dialog.page", { from: offset + 1, to: offset + page, count: lines.length }),
+            "dim",
+            "background",
+            panelWidth,
+          );
+        }
+      }
+      const footer = Math.min(term.rows - 1, sheet.y + height + (side ? -1 : 0));
+      const closeLabel = text.t("ui.readable.putAway");
+      const right = side ? panelX + [...closeLabel].length - 1 : sheet.x + width - 1;
+      printRight(term, right, footer, closeLabel, "text", "background");
       close = {
         x: right - [...closeLabel].length + 1,
         y: footer,
         width: [...closeLabel].length,
         height: 1,
       };
-      if (limit) {
-        print(
-          term,
-          x,
-          footer,
-          text.t("ui.dialog.page", { from: offset + 1, to: offset + page, count: lines.length }),
-          dim,
-          bg,
-        );
-      }
     },
   };
 }

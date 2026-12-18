@@ -7,18 +7,21 @@ import {
   offeredItems,
   prepareTrade,
 } from "../../sim/rules/trade";
+import { localBadge } from "../../sim/rules/badge";
+import { MenuList } from "../widgets/menu-list";
 import { floorPile } from "../../sim/rules/items";
 import type { ItemId, ItemTemplateId } from "../../sim/state/items";
 import type { ContentRegistry } from "../../sim/templates";
 import { creatureTemplate } from "../../sim/templates";
 import type { Baskets } from "../../sim/trade/types";
 import type { Terminal } from "../terminal";
-import { badgeLabel, staffName } from "../script-text";
+import { badgeOwner, badgeLabel, lockerOwner } from "../script-text";
 import type { Rect } from "../widgets/box";
-import { contains, highlightRow, titledFrame } from "../widgets/box";
+import { centered, contains, highlightRow, titledFrame } from "../widgets/box";
 import { createMarquee } from "../widgets/marquee";
 import type { MarqueeAnimation } from "../widgets/marquee";
 import { print, printRight } from "../widgets/text";
+import { badgeCard, badgeCopying, createBadgeScreen } from "./badge-screen";
 import type { Screen, ScreenStack } from "./screen-stack";
 
 type Side = keyof Baskets;
@@ -35,6 +38,7 @@ export function createTradeScreen(
   const cursor = { sell: 0, buy: 0 };
   const offset = { sell: 0, buy: 0 };
   let side: Side = "buy";
+  let inspectingBox = false;
   let panels: Record<Side, Rect> | undefined;
   let commit: Rect | undefined;
   let close: Rect | undefined;
@@ -72,6 +76,10 @@ export function createTradeScreen(
         sell: offeredItems(content, player, transfer ? undefined : shop, "sell"),
         buy: offeredItems(content, merchant, transfer ? undefined : shop, "buy"),
       };
+      const box = !!target?.object && target.object === content.traces?.materials.badgeBox;
+      if (box) {
+        items.sell = items.sell.filter((item) => localBadge(game.state, content, item));
+      }
       const rows = { sell: [] as (number | Group)[], buy: [] as (number | Group)[] };
       const starts = { sell: [] as number[], buy: [] as number[] };
       for (const lane of ["sell", "buy"] as const) {
@@ -101,7 +109,18 @@ export function createTradeScreen(
           return [group, ...list.map(() => index++)];
         });
       }
-      return { core, player, merchant, target, items, rows, starts, exchange: !!transfer, pile };
+      return {
+        core,
+        player,
+        merchant,
+        target,
+        box,
+        items,
+        rows,
+        starts,
+        exchange: !!transfer,
+        pile,
+      };
     }
   }
 
@@ -126,12 +145,59 @@ export function createTradeScreen(
     );
   }
 
+  const boxMenu = new MenuList(() => {
+    const trade = data();
+    if (!trade?.box) {
+      return [];
+    }
+    const { items, player, merchant } = trade;
+    function batch(lane: Side, label: string) {
+      const entries = items[lane].map(({ id, count }) => ({ item: id, count }));
+      return {
+        label: text.t(label, { count: entries.length }),
+        disabled: entries.length === 0,
+        activate() {
+          const result = execute({
+            type: "transferItems",
+            actor: player.id,
+            target: merchant.id,
+            buy: lane === "buy" ? entries : [],
+            sell: lane === "sell" ? entries : [],
+          });
+          status = result.ok
+            ? "ui.party.transferred"
+            : result.reason === "command.tooHeavy"
+              ? "ui.box.heavy"
+              : result.reason;
+          if (result.ok) {
+            boxMenu.selected = 2;
+          }
+        },
+      };
+    }
+    return [
+      batch("sell", "ui.box.deposit"),
+      batch("buy", "ui.box.collect"),
+      {
+        label: text.t("ui.box.inspect"),
+        activate() {
+          inspectingBox = true;
+          status = undefined;
+          side = trade.items.buy.length ? "buy" : "sell";
+        },
+      },
+    ];
+  });
   const screen: Screen = {
     nativePanRepeat: true,
     onExit: marquee.stop,
     onAction(action) {
       const trade = data();
       if (!trade) {
+        return;
+      }
+      if (trade.box && !inspectingBox && action.type !== "cancel") {
+        boxMenu.onAction(action);
         return;
       }
       if (
@@ -141,6 +207,13 @@ export function createTradeScreen(
           close &&
           contains(close, action.cell))
       ) {
+        if (trade.box && inspectingBox) {
+          inspectingBox = false;
+          status = undefined;
+          close = undefined;
+          marquee.stop();
+          return;
+        }
         execute({ type: "endInteraction", actor: trade.player.id });
         return;
       }
@@ -167,6 +240,15 @@ export function createTradeScreen(
         if (result.ok) {
           baskets.buy.clear();
           baskets.sell.clear();
+        }
+        return;
+      }
+      if (action.type === "inspect") {
+        const item = trade.items[side][cursor[side]];
+        const card = item && badgeCard(game, content, text, item);
+        if (card) {
+          const copying = badgeCopying(game, content, text, item, execute);
+          stack.push(createBadgeScreen(stack, card, text, copying));
         }
         return;
       }
@@ -257,6 +339,32 @@ export function createTradeScreen(
         return;
       }
       const { core, player, merchant, items, exchange } = trade;
+      if (trade.box && !inspectingBox) {
+        const panel = centered(term, Math.min(58, term.cols), 14);
+        const { x, y, width } = panel;
+        titledFrame(term, panel, text.t("ui.box.name"));
+        print(term, x + 3, y + 2, text.t("ui.box.hint"), "dim", undefined, width - 6);
+        if (boxMenu.selected === 0 && !items.sell.length) {
+          boxMenu.selected = items.buy.length ? 1 : 2;
+        }
+        if (boxMenu.selected === 1 && !items.buy.length) {
+          boxMenu.selected = 2;
+        }
+        boxMenu.render(term, x + 3, y + 4, width - 6, 2);
+        if (status) {
+          print(
+            term,
+            x + 3,
+            y + 10,
+            text.t(status),
+            status === "ui.party.transferred" ? "ok" : "warn",
+            undefined,
+            width - 6,
+          );
+        }
+        print(term, x + 3, y + 12, text.t("ui.box.keys"), "dim", undefined, width - 6);
+        return;
+      }
       if (items[side].length === 0) {
         marquee.stop();
       }
@@ -271,18 +379,14 @@ export function createTradeScreen(
           trade.target?.templateId ?? ("templateId" in merchant ? merchant.templateId : undefined),
         )?.nameKey ??
         "creature.unknown.name";
-      const staff = trade.target?.staff;
-      const locker =
-        staff && object && object === content.traces?.materials.locker
-          ? staffName(content, game.state, text, staff)?.forms.nom
-          : undefined;
+      const locker = lockerOwner(content, game.state, text, trade.target);
       titledFrame(
         term,
         { x: 0, y: 0, width: term.cols, height: term.rows },
         trade.pile
           ? text.t("ui.pile.title")
           : locker
-            ? text.t("ui.locker.personal", { name: locker })
+            ? text.t("ui.locker.personal", { name: locker.name })
             : text.t(
                 merchant.container
                   ? "ui.readable.container"
@@ -350,7 +454,10 @@ export function createTradeScreen(
           }
           const item = visible[index]!;
           const price = merchantPrices(content, core, merchant, item.templateId)?.[lane];
-          const name = content.items?.[item.templateId]?.nameKey ?? item.templateId;
+          const owner = badgeOwner(content, game.state, text, item);
+          const name = owner
+            ? text.t("ui.bundle.label", { name: owner.name })
+            : text.t(content.items?.[item.templateId]?.nameKey ?? item.templateId);
           const selected = lane === side && index === cursor[lane];
           const quantity = baskets[lane].get(item.id);
           const count = quantity ? `${quantity}/${item.count}` : String(item.count);
@@ -363,7 +470,7 @@ export function createTradeScreen(
             term,
             panel.x + 2,
             y,
-            marquee.read(text.t(name), nameWidth, selected),
+            marquee.read(name, nameWidth, selected),
             quantity ? "item" : "text",
             bg,
             nameWidth,
@@ -390,7 +497,10 @@ export function createTradeScreen(
       const selected = items[side][cursor[side]];
       const identity = selected && badgeLabel(text, content, game.state, selected);
       if (identity) {
-        print(term, gutter, footer - 5, identity, "text", undefined, term.cols - 2 * gutter);
+        const inspect = `X — ${text.t("ui.badge.view")}`;
+        const width = term.cols - 2 * gutter;
+        print(term, gutter, footer - 5, identity, "text", undefined, width - inspect.length - 2);
+        printRight(term, gutter + width - 1, footer - 5, inspect, "action");
       }
       if (!exchange) {
         print(
@@ -447,7 +557,7 @@ export function createTradeScreen(
         );
       }
       const action = text.t(exchange ? "ui.party.transferCommit" : "ui.trade.commit");
-      const exit = text.t("ui.trade.close");
+      const exit = text.t(trade.box ? "ui.box.back" : "ui.trade.close");
       const button = { x: gutter, y: footer, width: [...action].length, height: 1 };
       commit = exchange ? undefined : button;
       close = {

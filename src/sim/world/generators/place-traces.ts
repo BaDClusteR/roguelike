@@ -139,22 +139,32 @@ export function assignStaff(
     }
     const random = new Rng(createRngState(deriveSeed(plan.seed, level.id, "roster")));
     const local = rooms.filter((room) => room.level === level.id);
-    const seats = (role: string) =>
-      local.flatMap(({ room }) => {
+    const seats = (role: string) => {
+      const slots = local.flatMap(({ room }) => {
+        if (room.role !== role) {
+          return [];
+        }
         const reserved = staff.filter(
           ({ cabin }) => cabin.level === level.id && cabin.room === room.id,
         ).length;
-        return room.role === role
-          ? room.cells
-              .filter((cell) => level.tiles[cell] === amenities.lockerTile)
-              .slice(reserved)
-              .map(() => ({ level: level.id, room: room.id }))
-          : [];
+        const capacity = room.cells.filter(
+          (cell) => level.tiles[cell] === amenities.lockerTile,
+        ).length;
+        const block = { room: room.id, available: capacity - reserved, reserved: reserved > 0 };
+        return Array.from({ length: block.available }, () => block);
       });
-    const personnel = random.shuffle(seats(amenities.staffRoom));
-    const security = random.shuffle(seats(shift.guardRoom));
+      // Shuffle individual slots as before so the roster stays the same for a given seed.
+      // Pack them by room, taking reserved rooms first, then the largest, from the end.
+      return [...new Set(random.shuffle(slots))]
+        .sort((a, b) => Number(a.reserved) - Number(b.reserved) || a.available - b.available)
+        .flatMap(({ room, available }) =>
+          Array.from({ length: available }, () => ({ level: level.id, room })),
+        );
+    };
+    const personnel = seats(amenities.staffRoom);
+    const security = seats(shift.guardRoom);
     const support = shift.support;
-    const supportSeats = support ? random.shuffle(seats(support.room)) : [];
+    const supportSeats = support ? seats(support.room) : [];
     const depth = template.levels.findIndex(({ id }) => id === level.id);
     const jobs = template.traces.staff;
     const start = staff.length;
@@ -237,6 +247,27 @@ export function assignStaff(
         support.zone,
       );
     }
+    // Move posts in surplus changing rooms to an occupied room of the same kind.
+    const used = new Set(
+      staff.filter(({ cabin }) => cabin.level === level.id).map(({ cabin }) => cabin.room),
+    );
+    for (let index = start; index < staff.length; index += 1) {
+      const person = staff[index]!;
+      const room = level.facility?.rooms[person.work.room];
+      if (
+        !room ||
+        used.has(room.id) ||
+        (room.role !== amenities.staffRoom && room.role !== support?.room)
+      ) {
+        continue;
+      }
+      const active = local.find(
+        ({ room: other }) => other.role === room.role && used.has(other.id),
+      );
+      if (active) {
+        staff[index] = { ...person, work: { level: level.id, room: active.room.id } };
+      }
+    }
     if (shift.mutantPercent) {
       const fallen = staff.flatMap(({ fate }, index) =>
         index >= start && fate === "died" ? [index] : [],
@@ -301,6 +332,36 @@ export function placeTraces({
   }
   const grid = definition.source;
   const { id } = definition;
+  if (amenities?.unusedLocker && amenities.shift) {
+    // The planning pass reserves possible sites. Only furnish the ones the roster needs.
+    const local = traces.staff.filter(({ cabin }) => cabin.level === id);
+    const counts = new Map<number, number>();
+    for (const { cabin } of local) {
+      counts.set(cabin.room, (counts.get(cabin.room) ?? 0) + 1);
+    }
+    // Allow one extra per room, up to 10% across the floor. Personal lockers take priority.
+    let spare = Math.ceil(local.length / 10);
+    const { guardRoom, support } = amenities.shift;
+    const dedicated = [amenities.staffRoom, support?.room, guardRoom];
+    const order = [...map.rooms].sort(
+      (a, b) => Number(counts.has(b.id)) - Number(counts.has(a.id)),
+    );
+    for (const room of order) {
+      let keep = counts.get(room.id) ?? 0;
+      const unused = keep === 0 && dedicated.includes(room.role);
+      if (unused && room.role !== guardRoom) {
+        map.rooms[room.id] = { ...room, role: template.fallback };
+      }
+      const slots = room.cells.filter((cell) => tiles[cell] === amenities.lockerTile);
+      if (!unused && spare > 0 && slots.length > keep) {
+        spare -= 1;
+        keep += 1;
+      }
+      for (const cell of slots.slice(keep)) {
+        tiles[cell] = floor;
+      }
+    }
+  }
   const levelIndex = template.levels.findIndex((level) => level.id === id);
   const rng = new Rng(createRngState(deriveSeed(traces.seed, id)));
   const materials = data.materials;
@@ -351,6 +412,8 @@ export function placeTraces({
   const byWall = (cell: number) =>
     "wall" in grid &&
     cardinalCells(grid, cell).some((next) => !doors[next] && tiles[next] === grid.wall);
+  // Lockers and safes stand only in rooms: in a corridor they would block the way.
+  const inRoom = (cell: number) => graph.sections[toRoom(cell)?.id ?? -1]?.kind === "room";
   const use = (room: FacilityRoom | undefined, nearDoor = false): number | undefined => {
     if (!room) {
       return;
@@ -381,6 +444,11 @@ export function placeTraces({
   ): TraceDocument {
     const sources = data!.documents[templateId]?.params;
     const staff = options.staff ?? (preferredStaff && staffRef(preferredStaff));
+    // A note that names a room next to the code tells which lock it opens.
+    const place =
+      Object.values(sources ?? {}).includes("room") && options.room
+        ? content.roomRoles?.[options.room]?.nameKey
+        : undefined;
     const params: NonNullable<TraceDocument["params"]> = Object.fromEntries(
       Object.entries(sources ?? {}).flatMap<[string, DialogParam]>(([key, source]) => {
         switch (source) {
@@ -399,7 +467,9 @@ export function placeTraces({
           case "holder":
             return [[key, { kind: "label", key: options.holder ?? "trace.object.locker" }]];
           case "code":
-            return options.codeKey ? [[key, { kind: "code", key: options.codeKey }]] : [];
+            return options.codeKey
+              ? [[key, { kind: "code", key: options.codeKey, ...(place && { place }) }]]
+              : [];
           case "oldCode":
             return [[key, { kind: "literal", value: options.oldCode ?? "—" }]];
         }
@@ -476,19 +546,14 @@ export function placeTraces({
     });
     const provisions = { id: 0, templateId: materials.loot, count: 1 };
     if (person.cabin.level === id) {
+      // No name plates by the doors: on the map they looked like crates in the corridors.
       const cabin = map.rooms[person.cabin.room];
-      const sign = use(cabin, true);
-      if (sign !== undefined) {
-        spawn(sign, {
-          staff,
-          object: materials.sign,
-          readable: document("placard", `cabin.${person.id}`, { staff, room: cabin?.role }),
-        });
-      }
       const locker =
         amenities && cabin?.role === amenities.staffRoom
           ? cabin.cells.find((cell) => tiles[cell] === amenities.lockerTile && !occupied.has(cell))
-          : use(cabin);
+          : cabin && graph.sections[cabin.id]?.kind === "room"
+            ? use(cabin)
+            : undefined;
       if (locker !== undefined) {
         if (amenities && !amenities.locker && tiles[locker] === amenities.lockerTile) {
           tiles[locker] = floor;
@@ -504,14 +569,6 @@ export function placeTraces({
     }
     if (person.work.level === id) {
       const work = map.rooms[person.work.room];
-      const sign = use(work, true);
-      if (sign !== undefined) {
-        spawn(sign, {
-          staff,
-          object: materials.sign,
-          readable: document("placard", `work.${person.id}`, { staff, room: work?.role }),
-        });
-      }
       const at = use(work);
       if (at !== undefined && person.fate !== "left") {
         const inventory = { items: [badge(`badge.${person.id}`), { ...provisions }] };
@@ -763,7 +820,9 @@ export function placeTraces({
         (cell) =>
           outside(cell) &&
           cell !== clueCell &&
-          (!amenities || version === "remains" || version === "safe" || byWall(cell)),
+          (!amenities || version === "remains" || version === "safe" || byWall(cell)) &&
+          // Anything but remains may turn into a locker, and lockers stay in rooms.
+          (version === "remains" || inRoom(cell)),
       );
       const distant = holders.filter((cell) => toRoom(cell)?.zone !== room.zone);
       const twist = spec.turns?.[levelIndex % spec.turns.length];
@@ -808,10 +867,17 @@ export function placeTraces({
         } else {
           doors[door]!.access = key;
         }
+        const codeNote =
+          twist === "changedCode"
+            ? "codeChanged"
+            : data.documents["codeRoom"] && room.role !== "empty" && rngOffset(key, traces.seed, 2)
+              ? "codeRoom"
+              : "code";
         const saved =
           method === "code"
-            ? document(twist === "changedCode" ? "codeChanged" : "code", `key.${patternId}`, {
+            ? document(codeNote, `key.${patternId}`, {
                 staff,
+                room: room.role,
                 codeKey: key,
                 oldCode: older,
               })
@@ -977,6 +1043,8 @@ export function placeTraces({
               !occupied.has(cell) &&
               !doors[cell] &&
               !content.tiles[tiles[cell]!]?.passable &&
+              // A locker or a terminal on this wall would be left standing in the open.
+              !cardinalCells(grid, cell).some((other) => occupied.has(other) && byWall(other)) &&
               cardinalCells(grid, cell).some((other) => {
                 const next = toRoom(other);
                 return (

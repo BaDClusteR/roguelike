@@ -1,3 +1,5 @@
+import { numberPdas, wearPdas } from "./pda";
+import { staffBadges } from "./staff-badges";
 import { assignStaff } from "./generators/place-traces";
 import { planTraces } from "./traces";
 import type { WorldTraces } from "./traces";
@@ -16,6 +18,7 @@ import { generateRooms } from "./generators/rooms";
 import { facilityLayout, facilityLift, facilityTemplate, planFacility } from "./facility";
 import { planIncident } from "./generators/incident-plan";
 import type { FacilityPlan } from "./facility";
+import { fitRooms } from "./generators/fit-rooms";
 import { furnishFacility } from "./generators/room-content";
 import type { FacilityGeneration } from "./generators/room-content";
 import { sectionGraph } from "./generators/sections";
@@ -232,7 +235,11 @@ export function prepareFacilityPlan(
     template.traces?.staff ?? [],
     previews,
   );
-  return { ...plan, traces: { ...traces, staff, ...(incident && { incident }) } };
+  const roster = { ...traces, staff, ...(incident && { incident }) };
+  if (staff.length) {
+    staffBadges(roster, content, seed, template);
+  }
+  return { ...plan, traces: roster };
 }
 
 export function prepareLocation(
@@ -243,6 +250,7 @@ export function prepareLocation(
   firstId: number,
   registeredNpcs?: Readonly<Record<string, unknown>>,
   savedPlan?: FacilityPlan,
+  sites: readonly LocationDefinition[] = [definition],
 ): { location: LocationState; nextId: number } {
   const rng = new Rng(
     createRngState(deriveSeed(seed, "location", definition.id, String(revision))),
@@ -259,6 +267,10 @@ export function prepareLocation(
     template && plan ? { template, plan, content } : undefined,
   );
   installExits(location, effective, content);
+  const level = plan?.levels[definition.id];
+  if (level && effective.source.kind !== "map") {
+    fitRooms(content, location, effective.source.floor, level.seed);
+  }
   let nextId = firstId;
   const allocate = () => {
     if (!Number.isSafeInteger(nextId + 1)) {
@@ -315,5 +327,7 @@ export function prepareLocation(
       Object.values(location.corpses).map((corpse) => [allocate(), corpse]),
     );
   }
+  numberPdas(content, seed, location, sites);
+  wearPdas(content, seed, location);
   return { location, nextId };
 }

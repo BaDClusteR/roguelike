@@ -15,11 +15,12 @@ export function calculateGrid(
   dpr: number,
   cellWidth: number,
   cellHeight: number,
+  minimum = { minCols: 0, minRows: 0 },
 ): GridLayout {
-  const pixelWidth = Math.round(width * dpr);
-  const pixelHeight = Math.round(height * dpr);
   const pixelCellWidth = Math.max(1, Math.round(cellWidth * dpr));
   const pixelCellHeight = Math.max(1, Math.round(cellHeight * dpr));
+  const pixelWidth = Math.max(minimum.minCols * pixelCellWidth, Math.round(width * dpr));
+  const pixelHeight = Math.max(minimum.minRows * pixelCellHeight, Math.round(height * dpr));
   const cols = Math.floor(pixelWidth / pixelCellWidth);
   const rows = Math.floor(pixelHeight / pixelCellHeight);
 

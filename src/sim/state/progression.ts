@@ -1,6 +1,6 @@
 import type { LocationId } from "../core/ids";
 
-export const ATTRIBUTES = ["strength", "dexterity", "intelligence"] as const;
+export const ATTRIBUTES = ["strength", "dexterity", "intelligence", "attention"] as const;
 export type Attribute = (typeof ATTRIBUTES)[number];
 
 export interface Progression {

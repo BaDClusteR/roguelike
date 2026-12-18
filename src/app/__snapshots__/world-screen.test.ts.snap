@@ -85,18 +85,18 @@ exports[`chooses among ground items, equips the knife and updates the HUD > sele
 `;
 
 exports[`renders Psi and the effects summary with zero, three and overflowing entries > empty 1`] = `
-"│  ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках кулаки           Груз 0/15 кг  │
-│  20 июля, 03:28 · ночь                                         F1 — справка  │"
+"   ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках кулаки           Груз 0/15 кг
+   20 июля, 03:28 · ночь                                         F1 — справка"
 `;
 
 exports[`renders Psi and the effects summary with zero, three and overflowing entries > overflow 1`] = `
-"│  ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках кулаки           Груз 0/15 кг  │
-│  20 июля, 03:28 · ночь  Отравление 4 с Спешка 8 с …            F1 — справка  │"
+"   ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках кулаки           Груз 0/15 кг
+   20 июля, 03:28 · ночь  Отравление 4 с Спешка 8 с …            F1 — справка"
 `;
 
 exports[`renders Psi and the effects summary with zero, three and overflowing entries > three effects 1`] = `
-"│  ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках кулаки                               Груз 0/15 кг  │
-│  20 июля, 03:28 · ночь  Отравление 4 с Спешка 8 с Сосредоточение 6 с               F1 — справка  │"
+"   ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках кулаки                               Груз 0/15 кг
+   20 июля, 03:28 · ночь  Отравление 4 с Спешка 8 с Сосредоточение 6 с               F1 — справка"
 `;
 
 exports[`renders an empty inventory > colors 1`] = `
@@ -193,7 +193,7 @@ faint/background . 5*dim/background 40*. faint/background . 4*dim/background 13*
 faint/background . 2*dim/background . 6*text/background 27*. text/background 4*. 3*text/background . faint/background . 11*dim/background 6*. 8*text/background 5*. faint/background
 faint/background . 6*dim/background 39*. faint/background . 5*dim/background 12*. 7*text/background 6*. faint/background
 faint/background . 2*dim/background . 6*text/background 27*. text/background 3*. 4*text/background . faint/background . 6*dim/background 11*. 7*text/background 6*. faint/background
-faint/background 46*. faint/background . 9*dim/background 8*. text/background 12*. faint/background
+faint/background 46*. faint/background . 9*dim/background 8*. ok/background 12*. faint/background
 faint/background 46*. faint/background . 11*dim/background 6*. 6*text/background 7*. faint/background
 faint/background 46*. faint/background . 29*faint/background . faint/background
 faint/background 46*. faint/background 31*. faint/background
@@ -264,7 +264,7 @@ faint/background . 5*dim/background 40*. faint/background . 4*dim/background 13*
 faint/background . 2*dim/background . 6*text/background 27*. text/background 4*. 3*text/background . faint/background . 11*dim/background 6*. 8*text/background 45*. faint/background
 faint/background . 6*dim/background 39*. faint/background . 5*dim/background 12*. 7*text/background 46*. faint/background
 faint/background . 2*dim/background . 6*text/background 27*. text/background 3*. 4*text/background . faint/background . 6*dim/background 11*. 7*text/background 46*. faint/background
-faint/background 46*. faint/background . 9*dim/background 8*. text/background 52*. faint/background
+faint/background 46*. faint/background . 9*dim/background 8*. ok/background 52*. faint/background
 faint/background 46*. faint/background . 11*dim/background 6*. 6*text/background 47*. faint/background
 faint/background 46*. faint/background . 69*faint/background . faint/background
 faint/background 46*. faint/background 71*. faint/background
@@ -299,342 +299,342 @@ faint/background . 3*text/background 8*dim/background 3*. 5*text/background 14*d
 
 exports[`renders help from the binding table and closes it without taking a turn > colors 1`] = `
 "2*faint/background 9*text/background 69*faint/background
+faint/background 2*. 9*background/text . 7*dim/background 45*. 12*dim/background 2*. faint/background
+80*faint/background
 faint/background 78*. faint/background
-faint/background . 3*dim/background 74*. faint/background
-faint/background . 31*text/background 9*. 15*dim/background 22*. faint/background
-faint/background . 29*text/background 11*. 16*dim/background 21*. faint/background
-faint/background . 8*text/background 32*. 14*dim/background 23*. faint/background
-faint/background . text/background 39*. 19*dim/background 18*. faint/background
-faint/background . 7*text/background 33*. 22*dim/background 15*. faint/background
-faint/background . text/background 39*. 16*dim/background 21*. faint/background
-faint/background . text/background 39*. 25*dim/background 12*. faint/background
-faint/background . text/background 39*. 34*dim/background 3*. faint/background
-faint/background . text/background 39*. 31*dim/background 6*. faint/background
-faint/background . text/background 39*. 14*dim/background 23*. faint/background
-faint/background . 10*text/background 30*. 29*dim/background 8*. faint/background
-faint/background . text/background 39*. 36*dim/background . faint/background
-faint/background . text/background 39*. 31*dim/background 6*. faint/background
-faint/background . text/background 39*. 19*dim/background 18*. faint/background
-faint/background . 8*dim/background 69*. faint/background
-faint/background . text/background 39*. 11*dim/background 26*. faint/background
-faint/background . text/background 39*. 33*dim/background 4*. faint/background
-faint/background . text/background 39*. 30*dim/background 7*. faint/background
-faint/background . text/background 39*. 19*dim/background 18*. faint/background
-faint/background . 9*text/background 31*. 16*dim/background 21*. faint/background
-faint/background . 3*text/background 10*dim/background 64*. faint/background
+faint/background 2*. 8*dim/background 17*. 3*dim/background 22*. 6*dim/background 20*. faint/background
+faint/background 3*. 3*item/selection 2*. 3*item/selection 2*. 3*item/selection 11*. item/background 9*. 8*text/background 7*. item/background 9*. 11*text/background 5*. faint/background
+faint/background 27*. item/background 9*. 11*text/background 4*. item/background 9*. 5*text/background 11*. faint/background
+faint/background 3*. 3*item/selection 3*. hero/background 3*. 3*item/selection 11*. item/background 9*. 10*text/background 5*. 7*item/background 3*. 10*text/background 6*. faint/background
+faint/background 27*. item/background 9*. 5*text/background 10*. item/background 9*. 6*text/background 10*. faint/background
+faint/background 3*. 3*item/selection 2*. 3*item/selection 2*. 3*item/selection 11*. item/background 9*. 4*text/background 11*. item/background 9*. 11*text/background 5*. faint/background
+faint/background 2*. 15*faint/background 10*. item/background 9*. 3*text/background 12*. 2*item/background 8*. 7*text/background 9*. faint/background
+faint/background 2*. 6*item/background 4*. 5*text/background 10*. item/background 9*. 11*text/background 4*. item/background 9*. 6*text/background 10*. faint/background
+faint/background 2*. 8*item/background 2*. 6*text/background 9*. 7*item/background 3*. 11*text/background 4*. item/background 9*. 10*text/background 6*. faint/background
+faint/background 27*. 7*item/background 3*. 6*text/background 9*. 2*item/background 8*. 5*text/background 11*. faint/background
+faint/background 2*. 4*dim/background 72*. faint/background
+faint/background 2*. item/background 9*. 7*text/background 8*. 5*dim/background 20*. 8*dim/background 18*. faint/background
+faint/background 2*. item/background 9*. 9*text/background 6*. 5*item/background 5*. 11*text/background 4*. item/background 9*. 6*text/background 10*. faint/background
+faint/background 2*. item/background 9*. 12*text/background 3*. 3*item/background 7*. 5*text/background 10*. 7*item/background 3*. 11*text/background 5*. faint/background
+faint/background 2*. 7*item/background 3*. 7*text/background 8*. 3*item/background 7*. 6*text/background 9*. item/background 9*. 9*text/background 7*. faint/background
+faint/background 27*. 9*item/background . 7*text/background 8*. item/background 9*. 13*text/background 3*. faint/background
+faint/background 27*. 3*item/background 7*. 5*text/background 10*. item/background 9*. 8*text/background 8*. faint/background
+faint/background 27*. 2*item/background 8*. 9*text/background 6*. item/background 9*. 9*text/background 7*. faint/background
+faint/background 27*. 2*item/background 8*. 9*text/background 32*. faint/background
+faint/background 2*. 45*dim/background 11*. 18*faint/background 2*. faint/background
 80*faint/background"
 `;
 
 exports[`renders help from the binding table and closes it without taking a turn 1`] = `
 "┌─ СПРАВКА ────────────────────────────────────────────────────────────────────┐
+│   КЛАВИШИ   ЗНАКИ                                              Tab — раздел  │
+├──────────────────────────────────────────────────────────────────────────────┤
 │                                                                              │
-│ МИР                                                                          │
-│ Shift+↑ Shift+→ Shift+↓ Shift+←         Сдвинуть камеру                      │
-│ ↑ 8 → 6 ↓ 2 ← 4 Q 7 9 Z 1 C 3           Движение и выбор                     │
-│ Пробел 5                                Пропустить ход                       │
-│ J                                       Отдохнуть до минуты                  │
-│ Shift+J                                 меню отдыха и ожидания               │
-│ X                                       Осмотреть клетку                     │
-│ A                                       Указать направление удара            │
-│ O                                       Открыть или закрыть соседнюю дверь   │
-│ E                                       Переход, действие рядом, подбор      │
-│ L                                       Открыть журнал                       │
-│ Shift+KeyL                              Включить или выключить фонарь        │
-│ T                                       Поговорить с соседом / сменить цель  │
-│ P                                       Открыть список способностей Пси      │
-│ H                                       Открыть личное дело                  │
-│ СТРЕЛЬБА                                                                     │
-│ F                                       Прицелиться                          │
-│ Y                                       Выбрать зону для прицельной атаки    │
-│ B                                       Взять прицел или сделать замах       │
-│ R                                       Перезарядить оружие                  │
-│ U Shift+R                               Разрядить оружие                     │
-│ Esc — закрыть                                                                │
+│  ДВИЖЕНИЕ                 МИР                      ЭКРАНЫ                    │
+│    Q    ↑    9            E         действие       H         личное дело     │
+│                           X         осмотреться    K         перки           │
+│    ←    @    →            T         поговорить     Shift+K   статистика      │
+│                           O         дверь          W         травмы          │
+│    Z    ↓    C            A         удар           I         опись груза     │
+│  и цифровой блок          P         Пси            F3        дневник         │
+│  Пробел    ждать          J         передохнуть    L         журнал          │
+│  Shift+↑↓  камера         Shift+J   отдых и сон    M         мини-карта      │
+│                           Shift+L   фонарь         F7        места           │
+│  ГРУЗ                                                                        │
+│  G         поднять        ВЕЗДЕ                    СТРЕЛЬБА                  │
+│  D         выбросить      Enter     да, выбрать    F         прицел          │
+│  S         часть стопки   Esc       назад          Shift+T   другая цель     │
+│  Shift+G   бросить        Tab       раздел         Y         зона тела       │
+│                           PgUp PgDn листать        B         прицел, замах   │
+│                           + −       шрифт          R         зарядить        │
+│                           F5        сохранить      U         разрядить       │
+│                           F9        загрузить                                │
+│  Мышь: наведите — осмотр, Shift+щелчок — дойти           F1 / Esc — закрыть  │
 └──────────────────────────────────────────────────────────────────────────────┘"
 `;
 
 exports[`renders the start and the next room at 80×25 > next room 1`] = `
-"┌─ СТАРЫЙ СКЛАД ───────────────────────────────────────────────────────────────┐
-│  Вы видите: Дробовой патрон.                                                 │
-│  Вы видите: Обрез.                                                           │
-│  Вы видите: Открытая дверь.                                                  │
-│                                                                              │
-│     ══════════════════════╗         ╔══════════════                          │
-│    .......................║         ║...............                         │
-│   ║.......................║         ║................                        │
-│   ║.......................║         ║................                        │
-│   ║.......................║         ║.................                       │
-│   ║........■....■.........║         ║...............                         │
-│   ║.......................╠═════════╝......■......■  .                       │
-│   ║.......................║...........................                       │
-│   ║......................./...............@............                      │
-│   ║......~................║...........................                       │
-│   ║......~~...............╠═════════╗......■......■  .                       │
-│   ║.......................║         ║...............                         │
-│   ║........■....■.........║         ║.))).............                       │
-│   ║.......................║         ║................                        │
-│   ║.......................║         ║................                        │
-│    .......................║         ║...............                         │
-│                                                                              │
-│  ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках кулаки           Груз 0/15 кг  │
-│  20 июля, 03:28 · ночь                                         F1 — справка  │
-└──────────────────────────────────────────────────────────────────────────────┘"
+"   СТАРЫЙ СКЛАД
+ ▌◆ Вы видите: Дробовой патрон.
+ ▌◆ Вы видите: Обрез.
+ ▌◆ Вы видите: Открытая дверь.
+
+      ══════════════════════╗         ╔══════════════
+     .......................║         ║...............
+    ║.......................║         ║................
+    ║.......................║         ║................
+    ║.......................║         ║.................
+    ║........■....■.........║         ║...............
+    ║.......................╠═════════╝......■......■  .
+    ║.......................║...........................
+    ║......................./...............@............
+    ║......~................║...........................
+    ║......~~...............╠═════════╗......■......■  .
+    ║.......................║         ║...............
+    ║........■....■.........║         ║.))).............
+    ║.......................║         ║................
+    ║.......................║         ║................
+     .......................║         ║...............
+
+   ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках кулаки           Груз 0/15 кг
+   20 июля, 03:28 · ночь                                         F1 — справка
+"
 `;
 
 exports[`renders the start and the next room at 80×25 > next room colors 1`] = `
-"2*faint/background 14*hero/background 64*faint/background
-faint/background . text/panel 11*faint/panel 15*item/panel faint/panel 48*text/panel . faint/background
-faint/background . text/panel 11*faint/panel 5*item/panel faint/panel 58*text/panel . faint/background
-faint/background . text/panel 11*faint/panel 14*warn/panel faint/panel 49*text/panel . faint/background
-faint/background 78*. faint/background
-faint/background 5*. 23*memory/background 9*. 9*wall/background 3*memory/background 3*wall/background 26*. faint/background
-faint/background 4*. 24*memory/background 9*. wall/background 7*floor/background 4*memory/background 4*floor/background 25*. faint/background
-faint/background 3*. 25*memory/background 9*. wall/background 7*floor/background 3*memory/background 6*floor/background 24*. faint/background
-faint/background 3*. 25*memory/background 9*. wall/background 7*floor/background 2*memory/background 7*floor/background 24*. faint/background
-faint/background 3*. 25*memory/background 9*. wall/background 7*floor/background memory/background 9*floor/background 23*. faint/background
-faint/background 3*. 25*memory/background 9*. wall/background 6*floor/background 2*memory/background 7*floor/background 25*. faint/background
-faint/background 3*. 29*memory/background 6*wall/background 6*floor/background wall/background 6*floor/background wall/background 2*. floor/background 23*. faint/background
-faint/background 3*. 29*memory/background 23*floor/background 23*. faint/background
-faint/background 3*. 28*memory/background 12*floor/background hero/background 12*floor/background 22*. faint/background
-faint/background 3*. 29*memory/background 23*floor/background 23*. faint/background
-faint/background 3*. 29*memory/background 6*wall/background 6*floor/background wall/background 6*floor/background wall/background 2*. floor/background 23*. faint/background
-faint/background 3*. 25*memory/background 9*. wall/background 6*floor/background 2*memory/background 7*floor/background 25*. faint/background
-faint/background 3*. 25*memory/background 9*. wall/background floor/background item/background 2*metal/background 3*floor/background memory/background 9*floor/background 23*. faint/background
-faint/background 3*. 25*memory/background 9*. wall/background 7*floor/background 2*memory/background 7*floor/background 24*. faint/background
-faint/background 3*. 25*memory/background 9*. wall/background 7*floor/background 3*memory/background 6*floor/background 24*. faint/background
-faint/background 4*. 24*memory/background 9*. wall/background 7*floor/background 4*memory/background 4*floor/background 25*. faint/background
-faint/background 78*. faint/background
-faint/background . text/panel 3*dim/panel text/panel 7*ok/panel 8*text/panel 3*dim/panel text/panel 7*psi/panel 7*text/panel 7*dim/panel 18*text/panel 4*dim/panel 9*text/panel . faint/background
-faint/background . text/panel 21*dim/panel 43*text/panel 10*dim/panel text/panel . faint/background
-80*faint/background"
+"2*text/hudBody 14*hero/hudBody 64*text/hudBody
+text/hudBody 2*action/hudGlass text/hudGlass 11*faint/hudGlass 15*item/hudGlass faint/hudGlass 48*text/hudGlass text/hudBody
+text/hudBody 2*action/hudGlass text/hudGlass 11*faint/hudGlass 5*item/hudGlass faint/hudGlass 58*text/hudGlass text/hudBody
+text/hudBody 2*action/hudGlass text/hudGlass 11*faint/hudGlass 14*warn/hudGlass faint/hudGlass 49*text/hudGlass text/hudBody
+80*text/hudBody
+text/hudBody 5*. 23*memory/background 9*. 9*wall/background 3*memory/background 3*wall/background 26*. text/hudBody
+text/hudBody 4*. 24*memory/background 9*. wall/background 7*floor/background 4*memory/background 4*floor/background 25*. text/hudBody
+text/hudBody 3*. 25*memory/background 9*. wall/background 7*floor/background 3*memory/background 6*floor/background 24*. text/hudBody
+text/hudBody 3*. 25*memory/background 9*. wall/background 7*floor/background 2*memory/background 7*floor/background 24*. text/hudBody
+text/hudBody 3*. 25*memory/background 9*. wall/background 7*floor/background memory/background 9*floor/background 23*. text/hudBody
+text/hudBody 3*. 25*memory/background 9*. wall/background 6*floor/background 2*memory/background 7*floor/background 25*. text/hudBody
+text/hudBody 3*. 29*memory/background 6*wall/background 6*floor/background wall/background 6*floor/background wall/background 2*. floor/background 23*. text/hudBody
+text/hudBody 3*. 29*memory/background 23*floor/background 23*. text/hudBody
+text/hudBody 3*. 28*memory/background 12*floor/background hero/background 12*floor/background 22*. text/hudBody
+text/hudBody 3*. 29*memory/background 23*floor/background 23*. text/hudBody
+text/hudBody 3*. 29*memory/background 6*wall/background 6*floor/background wall/background 6*floor/background wall/background 2*. floor/background 23*. text/hudBody
+text/hudBody 3*. 25*memory/background 9*. wall/background 6*floor/background 2*memory/background 7*floor/background 25*. text/hudBody
+text/hudBody 3*. 25*memory/background 9*. wall/background floor/background item/background 2*metal/background 3*floor/background memory/background 9*floor/background 23*. text/hudBody
+text/hudBody 3*. 25*memory/background 9*. wall/background 7*floor/background 2*memory/background 7*floor/background 24*. text/hudBody
+text/hudBody 3*. 25*memory/background 9*. wall/background 7*floor/background 3*memory/background 6*floor/background 24*. text/hudBody
+text/hudBody 4*. 24*memory/background 9*. wall/background 7*floor/background 4*memory/background 4*floor/background 25*. text/hudBody
+80*text/hudBody
+text/hudBody 2*text/hudGlass 3*dim/hudGlass text/hudGlass 7*ok/hudGlass 8*text/hudGlass 3*dim/hudGlass text/hudGlass 7*psi/hudGlass 7*text/hudGlass 7*dim/hudGlass 18*text/hudGlass 4*dim/hudGlass 10*text/hudGlass text/hudBody
+text/hudBody 2*text/hudGlass 21*dim/hudGlass 43*text/hudGlass 10*dim/hudGlass 2*text/hudGlass text/hudBody
+80*text/hudBody"
 `;
 
 exports[`renders the start and the next room at 80×25 > start 1`] = `
-"┌─ СТАРЫЙ СКЛАД ───────────────────────────────────────────────────────────────┐
-│  Вы вошли в локацию «Старый склад».                                          │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│     ═════  ══════════                                                        │
-│    ......  ..........                                                        │
-│   ║....... ........   .                                                      │
-│   ║...!!!.  ......  ...                                                      │
-│   ║........ )....  .....                                                     │
-│   ║........■....■.......                                                     │
-│   ║.........)...........                                                     │
-│   ║........~![%.........                                                     │
-│   ║.........@!.|=).......                                                    │
-│   ║......~..o...........                                                     │
-│   ║......~~.!...........                                                     │
-│   ║.....................                                                     │
-│   ║........■....■.......                                                     │
-│   ║........ ..... .....                                                      │
-│   ║.......  ...... ....                                                      │
-│    .......  ....... ..                                                       │
-│                                                                              │
-│  ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках кулаки           Груз 0/15 кг  │
-│  20 июля, 03:28 · ночь                                         F1 — справка  │
-└──────────────────────────────────────────────────────────────────────────────┘"
+"   СТАРЫЙ СКЛАД
+ ▌· Вы вошли в локацию «Старый склад».
+
+
+
+      ═════  ══════════
+     ......  ..........
+    ║....... ........   .
+    ║...!!!.  ......  ...
+    ║........ )....  .....
+    ║........■....■.......
+    ║.........)...........
+    ║........~![%.........
+    ║.........@!.|=).......
+    ║......~..o...........
+    ║......~~.!...........
+    ║.....................
+    ║........■....■.......
+    ║........ ..... .....
+    ║.......  ...... ....
+     .?....?  ....... ..
+
+   ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках кулаки           Груз 0/15 кг
+   20 июля, 03:28 · ночь                                         F1 — справка
+"
 `;
 
 exports[`renders the start and the next room at 80×25 > start colors 1`] = `
-"2*faint/background 14*hero/background 64*faint/background
-faint/background . 76*text/panel . faint/background
-faint/background . 76*text/panel . faint/background
-faint/background . 76*text/panel . faint/background
-faint/background 78*. faint/background
-faint/background 5*. 5*wall/background 2*. 10*wall/background 56*. faint/background
-faint/background 4*. 6*floor/background 2*. 10*floor/background 56*. faint/background
-faint/background 3*. wall/background 7*floor/background . 8*floor/background 3*. floor/background 54*. faint/background
-faint/background 3*. wall/background 3*floor/background 3*item/background floor/background 2*. 6*floor/background 2*. 3*floor/background 54*. faint/background
-faint/background 3*. wall/background 8*floor/background . metal/background 4*floor/background 2*. 5*floor/background 53*. faint/background
-faint/background 3*. wall/background 8*floor/background wall/background 4*floor/background wall/background 7*floor/background 53*. faint/background
-faint/background 3*. wall/background 9*floor/background item/background 11*floor/background 53*. faint/background
-faint/background 3*. wall/background 8*floor/background tech/background 3*item/background 9*floor/background 53*. faint/background
-faint/background 3*. wall/background floor/background 5*whiteLight/background 3*floor/background hero/background item/background floor/background metal/background item/background metal/background 7*floor/background 52*. faint/background
-faint/background 3*. wall/background 6*whiteLight/background dim/background 2*floor/background item/background 11*floor/background 53*. faint/background
-faint/background 3*. 7*whiteLight/background 2*dim/background floor/background danger/background 11*floor/background 53*. faint/background
-faint/background 3*. 9*whiteLight/background 13*floor/background 53*. faint/background
-faint/background 3*. 9*whiteLight/background wall/background 4*floor/background wall/background 7*floor/background 53*. faint/background
-faint/background 3*. 9*whiteLight/background . 5*floor/background . 5*floor/background 54*. faint/background
-faint/background 3*. 8*whiteLight/background 2*. 6*floor/background . 4*floor/background 54*. faint/background
-faint/background 4*. 7*whiteLight/background 2*. 7*floor/background . 2*floor/background 55*. faint/background
-faint/background 78*. faint/background
-faint/background . text/panel 3*dim/panel text/panel 7*ok/panel 8*text/panel 3*dim/panel text/panel 7*psi/panel 7*text/panel 7*dim/panel 18*text/panel 4*dim/panel 9*text/panel . faint/background
-faint/background . text/panel 21*dim/panel 43*text/panel 10*dim/panel text/panel . faint/background
-80*faint/background"
+"2*text/hudBody 14*hero/hudBody 64*text/hudBody
+text/hudBody 2*dim/hudGlass 76*text/hudGlass text/hudBody
+text/hudBody 78*text/hudGlass text/hudBody
+text/hudBody 78*text/hudGlass text/hudBody
+80*text/hudBody
+text/hudBody 5*. 5*wall/background 2*. 10*wall/background 56*. text/hudBody
+text/hudBody 4*. 6*floor/background 2*. 10*floor/background 56*. text/hudBody
+text/hudBody 3*. wall/background 7*floor/background . 8*floor/background 3*. floor/background 54*. text/hudBody
+text/hudBody 3*. wall/background 3*floor/background 3*item/background floor/background 2*. 6*floor/background 2*. 3*floor/background 54*. text/hudBody
+text/hudBody 3*. wall/background 8*floor/background . metal/background 4*floor/background 2*. 5*floor/background 53*. text/hudBody
+text/hudBody 3*. wall/background 8*floor/background wall/background 4*floor/background wall/background 7*floor/background 53*. text/hudBody
+text/hudBody 3*. wall/background 9*floor/background item/background 11*floor/background 53*. text/hudBody
+text/hudBody 3*. wall/background 8*floor/background tech/background 3*item/background 9*floor/background 53*. text/hudBody
+text/hudBody 3*. wall/background floor/background 5*whiteLight/background 3*floor/background hero/background item/background floor/background metal/background item/background metal/background 7*floor/background 52*. text/hudBody
+text/hudBody 3*. wall/background 6*whiteLight/background dim/background 2*floor/background item/background 11*floor/background 53*. text/hudBody
+text/hudBody 3*. 7*whiteLight/background 2*dim/background floor/background danger/background 11*floor/background 53*. text/hudBody
+text/hudBody 3*. 9*whiteLight/background 13*floor/background 53*. text/hudBody
+text/hudBody 3*. 9*whiteLight/background wall/background 4*floor/background wall/background 7*floor/background 53*. text/hudBody
+text/hudBody 3*. 9*whiteLight/background . 5*floor/background . 5*floor/background 54*. text/hudBody
+text/hudBody 3*. 8*whiteLight/background 2*. 6*floor/background . 4*floor/background 54*. text/hudBody
+text/hudBody 4*. whiteLight/background item/background 4*whiteLight/background item/background 2*. 7*floor/background . 2*floor/background 55*. text/hudBody
+80*text/hudBody
+text/hudBody 2*text/hudGlass 3*dim/hudGlass text/hudGlass 7*ok/hudGlass 8*text/hudGlass 3*dim/hudGlass text/hudGlass 7*psi/hudGlass 7*text/hudGlass 7*dim/hudGlass 18*text/hudGlass 4*dim/hudGlass 10*text/hudGlass text/hudBody
+text/hudBody 2*text/hudGlass 21*dim/hudGlass 43*text/hudGlass 10*dim/hudGlass 2*text/hudGlass text/hudBody
+80*text/hudBody"
 `;
 
 exports[`renders the start and the next room at 120×40 > next room 1`] = `
-"┌─ СТАРЫЙ СКЛАД ───────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│  Вы видите: Дробовой патрон.                                                                                         │
-│  Вы видите: Обрез.                                                                                                   │
-│  Вы видите: Открытая дверь.                                                                                          │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│     ══════════════════════╗         ╔══════════════                                                                  │
-│    .......................║         ║...............                                                                 │
-│   ║.......................║         ║................                                                                │
-│   ║.......................║         ║................                                                                │
-│   ║.......................║         ║.................                                                               │
-│   ║........■....■.........║         ║...............                                                                 │
-│   ║.......................╠═════════╝......■......■  .                                                               │
-│   ║.......................║...........................                                                               │
-│   ║......................./...............@............                                                              │
-│   ║......~................║...........................                                                               │
-│   ║......~~...............╠═════════╗......■......■  .                                                               │
-│   ║.......................║         ║...............                                                                 │
-│   ║........■....■.........║         ║.))).............                                                               │
-│   ║.......................║         ║................                                                                │
-│   ║.......................║         ║................                                                                │
-│    .......................║         ║...............                                                                 │
-│     ......................║         ║..............                                                                  │
-│      ═════════════+═══════╝         ║........... .                                                                   │
-│                  ...                ╚═══════════                                                                     │
-│                  ...                                                                                                 │
-│                   .                                                                                                  │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│  ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках кулаки                                                   Груз 0/15 кг  │
-│  20 июля, 03:28 · ночь                                                                                 F1 — справка  │
-└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘"
+"   СТАРЫЙ СКЛАД
+ ▌◆ Вы видите: Дробовой патрон.
+ ▌◆ Вы видите: Обрез.
+ ▌◆ Вы видите: Открытая дверь.
+
+
+
+      ══════════════════════╗         ╔══════════════
+     .......................║         ║...............
+    ║.......................║         ║................
+    ║.......................║         ║................
+    ║.......................║         ║.................
+    ║........■....■.........║         ║...............
+    ║.......................╠═════════╝......■......■  .
+    ║.......................║...........................
+    ║......................./...............@............
+    ║......~................║...........................
+    ║......~~...............╠═════════╗......■......■  .
+    ║.......................║         ║...............
+    ║........■....■.........║         ║.))).............
+    ║.......................║         ║................
+    ║.......................║         ║................
+     .......................║         ║...............
+      ......................║         ║..............
+       ═+═══════════+═══════╝         ║........... .
+                   ...                ╚═══════════
+                   ...
+                    .
+
+
+
+
+
+
+
+
+
+   ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках кулаки                                                   Груз 0/15 кг
+   20 июля, 03:28 · ночь                                                                                 F1 — справка
+"
 `;
 
 exports[`renders the start and the next room at 120×40 > next room colors 1`] = `
-"2*faint/background 14*hero/background 104*faint/background
-faint/background . text/panel 11*faint/panel 15*item/panel faint/panel 88*text/panel . faint/background
-faint/background . text/panel 11*faint/panel 5*item/panel faint/panel 98*text/panel . faint/background
-faint/background . text/panel 11*faint/panel 14*warn/panel faint/panel 89*text/panel . faint/background
-faint/background 118*. faint/background
-faint/background 118*. faint/background
-faint/background 118*. faint/background
-faint/background 5*. 23*memory/background 9*. 9*wall/background 3*memory/background 3*wall/background 66*. faint/background
-faint/background 4*. 24*memory/background 9*. wall/background 7*floor/background 4*memory/background 4*floor/background 65*. faint/background
-faint/background 3*. 25*memory/background 9*. wall/background 7*floor/background 3*memory/background 6*floor/background 64*. faint/background
-faint/background 3*. 25*memory/background 9*. wall/background 7*floor/background 2*memory/background 7*floor/background 64*. faint/background
-faint/background 3*. 25*memory/background 9*. wall/background 7*floor/background memory/background 9*floor/background 63*. faint/background
-faint/background 3*. 25*memory/background 9*. wall/background 6*floor/background 2*memory/background 7*floor/background 65*. faint/background
-faint/background 3*. 29*memory/background 6*wall/background 6*floor/background wall/background 6*floor/background wall/background 2*. floor/background 63*. faint/background
-faint/background 3*. 29*memory/background 23*floor/background 63*. faint/background
-faint/background 3*. 28*memory/background 12*floor/background hero/background 12*floor/background 62*. faint/background
-faint/background 3*. 29*memory/background 23*floor/background 63*. faint/background
-faint/background 3*. 29*memory/background 6*wall/background 6*floor/background wall/background 6*floor/background wall/background 2*. floor/background 63*. faint/background
-faint/background 3*. 25*memory/background 9*. wall/background 6*floor/background 2*memory/background 7*floor/background 65*. faint/background
-faint/background 3*. 25*memory/background 9*. wall/background floor/background item/background 2*metal/background 3*floor/background memory/background 9*floor/background 63*. faint/background
-faint/background 3*. 25*memory/background 9*. wall/background 7*floor/background 2*memory/background 7*floor/background 64*. faint/background
-faint/background 3*. 25*memory/background 9*. wall/background 7*floor/background 3*memory/background 6*floor/background 64*. faint/background
-faint/background 4*. 24*memory/background 9*. wall/background 7*floor/background 4*memory/background 4*floor/background 65*. faint/background
-faint/background 5*. 23*memory/background 9*. wall/background 8*floor/background 3*memory/background 3*floor/background 66*. faint/background
-faint/background 6*. 22*memory/background 9*. wall/background 8*floor/background 3*memory/background . floor/background 67*. faint/background
-faint/background 18*. 3*memory/background 16*. 9*wall/background 3*memory/background 69*. faint/background
-faint/background 18*. 3*memory/background 97*. faint/background
-faint/background 19*. memory/background 98*. faint/background
-faint/background 118*. faint/background
-faint/background 118*. faint/background
-faint/background 118*. faint/background
-faint/background 118*. faint/background
-faint/background 118*. faint/background
-faint/background 118*. faint/background
-faint/background 118*. faint/background
-faint/background 118*. faint/background
-faint/background 118*. faint/background
-faint/background . text/panel 3*dim/panel text/panel 7*ok/panel 8*text/panel 3*dim/panel text/panel 7*psi/panel 7*text/panel 7*dim/panel 58*text/panel 4*dim/panel 9*text/panel . faint/background
-faint/background . text/panel 21*dim/panel 83*text/panel 10*dim/panel text/panel . faint/background
-120*faint/background"
+"2*text/hudBody 14*hero/hudBody 104*text/hudBody
+text/hudBody 2*action/hudGlass text/hudGlass 11*faint/hudGlass 15*item/hudGlass faint/hudGlass 88*text/hudGlass text/hudBody
+text/hudBody 2*action/hudGlass text/hudGlass 11*faint/hudGlass 5*item/hudGlass faint/hudGlass 98*text/hudGlass text/hudBody
+text/hudBody 2*action/hudGlass text/hudGlass 11*faint/hudGlass 14*warn/hudGlass faint/hudGlass 89*text/hudGlass text/hudBody
+120*text/hudBody
+text/hudBody 118*. text/hudBody
+text/hudBody 118*. text/hudBody
+text/hudBody 5*. 23*memory/background 9*. 9*wall/background 3*memory/background 3*wall/background 66*. text/hudBody
+text/hudBody 4*. 24*memory/background 9*. wall/background 7*floor/background 4*memory/background 4*floor/background 65*. text/hudBody
+text/hudBody 3*. 25*memory/background 9*. wall/background 7*floor/background 3*memory/background 6*floor/background 64*. text/hudBody
+text/hudBody 3*. 25*memory/background 9*. wall/background 7*floor/background 2*memory/background 7*floor/background 64*. text/hudBody
+text/hudBody 3*. 25*memory/background 9*. wall/background 7*floor/background memory/background 9*floor/background 63*. text/hudBody
+text/hudBody 3*. 25*memory/background 9*. wall/background 6*floor/background 2*memory/background 7*floor/background 65*. text/hudBody
+text/hudBody 3*. 29*memory/background 6*wall/background 6*floor/background wall/background 6*floor/background wall/background 2*. floor/background 63*. text/hudBody
+text/hudBody 3*. 29*memory/background 23*floor/background 63*. text/hudBody
+text/hudBody 3*. 28*memory/background 12*floor/background hero/background 12*floor/background 62*. text/hudBody
+text/hudBody 3*. 29*memory/background 23*floor/background 63*. text/hudBody
+text/hudBody 3*. 29*memory/background 6*wall/background 6*floor/background wall/background 6*floor/background wall/background 2*. floor/background 63*. text/hudBody
+text/hudBody 3*. 25*memory/background 9*. wall/background 6*floor/background 2*memory/background 7*floor/background 65*. text/hudBody
+text/hudBody 3*. 25*memory/background 9*. wall/background floor/background item/background 2*metal/background 3*floor/background memory/background 9*floor/background 63*. text/hudBody
+text/hudBody 3*. 25*memory/background 9*. wall/background 7*floor/background 2*memory/background 7*floor/background 64*. text/hudBody
+text/hudBody 3*. 25*memory/background 9*. wall/background 7*floor/background 3*memory/background 6*floor/background 64*. text/hudBody
+text/hudBody 4*. 24*memory/background 9*. wall/background 7*floor/background 4*memory/background 4*floor/background 65*. text/hudBody
+text/hudBody 5*. 23*memory/background 9*. wall/background 8*floor/background 3*memory/background 3*floor/background 66*. text/hudBody
+text/hudBody 6*. 22*memory/background 9*. wall/background 8*floor/background 3*memory/background . floor/background 67*. text/hudBody
+text/hudBody 18*. 3*memory/background 16*. 9*wall/background 3*memory/background 69*. text/hudBody
+text/hudBody 18*. 3*memory/background 97*. text/hudBody
+text/hudBody 19*. memory/background 98*. text/hudBody
+text/hudBody 118*. text/hudBody
+text/hudBody 118*. text/hudBody
+text/hudBody 118*. text/hudBody
+text/hudBody 118*. text/hudBody
+text/hudBody 118*. text/hudBody
+text/hudBody 118*. text/hudBody
+text/hudBody 118*. text/hudBody
+text/hudBody 118*. text/hudBody
+120*text/hudBody
+text/hudBody 2*text/hudGlass 3*dim/hudGlass text/hudGlass 7*ok/hudGlass 8*text/hudGlass 3*dim/hudGlass text/hudGlass 7*psi/hudGlass 7*text/hudGlass 7*dim/hudGlass 58*text/hudGlass 4*dim/hudGlass 10*text/hudGlass text/hudBody
+text/hudBody 2*text/hudGlass 21*dim/hudGlass 83*text/hudGlass 10*dim/hudGlass 2*text/hudGlass text/hudBody
+120*text/hudBody"
 `;
 
 exports[`renders the start and the next room at 120×40 > start 1`] = `
-"┌─ СТАРЫЙ СКЛАД ───────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│  Вы вошли в локацию «Старый склад».                                                                                  │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│     ═════  ══════════                                                                                                │
-│    ......  ..........                                                                                                │
-│   ║....... ........   .                                                                                              │
-│   ║...!!!.  ......  ...                                                                                              │
-│   ║........ )....  .....                                                                                             │
-│   ║........■....■.......                                                                                             │
-│   ║.........)...........                                                                                             │
-│   ║........~![%.........                                                                                             │
-│   ║.........@!.|=).......                                                                                            │
-│   ║......~..o...........                                                                                             │
-│   ║......~~.!...........                                                                                             │
-│   ║.....................                                                                                             │
-│   ║........■....■.......                                                                                             │
-│   ║........ ..... .....                                                                                              │
-│   ║.......  ...... ....                                                                                              │
-│    .......  ....... ..                                                                                               │
-│     ...... .........                                                                                                 │
-│      ═════ ═══════+═                                                                                                 │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│  ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках кулаки                                                   Груз 0/15 кг  │
-│  20 июля, 03:28 · ночь                                                                                 F1 — справка  │
-└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘"
+"   СТАРЫЙ СКЛАД
+ ▌· Вы вошли в локацию «Старый склад».
+
+
+
+
+
+      ═════  ══════════
+     ......  ..........
+    ║....... ........   .
+    ║...!!!.  ......  ...
+    ║........ )....  .....
+    ║........■....■.......
+    ║.........)...........
+    ║........~![%.........
+    ║.........@!.|=).......
+    ║......~..o...........
+    ║......~~.!...........
+    ║.....................
+    ║........■....■.......
+    ║........ ..... .....
+    ║.......  ...... ....
+     .?....?  ....... ..
+      ...... .........
+       ═+╧══ ═══════+═
+
+
+
+
+
+
+
+
+
+
+
+
+   ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках кулаки                                                   Груз 0/15 кг
+   20 июля, 03:28 · ночь                                                                                 F1 — справка
+"
 `;
 
 exports[`renders the start and the next room at 120×40 > start colors 1`] = `
-"2*faint/background 14*hero/background 104*faint/background
-faint/background . 116*text/panel . faint/background
-faint/background . 116*text/panel . faint/background
-faint/background . 116*text/panel . faint/background
-faint/background 118*. faint/background
-faint/background 118*. faint/background
-faint/background 118*. faint/background
-faint/background 5*. 5*wall/background 2*. 10*wall/background 96*. faint/background
-faint/background 4*. 6*floor/background 2*. 10*floor/background 96*. faint/background
-faint/background 3*. wall/background 7*floor/background . 8*floor/background 3*. floor/background 94*. faint/background
-faint/background 3*. wall/background 3*floor/background 3*item/background floor/background 2*. 6*floor/background 2*. 3*floor/background 94*. faint/background
-faint/background 3*. wall/background 8*floor/background . metal/background 4*floor/background 2*. 5*floor/background 93*. faint/background
-faint/background 3*. wall/background 8*floor/background wall/background 4*floor/background wall/background 7*floor/background 93*. faint/background
-faint/background 3*. wall/background 9*floor/background item/background 11*floor/background 93*. faint/background
-faint/background 3*. wall/background 8*floor/background tech/background 3*item/background 9*floor/background 93*. faint/background
-faint/background 3*. wall/background floor/background 5*whiteLight/background 3*floor/background hero/background item/background floor/background metal/background item/background metal/background 7*floor/background 92*. faint/background
-faint/background 3*. wall/background 6*whiteLight/background dim/background 2*floor/background item/background 11*floor/background 93*. faint/background
-faint/background 3*. 7*whiteLight/background 2*dim/background floor/background danger/background 11*floor/background 93*. faint/background
-faint/background 3*. 9*whiteLight/background 13*floor/background 93*. faint/background
-faint/background 3*. 9*whiteLight/background wall/background 4*floor/background wall/background 7*floor/background 93*. faint/background
-faint/background 3*. 9*whiteLight/background . 5*floor/background . 5*floor/background 94*. faint/background
-faint/background 3*. 8*whiteLight/background 2*. 6*floor/background . 4*floor/background 94*. faint/background
-faint/background 4*. 7*whiteLight/background 2*. 7*floor/background . 2*floor/background 95*. faint/background
-faint/background 5*. 5*whiteLight/background floor/background . 9*floor/background 97*. faint/background
-faint/background 6*. 5*wall/background . 7*wall/background door/background wall/background 97*. faint/background
-faint/background 118*. faint/background
-faint/background 118*. faint/background
-faint/background 118*. faint/background
-faint/background 118*. faint/background
-faint/background 118*. faint/background
-faint/background 118*. faint/background
-faint/background 118*. faint/background
-faint/background 118*. faint/background
-faint/background 118*. faint/background
-faint/background 118*. faint/background
-faint/background 118*. faint/background
-faint/background 118*. faint/background
-faint/background . text/panel 3*dim/panel text/panel 7*ok/panel 8*text/panel 3*dim/panel text/panel 7*psi/panel 7*text/panel 7*dim/panel 58*text/panel 4*dim/panel 9*text/panel . faint/background
-faint/background . text/panel 21*dim/panel 83*text/panel 10*dim/panel text/panel . faint/background
-120*faint/background"
+"2*text/hudBody 14*hero/hudBody 104*text/hudBody
+text/hudBody 2*dim/hudGlass 116*text/hudGlass text/hudBody
+text/hudBody 118*text/hudGlass text/hudBody
+text/hudBody 118*text/hudGlass text/hudBody
+120*text/hudBody
+text/hudBody 118*. text/hudBody
+text/hudBody 118*. text/hudBody
+text/hudBody 5*. 5*wall/background 2*. 10*wall/background 96*. text/hudBody
+text/hudBody 4*. 6*floor/background 2*. 10*floor/background 96*. text/hudBody
+text/hudBody 3*. wall/background 7*floor/background . 8*floor/background 3*. floor/background 94*. text/hudBody
+text/hudBody 3*. wall/background 3*floor/background 3*item/background floor/background 2*. 6*floor/background 2*. 3*floor/background 94*. text/hudBody
+text/hudBody 3*. wall/background 8*floor/background . metal/background 4*floor/background 2*. 5*floor/background 93*. text/hudBody
+text/hudBody 3*. wall/background 8*floor/background wall/background 4*floor/background wall/background 7*floor/background 93*. text/hudBody
+text/hudBody 3*. wall/background 9*floor/background item/background 11*floor/background 93*. text/hudBody
+text/hudBody 3*. wall/background 8*floor/background tech/background 3*item/background 9*floor/background 93*. text/hudBody
+text/hudBody 3*. wall/background floor/background 5*whiteLight/background 3*floor/background hero/background item/background floor/background metal/background item/background metal/background 7*floor/background 92*. text/hudBody
+text/hudBody 3*. wall/background 6*whiteLight/background dim/background 2*floor/background item/background 11*floor/background 93*. text/hudBody
+text/hudBody 3*. 7*whiteLight/background 2*dim/background floor/background danger/background 11*floor/background 93*. text/hudBody
+text/hudBody 3*. 9*whiteLight/background 13*floor/background 93*. text/hudBody
+text/hudBody 3*. 9*whiteLight/background wall/background 4*floor/background wall/background 7*floor/background 93*. text/hudBody
+text/hudBody 3*. 9*whiteLight/background . 5*floor/background . 5*floor/background 94*. text/hudBody
+text/hudBody 3*. 8*whiteLight/background 2*. 6*floor/background . 4*floor/background 94*. text/hudBody
+text/hudBody 4*. whiteLight/background item/background 4*whiteLight/background item/background 2*. 7*floor/background . 2*floor/background 95*. text/hudBody
+text/hudBody 5*. 5*whiteLight/background floor/background . 9*floor/background 97*. text/hudBody
+text/hudBody 6*. wall/background warn/background terminalLight/background 2*wall/background . 7*wall/background door/background wall/background 97*. text/hudBody
+text/hudBody 118*. text/hudBody
+text/hudBody 118*. text/hudBody
+text/hudBody 118*. text/hudBody
+text/hudBody 118*. text/hudBody
+text/hudBody 118*. text/hudBody
+text/hudBody 118*. text/hudBody
+text/hudBody 118*. text/hudBody
+text/hudBody 118*. text/hudBody
+text/hudBody 118*. text/hudBody
+text/hudBody 118*. text/hudBody
+text/hudBody 118*. text/hudBody
+120*text/hudBody
+text/hudBody 2*text/hudGlass 3*dim/hudGlass text/hudGlass 7*ok/hudGlass 8*text/hudGlass 3*dim/hudGlass text/hudGlass 7*psi/hudGlass 7*text/hudGlass 7*dim/hudGlass 58*text/hudGlass 4*dim/hudGlass 10*text/hudGlass text/hudBody
+text/hudBody 2*text/hudGlass 21*dim/hudGlass 83*text/hudGlass 10*dim/hudGlass 2*text/hudGlass text/hudBody
+120*text/hudBody"
 `;
 
 exports[`scrolls to a selected item without changing game time > colors 1`] = `

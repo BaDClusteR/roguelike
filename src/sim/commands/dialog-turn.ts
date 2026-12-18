@@ -2,7 +2,9 @@ import { Rng } from "../core/rng";
 import { activityOf } from "../rules/activity";
 import { chebyshevDistance } from "../core/geometry";
 import { ACTION_COST } from "../core/time";
-import { dialogNode, talkerFor, talkTarget } from "../dialog/dialog";
+import { dialogView, talkerFor, talkTarget, withFarewell } from "../dialog/dialog";
+import { DIALOG_END } from "../dialog/steps";
+import type { DialogStep } from "../dialog/types";
 import type { GameEvent } from "../events/event";
 import { checkCondition, runEffects } from "../script/effects";
 import type { ScriptContext } from "../script/effects";
@@ -49,25 +51,26 @@ export function executeDialog(
     if (!npc || !dialog) {
       return { ok: false, reason: "command.noTalker" };
     }
-    const template = content.dialogs?.[dialog];
-    const starts =
-      template?.starts.filter((candidate) =>
-        checkCondition(candidate.if, { ...context, speaker: npc }),
-      ) ?? [];
-    const start = template?.randomStart && starts.length > 1 ? context.rng.pick(starts) : starts[0];
+    const start = content.dialogs?.[dialog]?.start;
     if (!start) {
       return { ok: false, reason: "command.dialogUnavailable" };
     }
     if (actor.combat) {
       delete actor.combat.reloadItem;
     }
-    core.interaction = { kind: "dialog", npcId: npc.id, dialogId: dialog, nodeId: start.node };
+    core.interaction = { kind: "dialog", npcId: npc.id, dialogId: dialog, nodeId: start };
     actor.actor.nextActAt = scheduled;
     trace?.("dialog", () => ({
       key: "dev.trace.dialog.start",
-      params: { dialog, node: start.node, npc: npc.id },
+      params: { dialog, node: start, npc: npc.id },
     }));
-    return { ok: true, events: [{ type: "dialogStarted", actor: actor.id, at, npc: npc.id }] };
+    return {
+      ok: true,
+      events: [
+        { type: "dialogStarted", actor: actor.id, at, npc: npc.id },
+        ...enterNode(start, context),
+      ],
+    };
   }
 
   if (interaction?.kind !== "dialog") {
@@ -79,10 +82,9 @@ export function executeDialog(
     delete core.interaction;
     return { ok: true, events: [end] };
   }
-  const choice =
-    command.node === nodeId &&
-    dialogNode(content, interaction)?.choices.find(({ id }) => id === command.choice);
-  if (!choice || !checkCondition(choice.if, { ...context, speaker: location.entities[npc] })) {
+  const view = dialogView(interaction, { ...context, speaker: location.entities[npc] });
+  const choice = command.node === nodeId && view.choices.find(({ id }) => id === command.choice);
+  if (!choice) {
     return { ok: false, reason: "command.dialogChoiceUnavailable" };
   }
   actor.actor.nextActAt = scheduled;
@@ -101,20 +103,18 @@ export function executeDialog(
     key: "dev.trace.dialog.choice",
     params: { dialog: dialogId, node: nodeId, choice: choice.id },
   }));
-  events.push(...runEffects(choice.do ?? [], context));
-  if (core.interaction === interaction) {
-    if (choice.next) {
-      core.interaction = { ...interaction, nodeId: choice.next };
-    } else {
-      delete core.interaction;
-      events.push(end);
-    }
+  if (!choice.next) {
+    delete core.interaction;
+    events.push(end);
+    return { ok: true, events };
   }
+  events.push(...enterNode(choice.next, context));
   if (core.interaction?.kind === "dialog") {
     const handover = events.find((event) => event.type === "parleyHandover");
     const turn = {
       node: nodeId,
       choice: choice.id,
+      lines: view.lines.map(({ id }) => id),
       ...(handover && { handover: handover.items }),
     };
     core.interaction = {
@@ -123,4 +123,93 @@ export function executeDialog(
     };
   }
   return { ok: true, events };
+}
+
+/** Runs a place of the open conversation like a function: says, does, and gathers the replies. */
+function enterNode(start: string, context: ScriptContext): GameEvent[] {
+  const { core, location } = context.state;
+  const opened = core.interaction;
+  if (opened?.kind !== "dialog") {
+    return [];
+  }
+  const { dialogId, npcId } = opened;
+  const nodes = context.content.dialogs?.[dialogId]?.nodes ?? {};
+  const events: GameEvent[] = [];
+  const lines: string[] = [];
+  let choices: string[] = [];
+  let nodeId = start;
+  let next: string | undefined = start;
+
+  // Returns false when the rest of the place has to be skipped.
+  function run(steps: readonly DialogStep[]): boolean {
+    for (const step of steps) {
+      switch (step.type) {
+        case "line": {
+          lines.push(step.id);
+          break;
+        }
+        case "choice": {
+          choices.push(step.id);
+          break;
+        }
+        case "goto": {
+          next = step.node;
+          return false;
+        }
+        case "random": {
+          if (!run([context.rng.pick(step.of)])) {
+            return false;
+          }
+          break;
+        }
+        case "if": {
+          const speaker = location.entities[npcId];
+          const branch = checkCondition(step.if, { ...context, speaker }) ? step.then : step.else;
+          if (!run(branch ?? [])) {
+            return false;
+          }
+          break;
+        }
+        case "do": {
+          const outcome = runEffects([step.effect], context);
+          events.push(...outcome);
+          const { interaction } = core;
+          // Trade and exchange take the conversation over, a search sends it to another place.
+          if (interaction?.kind !== "dialog") {
+            return false;
+          }
+          if (interaction.nodeId !== nodeId) {
+            next = interaction.nodeId;
+            return false;
+          }
+          if (outcome.some(({ type }) => type === "scriptError")) {
+            return false;
+          }
+          break;
+        }
+      }
+    }
+    return true;
+  }
+
+  while (next !== undefined && next !== DIALOG_END) {
+    nodeId = next;
+    next = undefined;
+    choices = [];
+    core.interaction = { ...opened, nodeId };
+    run(nodes[nodeId] ?? []);
+  }
+  if (core.interaction?.kind !== "dialog") {
+    return events;
+  }
+  if (next === DIALOG_END) {
+    choices = [];
+  }
+  if (lines.length || choices.length) {
+    core.interaction = { ...core.interaction, lines, choices: [...withFarewell(choices)] };
+  } else {
+    delete core.interaction;
+    events.push({ type: "dialogEnded", actor: core.playerId, at: core.time, npc: npcId });
+  }
+  return events;
 }

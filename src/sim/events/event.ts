@@ -2,7 +2,7 @@ import type { DialogId } from "../dialog/types";
 import type { QuestId } from "../quests/types";
 import type { Direction, Point } from "../core/geometry";
 import type { EntityId, FactionId, LocationId, TemplateId } from "../core/ids";
-import type { ItemTemplateId } from "../state/items";
+import type { ItemId, ItemTemplateId } from "../state/items";
 import type { EffectId, PsiAbilityId } from "../state/effects";
 import type { LineOfFire } from "../rules/line-of-fire";
 import type { Attribute } from "../state/progression";
@@ -169,6 +169,13 @@ export type GameEvent =
         "keypadOpened" | "keypadRejected" | "hackStarted" | "hackAttempted" | "hackProgramUsed";
       readonly actor: EntityId;
       readonly at: number;
+    }
+  | {
+      /** A code lock has noticed guessing. It is loud: see resolveSound in game.ts. */
+      readonly type: "keypadAlarm";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly position: Point;
     }
   | (TerminalEvent &
       (
@@ -348,6 +355,22 @@ export type GameEvent =
       readonly actor: EntityId;
       readonly at: number;
       readonly position: Point;
+      readonly loudness?: number;
+    }
+  | {
+      readonly type: "fixtureStruck";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly position: Point;
+      readonly nameKey: string;
+      readonly broken: boolean;
+    }
+  | {
+      readonly type: "electricDischarge";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly position: Point;
+      readonly cells: readonly Point[];
     }
   | {
       readonly type: "partitionStruck";
@@ -403,6 +426,32 @@ export type GameEvent =
       readonly type: "actorRested" | "actorStaggered" | "actorFellAsleep";
       readonly actor: EntityId;
       readonly at: number;
+    }
+  | {
+      readonly type: "badgesCopied";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly item: ItemId;
+      readonly added: number;
+      readonly unreadable: number;
+    }
+  | {
+      readonly type: "memoOpened";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly topic: string;
+    }
+  | {
+      readonly type: "lockInspected";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly position: Point;
+    }
+  | {
+      readonly type: "badgeRejected";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly reason: "denied" | "unreadable";
     }
   | {
       readonly type: "doorOpened" | "doorClosed" | "doorForced";

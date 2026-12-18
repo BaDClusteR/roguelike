@@ -5,7 +5,8 @@ const layerImports = {
   sim: [],
   content: ["sim"],
   i18n: [],
-  locale: [],
+  // Content packs keep their own words next to what they describe.
+  locale: ["content"],
   ui: ["sim", "content", "i18n"],
   platform: [],
   dev: ["sim", "ui", "i18n"],

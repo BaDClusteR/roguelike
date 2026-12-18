@@ -1,5 +1,10 @@
-import type { TextPart } from "../../i18n";
 import type { ColorId, Terminal } from "../terminal";
+
+/** A piece of a line with a color of its own. */
+export interface ColoredPart {
+  readonly text: string;
+  readonly tone?: ColorId;
+}
 
 export function print(
   term: Terminal,
@@ -44,10 +49,10 @@ export function drawTextParts(
   x: number,
   y: number,
   width: number,
-  segments: readonly TextPart[],
+  segments: readonly ColoredPart[],
   color: ColorId,
   bg?: ColorId,
-): void {
+): number {
   const end = x + width;
   for (const part of segments) {
     print(term, x, y, part.text, part.tone ?? color, bg, end - x);
@@ -56,9 +61,13 @@ export function drawTextParts(
       break;
     }
   }
+  return Math.min(x, end);
 }
 
-export function wrapTextParts(parts: readonly TextPart[], width: number): TextPart[][] {
+export function wrapTextParts<Part extends ColoredPart>(
+  parts: readonly Part[],
+  width: number,
+): Part[][] {
   const value = parts.map(({ text }) => text).join("");
   let partEnd = 0;
   const spans = parts.map((part) => {
@@ -96,10 +105,11 @@ export function field(
   valueX: number,
   label: string,
   value: string,
+  tone: ColorId = "text",
   bg?: ColorId,
 ): void {
   print(term, x, y, label, "dim", bg, valueX - x - 1);
-  print(term, valueX, y, value, "text", bg);
+  print(term, valueX, y, value, tone, bg);
 }
 
 export function shortcut(

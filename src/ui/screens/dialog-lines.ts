@@ -1,11 +1,12 @@
-import type { TextPart, Translator } from "../../i18n";
+import type { Translator } from "../../i18n";
 import type {
   DialogChoice,
   DialogInteraction,
   DialogLine,
-  DialogNode,
+  DialogSpeech,
   DialogTurn,
 } from "../../sim/dialog/types";
+import { findChoice, findLine, spokenLines } from "../../sim/dialog/steps";
 import { attitude } from "../../sim/rules/relations";
 import { reputation } from "../../sim/rules/reputation";
 import { evaluateCondition, type ConditionContext } from "../../sim/script/conditions";
@@ -13,6 +14,27 @@ import type { Condition } from "../../sim/script/types";
 import { scriptText } from "../script-text";
 import type { ColorId } from "../terminal";
 import { wrapText, wrapTextParts } from "../widgets/text";
+import type { ColoredPart } from "../widgets/text";
+
+/** Splits a line into the words and the actions, which are written in square brackets. */
+export function speechParts(value: string): { text: string; action: boolean }[] {
+  const parts: { text: string; action: boolean }[] = [];
+  let action = false;
+  for (const piece of value.match(/\\[[\]]|[[\]]|[^[\]\\]+|\\/gu) ?? []) {
+    if (piece === "[" || piece === "]") {
+      action = piece === "[";
+      continue;
+    }
+    const text = piece.length === 2 && /^\\[[\]]$/u.test(piece) ? piece.slice(1) : piece;
+    const last = parts.at(-1);
+    if (last && last.action === action) {
+      last.text += text;
+    } else {
+      parts.push({ text, action });
+    }
+  }
+  return parts;
+}
 
 interface Label {
   value: string;
@@ -106,13 +128,9 @@ function checks(
 
 function markers(choice: DialogChoice, context: ConditionContext, text: Translator): Label[] {
   const labels = checks(choice.if, context, text);
-  const effects = choice.do ?? [];
-  if (effects.some((effect) => effect.type === "openTrade")) {
-    labels.push({ value: text.t("ui.dialog.trade"), color: "dim" });
-  } else if (effects.some((effect) => effect.type === "openTransfer")) {
-    labels.push({ value: text.t("ui.dialog.transfer"), color: "dim" });
-  } else if (!choice.next && !effects.some((effect) => effect.type === "searchSurrendered")) {
-    labels.push({ value: text.t("ui.dialog.leave"), color: "dim" });
+  if (choice.leads) {
+    const key = { trade: "trade", transfer: "transfer", away: "leave" }[choice.leads];
+    labels.push({ value: text.t(`ui.dialog.${key}`), color: "dim" });
   }
   return labels;
 }
@@ -129,20 +147,20 @@ export function replyRows(
     const prefix = `${index + 1}. `;
     const available = Math.max(1, width - prefix.length);
     const separate = labelWidth > available - 12 && labelWidth > 0;
-    const lines = wrapText(
-      scriptText(text, context.content, context.state, choice),
+    const lines = wrapTextParts(
+      speechParts(scriptText(text, context.content, context.state, choice)),
       separate ? available : available - labelWidth,
     );
     const rows = lines.map((line, i) => ({
       index,
-      value: (i === 0 ? prefix : " ".repeat(prefix.length)) + line,
+      parts: [{ text: i === 0 ? prefix : " ".repeat(prefix.length), action: false }, ...line],
       labels: i === 0 && !separate ? labels : [],
       first: i === 0,
     }));
     if (separate) {
       for (const label of labels) {
         for (const value of wrapText(label.value, width)) {
-          rows.push({ index, value: "", labels: [{ ...label, value }], first: false });
+          rows.push({ index, parts: [], labels: [{ ...label, value }], first: false });
         }
       }
     }
@@ -152,15 +170,14 @@ export function replyRows(
 
 interface Row {
   speaker?: Label;
-  line?: Label;
-  parts?: TextPart[];
+  parts?: readonly ColoredPart[];
 }
 
 export function transcript(
   context: ConditionContext,
   text: Translator,
   interaction: DialogInteraction,
-  node: DialogNode,
+  lines: readonly DialogSpeech[],
   nameKey: string,
   width: number,
 ) {
@@ -172,7 +189,7 @@ export function transcript(
     Math.floor(width / 3),
   );
   const rows: Row[] = [];
-  function paragraph(line: DialogLine, color: ColorId, speaker?: Label) {
+  function paragraph(line: DialogLine, tone: ColorId, speaker?: Label, deeds = tone) {
     if (rows.length) {
       rows.push({});
     }
@@ -180,18 +197,32 @@ export function transcript(
       rows.push({ speaker });
       speaker = undefined;
     }
-    for (const value of wrapText(scriptText(text, content, state, line), width - indent)) {
-      rows.push({ speaker, line: { value, color } });
+    const parts = speechParts(scriptText(text, content, state, line)).map((part) => ({
+      text: part.text,
+      tone: part.action ? deeds : tone,
+    }));
+    for (const value of wrapTextParts(parts, width - indent)) {
+      rows.push({ speaker, parts: value });
       speaker = undefined;
     }
   }
-  function response(reply: DialogNode, active: boolean, items?: DialogTurn["handover"]) {
-    paragraph(reply, active ? "hero" : "dim", { value: name, color: active ? "neutral" : "dim" });
-    if (reply.action) {
-      paragraph(reply.action, active ? "dim" : "faint");
-    }
-    if (reply.important) {
-      paragraph(reply.important, active ? "tech" : "ok");
+  function response(
+    lines: readonly DialogSpeech[],
+    active: boolean,
+    items?: DialogTurn["handover"],
+  ) {
+    const tones = {
+      speech: active ? "hero" : "dim",
+      action: active ? "dim" : "faint",
+      note: active ? "tech" : "ok",
+    } as const;
+    for (const [index, line] of lines.entries()) {
+      paragraph(
+        line,
+        tones[line.as],
+        index ? undefined : { value: name, color: active ? "neutral" : "dim" },
+        line.as === "speech" ? tones.action : undefined,
+      );
     }
     if (items) {
       const giver = { kind: "nounKey", key: nameKey } as const;
@@ -209,22 +240,26 @@ export function transcript(
         rows.push(
           active
             ? { parts: line }
-            : { line: { value: line.map((part) => part.text).join(""), color: "faint" } },
+            : { parts: line.map((part) => ({ text: part.text, tone: "faint" as const })) },
         );
       }
     }
   }
   const history = interaction.history ?? [];
-  const nodes = content.dialogs?.[interaction.dialogId]?.nodes;
+  const template = content.dialogs?.[interaction.dialogId];
   for (const [index, turn] of history.entries()) {
-    const past = nodes?.[turn.node];
-    const choice = past?.choices.find((entry) => entry.id === turn.choice);
-    if (past && choice) {
-      response(past, false, history[index - 1]?.handover);
-      paragraph(choice, "dim", { value: courier, color: "dim" });
+    const choice = findChoice(template, turn.node, turn.choice);
+    if (choice) {
+      const past = turn.lines ?? spokenLines(template, turn.node);
+      response(
+        past.flatMap((id) => findLine(template, id) ?? []),
+        false,
+        history[index - 1]?.handover,
+      );
+      paragraph(choice, "dim", { value: courier, color: "dim" }, "faint");
     }
   }
   const activeStart = rows.length ? rows.length + 1 : 0;
-  response(node, true, history.at(-1)?.handover);
+  response(lines, true, history.at(-1)?.handover);
   return { rows, activeStart, indent };
 }

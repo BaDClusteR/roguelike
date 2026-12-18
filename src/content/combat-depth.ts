@@ -2,8 +2,8 @@ import type { ContentRegistry, Perk } from "../sim/templates";
 
 export const perks = [
   { attribute: "strength", threshold: 7, rule: "heavyHand", nameKey: "perk.heavyHand" },
-  { attribute: "strength", threshold: 9, rule: "forceDoor", nameKey: "perk.forceDoor" },
   { attribute: "strength", threshold: 11, rule: "firmGrip", nameKey: "perk.firmGrip" },
+  { attribute: "strength", threshold: 18, rule: "forceDoor", nameKey: "perk.forceDoor" },
   { attribute: "dexterity", threshold: 7, rule: "quickHands", nameKey: "perk.quickHands" },
   { attribute: "dexterity", threshold: 9, rule: "snapAim", nameKey: "perk.snapAim" },
   { attribute: "dexterity", threshold: 11, rule: "sidestep", nameKey: "perk.sidestep" },

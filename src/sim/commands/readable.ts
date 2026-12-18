@@ -2,18 +2,20 @@ import { chebyshevDistance } from "../core/geometry";
 import type { GameEvent } from "../events/event";
 import { runEffects } from "../script/effects";
 import type { ScriptContext } from "../script/effects";
+import { noteCodes } from "../security/codes";
 import type { TraceDocument } from "../world/traces";
 import type { ReadCommand, RejectedCommand } from "./command";
 
 export function openDocument(document: TraceDocument, context: ScriptContext): GameEvent[] {
   const {
     content,
-    state: { core },
+    state: { core, location },
   } = context;
   if (!content.traces?.documents[document.template]) {
     return [];
   }
   core.interaction = { kind: "readable", document };
+  noteCodes(core, location.id, document.params);
   const read = (core.readDocuments ??= {});
   if (read[document.id]) {
     return [];

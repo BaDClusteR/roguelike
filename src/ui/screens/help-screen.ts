@@ -1,97 +1,121 @@
 import type { Translator } from "../../i18n";
 import { bindings } from "../input/bindings";
-import { centered, titledFrame } from "../widgets/box";
-import { print, shortcut } from "../widgets/text";
+import type { Memo } from "../memo";
+import { centered, contains, titledFrame } from "../widgets/box";
+import type { Rect } from "../widgets/box";
+import { print, printRight } from "../widgets/text";
+import { drawKeySheet } from "./help-keys";
+import { createMemoPanel, MEMO_SEAM } from "./help-memo";
+import { drawSignSheet } from "./help-signs";
 import type { Screen, ScreenStack } from "./screen-stack";
 
-const keyNames: Readonly<Partial<Record<string, string>>> = {
-  ArrowUp: "↑",
-  ArrowRight: "→",
-  ArrowDown: "↓",
-  ArrowLeft: "←",
-  "Shift+ArrowUp": "Shift+↑",
-  "Shift+ArrowRight": "Shift+→",
-  "Shift+ArrowDown": "Shift+↓",
-  "Shift+ArrowLeft": "Shift+←",
-  Escape: "Esc",
-  PageUp: "PgUp",
-  PageDown: "PgDn",
-  Equal: "+",
-  "Shift+Equal": "+",
-  NumpadAdd: "+",
-  Minus: "−",
-  NumpadSubtract: "−",
-  "Shift+Slash": "?",
-  "Shift+Digit7": "?",
-  "Shift+KeyT": "Shift+T",
-  "Shift+KeyR": "Shift+R",
-  "Shift+KeyJ": "Shift+J",
-};
+export type HelpTab = "keys" | "signs" | "memo";
 
-function helpGroups(text: Translator, source: typeof bindings) {
-  const sections = new Map<string, Map<string, Set<string>>>();
-  for (const { section, label, codes } of source) {
-    const rows = sections.get(section) ?? new Map<string, Set<string>>();
-    sections.set(section, rows);
-    const keys = rows.get(label) ?? new Set<string>();
-    rows.set(label, keys);
-    for (const code of codes) {
-      keys.add(
-        code === "Space"
-          ? text.t("ui.keys.space")
-          : (keyNames[code] ?? code.replace(/^(Key|Numpad)/u, "")),
-      );
-    }
-  }
-  return sections;
+export interface HelpOptions {
+  /** Without a memo the help has only the keys and the signs. */
+  readonly memo?: Memo;
+  readonly tab?: HelpTab;
+  /** The topic of the memo to open at. */
+  readonly topic?: string;
+  readonly source?: typeof bindings;
 }
 
-export function createHelpScreen(stack: ScreenStack, text: Translator, source = bindings): Screen {
-  const groups = helpGroups(text, source);
-  const height = [...groups.values()].reduce((rows, group) => rows + 1 + group.size, 4);
-  let offset = 0;
-  let visibleRows = height;
+const WIDTH = 80;
+const HEIGHT = 25;
+const FOOTER = HEIGHT - 2;
+
+export function createHelpScreen(
+  stack: ScreenStack,
+  text: Translator,
+  { memo, tab: first = "keys", topic, source = bindings }: HelpOptions = {},
+): Screen {
+  const tabs: readonly HelpTab[] = memo ? ["keys", "signs", "memo"] : ["keys", "signs"];
+  let tab = tabs.includes(first) ? first : "keys";
+  const panel = memo && createMemoPanel(memo, text, topic);
+  let tabAreas: { area: Rect; tab: HelpTab }[] = [];
+
+  function open(next: HelpTab): void {
+    tab = next;
+    if (tab === "memo") {
+      panel?.noteReading();
+    }
+  }
+  open(tab);
+
+  function drawTabs(term: Parameters<Screen["render"]>[0], box: Rect): void {
+    let x = box.x + 3;
+    tabAreas = tabs.map((name) => {
+      const label = ` ${text.t(`ui.help.tab.${name}`).toUpperCase()} `;
+      const here = name === tab;
+      const width = [...label].length;
+      print(term, x, box.y + 1, label, here ? "background" : "dim", here ? "text" : undefined);
+      if (name === "memo" && memo?.hasUnread) {
+        print(term, x + width, box.y + 1, "•", "item");
+      }
+      const area = { x, y: box.y + 1, width, height: 1 };
+      x += width + 1;
+      return { area, tab: name };
+    });
+    printRight(term, box.x + box.width - 4, box.y + 1, text.t("ui.help.tabs"), "dim");
+    print(term, box.x, box.y + 2, `├${"─".repeat(box.width - 2)}┤`, "faint");
+  }
+
+  function drawMemoLines(term: Parameters<Screen["render"]>[0], box: Rect): void {
+    const x = box.x + MEMO_SEAM;
+    term.put(x, box.y + 2, "┬", "faint");
+    for (let row = 3; row < FOOTER - 1; row += 1) {
+      term.put(x, box.y + row, "│", "faint");
+    }
+    print(term, box.x, box.y + FOOTER - 1, `├${"─".repeat(box.width - 2)}┤`, "faint");
+    term.put(x, box.y + FOOTER - 1, "┴", "faint");
+  }
+
   return {
+    acceptsTab: true,
     onAction(action) {
       if (action.type === "cancel" || action.type === "openHelp") {
         stack.pop();
-      } else if (action.type === "move") {
-        const step = action.direction === "south" ? 1 : action.direction === "north" ? -1 : 0;
-        offset = Math.max(0, Math.min(height - visibleRows, offset + step));
+        return;
+      }
+      if (action.type === "switchPanel") {
+        open(tabs[(tabs.indexOf(tab) + 1) % tabs.length]!);
+        return;
+      }
+      if (action.type === "pointer" && action.kind === "click") {
+        const { cell } = action;
+        const clicked = tabAreas.find(({ area }) => contains(area, cell));
+        if (clicked) {
+          open(clicked.tab);
+          return;
+        }
+      }
+      if (tab === "memo") {
+        panel?.onAction(action);
       }
     },
     render(term) {
-      const box = centered(term, Math.min(80, term.cols), Math.min(height, term.rows));
-      if (box.height < 5 || box.width < 10) {
+      if (term.cols < WIDTH || term.rows < HEIGHT) {
+        tabAreas = [];
         return;
       }
-      visibleRows = box.height;
-      offset = Math.min(offset, height - visibleRows);
-      titledFrame(term, box, text.t("ui.help.title"));
-      let row = 2 - offset;
-      const x = box.x + 2;
-      for (const [section, group] of groups) {
-        if (row >= 1 && row < box.height - 2) {
-          print(term, x, box.y + row, text.t(`ui.help.section.${section}`), "dim");
-        }
-        row += 1;
-        for (const [label, keys] of group) {
-          if (row >= 1 && row < box.height - 2) {
-            print(term, x, box.y + row, [...keys].join(" "), "text", undefined, 39);
-            print(
-              term,
-              x + 40,
-              box.y + row,
-              text.t(`ui.help.${label}`),
-              "dim",
-              undefined,
-              box.width - 44,
-            );
-          }
-          row += 1;
-        }
+      const box = centered(term, WIDTH, HEIGHT);
+      titledFrame(
+        term,
+        box,
+        text.t(tab === "memo" ? "ui.memo.heading" : "ui.help.title"),
+        tab === "memo" ? text.t("ui.memo.form") : "",
+      );
+      drawTabs(term, box);
+      if (tab === "memo" && panel) {
+        drawMemoLines(term, box);
+        panel.render(term, box);
+      } else if (tab === "keys") {
+        drawKeySheet(term, { x: box.x, y: box.y + 4 }, text, source);
+      } else {
+        drawSignSheet(term, { x: box.x, y: box.y + 4 }, text);
       }
-      shortcut(term, x, box.y + box.height - 2, "Esc", text.t("ui.close"));
+      print(term, box.x + 3, box.y + FOOTER, text.t(`ui.help.foot.${tab}`), "dim");
+      printRight(term, box.x + box.width - 4, box.y + FOOTER, text.t("ui.help.close"), "faint");
     },
   };
 }

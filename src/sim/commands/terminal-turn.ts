@@ -2,6 +2,7 @@ import { powered } from "../world/facility";
 import type { EntityId } from "../core/ids";
 import { Rng } from "../core/rng";
 import { cellPoint } from "../core/grid";
+import { noteCodes } from "../security/codes";
 import { hackAccessFlag, hackLockedUntil, terminalPassword } from "../security/rules";
 import type { GameEvent } from "../events/event";
 import { checkCondition, runEffects } from "../script/effects";
@@ -95,6 +96,7 @@ export function executeTerminal(
     if (!mail) {
       return { ok: false, reason: "command.terminalUnavailable" };
     }
+    noteCodes(core, location.id, mail.params);
     const key = terminalFlag(interaction.terminalId, "mail", mail.id);
     if (core.flags?.[key] === true) {
       return { ok: true, events: [] };

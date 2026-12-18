@@ -24,6 +24,7 @@ export const ACTION_COST = {
   throw: TICKS_PER_SECOND,
   reload: 210,
   unload: 90,
+  copyBadges: TICKS_PER_SECOND,
   pickUp: 30,
   drop: 40,
   equip: 60,

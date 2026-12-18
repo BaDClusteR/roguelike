@@ -36,6 +36,7 @@ const fixtures = {
 
 const research = {
   ...fixtures,
+  keypad: "lab",
   rooms,
   entryRoom: { role: "guard", plan: [".......", "..L....", ".......", "....L..", "......."] },
   terminal: ["terminal.facility.research.records", "terminal.facility.research.incident"],
@@ -179,6 +180,21 @@ const supervisedFacility = {
   },
 } as const satisfies GenerationTheme;
 const interconnectedFacility = {
+  badgeLocks: {
+    roles: [
+      "office",
+      "laboratory",
+      "guard",
+      "server",
+      "storage",
+      "infirmary",
+      "armory",
+      "surgery",
+      "generator",
+    ],
+    bonus: 75,
+    rewards: ["item.medkit", "item.helmet", "item.vest"],
+  },
   ...supervisedFacility,
   facilityZones: { 3: containmentResearchZones, 4: deepResearchZones },
   containmentAftermath: { ...shiftRooms.containmentAftermath, mutants: 3 },
@@ -273,6 +289,7 @@ export const generationThemes = {
   },
   ship: {
     ...fixtures,
+    keypad: "steel",
     rooms: shipRooms,
     terminal: ["terminal.facility.ship.records", "terminal.facility.ship.incident"],
     danger: { base: 9, perFloor: 0 },

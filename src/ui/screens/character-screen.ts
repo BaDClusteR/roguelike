@@ -270,10 +270,12 @@ export function createCharacterScreen({
         heading(left, 7, "ui.character.perks");
         let y = 8;
         for (const attribute of ATTRIBUTES) {
-          heading(left, y++, `attribute.${attribute}`);
           const list = (content.perks ?? [])
             .filter((perk) => perk.attribute === attribute)
             .sort((a, b) => a.threshold - b.threshold);
+          if (list.length) {
+            heading(left, y++, `attribute.${attribute}`);
+          }
           for (const perk of list) {
             const open = hasPerk(content, actor, perk.rule);
             print(
@@ -323,10 +325,10 @@ export function createCharacterScreen({
             bg,
           );
         });
-        print(
+        printRight(
           term,
-          left,
-          11,
+          middle - 2,
+          7,
           text.t("ui.character.points", { points: progress.unspent }),
           progress.unspent > 0 ? "warn" : "dim",
         );

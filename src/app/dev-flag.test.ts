@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { withDevBindings } from "../dev/bindings";
 import { resolveKey } from "../ui/input/bindings";
 import { loadDevWhenEnabled } from "./dev-flag";
 
@@ -15,6 +16,9 @@ it("does not import developer tools or bind console and metrics keys in producti
     isComposing: false,
   };
   expect(resolveKey({ ...modifiers, code: "Backquote", key: "ё" }, false)).toBeUndefined();
+  const coordinates = { ...modifiers, code: "F4", key: "F4" };
+  expect(resolveKey(coordinates, false)).toBeUndefined();
+  expect(withDevBindings(resolveKey)(coordinates, false)).toEqual({ type: "devCoordinates" });
   expect(resolveKey({ ...modifiers, code: "F2", key: "F2" }, false)).toBeUndefined();
 });
 

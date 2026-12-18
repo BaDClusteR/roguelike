@@ -9,6 +9,8 @@ import { ruMessages } from "../locale/ru/messages";
 import type { Command } from "../sim/commands/command";
 import { createGame, loadGame } from "../sim/game";
 import type { Game } from "../sim/game";
+import { TICKS_PER_SECOND } from "../sim/core/time";
+import { lightField, lightTone } from "../sim/rules/light";
 import { doorAt } from "../sim/rules/terrain";
 import { decodeSave, encodeSave } from "../sim/save/codec";
 import hackFixture from "../sim/save/examples/v13.json?raw";
@@ -83,6 +85,26 @@ function wrong(secret: string) {
   return secret === "0000" ? "1111" : "0000";
 }
 
+/** The lamps at the sides of the keypad stay over the keys, on the row of the mistakes. */
+function lampColor(term: MemoryTerminal, side: "left" | "right") {
+  const rows = term.toText().split("\n");
+  const y = rows.findIndex((row) => row.includes("▪ ▪ ▪"));
+  const colors = new Set<string>();
+  for (
+    let x = side === "left" ? 0 : term.cols / 2;
+    x < (side === "left" ? 40 : term.cols);
+    x += 1
+  ) {
+    for (const { color } of term.cellAt(x, y)?.layers ?? []) {
+      if (/^pad(?:Lamp|Open|Alarm)/u.test(color)) {
+        colors.add(color);
+      }
+    }
+  }
+  expect(colors.size).toBe(1);
+  return [...colors][0];
+}
+
 function mount(game: Game, options?: Parameters<typeof createWorldScreen>[4]) {
   const term = new MemoryTerminal(80, 25);
   const stack = new ScreenStack(term, (draw) => draw());
@@ -137,14 +159,80 @@ it("locks out repeated keypad errors, recovers in game time and opens with the s
   expect(replayScenario(factory, recording.replay()).hash).toBe(stateHash(game.state));
 });
 
+it("cries out when someone guesses the code: the panel blinks three times, the lock glows and beeps", () => {
+  const recording = recordGame(factory("alarm"));
+  const game = recording.game;
+  keypad(game);
+  const timers: { ms: number; finish: () => void }[] = [];
+  const schedule = (ms: number, finish: () => void) => {
+    const timer = { ms, finish };
+    timers.push(timer);
+    return () => void timers.splice(timers.indexOf(timer), timers.includes(timer) ? 1 : 0);
+  };
+  const { term, stack } = mount(game, { scheduleKeypad: schedule });
+  const submit = () => {
+    enter(game, wrong(code(game)));
+    return run(game, { ...hero, type: "keypadSubmit" });
+  };
+  submit();
+  expect(submit()).not.toContainEqual(expect.objectContaining({ type: "keypadAlarm" }));
+  timers.length = 0;
+  for (const digit of wrong(code(game))) {
+    stack.handle({ type: "text", text: digit });
+  }
+  stack.handle({ type: "confirm" });
+  expect(game.lastNoise()).toMatchObject({ position: lock, peak: 36 });
+  expect(game.state.core.log.slice(-2).map(({ key }) => key)).toEqual([
+    "log.keypadAlarm",
+    "log.noiseAnswered",
+  ]);
+  // Three red blinks, and the panel lets the Courier run.
+  const lit: boolean[] = [];
+  for (let next = timers.shift(); next; next = timers.shift()) {
+    stack.requestRender();
+    if (next.ms !== 140) {
+      lit.push(lampColor(term, "right") === "padAlarm");
+    }
+    next.finish();
+  }
+  expect(lit).toEqual([true, false, true, false, true, false]);
+  expect(game.state.core.interaction).toBeUndefined();
+  stack.requestRender();
+  expect(term.toText()).toContain("Замок пронзительно запищал.");
+  // The lock glows red where it hangs and keeps calling for a few seconds.
+  const glow = () => {
+    const field = lightField(depotContent, game.state.location, game.state.core.time);
+    return field.kind[lock.y * game.state.location.width + lock.x];
+  };
+  expect(glow()).toBe(lightTone.alarm);
+  const beeps = run(game, { ...hero, type: "dev.advanceTime", ticks: 3 * TICKS_PER_SECOND });
+  expect(
+    beeps.filter((event) => event.type === "noiseEmitted" && event.kind === "alarm"),
+  ).toHaveLength(3);
+  run(game, { ...hero, type: "dev.advanceTime", ticks: 5 * TICKS_PER_SECOND });
+  expect(glow()).not.toBe(lightTone.alarm);
+  expect(replayScenario(factory, recording.replay()).hash).toBe(stateHash(game.state));
+});
+
+it("answers to guessing at the locks of old saves, which have no limit of their own", () => {
+  const game = factory("old-lock");
+  keypad(game);
+  expect(doorAt(game.state.location, lock)?.codeLock).not.toHaveProperty("lockout");
+  enter(game, wrong(code(game)));
+  run(game, { ...hero, type: "keypadSubmit" });
+  expect(doorAt(game.state.location, lock)?.codeFailures).toBe(1);
+  const decoded = decodeSave(encodeSave("one error", game.snapshot()), depotContent);
+  expect(decoded.ok).toBe(true);
+});
+
 it("supports mouse and keyboard keypad entry and restores the partial input from a save", () => {
   const game = factory("keypad-ui");
   keypad(game);
   const { term, stack } = mount(game);
   expect(term.toText()).toMatchSnapshot("empty keypad");
   const lines = term.toText().split("\n");
-  const y = lines.findIndex((line) => line.includes("│ 5 │"));
-  const x = lines[y]!.indexOf("│ 5 │") + 2;
+  const y = lines.findIndex((line) => line.trim() === "5");
+  const x = lines[y]!.indexOf("5");
   stack.handle({ type: "pointer", kind: "click", cell: { x, y } });
   stack.handle({ type: "text", text: "0" });
   stack.handle({ type: "editText", key: "backspace" });
@@ -168,26 +256,20 @@ it("supports mouse and keyboard keypad entry and restores the partial input from
 it("blinks four times on incomplete and correct codes without advancing the world", () => {
   const game = factory("keypad-leds");
   keypad(game);
-  let elapsed = 0;
   let clear: (() => void) | undefined;
   const { term, stack } = mount(game, {
     scheduleKeypad(ms, finish) {
-      elapsed = ms;
+      // The lamps blink every 200 ms; the keys and the pen have timers of their own.
+      if (ms !== 200) {
+        return () => undefined;
+      }
       clear = finish;
       return () => {
         clear = undefined;
       };
     },
   });
-  const lights = () => {
-    const rows = term.toText().split("\n");
-    const pair = rows.findIndex((row) => /██ +██/u.test(row));
-    const amber = rows.findIndex((row) => row.includes("Блокировка:"));
-    return [
-      ...[...rows[pair]!.matchAll(/██/gu)].map(({ index }) => term.cellAt(index, pair)?.fg),
-      term.cellAt(rows[amber]!.lastIndexOf("█"), amber)?.fg,
-    ];
-  };
+  const lit = () => [lampColor(term, "left"), lampColor(term, "right")];
   const typeCode = (digits: string) => {
     for (const digit of digits) {
       stack.handle({ type: "text", text: digit });
@@ -195,13 +277,13 @@ it("blinks four times on incomplete and correct codes without advancing the worl
     stack.handle({ type: "confirm" });
   };
   const at = game.state.core.time;
-  const off = ["keypadGreenOff", "keypadRedOff", "keypadAmberOff"];
-  expect(lights()).toEqual(off);
+  const off = ["padLampGreen", "padLampRed"];
+  expect(lit()).toEqual(off);
   const pulses = (index: number, color: string) => {
     for (let phase = 0; phase <= 7; phase += 1) {
-      expect(lights()[index]).toBe(phase % 2 === 0 ? color : off[index]);
+      expect(lit()[index]).toBe(phase % 2 === 0 ? color : off[index]);
       if (phase < 7) {
-        expect(elapsed).toBe(200);
+        expect(clear).toBeDefined();
         clear?.();
         stack.requestRender();
       }
@@ -210,25 +292,31 @@ it("blinks four times on incomplete and correct codes without advancing the worl
   typeCode("1");
   expect(game.state.core.interaction).toMatchObject({ kind: "keypad", status: "error" });
   expect(doorAt(game.state.location, lock)?.codeFailures).toBeUndefined();
-  pulses(1, "danger");
+  pulses(1, "padAlarm");
   typeCode(code(game));
-  pulses(0, "terminalLight");
+  pulses(0, "padOpen");
   expect(game.state.core.time).toBe(at);
   expect(game.state.core.interaction).toMatchObject({ kind: "keypad", status: "open" });
 });
 
-it("keeps the amber lamp lit while the keypad is locked", () => {
+it("counts mistakes with three silent lamps", () => {
   const game = factory("amber-keypad");
   keypad(game);
-  for (let i = 0; i < 3; i += 1) {
+  const { term } = mount(game);
+  const mistakes = () => {
+    const rows = term.toText().split("\n");
+    const y = rows.findIndex((row) => row.includes("▪ ▪ ▪"));
+    const x = rows[y]!.indexOf("▪");
+    return [0, 2, 4].filter((step) => term.cellAt(x + step, y)?.fg === "warn").length;
+  };
+  expect(mistakes()).toBe(0);
+  for (let count = 1; count <= 3; count += 1) {
     enter(game, wrong(code(game)));
     run(game, { ...hero, type: "keypadSubmit" });
+    term.resize(80, 25 + (count % 2));
+    expect(mistakes()).toBe(count);
   }
-  const { term } = mount(game);
-  const rows = term.toText().split("\n");
-  const y = rows.findIndex((row) => row.includes("Блокировка:"));
-  expect(term.cellAt(rows[y]!.lastIndexOf("█"), y)?.fg).toBe("warn");
-  expect(term.toText()).not.toContain("▪");
+  expect(term.toText()).not.toMatch(/Введите|Осталось|Блокировка|Код/u);
 });
 
 it("advances the world on guesses, blocks the warehouse after failure and retries after the deadline", () => {

@@ -12,6 +12,8 @@ import type { ContentRegistry } from "../templates";
 import { creatureTemplate } from "../templates";
 import { facilitySwitchName, isRoomLightCircuit, MAIN_CIRCUIT, powered } from "../world/facility";
 import type { Combatant, GameEvent } from "./event";
+import type { LogKind } from "./log-kind";
+import { logKind } from "./log-kind";
 
 export type LogParam =
   | string
@@ -30,6 +32,9 @@ export interface LogEntry {
   readonly params: Readonly<Record<string, LogParam>>;
   readonly at: number;
   readonly priority?: "important";
+  readonly kind?: LogKind;
+  /** The name of the location where it happened. */
+  readonly place?: string;
 }
 
 export const LOG_LIMIT = 100;
@@ -56,7 +61,12 @@ export function logEvent(
   if (quiet) {
     return;
   }
-  const { playerId, log } = state.core;
+  const { playerId, log, world } = state.core;
+  const kind = logKind(event, playerId, content);
+  const location = event.type === "locationEntered" ? event.location : state.location.id;
+  const place = world?.locations[location]?.nameKey;
+  const write = (entry: LogEntry) =>
+    appendLog(log, { ...entry, ...(kind && { kind }), ...(place && { place }) });
   const name = (actor: Combatant): LogParam =>
     actor.id === playerId
       ? { kind: "player" }
@@ -69,7 +79,7 @@ export function logEvent(
 
   switch (event.type) {
     case "weatherChanged": {
-      appendLog(log, {
+      write({
         key: "log.weatherChanged",
         at: event.at,
         params: { weather: `weather.kind.${event.weather}` },
@@ -78,7 +88,7 @@ export function logEvent(
     }
     case "terminalDestroyed": {
       if (event.actor === playerId || isVisible(event.position)) {
-        appendLog(log, {
+        write({
           key: "log.terminalDestroyed",
           at: event.at,
           params: { device: event.nameKey },
@@ -93,7 +103,7 @@ export function logEvent(
     case "partyDied":
     case "partyBetrayed":
     case "partySpeech": {
-      appendLog(log, {
+      write({
         key: event.textKey ?? `log.${event.type}`,
         at: event.at,
         params: {
@@ -109,7 +119,7 @@ export function logEvent(
     }
     case "powerChanged": {
       if (isRoomLightCircuit(event.circuit)) {
-        appendLog(log, {
+        write({
           key: event.on ? "log.roomLightOn" : "log.roomLightOff",
           at: event.at,
           params: {},
@@ -117,14 +127,14 @@ export function logEvent(
         break;
       }
       if (event.circuit === MAIN_CIRCUIT) {
-        appendLog(log, {
+        write({
           key: event.on ? "log.mainPowerOn" : "log.mainPowerOff",
           at: event.at,
           params: {},
         });
         break;
       }
-      appendLog(log, {
+      write({
         key: event.on ? "log.powerOn" : "log.powerOff",
         at: event.at,
         params: { circuit: `facility.zone.${event.circuit}` },
@@ -132,7 +142,7 @@ export function logEvent(
       break;
     }
     case "schematicRead": {
-      appendLog(log, {
+      write({
         key: "log.schematic",
         at: event.at,
         params: { zone: `facility.zone.${event.zone}` },
@@ -147,7 +157,7 @@ export function logEvent(
     case "objectDamaged": {
       const name = content.objects?.[event.object]?.nameKey;
       if (name && isVisible(event.position)) {
-        appendLog(log, {
+        write({
           key: event.destroyed ? "log.objectDestroyed" : "log.objectDamaged",
           at: event.at,
           params: { name },
@@ -160,7 +170,7 @@ export function logEvent(
     }
     case "noiseHeard": {
       if (event.marker) {
-        appendLog(log, {
+        write({
           key: "log.noiseHeard",
           at: event.at,
           params: {
@@ -172,25 +182,25 @@ export function logEvent(
       break;
     }
     case "noiseAnswered": {
-      appendLog(log, { key: "log.noiseAnswered", at: event.at, params: {} });
+      write({ key: "log.noiseAnswered", at: event.at, params: {} });
       break;
     }
     case "documentRead":
       break;
     case "storyFragmentFound": {
-      appendLog(log, { key: "log.storyFragmentFound", at: event.at, params: {} });
+      write({ key: "log.storyFragmentFound", at: event.at, params: {} });
       break;
     }
     case "questEntryAdded": {
       const quest = content.quests?.[event.quest];
       if (quest) {
-        appendLog(log, { key: "log.questUpdated", at: event.at, params: { name: quest.nameKey } });
+        write({ key: "log.questUpdated", at: event.at, params: { name: quest.nameKey } });
       }
       break;
     }
     case "territoryWarned": {
       if (isVisible(event.subject.position)) {
-        appendLog(log, {
+        write({
           at: event.at,
           key: event.textKey,
           params: { actor: name(event.subject) },
@@ -199,7 +209,7 @@ export function logEvent(
       break;
     }
     case "scriptMessage": {
-      appendLog(log, {
+      write({
         key: event.textKey,
         params: {},
         at: event.at,
@@ -208,7 +218,7 @@ export function logEvent(
       break;
     }
     case "scriptError": {
-      appendLog(log, {
+      write({
         key: `log.script.${event.reason}`,
         params: { detail: event.detail },
         at: event.at,
@@ -216,11 +226,15 @@ export function logEvent(
       break;
     }
     case "tradeCompleted": {
-      appendLog(log, {
+      write({
         key: "log.tradeCompleted",
         at: event.at,
         params: { paid: event.cost, received: event.proceeds },
       });
+      break;
+    }
+    case "keypadAlarm": {
+      write({ key: "log.keypadAlarm", at: event.at, params: {} });
       break;
     }
     case "tradeOpened":
@@ -258,13 +272,13 @@ export function logEvent(
             : event.type === "levelUp"
               ? { level: event.level, points: event.points }
               : { attribute: `attribute.${event.attribute}`, value: event.value };
-        appendLog(log, { key: `log.${event.type}`, at: event.at, params });
+        write({ key: `log.${event.type}`, at: event.at, params });
       }
       break;
     }
     case "lightToggled": {
       if (event.actor === playerId) {
-        appendLog(log, {
+        write({
           key: event.enabled ? "log.light.on" : "log.light.off",
           at: event.at,
           params: {},
@@ -274,7 +288,7 @@ export function logEvent(
     }
     case "needChanged": {
       if (event.actor === playerId) {
-        appendLog(log, {
+        write({
           key: event.effectId ? "log.need.changed" : `log.need.${event.gauge}.normal`,
           at: event.at,
           params: event.effectId
@@ -301,23 +315,23 @@ export function logEvent(
           : psi
             ? content.psiAbilities?.[cause]?.nameKey
             : content.items?.[cause]?.nameKey;
-        appendLog(log, {
+        write({
           key: psi ? "log.psiDamage" : "log.effectDamage",
           at: event.at,
           params: { actor, amount, cause: label ?? `${cause}.name` },
         });
       } else if (event.type === "actorHealed") {
-        appendLog(log, {
+        write({
           key: "log.actorHealed",
           at: event.at,
           params: { actor, amount: event.amount },
         });
       } else if (event.type === "psiUsed") {
         const ability = content.psiAbilities?.[event.ability]?.nameKey ?? `${event.ability}.name`;
-        appendLog(log, { key: "log.psiUsed", at: event.at, params: { actor, ability } });
+        write({ key: "log.psiUsed", at: event.at, params: { actor, ability } });
       } else {
         const effect = content.effects?.[event.effectId]?.nameKey ?? `${event.effectId}.name`;
-        appendLog(log, {
+        write({
           key: `log.${event.type}`,
           at: event.at,
           params: { actor, effect, stacks: event.stacks },
@@ -330,7 +344,7 @@ export function logEvent(
         (event.actor === playerId || isVisible(event.shooter.position)) &&
         (event.impact.kind !== "actor" || !isVisible(event.impact.position))
       ) {
-        appendLog(log, {
+        write({
           key:
             event.impact.kind === "terrain" && isVisible(event.impact.position)
               ? "log.shotBlocked"
@@ -344,7 +358,7 @@ export function logEvent(
     case "actorLeft":
     case "actorArrived": {
       if (isVisible(event.traveler.position)) {
-        appendLog(log, {
+        write({
           key: `log.${event.type}`,
           at: event.at,
           params: { actor: name(event.traveler) },
@@ -363,7 +377,7 @@ export function logEvent(
         return { kind: "nounList", keys: [...counts.keys()], counts: [...counts.values()] };
       };
       if (event.preparing?.length) {
-        appendLog(log, {
+        write({
           key: group ? "log.threatSpotted.groupPreparing" : "log.threatSpotted.preparing",
           params: group
             ? { threats: names(group), preparing: names(event.preparing) }
@@ -373,7 +387,7 @@ export function logEvent(
         });
         break;
       }
-      appendLog(log, {
+      write({
         key: group
           ? "log.threatSpotted.group"
           : event.interrupting
@@ -387,7 +401,7 @@ export function logEvent(
     }
     case "explosion": {
       if (event.actor === playerId || isVisible(event.center)) {
-        appendLog(log, {
+        write({
           key: "log.explosion",
           at: event.at,
           params: {},
@@ -397,7 +411,7 @@ export function logEvent(
     }
     case "blastDamage": {
       if (event.subject.id === playerId || isVisible(event.subject.position)) {
-        appendLog(log, {
+        write({
           key: event.subject.id === playerId ? "log.playerBlastDamage" : "log.blastDamage",
           at: event.at,
           params: { target: name(event.subject), amount: event.amount },
@@ -407,7 +421,7 @@ export function logEvent(
     }
     case "weaponReloadStarted": {
       if (event.actor === playerId) {
-        appendLog(log, { key: "log.weaponReloadStarted", at: event.at, params: {} });
+        write({ key: "log.weaponReloadStarted", at: event.at, params: {} });
       }
       break;
     }
@@ -421,7 +435,7 @@ export function logEvent(
     case "weaponUnloaded": {
       const template = content.items?.[event.item];
       if (template && (event.actor === playerId || isVisible(event.owner.position))) {
-        appendLog(log, {
+        write({
           key: `log.${event.type}`,
           params: {
             actor: name(event.owner),
@@ -434,7 +448,7 @@ export function logEvent(
       break;
     }
     case "overworldEncounter": {
-      appendLog(log, {
+      write({
         key: "log.overworldEncounter",
         at: event.at,
         params: {},
@@ -446,7 +460,7 @@ export function logEvent(
       if (event.actor === playerId) {
         const name =
           state.core.world?.locations[event.location]?.nameKey ?? `${event.location}.name`;
-        appendLog(log, {
+        write({
           key: event.regenerated ? "log.locationRegenerated" : "log.locationEntered",
           params: { location: name },
           at: event.at,
@@ -454,18 +468,34 @@ export function logEvent(
       }
       break;
     }
+    case "badgesCopied":
+      if (event.actor === playerId) {
+        write({
+          key: "log.badgesCopied",
+          params: { added: event.added, unreadable: event.unreadable },
+          at: event.at,
+        });
+      }
+      break;
+    case "memoOpened":
+    case "lockInspected":
+      // The screens tell about these themselves.
+      break;
+    case "badgeRejected":
+      // The reader displays its verdict on the device.
+      break;
     case "doorOpened":
     case "doorForced":
     case "doorClosed": {
       if (event.actor === playerId || isVisible(event.position)) {
-        appendLog(log, { key: `log.${event.type}`, params: {}, at: event.at });
+        write({ key: `log.${event.type}`, params: {}, at: event.at });
       }
       break;
     }
     case "damageTaken":
     case "attackMissed": {
       if (event.actor === playerId && !isVisible(event.target.position)) {
-        appendLog(log, {
+        write({
           key: event.type === "damageTaken" ? "log.shadowHit" : "log.shadowMiss",
           params: {},
           at: event.at,
@@ -478,7 +508,7 @@ export function logEvent(
       ) {
         const params = { actor: name(event.attacker), target: name(event.target) };
         if (event.type === "damageTaken") {
-          appendLog(log, {
+          write({
             key: event.zone
               ? `log.zonedHit.${event.quality}`
               : event.quality === "clean"
@@ -493,7 +523,7 @@ export function logEvent(
             at: event.at,
           });
         } else {
-          appendLog(log, { key: "log.attackMissed", params, at: event.at });
+          write({ key: "log.attackMissed", params, at: event.at });
         }
       }
       break;
@@ -501,7 +531,7 @@ export function logEvent(
     case "woundInflicted":
     case "woundTreated": {
       if (event.actor === playerId || isVisible(event.subject.position)) {
-        appendLog(log, {
+        write({
           key:
             event.type === "woundTreated"
               ? event.zone
@@ -524,13 +554,13 @@ export function logEvent(
     case "actorFellAsleep":
     case "actorStaggered": {
       if (event.actor === playerId) {
-        appendLog(log, { key: `log.${event.type}`, at: event.at, params: {} });
+        write({ key: `log.${event.type}`, at: event.at, params: {} });
       }
       break;
     }
     case "timePassed": {
       const elapsed = Math.floor(event.elapsed / TICKS_PER_SECOND);
-      appendLog(log, {
+      write({
         key: event.interrupted ? `log.break.${event.interrupted}` : `log.break.${event.activity}`,
         at: event.at,
         params: {
@@ -544,7 +574,7 @@ export function logEvent(
     case "attackAimed": {
       if (event.actor === playerId || isVisible(event.attacker.position)) {
         const atPlayer = event.target.id === playerId;
-        appendLog(log, {
+        write({
           key: atPlayer ? "log.aimedAtPlayer" : "log.attackAimed",
           at: event.at,
           priority: atPlayer ? "important" : undefined,
@@ -556,7 +586,7 @@ export function logEvent(
     case "attackPrepared":
     case "specialReleased": {
       if (event.actor === playerId || isVisible(event.subject.position)) {
-        appendLog(log, {
+        write({
           key: event.type === "attackPrepared" ? event.cueKey : "log.specialReleased",
           at: event.at,
           params: {
@@ -573,7 +603,7 @@ export function logEvent(
     }
     case "moraleChanged": {
       if (event.actor === playerId || isVisible(event.subject.position)) {
-        appendLog(log, {
+        write({
           key: `log.morale.${event.outcome}`,
           at: event.at,
           params: { actor: name(event.subject) },
@@ -588,7 +618,7 @@ export function logEvent(
         event.partyLeader !== playerId &&
         isVisible(event.fallen.position)
       ) {
-        appendLog(log, {
+        write({
           key: "log.actorDied",
           params: { actor: name(event.fallen) },
           at: event.at,
@@ -597,12 +627,12 @@ export function logEvent(
       break;
     }
     case "playerDied": {
-      appendLog(log, { key: "log.playerDied", params: {}, at: event.at });
+      write({ key: "log.playerDied", params: {}, at: event.at });
       break;
     }
     case "actorFled": {
       if (event.actor !== playerId && isVisible(event.runner.position)) {
-        appendLog(log, {
+        write({
           key: "log.actorFled",
           params: { actor: name(event.runner) },
           at: event.at,
@@ -617,9 +647,9 @@ export function logEvent(
         const item = items[0];
         const name = item && content.items?.[item.templateId]?.nameKey;
         if (items.length > 1) {
-          appendLog(log, { key: "log.pileSeen", at: event.at, params: {} });
+          write({ key: "log.pileSeen", at: event.at, params: {} });
         } else if (name) {
-          appendLog(log, { key: "log.itemSeen", at: event.at, params: { item: name } });
+          write({ key: "log.itemSeen", at: event.at, params: { item: name } });
         }
         const remains = corpseAt(location, event.to);
         if (remains) {
@@ -638,7 +668,7 @@ export function logEvent(
               core,
               location.entities,
             );
-          appendLog(log, {
+          write({
             key: hostile ? "log.hostileRemainsSeen" : "log.neutralRemainsSeen",
             at: event.at,
             params: {
@@ -649,7 +679,7 @@ export function logEvent(
         }
         if (doorAt(location, event.to)?.open) {
           const door = tileAt(content, location, event.to)?.nameKey ?? "tile.openDoor.name";
-          appendLog(log, { key: "log.fixtureSeen", at: event.at, params: { fixture: door } });
+          write({ key: "log.fixtureSeen", at: event.at, params: { fixture: door } });
         }
         for (const fixture of Object.values(location.entities)) {
           if (
@@ -684,7 +714,7 @@ export function logEvent(
                   object.bump ||
                   object.pushStrength !== undefined ||
                   object.do.length));
-            appendLog(log, {
+            write({
               key: interactive ? "log.fixtureSeen" : "log.decorationSeen",
               at: event.at,
               params: { fixture: label },
@@ -694,9 +724,25 @@ export function logEvent(
       }
       break;
     }
+    case "fixtureStruck": {
+      if (event.actor === playerId || isVisible(event.position)) {
+        write({
+          key: event.broken ? "log.objectDestroyed" : "log.objectDamaged",
+          at: event.at,
+          params: { name: event.nameKey },
+        });
+      }
+      break;
+    }
+    case "electricDischarge": {
+      if (isVisible(event.position)) {
+        write({ key: "log.electricDischarge", at: event.at, params: {} });
+      }
+      break;
+    }
     case "partitionStruck": {
       if (event.actor === playerId || isVisible(event.position)) {
-        appendLog(log, {
+        write({
           key: event.broken ? "log.partitionBroken" : "log.partitionHit",
           at: event.at,
           params: {},
