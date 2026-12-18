@@ -97,8 +97,11 @@ npm run gen:preview -- lab my-seed /tmp/lab-4.txt 4
 
 ## Проверка и сборка
 
+После изменений и в GitHub Actions запускается `npm run check` — проверка типов, линтер и быстрые тесты. Перед коммитом запускайте `npm run check:full`, чтобы проверить также долгие сценарии с тегом `slow`.
+
+Для запуска только тестов используйте `npm test` (быстрые) или `npm run test:full` (все).
+
 ```sh
-npm run check
 npm run build
 npm run preview
 ```

@@ -11,12 +11,14 @@
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
     "gen:preview": "node scripts/gen-preview.mjs",
-    "test": "vitest run",
-    "test:watch": "vitest",
+    "test": "vitest run --tagsFilter=!slow",
+    "test:full": "vitest run --maxWorkers=3",
+    "test:watch": "vitest --tagsFilter=!slow",
     "lint": "oxlint --config oxlint.config.mjs .",
     "typecheck": "tsc --noEmit",
-    "format": "prettier --write src .github index.html oxlint.config.mjs package.json tsconfig.json .prettierrc.json",
-    "check": "npm run typecheck && npm run lint && npm test"
+    "format": "prettier --write src .github index.html oxlint.config.mjs vitest.config.ts package.json tsconfig.json .prettierrc.json",
+    "check": "npm run typecheck && npm run lint && npm test",
+    "check:full": "npm run typecheck && npm run lint && npm run test:full"
   },
   "devDependencies": {
     "oxlint": "^1.97.0",
