@@ -59,10 +59,20 @@ const itemCommand =
     });
   };
 
-const questCommand =
-  (effect: (quest: `quest.${string}`) => Effect): Command =>
-  ([quest, extra], fail) =>
-    !quest || extra ? fail("expected one quest") : act(effect(qualified("quest", quest)));
+/** With a second word it closes one note of the quest and not the whole of it. */
+const closeCommand =
+  (status: "done" | "failed"): Command =>
+  ([name, note, extra], fail) => {
+    if (!name || extra) {
+      return fail("expected a quest and, if needed, one of its notes: delivery road");
+    }
+    const quest = qualified("quest", name);
+    return act(
+      note
+        ? { type: "markEntry", quest, textKey: `${quest}.${note}`, mark: status }
+        : { type: "finishQuest", quest, status },
+    );
+  };
 
 const commands: Readonly<Record<string, Command>> = {
   give: itemCommand("giveItem"),
@@ -76,9 +86,12 @@ const commands: Readonly<Record<string, Command>> = {
     }
     return act({ type: "setFlag", key, value: value === undefined ? true : parseValue(value) });
   },
-  start: questCommand((quest) => ({ type: "startQuest", quest })),
-  finish: questCommand((quest) => ({ type: "finishQuest", quest, status: "done" })),
-  fail: questCommand((quest) => ({ type: "finishQuest", quest, status: "failed" })),
+  start: ([quest, extra], fail) =>
+    !quest || extra
+      ? fail("expected one quest")
+      : act({ type: "startQuest", quest: qualified("quest", quest) }),
+  finish: closeCommand("done"),
+  fail: closeCommand("failed"),
   stage: ([quest, stage, extra], fail) =>
     !quest || !stage || extra
       ? fail("expected a quest and its stage: delivery road")
@@ -108,7 +121,15 @@ const commands: Readonly<Record<string, Command>> = {
   aside: bare({ type: "stepAside" }),
 };
 const SPEECH = { action: "action", note: "note" } as const;
-const KNOWN = [...Object.keys(commands), ...Object.keys(SPEECH), "if", "else if", "else", "random"];
+const KNOWN = [
+  ...Object.keys(commands),
+  ...Object.keys(SPEECH),
+  "write",
+  "if",
+  "else if",
+  "else",
+  "random",
+];
 
 function distance(a: string, b: string): number {
   let row = Array.from({ length: b.length + 1 }, (_, index) => index);
@@ -208,6 +229,28 @@ export function parseDialog(id: DialogId, source: string, file: string): ParsedD
     return { type: "line", id: line, as, ...entry };
   }
 
+  /** A note in the Courier's journal. Its words may stand in the quest itself. */
+  function write(rest: string | undefined, fail: Fail): DialogStep {
+    const [, name, note, words] = /^(\S+)\s+(\S+)(?:\s+(.*))?$/u.exec(rest ?? "") ?? [];
+    if (!name || !note || !NODE.test(note)) {
+      return fail(
+        "expected a quest, a name for the note and its words: delivery ferry Иду дальше.",
+      );
+    }
+    const quest = qualified("quest", name);
+    const textKey = `${quest}.${note}`;
+    if (words) {
+      if (/[{}]/u.test(words)) {
+        fail("names in braces do not work in the journal");
+      }
+      if (Object.hasOwn(texts, textKey)) {
+        fail(`the note "${note}" already has words`);
+      }
+      texts[textKey] = words;
+    }
+    return act({ type: "journalEntry", quest, textKey });
+  }
+
   function choice(row: SourceLine, guard: readonly Condition[], fail: Fail): DialogStep {
     const [, target = "", words = ""] = /^\*\s*(\S*)\s*(.*)$/u.exec(row.text) ?? [];
     if (!NODE.test(target) || !words) {
@@ -293,6 +336,8 @@ export function parseDialog(id: DialogId, source: string, file: string): ParsedD
         add(row, say(row.text.replace(/^\\(?![[\]])/u, ""), "speech", fail));
       } else if (name === "action" || name === "note") {
         add(row, say(rest || fail("the words are missing"), SPEECH[name], fail));
+      } else if (name === "write") {
+        add(row, write(rest, fail));
       } else if (name === "if") {
         add(row, conditional(row, rest, guard));
       } else if (name === "else" || name === "else if") {

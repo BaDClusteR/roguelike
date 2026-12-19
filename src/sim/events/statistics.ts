@@ -6,6 +6,8 @@ export function recordStatistics(core: CoreState, event: GameEvent): void {
   const { playerId, statistics } = core;
   if (event.type === "actorMoved" && event.actor === playerId && event.walked) {
     statistics.steps += 1;
+  } else if (event.type === "doorOpened" && event.actor === playerId) {
+    statistics.doors += 1;
   } else if (event.type === "shotFired" && event.actor === playerId) {
     const shots = (statistics.shots[event.weapon] ??= { fired: 0, hit: 0 });
     shots.fired += 1;

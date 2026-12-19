@@ -38,6 +38,7 @@ export const fittingLooks: LookSet["tiles"] = {
   },
   "tile.fan": {
     picture: "fan",
+    frames: ["fan2"],
     strip: running,
     lines: ["look.fan"],
     unpowered: { lines: ["look.fan.off"] },
@@ -57,6 +58,15 @@ export const fittingLooks: LookSet["tiles"] = {
   "tile.candleEnd": { picture: "candleEnd", lines: ["look.candleEnd"] },
   "tile.planks": { picture: "planks", lines: ["look.planks"] },
   "tile.deadPlant": { picture: "deadPlant", lines: ["look.deadPlant.1", "look.deadPlant.2"] },
+  "tile.sinkLeaking": {
+    picture: "sinkLeaking",
+    frames: ["sinkLeaking2", "sinkLeaking3"],
+    lines: ["look.sinkLeaking.1", "look.sinkLeaking.2"],
+  },
+  "tile.sinkBroken": { picture: "sinkBroken", lines: ["look.sinkBroken"] },
+  "tile.sinkShards": { picture: "shards", lines: ["look.sinkShards"] },
+  "tile.waterDrops": { picture: "waterDrops", lines: ["look.waterDrops"] },
+  "tile.puddle": { picture: "puddle", lines: ["look.puddle.1", "look.puddle.2"] },
   "tile.boxes": { picture: "boxes", lines: ["look.boxes.1", "look.boxes.2"] },
 };
 
@@ -94,4 +104,11 @@ export const fittingPictures: LookSet["pictures"] = {
   planks: ["............", "............", "CCCCCCCCCCC.", "CnCCCCCnCCC.", "WWWWWWWWWWWW", ".CCCCCCCCCCC", ".CCCnCCCCCCC", "WWWWWWWWWWWW", "CCCCCCCCnCC.", "WWWWWWWWWWWW"],
   deadPlant: ["...B....B...", "....B..B.B..", ".BB.B.B.....", "...BBBB..B..", "B...BB.BB...", ".B..BBB.....", "....B.......", "...CCCCC....", "...CCCCC....", "....CCC....."],
   boxes: ["............", "....BBBBB...", "....BHHBB...", "....BBBBB...", ".BBBBBnBBBB.", ".BHHBBnBHHB.", ".BBBBBnBBBB.", ".BBBBBnBBBB.", ".BBBBBnBBBB.", "............"],
+  sinkLeaking: ["......dd....", ".....d..d...", ".....d......", "..t.........", ".tt.W....t..", ".ttt.....tt.", "..tt.W.ttt..", ".....dd.....", "....Wdd.....", "..WWWWWWWW.."],
+  sinkLeaking2: ["......dd....", ".....d..d...", ".....d......", "..t..W......", ".tt......t..", ".ttt.W...tt.", "..tt...ttt..", "....Wdd.....", ".....dd..W..", ".WWWWWWWWW.."],
+  sinkLeaking3: ["......dd....", ".....d..d...", ".....dW.....", "..t.........", ".tt..W...t..", ".ttt.....tt.", "..ttW..ttt..", ".....dd..W..", ".....dd.....", "..WWWWWWWWW."],
+  sinkBroken: ["......dd....", ".....d..d...", ".....d......", "..t.........", ".tt......t..", ".ttt.....tt.", "..tt...ttt..", ".....dd.....", ".....dd..t..", "..t..d..tt.."],
+  waterDrops: ["............", "............", "............", "............", "............", ".....W......", "............", "..W.....WW..", "....WW......", ".......W...."],
+  puddle: ["............", "............", "............", "............", "............", "....WWWW....", "..WWWWtWWWW.", ".WWtWWWWWWWW", "..WWWWWWtWW.", "....WWWWW..."],
+  fan2: [".ssssssssss.", ".s......d.s.", ".s.dd..dd.s.", ".s..ddddd.s.", ".s...ss...s.", ".s...ss...s.", ".s.ddddd..s.", ".s.dd..dd.s.", ".s.d......s.", ".ssssssssss."],
 };

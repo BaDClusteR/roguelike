@@ -432,7 +432,11 @@ it("searches the matching locker and remains of a named lab worker", () => {
   for (const person of roster) {
     expect(
       objects.filter(
-        ({ object, staff }) => object === "object.staffLocker" && staff?.id === person.id,
+        ({ object, staff, position }) =>
+          object === "object.staffLocker" &&
+          staff?.id === person.id &&
+          location.facility!.byCell[position!.y * location.width + position!.x]! - 1 ===
+            person.cabin.room,
       ),
     ).toHaveLength(1);
     const remains = objects.filter(

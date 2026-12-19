@@ -18,7 +18,7 @@ import { addStack, inventoryWeight, itemsNeeded } from "../rules/items";
 import { areHostile } from "../rules/relations";
 import { MAX_NOISE } from "../rules/noise";
 import { validBlast } from "../rules/blast";
-import { tileAt } from "../rules/terrain";
+import { canStandAt } from "../rules/terrain";
 import { syncVitals } from "../state/actor";
 import type { SpatialIndex } from "../state/spatial-index";
 import type { Actor, GameView } from "../state/state";
@@ -53,7 +53,7 @@ function cellFailure(
   if (!isInBounds(state.location, point)) {
     return "command.outsideMap";
   }
-  if (!tileAt(content, state.location, point)?.passable) {
+  if (!canStandAt(content, state.location, point)) {
     return "command.blockedTile";
   }
   const occupant = spatial.actorAt(point);

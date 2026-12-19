@@ -1,3 +1,4 @@
+import { standsInWay } from "../../rules/terrain";
 import type { TraceTarget } from "../traces";
 import { distanceSquared } from "../../core/geometry";
 import type { Point } from "../../core/geometry";
@@ -669,9 +670,7 @@ export function furnishFacility(
   const doorCells = new Set(Object.keys(doors).map(Number));
   const fixtureBlocks = new Set(
     Object.values(entities).flatMap((entity) =>
-      entity.position &&
-      (entity.terminal ||
-        (entity.object && content.objects?.[entity.object]?.pushStrength !== undefined))
+      entity.position && (entity.terminal || standsInWay(content, entity.object))
         ? [at(entity.position)]
         : [],
     ),
@@ -952,7 +951,8 @@ export function furnishFacility(
                 .map(({ cell }) => cell);
       const blocks =
         (rule.tile !== undefined && !content.tiles[rule.tile]?.passable) ||
-        (amenities && rule.object && content.objects?.[rule.object]?.pushStrength !== undefined) ||
+        (amenities && standsInWay(content, rule.object)) ||
+        (!!rule.object && !!content.objects?.[rule.object]?.solid) ||
         !!rule.terminal;
       for (const cell of ranked) {
         if (placed >= count) {

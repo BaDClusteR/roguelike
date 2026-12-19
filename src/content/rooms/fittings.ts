@@ -1,3 +1,4 @@
+import { TICKS_PER_SECOND } from "../../sim/core/time";
 import type { TileTemplate } from "../../sim/templates";
 import type { Fitting } from "../../sim/world/facility";
 
@@ -52,13 +53,22 @@ export const fittingTiles: readonly Fixture[] = [
   thing("glassWall", "░", "regionWater", { destructible: { hp: 3, ...shards, fragile: true } }),
   thing("grating", "╫", "lockedMetal", { destructible: { hp: 12, ...wreck } }),
   { ...underfoot("curtain", "┆", "portraitLinen"), transparent: false },
-  thing("couch", "▄", "portraitSlate"),
+  { ...thing("couch", "▄", "portraitSlate", { bed: true }), passable: true },
   thing("operatingTable", "▬", "portraitLinen"),
   underfoot("drip", "⊥", "dim"),
   thing("flasks", "δ", "techMuted", { destructible: { hp: 2, ...shards, fragile: true } }),
   thing("microscope", "¥", "dim"),
   tall("fumeHood", "∩", "regionWater", { destructible: { hp: 3, ...shards } }),
-  thing("sink", "◡", "dim"),
+  thing("sink", "◡", "dim", {
+    destructible: {
+      hp: 4,
+      becomes: "tile.sinkLeaking",
+      loudness: 22,
+      shootable: true,
+      blow: { loudness: 9 },
+      scatter: { tile: "tile.sinkShards", count: 3 },
+    },
+  }),
   underfoot("shower", "∴", "regionWater"),
   thing("stove", "▦", "lockedMetal"),
   tall("fridge", "▯", "portraitLinen"),
@@ -99,6 +109,20 @@ export const fittingTiles: readonly Fixture[] = [
   underfoot("planks", "=", "portraitClay"),
   underfoot("deadPlant", "♣", "portraitBrown"),
   thing("boxes", "□", "portraitBrown"),
+  thing("sinkLeaking", "◡", "regionWater", {
+    destructible: { hp: 10, ...wreck },
+    leak: {
+      every: 12 * TICKS_PER_SECOND,
+      drips: 9,
+      drops: "tile.waterDrops",
+      puddle: "tile.puddle",
+      becomes: "tile.sinkBroken",
+    },
+  }),
+  thing("sinkBroken", "◡", "faint", { destructible: { hp: 10, ...wreck } }),
+  underfoot("sinkShards", "∴", "portraitLinen", { rattle: 12 }),
+  underfoot("waterDrops", "‚", "regionWater"),
+  underfoot("puddle", "~", "regionWater", { rattle: 9 }),
 ];
 
 /** Letters for the plans below. */

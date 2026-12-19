@@ -1,3 +1,4 @@
+import { standsInWay } from "../../rules/terrain";
 import type { KeypadLook } from "../../security/types";
 import { pdaDevice } from "../traces";
 import { RETURN_VISIT } from "./route";
@@ -798,12 +799,7 @@ function generateDungeonAttempt(
     );
     const blocked = new Set<number>();
     for (const entity of Object.values(entities)) {
-      if (
-        entity.position &&
-        (entity.terminal ||
-          (entity.object &&
-            furnishing.content.objects?.[entity.object]?.pushStrength !== undefined))
-      ) {
+      if (entity.position && (entity.terminal || standsInWay(furnishing.content, entity.object))) {
         blocked.add(cellIndex(entity.position, width));
       }
     }

@@ -15,4 +15,5 @@ export const noise = {
   hearing: 4,
   doorLoss: 12,
   wake: 9,
+  cries: { roar: 46, growl: 20, squeal: 18, hiss: 18 },
 } as const satisfies NoiseRules;

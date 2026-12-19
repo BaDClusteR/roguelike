@@ -5,7 +5,7 @@ import { cellIndex, isInBounds } from "../../sim/core/grid";
 import type { Game } from "../../sim/game";
 import { explosiveAt } from "../../sim/rules/blast";
 import { findPath } from "../../sim/rules/pathfinding";
-import { doorAt, tileAt } from "../../sim/rules/terrain";
+import { doorAt, standsInWay, tileAt } from "../../sim/rules/terrain";
 import { powered } from "../../sim/world/facility";
 import type { ContentRegistry } from "../../sim/templates";
 
@@ -17,7 +17,7 @@ export function walkObstacle(game: Game, content: ContentRegistry, point: Point)
   return (
     !!object?.terminal ||
     !!explosiveAt(content, game.state.location.entities, point) ||
-    (object?.object !== undefined && content.objects?.[object.object]?.pushStrength !== undefined)
+    standsInWay(content, object?.object)
   );
 }
 

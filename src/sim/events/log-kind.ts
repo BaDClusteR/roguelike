@@ -73,6 +73,8 @@ export function logKind(
     case "overworldEncounter":
     case "keypadAlarm":
       return "alert";
+    case "creatureCried":
+      return event.cry === "squeal" ? undefined : "alert";
     case "actorStaggered":
       return ours ? "alert" : undefined;
     case "attackAimed":

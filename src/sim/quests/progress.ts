@@ -1,7 +1,15 @@
 import { giveXp } from "../commands/progression";
 import type { GameEvent } from "../events/event";
 import type { ScriptContext } from "../script/effects";
-import type { QuestEffect, QuestId, QuestState } from "./types";
+import type { EntryMark, QuestEffect, QuestId, QuestState } from "./types";
+
+/** A note is crossed out once: what the author has marked stays as it is. */
+function markEntry(quest: QuestState, textKey: string | undefined, mark: EntryMark): void {
+  const entry = quest.entries.find((entry) => entry.textKey === textKey);
+  if (entry && !entry.mark) {
+    entry.mark = mark;
+  }
+}
 
 export function changeQuest(
   effect: QuestEffect,
@@ -54,15 +62,22 @@ export function changeQuest(
       if (!stage || progress.stage === effect.stage) {
         return [];
       }
+      // The way went on, so the previous aim is reached unless something has crossed it out.
+      markEntry(progress, template.stages[progress.stage]?.textKey, "done");
       progress.stage = effect.stage;
       return append(id, progress, stage);
     }
     case "finishQuest": {
+      markEntry(progress, template.stages[progress.stage]?.textKey, effect.status);
       progress.status = effect.status;
       return append(id, progress, template.outcomes[effect.status]);
     }
     case "journalEntry": {
       return append(id, progress, effect);
+    }
+    case "markEntry": {
+      markEntry(progress, effect.textKey, effect.mark);
+      return [];
     }
   }
 }

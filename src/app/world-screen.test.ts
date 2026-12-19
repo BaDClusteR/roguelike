@@ -848,10 +848,14 @@ it("picks up the launcher and breaches the thin wall by aiming directly at it", 
   wave?.(0.12);
   expect(term.cellAt(hero.x + 7, hero.y)?.ch).not.toMatch(/[:*]/u);
   wave?.(0.23);
-  expect(term.cellAt(hero.x + 7, hero.y)).toMatchObject({ ch: "✹", fg: "hero" });
+  expect(term.cellAt(hero.x + 7, hero.y)).toMatchObject({
+    ch: expect.stringMatching(/[█▓]/u),
+    fg: "hero",
+  });
   expect(term.cellAt(hero.x + 7, hero.y - 1)?.ch).toMatch(/[║╚╠]/u);
-  wave?.(0.48);
-  expect(term.cellAt(hero.x + 7, hero.y)).toMatchObject({ ch: "✦", fg: "fireLight" });
+  wave?.(0.36);
+  // The front has moved on: the center burns lower and redder.
+  expect(["fireLight", "routeOrange", "routeEmber"]).toContain(term.cellAt(hero.x + 7, hero.y)?.fg);
   expect(term.cellAt(hero.x + 6, hero.y)?.haze).toBeUndefined();
   wave?.(undefined);
   expect(term.toText()).toContain("Взрыв.");
@@ -1126,7 +1130,7 @@ it("chooses among ground items, equips the knife and updates the HUD", () => {
   const { term, game, stack } = setupWorld();
   stack.handle({ type: "pickUp" });
   expect(term.toText()).toContain("КУЧА ВЕЩЕЙ");
-  expect(term.toText()).toMatch(/Патрон +8/);
+  expect(term.toText()).toMatch(/Патрон +×8/);
   expect(term.toText()).toMatchSnapshot("ground");
   expect(term.toColorMap()).toMatchSnapshot("ground colors");
   expect(game.state.core.time).toBe(0);
@@ -1619,7 +1623,7 @@ it("shows visible creatures, current health and an explicit attack direction pro
   expect(game.state.core.time).toBe(0);
 });
 
-it("shows the death screen and returns to the main menu on Enter", () => {
+it("shows the death screen and returns to the main menu", () => {
   const term = new MemoryTerminal(80, 25);
   const stack = new ScreenStack(term, (draw) => draw());
   const start = buildStart({ ...depot, player: { ...depot.player, position: { x: 19, y: 10 } } });
@@ -1649,15 +1653,14 @@ it("shows the death screen and returns to the main menu on Enter", () => {
   for (let i = 0; i < 10 && game.state.location.entities[1]; i += 1) {
     stack.handle({ type: "wait" });
   }
-  expect(term.toText()).toContain(text.t("ui.death.title"));
-  expect(term.toText()).toContain("Причина смерти: Крыса");
-  expect(term.toText()).toMatch(/Крыса (укусила вас|задела вас|наносит вам критический удар)/u);
+  expect(term.toText()).toContain(`Крыса. ${text.t("location.depot.name")}`);
+  expect(term.toText()).toContain("Итоги пути");
   expect(game.state.core.statistics.damageTaken).toBe(1);
   stack.handle({ type: "showStatistics" });
   expect(term.toText()).toContain("Причина смерти: Крыса");
   expect(term.toText()).toContain("получено 1");
   stack.handle({ type: "cancel" });
-  stack.handle({ type: "confirm" });
+  stack.handle({ type: "cancel" });
   expect(term.toText()).toContain(text.t("ui.menu.newGame"));
 });
 

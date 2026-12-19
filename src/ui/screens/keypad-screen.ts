@@ -11,7 +11,7 @@ import type { NotedCode } from "../found-codes";
 import { grain } from "../grain";
 import { drawRust, drawSheetEdges } from "../hardware";
 import { keypadLook, keypadPast, keypadStyles, wornVisibility } from "../keypad-look";
-import { drawSheet, writeByHand } from "../notebook-paper";
+import { drawSheet, strikeLines, writeByHand } from "../notebook-paper";
 import type { ColorId, Terminal } from "../terminal";
 import { contains } from "../widgets/box";
 import type { Rect } from "../widgets/box";
@@ -267,6 +267,8 @@ export function createKeypadScreen(
       const seed = `${core.meta.worldSeed}/${lock.codeKey}`;
       const past = keypadPast(look, seed);
       const place = lockPlace(content, location, session.cell, lock);
+      // Nothing is written over a lock without a name.
+      const named = place !== content.namelessLockKey;
       const layout = term.rows >= layouts.tall.height ? layouts.tall : layouts.low;
       const digitStep = Math.min(
         DIGIT_WIDTH + 2,
@@ -308,7 +310,7 @@ export function createKeypadScreen(
             }
           });
       }
-      if (place) {
+      if (place && named) {
         const label = ` ${text.t(place).toUpperCase()} `;
         const room = width - 10;
         const shown =
@@ -470,10 +472,7 @@ export function createKeypadScreen(
       );
       if (spent) {
         const pen = spent === "broken" ? "bookRed" : "bookInk";
-        term.strike(x + 2, row, Math.round((spaced.length + 2) * struck), pen);
-        lines.forEach((line, at) =>
-          term.strike(placeX, row + at, Math.round([...line].length * struck), pen),
-        );
+        strikeLines(term, x + 2, placeX, row, lines, pen, struck);
       }
       notes.push({
         digits,

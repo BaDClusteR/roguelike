@@ -22,7 +22,7 @@ export function memoPageHeight(text: Translator, page: MemoPage): number {
 }
 export const MEMO_PAGE = { width: PAGE.width, height: PAGE.bottom - PAGE.picture - 1 } as const;
 
-type Row = { readonly title: string; readonly count: string } | { readonly topic?: MemoTopic };
+type Row = { readonly title: string } | { readonly topic?: MemoTopic };
 
 export function createMemoPanel(memo: Memo, text: Translator, requested?: string) {
   const places = memoPlaces(memo.sections);
@@ -58,18 +58,19 @@ export function createMemoPanel(memo: Memo, text: Translator, requested?: string
     }
   }
 
+  /** Only what is open: nothing here tells that there is more. */
   function listRows(): Row[] {
-    return memo.sections.flatMap(({ titleKey, topics }, index): Row[] => {
-      const open = topics.filter((topic) => memo.isOpen(topic));
-      return [
+    return memo.sections
+      .map(({ titleKey, topics }) => ({
+        title: text.t(titleKey).toUpperCase(),
+        open: topics.filter((topic) => memo.isOpen(topic)),
+      }))
+      .filter(({ open }) => open.length)
+      .flatMap(({ title, open }, index): Row[] => [
         ...(index ? [{}] : []),
-        {
-          title: open.length ? text.t(titleKey).toUpperCase() : "▒▒▒▒▒▒▒▒▒",
-          count: open.length ? `${open.length}/${topics.length}` : "",
-        },
+        { title },
         ...open.map((topic) => ({ topic })),
-      ];
-    });
+      ]);
   }
 
   function drawList(term: Terminal, { x, y }: CellPosition): void {
@@ -85,8 +86,7 @@ export function createMemoPanel(memo: Memo, text: Translator, requested?: string
     rows.slice(offset, offset + height).forEach((row, line) => {
       const top = y + LIST.top + line;
       if ("title" in row) {
-        print(term, x + 2, top, row.title, row.count ? "dim" : "faint");
-        printRight(term, x + MEMO_SEAM - 2, top, row.count, "faint");
+        print(term, x + 2, top, row.title, "dim");
       } else if (row.topic) {
         const { topic } = row;
         const here = topic === current?.topic;
@@ -117,11 +117,10 @@ export function createMemoPanel(memo: Memo, text: Translator, requested?: string
     if (!current || !shown) {
       return;
     }
-    const { topic, number } = current;
+    const { topic } = current;
     const left = x + PAGE.x;
     const right = left + PAGE.width - 1;
     print(term, left, y + PAGE.top, text.t(topic.titleKey).toUpperCase(), "hero");
-    printRight(term, right, y + PAGE.top, `§ ${number}`, "dim");
     print(term, left, y + PAGE.top + 1, text.t(shown.titleKey), "text");
     print(term, left, y + PAGE.top + 2, "─".repeat(PAGE.width), "faint");
     let row = y + PAGE.picture;

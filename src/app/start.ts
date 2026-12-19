@@ -17,6 +17,7 @@ import { createIndexedSaveStorage } from "../platform/browser/indexed-save-stora
 import { downloadSave, selectSaveFile } from "../platform/browser/save-files";
 import { validateDialogSource } from "../sim/dialog/validate";
 import type { Game } from "../sim/game";
+import type { RunClock } from "../ui/clock";
 import { loadGame } from "../sim/game";
 import { TICKS_PER_MINUTE } from "../sim/core/time";
 import { nearCampfire } from "../sim/rules/light";
@@ -235,6 +236,21 @@ export async function start(
       }
     };
   }
+  const HOUR_MS = 3_600_000;
+  const runClock: RunClock = (paint, step = 66) => {
+    let shown = -1;
+    return animate(
+      HOUR_MS,
+      (progress) => {
+        const frame = progress === undefined ? undefined : Math.floor((progress * HOUR_MS) / step);
+        if (frame !== shown) {
+          shown = frame ?? -1;
+          paint(frame === undefined ? undefined : frame * step);
+        }
+      },
+      true,
+    );
+  };
   function schedule(ms: number, clear: () => void): () => void {
     const timeout = window.setTimeout(() => {
       clear();
@@ -254,6 +270,15 @@ export async function start(
         save: (name) =>
           game ? save(game, "manual", name) : Promise.reject(new SaveFailure("save.dead")),
         load,
+        ...(game?.state.location.entities[game.state.core.playerId] &&
+          currentWorld && { here: currentWorld.still }),
+        view: async (id) =>
+          createWorldScreen(
+            screens,
+            await saves.view(id, (snapshot) => loadGame(snapshot, depotContent)),
+            depotContent,
+            text,
+          ).still,
         async delete(id) {
           await saves.delete(id);
           await refreshLatest();
@@ -345,7 +370,7 @@ export async function start(
       memo: gameMemo(game),
       animateName: (ms, update) => animate(ms, update, true),
       animateShot: (paint, clips) => animate(Math.min(1400, 155 * clips), paint),
-      animateBlast: (paint, clips) => animate(Math.min(1900, 610 + 320 * (clips - 1)), paint),
+      animateBlast: (paint, clips) => animate(Math.min(2400, 900 + 420 * (clips - 1)), paint),
       animateSpecial: (paint, clips) => animate(Math.min(1500, 315 * clips), paint),
       animateThrow: (milliseconds, paint) => animate(milliseconds, paint),
       animateTerminalText: (milliseconds, paint) =>
@@ -368,7 +393,7 @@ export async function start(
           true,
         );
       },
-      animateBreak: (paint) => animate(REST_ANIMATION_MS, paint),
+      animateBreak: (paint, duration = REST_ANIMATION_MS) => animate(duration, paint),
       animateFire: (paint) => animate(24000, paint, true),
       scheduleKeypad: schedule,
       keypadBlinks: () => !reducedMotion.matches,
@@ -384,7 +409,13 @@ export async function start(
       animateNotice: (paint) => animate(1600, paint, true),
       animateCritical: (paint) => animate(2200, paint, true),
       onPause: (heroCell) => screens.push(pauseMenu(game, heroCell)),
-      onLoad: () => showSaves("load"),
+      deathActions: {
+        list: () => saves.list(),
+        load,
+        browse: () => showSaves("load"),
+        error: errorKey,
+      },
+      runClock,
     });
     const updatePalette = () => {
       const { core, location } = game.state;
@@ -457,6 +488,7 @@ export async function start(
       metrics: () => saves.metrics,
     },
     animate,
+    runClock,
   );
   const input = new BrowserInput(
     canvas,

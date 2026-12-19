@@ -27,6 +27,8 @@ import { buildLocation } from "../sim/world/build-location";
 import { MemoryTerminal } from "../ui/memory-terminal";
 import { createWorldScreen } from "../ui/screens/world-screen";
 import { ScreenStack } from "../ui/screens/screen-stack";
+import { opposite, wallByDoor } from "../ui/wall-mounts";
+import { step } from "../sim/core/geometry";
 import { scriptText } from "../ui/script-text";
 import { createDepotGame } from "./new-game";
 import { upgradeDepotSave } from "./upgrade-depot-save";
@@ -225,6 +227,56 @@ it("answers to guessing at the locks of old saves, which have no limit of their 
   expect(decoded.ok).toBe(true);
 });
 
+it("counts an incomplete code as a guess, but not a bare press of the enter key", () => {
+  const game = factory("short-code");
+  keypad(game);
+  run(game, { ...hero, type: "keypadSubmit" });
+  expect(doorAt(game.state.location, lock)?.codeFailures).toBeUndefined();
+  for (let trial = 0; trial < 3; trial += 1) {
+    enter(game, "1");
+    run(game, { ...hero, type: "keypadSubmit" });
+  }
+  expect(doorAt(game.state.location, lock)?.codeLockedUntil).toBeDefined();
+});
+
+it("opens the keypad with a step into the lock beside the door, and flashes it red in an alarm", () => {
+  const game = factory("bump-lock");
+  run(game, { ...hero, type: "dev.setInvulnerable", enabled: true });
+  run(game, { ...hero, type: "dev.goto", location: "location.lab.basement" });
+  run(game, { ...hero, type: "dev.teleport", to: { x: 6, y: 3 } });
+  let paint: ((progress: number | undefined) => void) | undefined;
+  const { term, stack } = mount(game, {
+    animateFire: (callback) => {
+      paint = callback;
+      return () => {};
+    },
+  });
+  const eye = game.state.location.entities[1]!.position!;
+  const panel = wallByDoor(depotContent, game.state.location, lock, eye, () => false)!;
+  const front = step(panel.point, panel.side);
+  run(game, { ...hero, type: "dev.teleport", to: front });
+  stack.requestRender();
+  stack.handle({ type: "move", direction: opposite[panel.side] });
+  expect(game.state.core.interaction).toMatchObject({ kind: "keypad" });
+  for (let trial = 0; trial < 3; trial += 1) {
+    enter(game, "1");
+    run(game, { ...hero, type: "keypadSubmit" });
+  }
+  stack.handle({ type: "cancel" });
+  const shown = () => {
+    const rows = term.toText().split("\n");
+    const y = rows.findIndex((row) => row.includes("@"));
+    const x = rows[y]!.indexOf("@");
+    return term.cellAt(x + panel.point.x - front.x, y + panel.point.y - front.y)?.fg;
+  };
+  const time = game.state.core.time;
+  paint?.(0.25 / 64);
+  expect(shown()).toBe("alarmLight");
+  paint?.(1.5 / 64);
+  expect(shown()).toBe("alarmGlow");
+  expect(game.state.core.time).toBe(time);
+});
+
 it("supports mouse and keyboard keypad entry and restores the partial input from a save", () => {
   const game = factory("keypad-ui");
   keypad(game);
@@ -291,7 +343,7 @@ it("blinks four times on incomplete and correct codes without advancing the worl
   };
   typeCode("1");
   expect(game.state.core.interaction).toMatchObject({ kind: "keypad", status: "error" });
-  expect(doorAt(game.state.location, lock)?.codeFailures).toBeUndefined();
+  expect(doorAt(game.state.location, lock)?.codeFailures).toBe(1);
   pulses(1, "padAlarm");
   typeCode(code(game));
   pulses(0, "padOpen");

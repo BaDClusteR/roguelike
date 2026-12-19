@@ -498,7 +498,7 @@ it(
     clickMap(term, stack, grid, dependency.barrier, true);
     expect(term.toText()).toContain("Дверь заперта.");
     clickMap(term, stack, grid, dependency.holder, true);
-    expect(term.toText()).toContain("ОБЫСК");
+    expect(term.toText()).toMatch(/ОБЫСК|ШКАФЧИК/u);
     stack.handle({ type: "confirm" });
     stack.handle({ type: "commitTrade" });
     expect(term.toText()).toContain("Вещи переданы.");

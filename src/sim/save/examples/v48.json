@@ -1,0 +1,104 @@
+{
+  "saveVersion": 48,
+  "name": "Вода",
+  "snapshot": {
+    "core": {
+      "statistics": {
+        "steps": 0,
+        "saves": 0,
+        "damageDealt": 0,
+        "damageTaken": 0,
+        "shots": {},
+        "kills": {},
+        "itemsUsed": {}
+      },
+      "meta": {
+        "worldSeed": "leaking-save"
+      },
+      "time": 3180,
+      "rng": [1711817995, 3552281791, 2909775164, 497284415],
+      "nextId": 2,
+      "playerId": 1,
+      "activeLocationId": "test",
+      "log": [
+        {
+          "key": "log.locationEntered",
+          "params": {
+            "location": "test.name"
+          },
+          "at": 0
+        },
+        {
+          "key": "log.objectDamaged",
+          "at": 0,
+          "params": {
+            "name": "facility.object.sink"
+          }
+        },
+        {
+          "key": "log.objectDestroyed",
+          "at": 90,
+          "params": {
+            "name": "facility.object.sink"
+          }
+        }
+      ],
+      "memo": {
+        "walls": "opened"
+      }
+    },
+    "locations": [
+      {
+        "id": "test",
+        "width": 6,
+        "height": 4,
+        "tiles": {
+          "$array": "u16",
+          "data": "AAAAAEMAAABEAAAAAAAAAAAAQQBDAAAAAAAAAAAARABDAAAAAAAAAAAAAAAAAAAA"
+        },
+        "explored": {
+          "$array": "u8",
+          "data": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB"
+        },
+        "entities": {
+          "1": {
+            "id": 1,
+            "templateId": "creature.courier",
+            "position": {
+              "x": 2,
+              "y": 1
+            },
+            "actor": {
+              "nextActAt": 3180
+            },
+            "health": {
+              "hp": 32
+            },
+            "faction": "faction.courier",
+            "psi": {
+              "points": 20,
+              "recovery": 0
+            },
+            "needs": {
+              "satiety": 51833640,
+              "rest": 23396820
+            },
+            "progression": {
+              "xp": 0,
+              "allocation": [],
+              "visited": ["test"]
+            },
+            "combat": {}
+          }
+        },
+        "terrainDamage": {},
+        "leaks": {
+          "9": {
+            "at": 3690,
+            "left": 7
+          }
+        }
+      }
+    ]
+  }
+}

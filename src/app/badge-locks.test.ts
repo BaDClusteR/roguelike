@@ -527,8 +527,10 @@ it.each([80, 104])(
     expect(game.state.location.doors![9]!.badgeLock!.denied).toHaveLength(1);
     const again = inspect(load(encodeSave("denied", game.snapshot())), width);
     again.stack.handle({ type: "move", direction: "west" });
-    // The refusal is marked on the paper pass and on its copy at once.
-    expect(again.term.toText().match(/×/gu)).toHaveLength(2);
+    // The refusal is marked on the paper pass and on its copy in the tester.
+    expect(again.term.toText().match(/×/gu)).toHaveLength(1);
+    again.stack.handle({ type: "switchPanel" });
+    expect(again.term.toText()).toMatch(/ВОЛКОВ И\.И\. +0188 ×/u);
   },
 );
 
@@ -545,8 +547,10 @@ it("animates a copy from tester memory and advances the world only once", () => 
   expect(term.toText()).not.toContain("ПРОПУСКА ·");
   expect(term.toText()).toContain("1 / 1");
   expect(term.toText()).not.toContain("ГОТОВ");
-  const led = term.cellAt(48, 1);
-  expect(led?.ch).toBe("▣");
+  // The lamp of the tester does not blink while the lock reads.
+  const led = () => term.toText().split("\n")[1]!.indexOf("●");
+  const lamp = term.cellAt(led(), 1);
+  expect(lamp).toMatchObject({ ch: "●", fg: "pdaGreen" });
   stack.handle({ type: "confirm" });
   paint!(0.25);
   stack.requestRender();
@@ -559,14 +563,14 @@ it("animates a copy from tester memory and advances the world only once", () => 
     .map((row) => row.slice(5, 39));
   expect(barcode[0]).toMatch(/[▐▌█]/u);
   expect(new Set(barcode).size).toBe(1);
-  expect(term.cellAt(48, 1)).toEqual(led);
+  expect(term.cellAt(led(), 1)).toEqual(lamp);
   expect(term.toText()).toMatchSnapshot("electronic scan");
   expect(game.state.core.time).toBe(before);
   paint!(0.55);
   stack.requestRender();
   expect(term.toText()).toContain("ДВЕРЬ ОТКРЫТА");
   expect(term.toText()).not.toContain("ДОСТУП РАЗРЕШЁН");
-  expect(term.cellAt(48, 1)).toEqual(led);
+  expect(term.cellAt(led(), 1)).toEqual(lamp);
   const after = game.state.core.time;
   expect(after).toBeGreaterThan(before);
   paint!(undefined);
@@ -587,7 +591,7 @@ it("keeps the optical display unchanged when the lock rejects a copy", () => {
       .slice(11, 20)
       .map((row) => row.slice(5, 43));
   const before = display();
-  expect(before.join("")).toContain("ЭЛЕКТРОННАЯ КОПИЯ");
+  expect(before.join("")).toContain("КАРТА-ЩУП");
   stack.handle({ type: "confirm" });
   expect(term.toText()).toContain("НЕТ ДОПУСКА");
   expect(display()).toEqual(before);
@@ -613,10 +617,10 @@ it("copies by mouse, keeps the second tester empty and scans the original when s
   stack.handle({ type: "move", direction: "west" });
   expect(term.toText()).toContain("1 / 1");
   stack.handle({ type: "switchPanel" });
-  expect(term.toText()).toContain("ЭЛЕКТРОННАЯ КОПИЯ");
+  expect(term.toText()).toContain("КАРТА-ЩУП");
   stack.handle({ type: "switchPanel" });
   stack.handle({ type: "switchPanel" });
-  expect(term.toText()).not.toContain("ЭЛЕКТРОННАЯ КОПИЯ");
+  expect(term.toText()).not.toContain("КАРТА-ЩУП");
   expect(game.state.core.time).toBe(at);
   stack.handle({ type: "confirm" });
   expect(game.state.location.doors![9]!.open).toBe(true);

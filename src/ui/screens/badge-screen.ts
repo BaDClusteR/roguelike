@@ -15,9 +15,10 @@ import { drawBarcode } from "../widgets/barcode";
 import { centered, contains, fill, frame } from "../widgets/box";
 import type { Rect } from "../widgets/box";
 import { drawPicture } from "../widgets/picture";
-import { print, printRight } from "../widgets/text";
+import { engrave, print, printRight } from "../widgets/text";
 import type { Screen, ScreenStack } from "./screen-stack";
 
+import { drawOldPlastic } from "./copier";
 import { BADGE_SIZE, badgeWear, drawBadgeWear, survivingBadge } from "./badge-wear";
 export { BADGE_SIZE } from "./badge-wear";
 
@@ -130,20 +131,19 @@ export function copyCard(game: Game, content: ContentRegistry, text: Translator,
 type DigitalCard = NonNullable<ReturnType<typeof copyCard>>;
 export type BadgeCard = NonNullable<ReturnType<typeof badgeCard>> | DigitalCard;
 
-export const COPY_BARCODE_HEIGHT = 3;
+export const COPY_BARCODE_HEIGHT = 4;
 
+/** A dummy card on a flat cable: it shows the code of a copy to the lamp of a lock. */
 function drawTester(term: Terminal, x: number, y: number, card: DigitalCard) {
-  const rect = { x, y, ...BADGE_SIZE };
-  fill(term, rect, "pdaShell");
-  frame(term, rect, "pdaPrint", "pdaShell");
-  print(term, x + 2, y + 1, card.heading, "pdaLabel", "pdaShell");
-  printRight(term, x + 35, y + 1, card.clearance, "pdaPrint", "pdaShell");
-  fill(term, { x: x + 2, y: y + 2, width: 34, height: 3 }, "techBg");
+  drawOldPlastic(term, { x, y, ...BADGE_SIZE }, 5023);
+  engrave(term, x + 2, y + 1, card.heading, "copierDark", 20);
+  engrave(term, x + 36 - [...card.clearance].length, y + 1, card.clearance, "copierDark", 14);
+  fill(term, { x: x + 2, y: y + 2, width: 34, height: 6 }, "techBg");
   print(term, x + 3, y + 2, card.name.toUpperCase(), "hero", "techBg", 20);
   printRight(term, x + 34, y + 2, card.number, "techMuted", "techBg");
   print(term, x + 3, y + 3, card.title, "tech", "techBg", 32);
   for (let i = 0; i < COPY_BARCODE_HEIGHT; i++) {
-    drawBarcode(term, x + 2, y + 7 - i, card.badge.barcode, "background", "hero");
+    drawBarcode(term, x + 2, y + 7 - i, card.badge.barcode, "tech", "techBg");
   }
 }
 

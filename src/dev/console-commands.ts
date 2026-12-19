@@ -127,6 +127,7 @@ interface CommandContext {
   readonly setNoiseOverlay?: (visible: boolean) => void;
   readonly setTacticsOverlay?: (id?: EntityId) => void;
   readonly openDungeonPreview?: (kind: DungeonPreview, seed: string, depth: number) => void;
+  readonly openDream?: (kind: "cold" | "warm") => void;
   readonly replaySave: () => void;
   readonly replayLoad: () => Promise<boolean>;
   readonly saves?: {
@@ -1008,6 +1009,17 @@ export function createConsoleCommands(context: CommandContext) {
       min: 0,
       run() {
         context.output(text.t("dev.result.seed", { seed: active().state.core.meta.worldSeed }));
+      },
+    },
+    dream: {
+      usage: "dream [cold|warm]",
+      min: 0,
+      max: 1,
+      run([kind = "cold"]) {
+        if ((kind !== "cold" && kind !== "warm") || !context.openDream) {
+          throw new ConsoleError("dev.error.usage");
+        }
+        context.openDream(kind);
       },
     },
     quest: {

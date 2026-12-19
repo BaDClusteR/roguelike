@@ -77,10 +77,5 @@ it.each([
   const term = new MemoryTerminal(80, 25);
   const stack = new ScreenStack(term, (draw) => draw());
   stack.push(createWorldScreen(stack, game, depotContent, text));
-  expect(
-    term
-      .toText()
-      .split("\n")
-      .find((line) => line.includes("Причина смерти:")),
-  ).toContain(label);
+  expect(term.toText()).toContain(label);
 });

@@ -6,7 +6,7 @@ import type { Rng } from "../core/rng";
 import type { Combatant, GameEvent } from "../events/event";
 import { isOwnBadge } from "../rules/badge";
 import { placeItem } from "../rules/items";
-import { tileAt } from "../rules/terrain";
+import { canStandAt } from "../rules/terrain";
 import type { SpatialIndex } from "../state/spatial-index";
 import type { Entity, GameView } from "../state/state";
 import type { ContentRegistry } from "../templates";
@@ -70,7 +70,7 @@ export function removeActor(
     }
     const free = neighbors(location, fallen.position).filter(
       (point) =>
-        tileAt(content, location, point)?.passable &&
+        canStandAt(content, location, point) &&
         spatial.actorAt(point) === undefined &&
         !blocked.has(cellIndex(point, location.width)),
     );
@@ -142,6 +142,10 @@ export function removeActor(
     }
   }
   if (actor === state.core.playerId) {
+    state.core.statistics.fall = {
+      place: { ...fallen.position },
+      lantern: items.some(({ lit }) => lit),
+    };
     delete state.core.interaction;
     events.push({ type: "playerDied", actor, at });
   }

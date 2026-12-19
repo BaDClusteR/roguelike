@@ -18,6 +18,7 @@ import {
   COPY_BARCODE_HEIGHT,
   type BadgeCard,
 } from "./badge-screen";
+import { drawCopierCase, drawCopierKey } from "./copier";
 import type { Screen, ScreenStack } from "./screen-stack";
 import type { AnimateTerminalText } from "./terminal-screen";
 
@@ -29,7 +30,9 @@ const SLIDE_MS = 160;
 
 // With paper passes in front, the tester waits under the lower edge: only its head is seen.
 const TESTER_PEEK = 3;
-const TESTER_HEIGHT = { min: 12, max: 19 };
+const TESTER_HEIGHT = { min: 13, max: 19 };
+/** Rows of the tester around its list. */
+const TESTER_MARGINS = 8;
 
 export function showBadgeLock(
   stack: ScreenStack,
@@ -102,6 +105,7 @@ export function showBadgeLock(
   const tester = createPassList(0, digital.length);
   const cards = createPassList(digital.length, physical.length);
   let tabs: { rect: Rect; index: number }[] = [];
+  let keys: { rect: Rect; to: "show" | "cards" }[] = [];
   let bay: Rect;
   let monitor: Rect;
   let scanning = false;
@@ -275,7 +279,14 @@ export function showBadgeLock(
           const tab = tabs.find(
             ({ rect, index }) => contains(rect, cell) && onTester === index < digital.length,
           );
-          if (onTester && digital.length && selected >= digital.length) {
+          const key = keys.find(({ rect }) => contains(rect, cell))?.to;
+          if (key && raised === 1) {
+            if (key === "cards") {
+              turn("cards");
+            } else {
+              scan();
+            }
+          } else if (onTester && digital.length && selected >= digital.length) {
             turn("tester");
           } else if (tab) {
             if (tab.index === selected) {
@@ -314,7 +325,10 @@ export function showBadgeLock(
       const testerHeight = !hasTester
         ? 0
         : both
-          ? Math.max(TESTER_HEIGHT.min, Math.min(TESTER_HEIGHT.max, digital.length + 4))
+          ? Math.max(
+              TESTER_HEIGHT.min,
+              Math.min(TESTER_HEIGHT.max, digital.length + TESTER_MARGINS),
+            )
           : 22;
       const shown = both
         ? TESTER_PEEK + Math.round((testerHeight - TESTER_PEEK) * raised)
@@ -386,17 +400,8 @@ export function showBadgeLock(
         const left = x + 2 + Math.round(travel * (1 - (ok ? 1 : dock)));
         drawBadge(term, left, y + 11, current.card);
         if (current.copy !== undefined && raised === 1) {
-          // A short lead connects the tester to its slide-out optical display.
-          const bend = dx - 2;
-          const socket = testerTop + 3;
-          const wire = "dim";
-          term.put(bend + 1, socket, "─", wire, "background");
-          term.put(bend, socket, "┌", wire, "background");
-          for (let i = socket + 1; i < y + 15; i++) {
-            term.put(bend, i, "│", wire, "background");
-          }
-          term.put(bend, y + 15, "┘", wire, "background");
-          print(term, left + 38, y + 15, "─".repeat(bend - left - 38), wire, "background");
+          // A flat cable goes from the card to the tester.
+          print(term, left + 38, y + 15, "═".repeat(dx - left - 38), "copierBody", "background");
         }
         if (!scanning) {
           const arrow = travel >= 4 ? (wide ? " ◄◄ " : " ◄") : "◄";
@@ -405,19 +410,19 @@ export function showBadgeLock(
         if (beam) {
           const pos = Math.floor((34 * (elapsed - DOCK_MS)) / SCAN_MS);
           const height = current.copy === undefined ? 1 : COPY_BARCODE_HEIGHT;
-          if (current.copy === undefined) {
-            term.tint({ x: left + 2, y: y + 18, width: pos, height }, [
-              { color: "hostile", opacity: 0.3 },
-            ]);
-          }
-          term.tint(
-            { x: left + 2 + pos, y: y + 19 - height, width: Math.min(2, 34 - pos), height },
-            [{ color: "hostile", opacity: 0.88 }],
-          );
+          const top = y + 19 - height;
+          // What the laser has already read stays red.
+          term.tint({ x: left + 2, y: top, width: pos, height }, [
+            { color: "hostile", opacity: 0.3 },
+          ]);
+          term.tint({ x: left + 2 + pos, y: top, width: Math.min(2, 34 - pos), height }, [
+            { color: "hostile", opacity: 0.88 },
+          ]);
         }
       }
       fill(term, { x: dx, y, width: deckW, height: 22 }, "background");
       tabs = [];
+      keys = [];
       if (physical.length || !hasTester) {
         const height = both ? 22 - TESTER_PEEK : 22;
         const active = current?.copy === undefined;
@@ -485,78 +490,60 @@ export function showBadgeLock(
         const device = { x: dx, y: testerTop, width: deckW, height: testerHeight };
         const clipped = clip(term, tester.area);
         const active = current?.copy !== undefined && !display;
-        const accent = active ? "badgeLock" : "pdaPrint";
-        fill(clipped, device, "pdaShell");
-        frame(clipped, device, accent, "pdaShell");
-        if (current?.copy !== undefined && raised === 1) {
-          term.put(dx, testerTop + 3, "┤", "dim", "pdaShell");
-        }
-        print(clipped, dx + 2, testerTop + 1, "▣", accent, "pdaShell");
-        print(clipped, dx + 4, testerTop + 1, text.t("ui.copier.list"), "pdaLabel", "pdaShell");
-        const pos = current?.copy !== undefined ? selected + 1 + " / " : "";
+        const glass = drawCopierCase(clipped, device, text.t("ui.copier.list"), active);
+        const head = active ? "hero" : "techMuted";
+        print(clipped, glass.x + 1, glass.y, text.t("ui.copier.floor"), head, "techBg");
+        const pos = current?.copy !== undefined ? `${selected + 1} / ` : "";
         printRight(
           clipped,
-          dx + deckW - 3,
-          testerTop + 1,
+          glass.x + glass.width - 2,
+          glass.y,
           pos + digital.length,
-          accent,
-          "pdaShell",
+          "techMuted",
+          "techBg",
         );
+        const line = "─".repeat(glass.width - 2);
+        print(clipped, glass.x + 1, glass.y + 1, line, "techDim", "techBg");
         const viewport = {
-          x: dx + 2,
-          y: testerTop + 2,
-          width: deckW - 4,
-          height: testerHeight - 4,
+          x: glass.x,
+          y: glass.y + 2,
+          width: glass.width,
+          height: glass.height - 3,
         };
-        fill(clipped, viewport, "techBg");
         const first = tester.layout(viewport.height, 1, selected);
         if (!digital.length) {
-          print(
-            clipped,
-            dx + 3,
-            testerTop + 2,
-            text.t("ui.copier.noLocal"),
-            "techMuted",
-            "techBg",
-            deckW - 6,
-          );
+          const none = text.t("ui.copier.noLocal");
+          print(clipped, glass.x + 1, viewport.y, none, "techMuted", "techBg", glass.width - 2);
         }
         digital.slice(first, first + viewport.height).forEach(({ name, card }, i) => {
           const index = first + i;
-          const row = testerTop + 2 + i;
+          const row = viewport.y + i;
           const focused = index === selected;
           const denied = tried.has(card.badge.number);
-          const rect = { x: dx + 2, y: row, width: deckW - 5, height: 1 };
+          const rect = { x: glass.x, y: row, width: glass.width - 1, height: 1 };
           const bg = focused ? "techDim" : "techBg";
           fill(clipped, rect, bg);
           if (focused) {
-            clipped.put(dx + 2, row, "►", "hero", bg);
+            clipped.put(glass.x, row, "►", "hero", bg);
           }
-          print(
-            clipped,
-            dx + 4,
-            row,
-            name,
-            denied ? "techMuted" : focused ? "hero" : "tech",
-            bg,
-            deckW - 15,
-          );
+          const ink = denied ? "techMuted" : focused ? "hero" : "tech";
+          print(clipped, glass.x + 2, row, name, ink, bg, glass.width - 10);
           printRight(
             clipped,
-            dx + deckW - 7,
+            glass.x + glass.width - 4,
             row,
             String(card.badge.number).padStart(4, "0"),
             focused ? "hero" : "techMuted",
             bg,
           );
           if (denied) {
-            clipped.put(dx + deckW - 5, row, "×", "hostile", bg);
+            clipped.put(glass.x + glass.width - 2, row, "×", "hostile", bg);
           }
           tabs.push({ rect, index });
         });
         tester.scroll = drawScrollbar(
           clipped,
-          { x: dx + deckW - 3, y: testerTop + 2 },
+          { x: glass.x + glass.width - 1, y: viewport.y },
           viewport.height,
           digital.length,
           first,
@@ -564,15 +551,24 @@ export function showBadgeLock(
           "techDim",
           "techBg",
         );
-        print(
-          clipped,
-          dx + 2,
-          testerTop + testerHeight - 2,
-          text.t("ui.copier.floor"),
-          "pdaPrint",
-          "pdaShell",
-          deckW - 4,
-        );
+        // The names of the two keys are on the screen, right above them.
+        const keyY = testerTop + testerHeight - 2;
+        const half = Math.floor(glass.width / 2);
+        keys = [
+          { to: "show" as const, on: digital.length > 0 },
+          { to: "cards" as const, on: physical.length > 0 },
+        ].flatMap(({ to, on }, index) => {
+          const middle = glass.x + index * half + Math.floor(half / 2);
+          const rect = drawCopierKey(clipped, middle - 3, keyY, index === 0);
+          if (!on) {
+            return [];
+          }
+          const label = text.t(`ui.copier.${to}`);
+          const start = middle - Math.floor(label.length / 2);
+          const ink = active ? "tech" : "techMuted";
+          print(clipped, start, glass.y + glass.height - 1, label, "techBg", ink);
+          return [{ to, rect }];
+        });
       }
       fill(term, { x, y: y + 23, width, height: 1 }, "background");
       print(
@@ -599,7 +595,25 @@ function clip(term: Terminal, area: Rect): Terminal {
       term.put(x, y, ...cell);
     }
   };
-  return Object.create(term, { put: { value: put } }) as Terminal;
+  const letter: Terminal["letter"] = (x, y, ...ink) => {
+    if (contains(area, { x, y })) {
+      term.letter(x, y, ...ink);
+    }
+  };
+  const tint: Terminal["tint"] = (rect, layers) => {
+    const x = Math.max(rect.x, area.x);
+    const y = Math.max(rect.y, area.y);
+    const width = Math.min(rect.x + rect.width, area.x + area.width) - x;
+    const height = Math.min(rect.y + rect.height, area.y + area.height) - y;
+    if (width > 0 && height > 0) {
+      term.tint({ x, y, width, height }, layers);
+    }
+  };
+  return Object.create(term, {
+    put: { value: put },
+    letter: { value: letter },
+    tint: { value: tint },
+  }) as Terminal;
 }
 
 // Each list keeps its own place while the other one is in use.

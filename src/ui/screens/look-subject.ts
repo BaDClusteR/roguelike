@@ -41,6 +41,7 @@ import { smokeField } from "../../sim/rules/smoke";
 import { powerDescription, powerDeviceName } from "../facility-power";
 import { heads } from "../../content/looks/faces";
 import { faceTones } from "../portraits";
+import { pictureFrame } from "../fixture-light";
 import { wearing } from "../worn";
 import { lockerOwner } from "../script-text";
 import type { ColorId } from "../terminal";
@@ -57,6 +58,8 @@ export interface LookContext {
   /** The keyboard cursor can also examine the cell under the hero. */
   readonly inspecting: boolean;
   readonly hovering?: boolean;
+  /** Where the moving pictures are in their round; without it they stand still. */
+  readonly phase?: number;
 }
 
 export interface LookResult {
@@ -278,10 +281,17 @@ function pictured({ content }: LookContext, name: string | undefined): Pick<Look
   return rows ? { picture: { rows, tones: content.pictures?.tones ?? {} } } : {};
 }
 
+function moving(context: LookContext, names: readonly string[]): Pick<LookCard, "picture"> {
+  const { picture } = pictured(context, pictureFrame(names, context.phase));
+  return picture ? { picture: { ...picture, moving: true } } : {};
+}
+
 function portrait(context: LookContext, look: Look | undefined): Pick<LookCard, "picture"> {
   return look?.face
     ? { picture: { rows: heads[look.face.head], tones: faceTones(look.face) } }
-    : pictured(context, look?.picture);
+    : look?.picture && look.frames?.length
+      ? moving(context, [look.picture, ...look.frames])
+      : pictured(context, look?.picture);
 }
 
 /** The words about a thing. The choice depends only on the place, so a table keeps its story. */
@@ -725,10 +735,16 @@ function exitCard(context: LookContext, point: Point): LookCard {
     },
     ...pictured(context, EXIT_PICTURES[exit.kind]),
     lines: [
+      // Where the lift goes is not told: that would give away how deep the place is.
       title(
         context,
-        core.world?.locations[exit.destination]?.nameKey ?? `${exit.destination}.name`,
+        exit.kind === "lift"
+          ? "ui.exit.lift"
+          : (core.world?.locations[exit.destination]?.nameKey ?? `${exit.destination}.name`),
       ),
+      ...(exit.kind === "lift"
+        ? story(context, ["look.lift.1", "look.lift.2"], cellKey(point))
+        : []),
       ...(on || !exit.powered ? [] : [powerLine(context, exit.powered)]),
     ],
     ...action(context, on && distanceTo(context, point) === 0, "travel", "Enter"),
@@ -833,7 +849,7 @@ function tileCard(context: LookContext, point: Point): LookCard | undefined {
       ? "ui.world.surface.soot"
       : undefined;
   const on = hasPower(context, supply);
-  const shown = on ? look : { ...look, ...look.unpowered };
+  const shown = on ? look : { ...look, frames: [], ...look.unpowered };
   const strip = marked(context, look).strip;
   return {
     ...(strip && {
@@ -851,6 +867,7 @@ function tileCard(context: LookContext, point: Point): LookCard | undefined {
       ...(surface ? [{ text: context.text.t(surface), tone: "dim" } as const] : []),
       ...story(context, shown.lines, cellKey(point)),
     ],
+    ...action(context, !!tile.bed && distanceTo(context, point) === 0, "sleep"),
   };
 }
 
@@ -923,17 +940,27 @@ function fixtureCard(context: LookContext, fixture: Body, point: Point): LookCar
       strip: { left: text.t("look.strip.locker"), tone: "metal" },
       ...portrait(context, look),
       lines: [
-        { text: owner.name, tone: "hero" },
-        { text: owner.job, tone: "text" },
+        { text: text.t("look.locker.owner", { name: owner.name }), tone: "hero" },
+        { text: owner.job, tone: "dim" },
       ],
       ...action(context, near, "open"),
     };
   }
   const need = template.pushStrength;
   const bed = bedAt(content, game.state.location, point);
+  if (object === materials?.barricade) {
+    return {
+      ...portrait(context, look),
+      lines: [title(context, template.nameKey), ...story(context, look.lines, cellKey(point))],
+      ...action(context, near, "break"),
+    };
+  }
+  const { location } = game.state;
+  const supply = location.facility?.lamps[cellIndex(point, location.width)];
+  const works = on && hasPower(context, supply);
   return {
     ...marked(context, look),
-    ...portrait(context, look),
+    ...portrait(context, works ? look : { ...look, frames: [], ...look.unpowered }),
     lines: [
       title(context, template.nameKey),
       ...(fixture.powered && !on ? [powerLine(context, fixture.powered)] : []),

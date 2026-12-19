@@ -38,16 +38,8 @@ export function createMemo(sections: readonly MemoSection[], source: MemoSource)
 export interface MemoPlace {
   readonly section: MemoSection;
   readonly topic: MemoTopic;
-  /** The number of the paragraph, such as "2.3". */
-  readonly number: string;
 }
 
 export function memoPlaces(sections: readonly MemoSection[]): MemoPlace[] {
-  return sections.flatMap((section, part) =>
-    section.topics.map((topic, index) => ({
-      section,
-      topic,
-      number: `${part + 1}.${index + 1}`,
-    })),
-  );
+  return sections.flatMap((section) => section.topics.map((topic) => ({ section, topic })));
 }

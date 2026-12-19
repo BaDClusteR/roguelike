@@ -1,3 +1,4 @@
+import { standsInWay } from "../../rules/terrain";
 import { calendarAt } from "../../core/calendar";
 import type { CalendarStart } from "../../core/calendar";
 import { cellIndex } from "../../core/grid";
@@ -58,13 +59,18 @@ export function placeIncidentCorrespondence(
       roomEntities.set(id, []);
     }
     roomEntities.get(id)!.push(entity);
-    if (entity.object === traces.materials.locker && entity.staff) {
+    // The main locker of a person stands where they live, others may be kept at work.
+    if (
+      entity.object === traces.materials.locker &&
+      entity.staff &&
+      (!lockers.has(entity.staff.id) ||
+        plan.traces?.staff.some(
+          (person) => person.id === entity.staff?.id && person.cabin.room === id,
+        ))
+    ) {
       lockers.set(entity.staff.id, entity);
     }
-    if (
-      entity.terminal ||
-      (entity.object && content.objects?.[entity.object]?.pushStrength !== undefined)
-    ) {
+    if (entity.terminal || standsInWay(content, entity.object)) {
       blocked.add(at);
     }
   }

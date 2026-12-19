@@ -1,16 +1,31 @@
 import type { Translator } from "../../i18n";
 import type { SaveHeader } from "../../sim/save/types";
 import type { CalendarStart } from "../../sim/core/calendar";
+import { TICKS_PER_MINUTE } from "../../sim/core/time";
 import type { MarqueeAnimation } from "../widgets/marquee";
 import { createMarquee } from "../widgets/marquee";
 import { gameDateLabel } from "../game-time";
-import { contains, highlightRow, titledFrame } from "../widgets/box";
+import type { ColorId, Terminal } from "../terminal";
+import { contains } from "../widgets/box";
 import type { Rect } from "../widgets/box";
-import { print, printRight } from "../widgets/text";
+import { engrave, print } from "../widgets/text";
 import type { Screen, ScreenStack } from "./screen-stack";
 import { createTextPrompt } from "./text-prompt";
 
+/** A place as it is kept in a save. */
+export interface SavedView {
+  readonly health?: { readonly hp: number; readonly max: number };
+  draw(term: Terminal, area: Rect): void;
+}
+
+const LIST_WIDTH = 46;
+/** Columns over which the map comes out of the dark next to the list. */
+const MELT = 12;
+
 export interface SaveActions {
+  /** The place where the hero is now, for a new save. */
+  readonly here?: SavedView;
+  view?(id: string): Promise<SavedView>;
   readonly calendar?: CalendarStart;
   readonly animateName?: MarqueeAnimation;
   list(): Promise<SaveHeader[]>;
@@ -39,6 +54,12 @@ export function createSavesScreen(
   let confirmation: SaveHeader | undefined;
   let message: string | undefined;
   let usage: number | undefined;
+  // Rows taken by one save of the list.
+  let step = 2;
+  let pending: string | undefined;
+  const views = new Map<string, SavedView>();
+  // Saves whose place cannot be shown.
+  const missing = new Set<string>();
 
   const marquee = createMarquee(
     () => stack.requestRender(),
@@ -131,7 +152,7 @@ export function createSavesScreen(
             selected = (selected + delta + count) % count;
           }
         } else if (action.type === "scrollText") {
-          move(action.delta * (area?.height ?? 1));
+          move(action.delta * Math.max(1, Math.floor((area?.height ?? 1) / step)));
         } else if (action.type === "pointer" && action.kind === "wheel") {
           move(action.delta);
         } else if (
@@ -140,7 +161,7 @@ export function createSavesScreen(
           area &&
           contains(area, action.cell)
         ) {
-          const index = offset + action.cell.y - area.y;
+          const index = offset + Math.floor((action.cell.y - area.y) / step);
           if (index < entries.length + newRow) {
             selected = index;
             activate();
@@ -156,101 +177,185 @@ export function createSavesScreen(
     },
     render(term) {
       if (term.cols < 66 || term.rows < 12) {
+        area = undefined;
         return;
       }
-      titledFrame(
-        term,
-        { x: 0, y: 0, width: term.cols, height: term.rows },
-        text.t(mode === "save" ? "ui.menu.save" : "ui.menu.load"),
-      );
-      const width = term.cols - 6;
-      area = { x: 3, y: 4, width, height: term.rows - 9 };
-      const names = width - 43;
-      const columns = [area.x + 2, area.x + names, area.x + names + 18, area.x + width - 6];
-      const keys = ["name", "date", "time", "level"];
-      if (!entries[selected - newRow]) {
+      const count = entries.length + newRow;
+      const entry = entries[selected - newRow];
+      if (!entry) {
         marquee.stop();
       }
-      keys.forEach((key, i) => print(term, columns[i]!, 2, text.t(`ui.save.column.${key}`), "dim"));
-      const count = entries.length + newRow;
+      const roomy = term.rows >= 32;
+      const bottom = term.rows - 2;
+      const left = { x: 4, width: Math.min(LIST_WIDTH, Math.floor(term.cols * 0.46)) };
+      drawPlace(term, left.x + left.width, roomy ? 9 : 7);
+
+      print(
+        term,
+        left.x,
+        roomy ? 2 : 1,
+        text.t(mode === "save" ? "ui.menu.save" : "ui.menu.load").toUpperCase(),
+        "hero",
+      );
+      print(
+        term,
+        left.x,
+        roomy ? 3 : 2,
+        text.t(mode === "save" ? "ui.save.askSave" : "ui.save.askLoad"),
+        "dim",
+      );
+      step = roomy ? 3 : 2;
+      area = {
+        x: left.x - 2,
+        y: roomy ? 6 : 4,
+        width: left.width,
+        height: Math.max(step, bottom - 3 - (roomy ? 6 : 4)),
+      };
+      const fits = Math.max(1, Math.floor(area.height / step));
       offset = Math.max(
         0,
         Math.min(
-          Math.max(0, count - area.height),
-          selected < offset ? selected : Math.max(offset, selected - area.height + 1),
+          Math.max(0, count - fits),
+          selected < offset ? selected : Math.max(offset, selected - fits + 1),
         ),
       );
-      for (let row = 0; row < area.height && offset + row < count; row += 1) {
-        const i = offset + row;
-        const y = area.y + row;
-        const bg = i === selected ? "selection" : undefined;
-        if (bg) {
-          highlightRow(term, area.x, y, width);
+      for (let row = 0; row < fits && offset + row < count; row += 1) {
+        const index = offset + row;
+        const y = area.y + row * step;
+        const here = index === selected;
+        if (here) {
+          for (const line of [y, y + 1]) {
+            term.put(area.x, line, "▌", "warn");
+            for (let column = 0; column < area.width; column += 1) {
+              const opacity = Math.min(1, (area.width - column) / (area.width * 0.4));
+              term.tint({ x: area.x + column, y: line, width: 1, height: 1 }, [
+                { color: "selection", opacity, backgroundOnly: true },
+              ]);
+            }
+          }
         }
-        if (newRow && i === 0) {
-          print(term, columns[0]!, y, text.t("ui.save.new"), "hero", bg);
+        const write = (line: number, value: string, tone: ColorId, width = area!.width - 3) =>
+          engrave(term, left.x, line, value, tone, width);
+        if (newRow && index === 0) {
+          write(y, text.t("ui.save.new"), here ? "hero" : "text");
+          write(y + 1, text.t("ui.save.now"), "dim");
           continue;
         }
-        const entry = entries[i - newRow]!;
-        const { summary } = entry;
-        const name = displayName(entry);
-        const values = [
-          summary.cheats ? text.t("ui.save.cheated", { name }) : name,
-          date.format(new Date(entry.createdAt)),
-          gameDateLabel(text, summary.time, actions.calendar),
-          String(summary.level),
-        ];
-        values.forEach((value, column) => {
-          const x = columns[column]!;
-          const columnWidth = (columns[column + 1] ?? area!.x + width + 1) - x - 1;
-          print(
-            term,
-            x,
-            y,
-            column === 0 ? marquee.read(value, columnWidth, i === selected) : value,
-            column === 0 ? "text" : "dim",
-            bg,
-            columnWidth,
-          );
-        });
+        const record = entries[index - newRow]!;
+        const { summary } = record;
+        const shown = displayName(record);
+        const name = summary.cheats ? text.t("ui.save.cheated", { name: shown }) : shown;
+        const width = area.width - 4;
+        const long = [...name].length > width && !here;
+        write(
+          y,
+          long ? `${[...name].slice(0, width - 1).join("")}…` : marquee.read(name, width, here),
+          here ? "hero" : "text",
+          width,
+        );
+        write(
+          y + 1,
+          text.t("ui.save.brief", {
+            date: gameDateLabel(text, summary.time, actions.calendar),
+            level: summary.level,
+          }),
+          here ? "item" : "dim",
+        );
       }
       if (count === 0 && !busy) {
-        print(term, 3, 4, text.t("ui.save.empty"), "dim");
+        print(term, left.x, area.y, text.t("ui.save.empty"), "dim");
       }
       const feedback = confirmation
-        ? text.t("ui.save.confirmDelete", {
-            name: displayName(confirmation),
-          })
+        ? text.t("ui.save.confirmDelete", { name: displayName(confirmation) })
         : busy
           ? text.t("ui.save.working")
           : message;
       if (feedback) {
-        print(term, 3, term.rows - 4, feedback, "warn", undefined, width);
+        print(term, left.x, bottom - 1, feedback, "warn", undefined, term.cols - 8);
       } else if (usage !== undefined) {
-        print(
-          term,
-          3,
-          term.rows - 4,
-          text.t("ui.save.usage", { size: Math.ceil(usage / 1024) }),
-          "dim",
-        );
+        const size = Math.ceil(usage / 1024);
+        print(term, left.x, bottom - 1, text.t("ui.save.usage", { size }), "faint");
       }
-      const summary = entries[selected - newRow]?.summary;
-      if (summary) {
-        const saves = text.t("ui.statistics.saves", { value: summary.saves ?? 0 });
-        print(
-          term,
-          3,
-          term.rows - 3,
-          text.t(summary.location),
-          "dim",
-          undefined,
-          width - saves.length - 2,
-        );
-        printRight(term, term.cols - 3, term.rows - 3, saves, "dim");
-      }
-      print(term, 3, term.rows - 2, text.t("ui.save.controls"), "dim", undefined, width);
+      print(term, left.x, bottom, text.t("ui.save.controls"), "dim", undefined, term.cols - 8);
     },
   };
+
+  /** What is kept in the save: the map as it was left, with the hero in the middle. */
+  function drawPlace(term: Terminal, left: number, notes: number): void {
+    const entry = entries[selected - newRow];
+    const view = entry ? views.get(entry.id) : newRow && selected === 0 ? actions.here : undefined;
+    const window = { x: left - 2, y: 0, width: term.cols - left + 2, height: term.rows - notes };
+    if (view) {
+      view.draw(term, window);
+      for (let x = 0; x < MELT; x += 1) {
+        shade(term, { ...window, x: window.x + x, width: 1 }, 1 - x / MELT);
+      }
+      for (let y = 0; y < 3; y += 1) {
+        shade(term, { ...window, y: window.height - 1 - y, height: 1 }, 1 - (y + 0.5) / 3);
+      }
+    } else if (entry && !missing.has(entry.id)) {
+      look(entry.id);
+    }
+    if (!entry) {
+      return;
+    }
+    const { summary, createdAt } = entry;
+    const x = left + 4;
+    const width = term.cols - x - 3;
+    const y = term.rows - notes;
+    const minutes = Math.floor(summary.time / TICKS_PER_MINUTE);
+    print(term, x, y, text.t(summary.location), "hero", undefined, width);
+    const facts: [label: string, value: string, tone?: ColorId][] = [
+      [
+        "ui.death.time",
+        text.t("ui.death.hours", {
+          hours: Math.floor(minutes / 60),
+          minutes: String(minutes % 60).padStart(2, "0"),
+        }),
+      ],
+    ];
+    if (view?.health) {
+      const { hp, max } = view.health;
+      facts.push(["ui.save.health", `${hp}/${max}`, hp * 2 < max ? "warn" : undefined]);
+    }
+    facts.forEach(([label, value, tone], index) => {
+      const at = x + index * 22;
+      if (at + 20 <= term.cols) {
+        print(term, at, y + 1, text.t(label), "dim");
+        print(term, at + [...text.t(label)].length + 1, y + 1, value, tone ?? "text");
+      }
+    });
+    const written = text.t("ui.save.written", { date: date.format(new Date(createdAt)) });
+    const saves = text.t("ui.statistics.saves", { value: summary.saves ?? 0 });
+    // Where both do not fit, the date is worth more than the count.
+    const line = `${written} · ${saves}`;
+    print(term, x, y + 2, line.length > width ? written : line, "faint", undefined, width);
+    if (missing.has(entry.id)) {
+      print(term, x, Math.floor(y / 2), text.t("ui.save.noView"), "dim", undefined, width);
+    }
+  }
+
+  function look(id: string): void {
+    if (!actions.view || views.has(id) || pending === id) {
+      return;
+    }
+    pending = id;
+    void actions.view(id).then(
+      (view) => {
+        views.set(id, view);
+        pending = undefined;
+        stack.requestRender();
+      },
+      () => {
+        missing.add(id);
+        pending = undefined;
+        stack.requestRender();
+      },
+    );
+  }
   return screen;
+}
+
+function shade(term: Terminal, area: Rect, opacity: number): void {
+  term.tint(area, [{ color: "background", opacity }]);
 }

@@ -13,7 +13,7 @@ import type { TemplateId } from "../../core/ids";
 import { ammoAvailable, heldGun, initializeInventory } from "../../rules/items";
 import { lineOfFire } from "../../rules/line-of-fire";
 import { distanceMap, findPath } from "../../rules/pathfinding";
-import { doorAt, tileAt } from "../../rules/terrain";
+import { doorAt, standsInWay, tileAt } from "../../rules/terrain";
 import type { GameEvent } from "../../events/event";
 import type { Corpse } from "../../state/blood";
 import { initializeActor } from "../../state/actor";
@@ -134,10 +134,7 @@ export function simulateContainment(
   const point = (cell: number) => cellPoint(cell, width);
   const fixtures = new Set(
     Object.values(location.entities).flatMap(({ position, actor, object, terminal }) =>
-      position &&
-      (actor || terminal || (object && content.objects?.[object]?.pushStrength !== undefined))
-        ? [at(position)]
-        : [],
+      position && (actor || terminal || standsInWay(content, object)) ? [at(position)] : [],
     ),
   );
   const passable = (index: number) => content.tiles[location.tiles[index]!]?.passable === true;

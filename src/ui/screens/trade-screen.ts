@@ -10,21 +10,47 @@ import {
 import { localBadge } from "../../sim/rules/badge";
 import { MenuList } from "../widgets/menu-list";
 import { floorPile } from "../../sim/rules/items";
-import type { ItemId, ItemTemplateId } from "../../sim/state/items";
+import type { ItemId, ItemInstance, ItemTemplateId } from "../../sim/state/items";
 import type { ContentRegistry } from "../../sim/templates";
 import { creatureTemplate } from "../../sim/templates";
 import type { Baskets } from "../../sim/trade/types";
-import type { Terminal } from "../terminal";
+import type { ColorId, Terminal } from "../terminal";
+import { bloodTones } from "../theme";
+import { carriedLoad } from "../../sim/rules/carrying";
+import { corpseAt } from "../../sim/rules/corpses";
 import { badgeOwner, badgeLabel, lockerOwner } from "../script-text";
 import type { Rect } from "../widgets/box";
 import { centered, contains, highlightRow, titledFrame } from "../widgets/box";
 import { createMarquee } from "../widgets/marquee";
 import type { MarqueeAnimation } from "../widgets/marquee";
-import { print, printRight } from "../widgets/text";
+import { drawPicture, pictureSize } from "../widgets/picture";
+import { engrave, print, printRight, wrapText } from "../widgets/text";
+import { drawSearchCase, insideOf, printOnRim } from "./search-cases";
+import type { SearchCase } from "./search-cases";
 import { badgeCard, badgeCopying, createBadgeScreen } from "./badge-screen";
 import type { Screen, ScreenStack } from "./screen-stack";
 
 type Side = keyof Baskets;
+
+/** The lists stop growing here, longer lines are harder to follow. */
+const MAX_WIDTH = 124;
+const DETAIL = { full: 6, short: 3, picture: 24 } as const;
+
+/** Two cases side by side, the chosen thing under them and the keys at the very bottom. */
+function layOut(term: Terminal) {
+  const airy = term.rows >= 30;
+  const width = Math.min(MAX_WIDTH, term.cols - 2);
+  const x = Math.floor((term.cols - width) / 2);
+  const title = airy ? 1 : 0;
+  const keys = term.rows - (airy ? 2 : 1);
+  const height = term.rows >= 22 ? DETAIL.full : DETAIL.short;
+  const detail = { x: x + 1, y: keys - height - (airy ? 1 : 0), width: width - 2, height };
+  const gap = width >= 100 ? 2 : 1;
+  const half = Math.floor((width - gap) / 2);
+  const y = title + (airy ? 2 : 1);
+  const lane = { y, width: half, height: detail.y - y - 1 };
+  return { title, keys, detail, buy: { ...lane, x }, sell: { ...lane, x: x + width - half } };
+}
 
 export function createTradeScreen(
   stack: ScreenStack,
@@ -59,13 +85,15 @@ export function createTradeScreen(
 
   function data() {
     const { core, location } = game.state;
-    const transfer = core.interaction?.kind === "transfer" ? core.interaction : undefined;
+    const interaction =
+      core.interaction?.kind === "readable" ? core.interaction.from : core.interaction;
+    const transfer = interaction?.kind === "transfer" ? interaction : undefined;
     const target = transfer && location.entities[transfer.npcId];
     const pile =
       transfer?.pile && target?.position ? floorPile(location, target.position) : undefined;
     const merchant =
-      core.interaction?.kind === "trade"
-        ? location.entities[core.interaction.merchantId]
+      interaction?.kind === "trade"
+        ? location.entities[interaction.merchantId]
         : transfer?.pile
           ? pile
           : target;
@@ -124,14 +152,120 @@ export function createTradeScreen(
     }
   }
 
+  const nameOf = (item: ItemInstance) => {
+    const owner = badgeOwner(content, game.state, text, item);
+    return owner
+      ? text.t("ui.bundle.label", { name: owner.name })
+      : text.t(content.items?.[item.templateId]?.nameKey ?? item.templateId);
+  };
+
+  /** What the other side keeps its things in. */
+  function caseOf({ exchange, merchant, pile, target }: Trade): SearchCase {
+    const seed = merchant.id;
+    if (!exchange) {
+      return { kind: "counter", seed };
+    }
+    if (pile) {
+      return { kind: "floor", seed };
+    }
+    if (!merchant.container) {
+      return { kind: "matePack", seed };
+    }
+    const materials = content.traces?.materials;
+    const object = target?.object;
+    if (object && (object === materials?.corpse || object === materials?.remains)) {
+      const corpse = target.position && corpseAt(game.state.location, target.position)?.corpse;
+      // Staff have lain underground since the old days, whatever is left of them is dry.
+      if (!corpse || corpse.skeleton || object === materials?.remains) {
+        return { kind: "cloth", trace: "dust", seed };
+      }
+      const blood = creatureTemplate(content, corpse.templateId)?.blood;
+      return { kind: "cloth", trace: blood && bloodTones[blood.color]?.bg, seed };
+    }
+    const metal = object === materials?.safe ? "safe" : "locker";
+    const steel = [materials?.safe, materials?.locker, materials?.badgeBox].includes(object);
+    return { kind: object && steel ? metal : "crate", seed };
+  }
+
+  /** The thing under the cursor: its picture, what it is and a couple of lines about it. */
+  function drawDetail(term: Terminal, area: Rect, item: ItemInstance, trade: Trade): void {
+    const template = content.items?.[item.templateId];
+    if (!template) {
+      return;
+    }
+    const full = area.height >= DETAIL.full;
+    const x = full ? area.x + DETAIL.picture + 3 : area.x;
+    const width = area.x + area.width - x;
+    const art = full && term.supportsHalfBlocks && content.pictures?.items[template.id];
+    if (art) {
+      const size = pictureSize(art);
+      drawPicture(
+        term,
+        area.x + Math.floor((DETAIL.picture - size.width) / 2),
+        area.y + Math.floor((DETAIL.full - size.height) / 2),
+        art,
+        content.pictures!.tones,
+      );
+    }
+    const badge = badgeLabel(text, content, game.state, item);
+    const look = badge
+      ? text.t("ui.badge.view")
+      : legible(item, trade)
+        ? text.t("ui.readable.read")
+        : undefined;
+    const inspect = look ? `X — ${look}` : "";
+    const count = item.count > 1 ? ` ×${item.count}` : "";
+    const name = nameOf(item) + count;
+    const free = width - (inspect ? inspect.length + 2 : 0);
+    print(term, x, area.y, name, "hero", undefined, free);
+    const kindX = x + [...name].length + 2;
+    const kind = text.t(`ui.inventory.kind.${template.kind}`);
+    print(term, kindX, area.y, kind, "dim", undefined, x + free - kindX);
+    printRight(term, x + width - 1, area.y, inspect, "action");
+    if (!full) {
+      return;
+    }
+    const facts: [string, string][] = [];
+    if (template.kind === "melee" || template.kind === "ranged") {
+      const [dice, sides] = template.weapon.dice;
+      facts.push(["ui.inventory.damage", text.t("ui.inventory.dice", { count: dice, sides })]);
+    } else if (template.kind === "armor") {
+      facts.push(["ui.inventory.protection", String(template.protection)]);
+    }
+    const weight = text.t("ui.inventory.kilograms", { value: template.weight / 1000 });
+    facts.push(["ui.trade.weight", weight]);
+    let at = x;
+    for (const [label, value] of facts) {
+      const words = `${text.t(label)} `;
+      print(term, at, area.y + 1, words, "dim");
+      at += words.length;
+      print(term, at, area.y + 1, value, "text");
+      at += value.length + 3;
+    }
+    const room = trade.exchange ? 3 : 2;
+    const lines = wrapText(badge ?? text.t(template.descriptionKey), width);
+    if (lines.length > room) {
+      lines[room - 1] = `${lines[room - 1]!.slice(0, width - 1).replace(/[\s.,;:]+$/u, "")}…`;
+    }
+    lines.slice(0, room).forEach((line, row) => print(term, x, area.y + 2 + row, line, "dim"));
+  }
+
+  /** A paper or a PDA can be read here: what the merchant keeps is not shown before it is bought. */
+  function legible(
+    item: Pick<ItemInstance, "readable">,
+    { exchange }: { readonly exchange: boolean },
+  ): boolean {
+    return (
+      !!item.readable &&
+      !!content.traces?.documents[item.readable.template] &&
+      (exchange || side === "sell")
+    );
+  }
+
+  type Trade = NonNullable<ReturnType<typeof data>>;
   const lines = (side: Side) => [...baskets[side]].map(([item, count]) => ({ item, count }));
 
-  function select(
-    side: Side,
-    index: number,
-    trade: NonNullable<ReturnType<typeof data>>,
-    height: number,
-  ): void {
+  function select(side: Side, index: number, trade: Trade, height: number): void {
     const count = trade.items[side].length;
     cursor[side] = Math.max(0, Math.min(count - 1, index));
     const row = trade.rows[side].indexOf(cursor[side]);
@@ -249,6 +383,9 @@ export function createTradeScreen(
         if (card) {
           const copying = badgeCopying(game, content, text, item, execute);
           stack.push(createBadgeScreen(stack, card, text, copying));
+        } else if (item && legible(item, trade)) {
+          const result = execute({ type: "read", actor: trade.player.id, target: item.id });
+          status = result.ok ? undefined : result.reason;
         }
         return;
       }
@@ -368,9 +505,11 @@ export function createTradeScreen(
       if (items[side].length === 0) {
         marquee.stop();
       }
-      const middle = Math.floor(term.cols / 2);
-      const footer = term.rows - 2;
-      const gutter = 3;
+      const layout = layOut(term);
+      const { detail, keys } = layout;
+      const left = layout.buy.x;
+      const right = layout.sell.x + layout.sell.width;
+      const all = right - left;
       const object = trade.target?.object;
       const title =
         (object ? content.objects?.[object]?.nameKey : undefined) ??
@@ -380,48 +519,39 @@ export function createTradeScreen(
         )?.nameKey ??
         "creature.unknown.name";
       const locker = lockerOwner(content, game.state, text, trade.target);
-      titledFrame(
-        term,
-        { x: 0, y: 0, width: term.cols, height: term.rows },
-        trade.pile
-          ? text.t("ui.pile.title")
-          : locker
-            ? text.t("ui.locker.personal", { name: locker.name })
-            : text.t(
-                merchant.container
-                  ? "ui.readable.container"
-                  : exchange
-                    ? "ui.party.transferTitle"
-                    : "ui.trade.title",
-                { name: title },
-              ),
-      );
-      panels = {
-        buy: { x: gutter, y: 4, width: middle - gutter - 1, height: footer - 8 },
-        sell: { x: middle + 1, y: 4, width: term.cols - middle - gutter - 1, height: footer - 8 },
-      };
+      const heading = trade.pile
+        ? text.t("ui.pile.title")
+        : locker
+          ? text.t("ui.locker.personal", { name: locker.name })
+          : text.t(
+              merchant.container
+                ? "ui.readable.container"
+                : exchange
+                  ? "ui.party.transferTitle"
+                  : "ui.trade.title",
+              { name: title },
+            );
+      print(term, left + 1, layout.title, heading.toUpperCase(), "hero", undefined, all - 2);
+      const looks = { buy: caseOf(trade), sell: { kind: "pack", seed: 17 } as const };
+      const lists = { buy: layout.buy, sell: layout.sell };
       for (const lane of ["sell", "buy"] as const) {
-        const panel = panels[lane];
         const visible = items[lane];
-        select(lane, cursor[lane], trade, panel.height);
-        print(
-          term,
-          panel.x,
-          2,
-          text.t(
-            exchange
-              ? lane === "buy"
-                ? merchant.container
-                  ? "ui.loot.items"
-                  : "ui.party.items"
-                : "ui.trade.sell"
-              : `ui.trade.${lane}`,
-          ),
-          side === lane ? "text" : "dim",
-          undefined,
-          panel.width,
+        const label = text.t(
+          exchange
+            ? lane === "buy"
+              ? merchant.container
+                ? "ui.loot.items"
+                : "ui.party.items"
+              : "ui.trade.sell"
+            : `ui.trade.${lane}`,
         );
-        const priceRight = panel.x + panel.width - 1;
+        const inside = drawSearchCase(term, layout[lane], looks[lane], label, side === lane);
+        const heads = (exchange ? 0 : 1) + (inside.height > 16 ? 1 : 0);
+        const panel = { ...inside, y: inside.y + heads, height: inside.height - heads };
+        lists[lane] = panel;
+        select(lane, cursor[lane], trade, panel.height);
+        // The last column is for the arrows that say the list goes on.
+        const priceRight = panel.x + panel.width - 2;
         const priceWidth = Math.max(
           4,
           ...visible.map(
@@ -431,56 +561,53 @@ export function createTradeScreen(
         );
         const countRight = exchange ? priceRight : priceRight - priceWidth - 2;
         const countWidth = Math.max(3, ...visible.map(({ count }) => String(count).length * 2 + 1));
+        const ending = (end: number, y: number, words: string, color: ColorId) =>
+          engrave(term, end + 1 - [...words].length, y, words, color);
         if (!exchange) {
-          printRight(term, priceRight, panel.y - 1, text.t("ui.trade.price"), "dim");
+          ending(priceRight, panel.y - 1, text.t("ui.trade.price"), "dim");
+          ending(countRight, panel.y - 1, text.t("ui.trade.count"), "dim");
         }
-        printRight(term, countRight, panel.y - 1, text.t("ui.trade.count"), "dim");
         if (!visible.length) {
-          print(
-            term,
-            panel.x + 2,
-            panel.y,
-            text.t("ui.trade.none"),
-            "dim",
-            undefined,
-            panel.width - 2,
-          );
+          engrave(term, panel.x + 2, panel.y, text.t("ui.trade.none"), "dim", panel.width - 2);
         }
         trade.rows[lane].slice(offset[lane], offset[lane] + panel.height).forEach((index, row) => {
           const y = panel.y + row;
           if (typeof index !== "number") {
-            print(term, panel.x + 2, y, text.t(`ui.inventory.group.${index}`), "dim");
+            engrave(term, panel.x + 2, y, text.t(`ui.inventory.group.${index}`), "dim");
             return;
           }
           const item = visible[index]!;
           const price = merchantPrices(content, core, merchant, item.templateId)?.[lane];
-          const owner = badgeOwner(content, game.state, text, item);
-          const name = owner
-            ? text.t("ui.bundle.label", { name: owner.name })
-            : text.t(content.items?.[item.templateId]?.nameKey ?? item.templateId);
           const selected = lane === side && index === cursor[lane];
           const quantity = baskets[lane].get(item.id);
-          const count = quantity ? `${quantity}/${item.count}` : String(item.count);
+          const count = exchange
+            ? item.count > 1
+              ? `×${item.count}`
+              : ""
+            : quantity
+              ? `${quantity}/${item.count}`
+              : String(item.count);
           if (selected) {
             highlightRow(term, panel.x, y, panel.width);
           }
-          const bg = selected ? "selection" : undefined;
           const nameWidth = Math.max(0, countRight - countWidth - panel.x - 2);
-          print(
-            term,
-            panel.x + 2,
-            y,
-            marquee.read(name, nameWidth, selected),
-            quantity ? "item" : "text",
-            bg,
-            nameWidth,
-          );
-          printRight(term, countRight, y, count, quantity ? "item" : "dim", bg);
+          const name = marquee.read(nameOf(item), nameWidth, selected);
+          engrave(term, panel.x + 2, y, name, quantity ? "item" : "text", nameWidth);
+          ending(countRight, y, count, quantity ? "item" : "dim");
           if (!exchange) {
-            printRight(term, priceRight, y, String(price), quantity ? "item" : "dim", bg);
+            ending(priceRight, y, String(price), quantity ? "item" : "dim");
           }
         });
+        const last = panel.x + panel.width - 1;
+        if (offset[lane] > 0) {
+          term.letter(last, panel.y, "↑", "dim");
+        }
+        if (offset[lane] + panel.height < trade.rows[lane].length) {
+          term.letter(last, panel.y + panel.height - 1, "↓", "dim");
+        }
       }
+      panels = lists;
+
       const preview = prepareTrade(
         content,
         core,
@@ -494,86 +621,58 @@ export function createTradeScreen(
       );
       const { cost, income, playerMoney, merchantMoney } = preview.summary;
       const net = cost - income;
+      const rim = (lane: Side, money: number, owner?: typeof player) => {
+        const words = exchange ? [] : [text.t("ui.trade.balance", { count: money })];
+        if (owner) {
+          const { weight, capacity } = carriedLoad(content, owner);
+          const load = { weight: weight / 1000, capacity: capacity / 1000 };
+          words.push(`${text.t("ui.world.load")} ${text.t("ui.world.loadValue", load)}`);
+        }
+        const area = layout[lane];
+        printOnRim(term, area, insideOf(looks[lane], area), words.join("   "));
+      };
+      rim("sell", playerMoney, player);
+      rim("buy", merchantMoney, exchange && !merchant.container ? trade.target : undefined);
+
       const selected = items[side][cursor[side]];
-      const identity = selected && badgeLabel(text, content, game.state, selected);
-      if (identity) {
-        const inspect = `X — ${text.t("ui.badge.view")}`;
-        const width = term.cols - 2 * gutter;
-        print(term, gutter, footer - 5, identity, "text", undefined, width - inspect.length - 2);
-        printRight(term, gutter + width - 1, footer - 5, inspect, "action");
+      if (selected) {
+        drawDetail(term, detail, selected, trade);
       }
+      const bottom = detail.y + detail.height;
+      const wordsX = detail.height >= DETAIL.full ? detail.x + DETAIL.picture + 3 : detail.x;
+      const wordsWidth = detail.x + detail.width - wordsX;
       if (!exchange) {
-        print(
-          term,
-          panels.sell.x,
-          footer - 4,
-          text.t("ui.trade.balance", { count: playerMoney }),
-          "dim",
-          undefined,
-          panels.sell.width,
+        const total = text.t("ui.trade.total", { cost, income });
+        const due = text.t(
+          net > 0 ? "ui.trade.pay" : net < 0 ? "ui.trade.receive" : "ui.trade.even",
+          { amount: Math.abs(net) },
         );
-        print(
-          term,
-          panels.buy.x,
-          footer - 4,
-          text.t("ui.trade.balance", { count: merchantMoney }),
-          "dim",
-          undefined,
-          panels.buy.width,
-        );
-        print(
-          term,
-          gutter,
-          footer - 3,
-          text.t("ui.trade.total", { cost, income }),
-          "text",
-          undefined,
-          term.cols - 2 * gutter,
-        );
-        print(
-          term,
-          gutter,
-          footer - 2,
-          text.t(net > 0 ? "ui.trade.pay" : net < 0 ? "ui.trade.receive" : "ui.trade.even", {
-            amount: Math.abs(net),
-          }),
-          "text",
-        );
+        print(term, wordsX, bottom - 2, total, "dim", undefined, wordsWidth);
+        const dueX = wordsX + [...total].length + 3;
+        print(term, dueX, bottom - 2, due, net ? "item" : "text", undefined, right - dueX);
       }
       const reason =
         status ??
         (!preview.ok && preview.reason !== "command.tradeEmpty" ? preview.reason : undefined);
       if (reason) {
-        print(
-          term,
-          gutter,
-          footer - 1,
-          text.t(reason),
-          preview.ok || reason === "ui.trade.complete" || reason === "ui.party.transferred"
-            ? "text"
-            : "warn",
-          undefined,
-          term.cols - 2 * gutter,
-        );
+        const fine =
+          preview.ok || reason === "ui.trade.complete" || reason === "ui.party.transferred";
+        const color = fine ? "text" : "warn";
+        print(term, wordsX, bottom - 1, text.t(reason), color, undefined, wordsWidth);
       }
       const action = text.t(exchange ? "ui.party.transferCommit" : "ui.trade.commit");
       const exit = text.t(trade.box ? "ui.box.back" : "ui.trade.close");
-      const button = { x: gutter, y: footer, width: [...action].length, height: 1 };
+      const button = { x: left + 1, y: keys, width: [...action].length, height: 1 };
       commit = exchange ? undefined : button;
-      close = {
-        x: term.cols - gutter - [...exit].length,
-        y: footer,
-        width: [...exit].length,
-        height: 1,
-      };
-      print(term, button.x, footer, action, exchange || preview.ok ? "text" : "dim");
-      print(term, close.x, footer, exit, "text");
-      const instructions = exchange ? "" : text.t("ui.trade.quantity");
+      const exitWidth = [...exit].length;
+      close = { x: right - 1 - exitWidth, y: keys, width: exitWidth, height: 1 };
+      print(term, button.x, keys, action, exchange || preview.ok ? "text" : "dim");
+      print(term, close.x, keys, exit, "text");
       print(
         term,
         button.x + button.width + 2,
-        footer,
-        instructions,
+        keys,
+        exchange ? "" : text.t("ui.trade.quantity"),
         "dim",
         undefined,
         close.x - button.x - button.width - 4,

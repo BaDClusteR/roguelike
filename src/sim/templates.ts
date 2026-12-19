@@ -37,6 +37,7 @@ import type {
 
 export const DEFAULT_CREATURE_MASS = 72_000;
 import type { Stats } from "./state/state";
+import type { Cry } from "./events/event";
 import type { ItemStack, ItemTemplateId } from "./state/items";
 
 import type { OverworldRules } from "./world/overworld";
@@ -69,6 +70,10 @@ export interface TileTemplate {
     readonly shootable?: true;
     /** Bullets fly through and break it, and any blow is enough. */
     readonly fragile?: true;
+    /** Any weapon wears it down, and even a fist does; every blow is heard this far. */
+    readonly blow?: { readonly loudness: number };
+    /** Pieces that fall onto the bare floor around. */
+    readonly scatter?: { readonly tile: TileTemplate["id"]; readonly count: number };
     /** How far it is heard when it breaks. */
     readonly loudness?: number;
     /** Breaking it while it has power strikes everybody next to it. */
@@ -78,6 +83,18 @@ export interface TileTemplate {
   readonly running?: string;
   /** Pictures a running machine turns through, one after another: the blades of a fan. */
   readonly spin?: readonly string[];
+  /** One can sleep on it, though not stand there. */
+  readonly bed?: true;
+  /** Plain floor: water may spread over it, and pieces may fall on it. */
+  readonly bare?: true;
+  /** Water runs out of it for a while, then it becomes dry. */
+  readonly leak?: {
+    readonly every: number;
+    readonly drips: number;
+    readonly drops: TileTemplate["id"];
+    readonly puddle: TileTemplate["id"];
+    readonly becomes: TileTemplate["id"];
+  };
   /** It is flat and takes the half of its cell next to a wall. */
   readonly flat?: true;
 }
@@ -90,6 +107,8 @@ export interface CreatureTemplate {
   readonly nightSight?: number;
   readonly hearing?: number;
   readonly formerStaff?: true;
+  /** What it does on a sudden loud sound, and when a flare falls beside it. */
+  readonly voice?: { readonly noise?: Cry; readonly light?: Cry };
   readonly nameKey?: string;
   readonly glyph?: Glyph;
   readonly maxHp?: number;
@@ -308,6 +327,8 @@ export interface Face extends Pick<StaffBadge, "hair" | "skin" | "clothing"> {
 /** What a card over the map shows about a template. */
 export interface Look {
   readonly picture?: string;
+  /** More pictures that take turns with the first one while the thing works. */
+  readonly frames?: readonly string[];
   readonly face?: Face;
   /** Worn armor is drawn over the picture, see WearSet. */
   readonly dressed?: true;

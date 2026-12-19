@@ -1,6 +1,7 @@
+import { standsInWay } from "../../rules/terrain";
 import { pdaDevice } from "../traces";
 import type { DialogParam } from "../../dialog/types";
-import { cellIndex } from "../../core/grid";
+import { cellIndex, cellPoint } from "../../core/grid";
 import { createRngState, deriveSeed, Rng } from "../../core/rng";
 import type { ItemInstance } from "../../state/items";
 import type { Entity } from "../../state/state";
@@ -395,7 +396,7 @@ export function placeTraces({
   );
   const blocked = new Set(
     Object.values(entities).flatMap(({ position, object, terminal }) =>
-      position && (terminal || (object && content.objects?.[object]?.pushStrength !== undefined))
+      position && (terminal || standsInWay(content, object))
         ? [cellIndex(position, grid.width)]
         : [],
     ),
@@ -414,6 +415,39 @@ export function placeTraces({
     cardinalCells(grid, cell).some((next) => !doors[next] && tiles[next] === grid.wall);
   // Lockers and safes stand only in rooms: in a corridor they would block the way.
   const inRoom = (cell: number) => graph.sections[toRoom(cell)?.id ?? -1]?.kind === "room";
+  /** A safe takes its cell, so it must not cut a room in two or close a door. */
+  const roomForSafe = (cell: number) => {
+    const room = toRoom(cell);
+    if (!room) {
+      return false;
+    }
+    const around = new Set(
+      [...room.cells, ...room.doors].filter(
+        (next) =>
+          next !== cell &&
+          !blocked.has(next) &&
+          (!!doors[next] || content.tiles[tiles[next]!]?.passable === true),
+      ),
+    );
+    const start = cardinalCells(grid, cell).find((next) => around.has(next) && !doors[next]);
+    return (
+      start !== undefined &&
+      reachableCells(grid, cellPoint(start, grid.width), (next) => around.has(next)).size ===
+        around.size
+    );
+  };
+  /** Every personal locker belongs to somebody: first of all to those who work in its room. */
+  const lockerOwner = (cell: number): StaffRef | undefined => {
+    const room = toRoom(cell)?.id;
+    // Nobody has two lockers in one room.
+    const others = traces.staff.filter(({ cabin }) => cabin.level !== id || cabin.room !== room);
+    const here = others.filter(({ work }) => work.level === id);
+    const near = here.filter(({ work }) => work.room === room);
+    const owners = near.length ? near : here.length ? here : others;
+    return owners.length
+      ? { facility: template.id, id: owners[cell % owners.length]!.id }
+      : undefined;
+  };
   const use = (room: FacilityRoom | undefined, nearDoor = false): number | undefined => {
     if (!room) {
       return;
@@ -722,7 +756,7 @@ export function placeTraces({
           spawn(cell, { object: unusedLocker });
           continue;
         }
-        const staff = person && staffRef(person);
+        const staff = person ? staffRef(person) : lockerOwner(cell);
         const keepsake =
           rotation.chance(15) && amenities.shift.keepsakes.length
             ? rotation.pick(amenities.shift.keepsakes)
@@ -821,6 +855,7 @@ export function placeTraces({
           outside(cell) &&
           cell !== clueCell &&
           (!amenities || version === "remains" || version === "safe" || byWall(cell)) &&
+          (version !== "safe" || roomForSafe(cell)) &&
           // Anything but remains may turn into a locker, and lockers stay in rooms.
           (version === "remains" || inRoom(cell)),
       );
@@ -907,7 +942,10 @@ export function placeTraces({
         } else if (version === "device" && method === "code") {
           leaveDocument(holder, saved);
         } else {
-          spawn(holder, storage(kind, [item]));
+          spawn(holder, storage(kind, [item], kind === "locker" ? lockerOwner(holder) : undefined));
+          if (kind === "safe") {
+            blocked.add(holder);
+          }
         }
       }
       writeClue(
@@ -922,9 +960,11 @@ export function placeTraces({
       protect(toRoom(clueCell));
       protect(toRoom(holderCell));
       places = access();
-      const reward = use(room);
-      if (reward !== undefined) {
+      const spots = room.cells.filter((cell) => open(cell) && roomForSafe(cell));
+      if (spots.length) {
+        const reward = rng.pick(spots);
         spawn(reward, storage("safe", [{ id: 0, templateId: materials.loot, count: 2 }]));
+        blocked.add(reward);
       }
       patterns.push({
         id: patternId,
@@ -945,7 +985,10 @@ export function placeTraces({
       const room = rooms.find((room) => !safeRooms.has(room.id) && room.cells.some(canHideLocker));
       const cell = room?.cells.find((cell) => canHideLocker(cell) && cell !== clue);
       if (room && cell !== undefined) {
-        spawn(cell, storage("locker", [{ id: 0, templateId: materials.loot, count: 1 }]));
+        spawn(
+          cell,
+          storage("locker", [{ id: 0, templateId: materials.loot, count: 1 }], lockerOwner(cell)),
+        );
         writeClue(clue, text, `pattern.${patternId}`, room.role);
         protect(room);
         protect(toRoom(clue));
@@ -1090,7 +1133,11 @@ export function placeTraces({
   // Dependencies are checked against the final map with all their barriers closed.
   const reachable = access();
   for (const { dependency } of patterns) {
-    if (dependency && (!reachable.has(dependency.clue) || !reachable.has(dependency.holder))) {
+    // A safe is opened from a cell next to it.
+    const within = (cell: number) =>
+      reachable.has(cell) ||
+      (blocked.has(cell) && cardinalCells(grid, cell).some((next) => reachable.has(next)));
+    if (dependency && (!reachable.has(dependency.clue) || !within(dependency.holder))) {
       throw new Error(`Invalid trace dependency ${dependency.id}.`);
     }
   }

@@ -214,6 +214,7 @@ export function scriptValidator(content: ContentRegistry, source: string, keyExi
         case "startQuest":
         case "finishQuest":
         case "journalEntry":
+        case "markEntry":
         case "setQuestStage": {
           requireValid(
             validQuest(content, effect.quest),
@@ -232,7 +233,7 @@ export function scriptValidator(content: ContentRegistry, source: string, keyExi
               source,
               "invalid quest outcome",
             );
-          } else if (effect.type === "journalEntry") {
+          } else if (effect.type === "journalEntry" || effect.type === "markEntry") {
             message(effect.textKey, "journal entry");
           }
           break;

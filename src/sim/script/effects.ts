@@ -187,6 +187,7 @@ export const effectHandlers = {
   setQuestStage: changeQuest,
   finishQuest: changeQuest,
   journalEntry: changeQuest,
+  markEntry: changeQuest,
   openTrade(_effect, context) {
     const { state, content, subject } = context;
     const { core, location } = state;

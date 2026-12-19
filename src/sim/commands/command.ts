@@ -236,7 +236,7 @@ export type DevCommand =
   | {
       readonly type: "dev.quest";
       readonly actor: EntityId;
-      readonly effect: Exclude<QuestEffect, { type: "journalEntry" }>;
+      readonly effect: Exclude<QuestEffect, { type: "journalEntry" | "markEntry" }>;
     }
   | DevDialogCommand
   | DevTerminalCommand
@@ -391,6 +391,7 @@ export type RejectReason =
   | "command.noTreatment"
   | "command.restThreat"
   | "command.noBed"
+  | "command.bedTaken"
   | "command.aimMax"
   | "command.invalidStat"
   | "command.invalidNoise"

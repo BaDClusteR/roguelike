@@ -36,6 +36,8 @@ export interface LookCard {
   readonly picture?: {
     readonly rows: readonly string[];
     readonly tones: Readonly<Record<string, string>>;
+    /** It is one of several that take turns, so the card has to be drawn again and again. */
+    readonly moving?: true;
   };
   /** The picture takes a window of the full width, the lines go below it. */
   readonly showcase?: true;

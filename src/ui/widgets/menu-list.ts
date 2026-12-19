@@ -2,7 +2,7 @@ import type { InputAction } from "../input/input";
 import type { Terminal } from "../terminal";
 import type { Rect } from "./box";
 import { contains, fill } from "./box";
-import { print, printRight } from "./text";
+import { engrave, print, printRight } from "./text";
 
 export interface MenuItem {
   readonly label: string;
@@ -68,21 +68,33 @@ export class MenuList {
     this.rows = [];
   }
 
-  render(term: Terminal, x: number, y: number, width: number, spacing = 1): void {
+  /** Over a picture the rows have no background of their own. */
+  render(term: Terminal, x: number, y: number, width: number, spacing = 1, over = false): void {
     const solid = Math.floor(width * 0.6);
     this.rows = this.items().map((item, index) => {
       const here = index === this.selected && !item.disabled;
       const area = { x, y: y + index * spacing, width, height: 1 };
-      fill(term, area, "background");
-      print(term, x + 2, area.y, item.label, item.disabled ? "faint" : here ? "hero" : "text");
+      if (over) {
+        engrave(term, x + 2, area.y, item.label, item.disabled ? "faint" : here ? "hero" : "text");
+        const value = [...(item.value ?? "")];
+        engrave(term, x + width - 1 - value.length, area.y, value.join(""), here ? "item" : "dim");
+        if (here) {
+          term.letter(x, area.y, "▌", "warn");
+        }
+      } else {
+        fill(term, area, "background");
+        print(term, x + 2, area.y, item.label, item.disabled ? "faint" : here ? "hero" : "text");
+      }
       if (item.fresh) {
         print(term, x + 3 + [...item.label].length, area.y, "•", "item");
       }
-      if (item.value) {
+      if (item.value && !over) {
         printRight(term, x + width - 1, area.y, item.value, here ? "item" : "dim");
       }
       if (here) {
-        term.put(x, area.y, "▌", "warn");
+        if (!over) {
+          term.put(x, area.y, "▌", "warn");
+        }
         // The highlight melts into the dark at its right end.
         for (let column = 0; column < width; column += 1) {
           const opacity = Math.min(1, 1 - (column - solid) / (width - solid));

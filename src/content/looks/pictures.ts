@@ -45,6 +45,7 @@ export const pictures: PictureSet = {
     H: "portraitTan",
     E: "portraitSage",
     C: "portraitClay",
+    N: "portraitNavy",
   },
   items: {
     "item.pistol": [

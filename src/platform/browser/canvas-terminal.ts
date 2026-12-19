@@ -51,6 +51,10 @@ function sameFit(a: GlyphFit | undefined, b: GlyphFit | undefined): boolean {
   return a === b || (a?.scale === b?.scale && a?.dx === b?.dx && a?.dy === b?.dy);
 }
 
+function isHandwritten(cell: Cell | undefined): boolean {
+  return !!cell && (cell.slanted === true || (cell.struck !== undefined && cell.struck !== true));
+}
+
 interface CanvasOptions {
   readonly theme: Theme;
   readonly minCols: number;
@@ -247,6 +251,8 @@ export class CanvasTerminal implements Terminal {
       this.shown.fill(undefined);
     }
 
+    // Handwriting leaves its cells, so a line with it is drawn anew as a whole.
+    const byHand = new Set<number>();
     for (let i = 0; i < this.current.length; i += 1) {
       const next = this.current[i];
       const previous = this.shown[i];
@@ -269,11 +275,23 @@ export class CanvasTerminal implements Terminal {
         continue;
       }
 
-      const x = layout.left + (i % layout.cols) * layout.cellWidth;
-      const y = layout.top + Math.floor(i / layout.cols) * layout.cellHeight;
-      this.drawCell(x, y, layout.cellWidth, layout.cellHeight, next);
-      this.shown[i] = next;
       changed = true;
+      const row = Math.floor(i / layout.cols);
+      if (byHand.has(row) || this.handwritten(row)) {
+        byHand.add(row);
+        continue;
+      }
+      const x = layout.left + (i % layout.cols) * layout.cellWidth;
+      const y = layout.top + row * layout.cellHeight;
+      this.drawCells(x, y, layout.cellWidth, layout.cellHeight, [next]);
+      this.shown[i] = next;
+    }
+    for (const row of byHand) {
+      const start = row * layout.cols;
+      const cells = this.current.slice(start, start + layout.cols);
+      const y = layout.top + row * layout.cellHeight;
+      this.drawCells(layout.left, y, layout.cellWidth, layout.cellHeight, cells);
+      cells.forEach((cell, col) => (this.shown[start + col] = cell));
     }
     this.crt.present(layout, changed);
   }
@@ -326,51 +344,123 @@ export class CanvasTerminal implements Terminal {
     }
   }
 
-  private drawCell(x: number, y: number, width: number, height: number, cell?: Cell): void {
+  private handwritten(row: number): boolean {
+    for (let i = row * this.cols; i < (row + 1) * this.cols; i += 1) {
+      if (isHandwritten(this.current[i]) || isHandwritten(this.shown[i])) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Cells side by side: everything under the letters, the letters, the pen, everything above. */
+  private drawCells(
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    cells: readonly (Cell | undefined)[],
+  ): void {
     const { context } = this;
-    const faded = cell?.faded ?? 0;
-    context.fillStyle = this.color(cell?.bg ?? "background", faded);
-    context.fillRect(x, y, width, height);
-    const paintTint = ({ color, opacity, quarters, band }: Tint): void => {
-      context.fillStyle = this.color(color, faded);
-      context.globalAlpha = opacity;
-      if (band) {
-        const top = Math.round(height * band[0]);
-        context.fillRect(x, y + top, width, Math.max(1, Math.round(height * band[1]) - top));
-      } else if (quarters === undefined) {
-        context.fillRect(x, y, width, height);
-      } else {
-        for (const rect of quarterRectangles(quarters, width, height)) {
-          context.fillRect(x + rect.x, y + rect.y, rect.width, rect.height);
+    cells.forEach((cell, col) => {
+      const left = x + col * width;
+      context.fillStyle = this.color(cell?.bg ?? "background", cell?.faded ?? 0);
+      context.fillRect(left, y, width, height);
+      if (cell?.haze) {
+        this.paintTint(left, y, width, height, cell.haze, cell.faded);
+      }
+      for (const layer of cell?.layers ?? []) {
+        if (layer.backgroundOnly) {
+          this.paintTint(left, y, width, height, layer, cell?.faded);
         }
       }
-      context.globalAlpha = 1;
-    };
-    if (cell?.haze) {
-      paintTint(cell.haze);
+    });
+    cells.forEach((cell, col) => {
+      const left = x + col * width;
+      const faded = cell?.faded ?? 0;
+      this.drawGlyph(left, y, width, height, faded, cell);
+      this.drawGlyph(left, y, width, height, faded, cell?.overlay);
+      if (cell?.struck === true) {
+        context.fillStyle = this.color(cell.fg, faded);
+        context.fillRect(
+          left,
+          y + Math.floor(height / 2),
+          width,
+          Math.max(1, Math.round(this.dpr)),
+        );
+      }
+    });
+    for (let from = 0; from < cells.length; from += 1) {
+      const pen = cells[from]?.struck;
+      if (pen === undefined || pen === true) {
+        continue;
+      }
+      let to = from + 1;
+      while (cells[to]?.struck === pen) {
+        to += 1;
+      }
+      this.drawPen(x, y, width, height, from, to, this.color(pen, cells[from]?.faded ?? 0));
+      from = to - 1;
     }
-    for (const layer of cell?.layers ?? []) {
-      if (layer.backgroundOnly) {
-        paintTint(layer);
+    cells.forEach((cell, col) => {
+      for (const layer of cell?.layers ?? []) {
+        if (!layer.backgroundOnly) {
+          this.paintTint(x + col * width, y, width, height, layer, cell?.faded);
+        }
+      }
+    });
+  }
+
+  /** One stroke over the cells from one to another. A hand does not draw straight lines. */
+  private drawPen(
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    from: number,
+    to: number,
+    color: string,
+  ): void {
+    const { context } = this;
+    const bend = (at: number) =>
+      y + height * (0.52 + 0.05 * Math.sin(at * 0.31 + y) + 0.025 * Math.sin(at * 0.83 + 2 * y));
+    context.save();
+    context.strokeStyle = color;
+    context.lineWidth = Math.max(1.5, width / 6);
+    context.lineCap = "round";
+    context.lineJoin = "round";
+    context.beginPath();
+    context.moveTo(x + (from + 0.2) * width, bend(from + 0.2));
+    for (let at = from + 0.5; at < to - 0.2; at += 0.5) {
+      context.lineTo(x + at * width, bend(at));
+    }
+    context.lineTo(x + (to - 0.2) * width, bend(to - 0.2));
+    context.stroke();
+    context.restore();
+  }
+
+  private paintTint(
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    { color, opacity, quarters, band }: Tint,
+    faded = 0,
+  ): void {
+    const { context } = this;
+    context.fillStyle = this.color(color, faded);
+    context.globalAlpha = opacity;
+    if (band) {
+      const top = Math.round(height * band[0]);
+      context.fillRect(x, y + top, width, Math.max(1, Math.round(height * band[1]) - top));
+    } else if (quarters === undefined) {
+      context.fillRect(x, y, width, height);
+    } else {
+      for (const rect of quarterRectangles(quarters, width, height)) {
+        context.fillRect(x + rect.x, y + rect.y, rect.width, rect.height);
       }
     }
-    this.drawGlyph(x, y, width, height, faded, cell);
-    this.drawGlyph(x, y, width, height, faded, cell?.overlay);
-    if (cell?.struck) {
-      const pen = cell.struck === true ? undefined : cell.struck;
-      context.fillStyle = this.color(pen ?? cell.fg, faded);
-      const thickness = pen
-        ? Math.max(2, Math.round(width / 5))
-        : Math.max(1, Math.round(this.dpr));
-      // A hand does not draw straight lines.
-      const tremor = pen ? Math.round((((x * 7 + y * 13) % 5) - 2) * height * 0.02) : 0;
-      context.fillRect(x, y + Math.floor(height / 2) + tremor, width, thickness);
-    }
-    for (const layer of cell?.layers ?? []) {
-      if (!layer.backgroundOnly) {
-        paintTint(layer);
-      }
-    }
+    context.globalAlpha = 1;
   }
 
   private color(role: ColorId, faded: number): string {
@@ -403,7 +493,9 @@ export class CanvasTerminal implements Terminal {
 
     context.save();
     context.beginPath();
-    context.rect(x, y, width, height);
+    // Leaning letters reach over the edges of their cells.
+    const reach = cell.slanted ? Math.ceil(width / 2) : 0;
+    context.rect(x - reach, y, width + 2 * reach, height);
     context.clip();
     if (cell.fit) {
       // Scaled around the middle of the cell, then moved.

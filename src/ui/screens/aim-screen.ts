@@ -525,7 +525,7 @@ export function createAimScreen({
           },
           zones.map((zone, index) => {
             const weakness = zone.weakness && known?.includes(zone.id) ? zone.weakness : undefined;
-            const { clean } = attackProfile(content, shooter, target, weapon, reach, zone);
+            const { clean, graze } = attackProfile(content, shooter, target, weapon, reach, zone);
             return {
               index,
               side: zone.side ?? "east",
@@ -541,6 +541,7 @@ export function createAimScreen({
                 .join(" · "),
               weakness,
               picked: zone === picked,
+              ...(zones.length > 1 && { odds: { clean, graze } }),
             };
           }),
           (x, y) => {
@@ -560,6 +561,8 @@ interface CompassZone {
   readonly hint: string;
   readonly weakness?: "armored" | "weak";
   readonly picked: boolean;
+  /** Shares of a clean hit and of a graze, in percent; the rest is a miss. */
+  readonly odds?: { readonly clean: number; readonly graze: number };
 }
 
 const arrows: Readonly<Record<Direction, string>> = {
@@ -610,6 +613,22 @@ const links: Readonly<Record<Direction, readonly (readonly [number, number, stri
     [-2, 2, "─"],
   ],
 };
+
+/** A thin line under the name: how much of it is a clean hit, a graze and a miss. */
+function drawOdds(
+  term: Terminal,
+  { x, y, width }: Rect,
+  { clean, graze }: { readonly clean: number; readonly graze: number },
+  bright: boolean,
+): void {
+  for (let col = 0; col < width; col += 1) {
+    const share = ((col + 0.5) / width) * 100;
+    const color = share < clean ? "ok" : share < clean + graze ? "warn" : "faint";
+    term.tint({ x: x + col, y, width: 1, height: 1 }, [
+      { color, opacity: bright ? 0.95 : 0.55, backgroundOnly: true, band: [0.88, 1] },
+    ]);
+  }
+}
 
 /**
  * Names of the parts of the body around the target, each on its own side. The lines are drawn
@@ -662,6 +681,9 @@ function drawCompass(
     const back = zone.picked ? "selection" : "panel";
     term.put(x, y, "▌", edge, back);
     print(term, x + 1, y, text, zone.picked ? "hero" : "dim", back);
+    if (zone.odds) {
+      drawOdds(term, { x: x + 1, y, width: width - 1, height: 1 }, zone.odds, zone.picked);
+    }
     rects.push({ index: zone.index, rect: { x, y, width, height: 1 } });
     if (zone.picked && zone.hint) {
       // Above the name at the top, under it everywhere else.

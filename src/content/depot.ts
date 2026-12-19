@@ -43,6 +43,7 @@ const floorTile = {
   nameKey: "tile.floor.name",
   glyph: { ch: ".", fg: "floor" },
   stainSurface: "floor",
+  bare: true,
 } as const satisfies TileTemplate;
 const solid = 6;
 export const doorTiles = { closedTile: 7, openTile: 8 } as const;

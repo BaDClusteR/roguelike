@@ -1,3 +1,4 @@
+import { standsInWay } from "./terrain";
 import {
   bresenhamLine,
   CELL_FACES,
@@ -455,9 +456,7 @@ export function lightField(
     const fills = shadow && new Uint16Array(size);
     const blockers = visual
       ? Object.values(map.entities).flatMap(({ position, actor, object }) =>
-          position && (actor || (object && content.objects?.[object]?.pushStrength !== undefined))
-            ? [position]
-            : [],
+          position && (actor || standsInWay(content, object)) ? [position] : [],
         )
       : [];
     const projections = new Map(

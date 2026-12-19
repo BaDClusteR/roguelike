@@ -1,83 +1,244 @@
 import type { Translator } from "../../i18n";
-import type { LogEntry } from "../../sim/events/log";
-import type { Rect } from "../widgets/box";
-import { centered, contains, highlightRow, titledFrame } from "../widgets/box";
-import { drawLogEntry } from "../widgets/log-entry";
-import { print, shortcut } from "../widgets/text";
+import { hashString } from "../../sim/core/hash";
+import { TICKS_PER_MINUTE } from "../../sim/core/time";
 import type { Game } from "../../sim/game";
+import type { SaveHeader } from "../../sim/save/types";
 import type { ContentRegistry } from "../../sim/templates";
-import { createStatisticsScreen, damageCauseLabel } from "./statistics-screen";
+import { dayPeriod } from "../../sim/world/schedule";
+import { isWet, localWeather } from "../../sim/world/weather";
+import type { RunClock } from "../clock";
+import { gameDateLabel } from "../game-time";
+import type { ColorId, Terminal } from "../terminal";
+import type { Rect } from "../widgets/box";
+import { BLOCK_LETTER_ROWS, drawBlockLetters } from "../widgets/block-letters";
+import type { MenuItem } from "../widgets/menu-list";
+import { MenuList } from "../widgets/menu-list";
+import { engrave, wrapText } from "../widgets/text";
+import { drawRoadEnd } from "./death-road";
 import type { Screen, ScreenStack } from "./screen-stack";
+import { createStatisticsScreen, damageCauseLabel } from "./statistics-screen";
+
+export interface DeathActions {
+  list(): Promise<readonly SaveHeader[]>;
+  load(id: string): Promise<unknown>;
+  /** All the saves on a screen of their own. */
+  browse(): void;
+  error(error: unknown): string;
+}
+
+/** The place below the ground where the hero lies, drawn by the one who knows how to draw maps. */
+export type DrawGrave = (term: Terminal, area: Rect, time: number) => void;
+
+const LEFT = 4;
+const COLUMN = 36;
+const MENU_WIDTH = 46;
+/** A still picture for those who do not want motion: the scene has already settled. */
+const SETTLED_MS = 24000;
+const LETTERS_MS = 900;
+const lastWords = { road: 3, dark: 3 } as const;
 
 export function createDeathScreen(
   stack: ScreenStack,
   text: Translator,
-  log: readonly LogEntry[],
   game: Game,
   content: ContentRegistry,
-  load?: () => void,
+  options: {
+    readonly saves?: DeathActions;
+    readonly run?: RunClock;
+    /** Nothing above the ground. */
+    readonly grave?: DrawGrave;
+  } = {},
 ): Screen {
-  let button: Rect | undefined;
+  const { saves, run, grave } = options;
+  let time = SETTLED_MS;
+  let stop: (() => void) | undefined;
+  let records: readonly SaveHeader[] = [];
+  let busy = false;
+  let failure: string | undefined;
+  const menu = new MenuList(items);
+
+  function items(): MenuItem[] {
+    const latest = records[0];
+    return [
+      ...(latest
+        ? [
+            {
+              label: text.t("ui.menu.load"),
+              value: savedAt(latest),
+              activate: () => load(latest.id),
+            },
+            ...(records.length > 1
+              ? [
+                  {
+                    label: text.t("ui.death.others"),
+                    value: text.t("ui.death.more", { count: records.length - 1 }),
+                    activate: () => saves?.browse(),
+                  },
+                ]
+              : []),
+          ]
+        : []),
+      {
+        label: text.t("ui.death.summary"),
+        value: "Shift+K",
+        activate: () => stack.push(createStatisticsScreen(stack, game, content, text)),
+      },
+      { label: text.t("ui.death.back"), value: "Esc", activate: () => stack.pop() },
+    ];
+  }
+
+  function savedAt({ summary }: SaveHeader): string {
+    const date = gameDateLabel(text, summary.time, content.calendar);
+    const { time, meta } = game.state.core;
+    const minutes = Math.floor((time - summary.time) / TICKS_PER_MINUTE);
+    return summary.seed === meta.worldSeed && minutes >= 0 && minutes < 100
+      ? text.t(minutes ? "ui.death.before" : "ui.death.just", { date, minutes })
+      : date;
+  }
+
+  function load(id: string): void {
+    busy = true;
+    failure = undefined;
+    void saves
+      ?.load(id)
+      .catch((error: unknown) => {
+        failure = text.t(saves.error(error));
+      })
+      .finally(() => {
+        busy = false;
+        stack.requestRender();
+      });
+  }
+
+  function facts(): [label: string, value: string][] {
+    const { core } = game.state;
+    const minutes = Math.floor(core.time / TICKS_PER_MINUTE);
+    const { steps, doors, kills } = core.statistics;
+    const killed = Object.values(kills).reduce<number>((sum, count) => sum + (count ?? 0), 0);
+    return [
+      [
+        text.t("ui.death.time"),
+        text.t("ui.death.hours", {
+          hours: Math.floor(minutes / 60),
+          minutes: String(minutes % 60).padStart(2, "0"),
+        }),
+      ],
+      [text.t("ui.death.steps"), steps.toLocaleString("ru")],
+      ...(grave
+        ? [[text.t("ui.death.doors"), String(doors)] as [label: string, value: string]]
+        : []),
+      [text.t("ui.death.read"), String(Object.keys(core.readDocuments ?? {}).length)],
+      [text.t("ui.death.kills"), String(killed)],
+    ];
+  }
+
+  function drawScene(term: Terminal): void {
+    if (grave) {
+      const x = Math.min(50, Math.floor(term.cols * 0.48));
+      grave(term, { x, y: 0, width: term.cols - x, height: term.rows }, time);
+      return;
+    }
+    const { core, location } = game.state;
+    const period = content.dayCycle && dayPeriod(content, core.time);
+    drawRoadEnd(term, {
+      time,
+      night: period === "night" ? 0.55 : period === "evening" || period === "morning" ? 0.3 : 0,
+      rain: isWet(localWeather(content, core, location)?.kind),
+    });
+  }
+
   return {
+    onEnter() {
+      stop = run?.((ms) => {
+        time = ms ?? SETTLED_MS;
+      });
+      void saves?.list().then(
+        (list) => {
+          const { worldSeed } = game.state.core.meta;
+          // The saves of this very way come first: it is the one to be taken up again.
+          const own = list.filter(({ summary }) => summary.seed === worldSeed);
+          records = [...own, ...list.filter(({ summary }) => summary.seed !== worldSeed)];
+          stack.requestRender();
+        },
+        () => {},
+      );
+    },
+    onExit() {
+      stop?.();
+    },
     onAction(action) {
-      if (action.type === "showStatistics") {
-        stack.push(createStatisticsScreen(stack, game, content, text));
+      if (busy) {
         return;
       }
-      if (
-        action.type === "confirm" ||
-        action.type === "cancel" ||
-        (action.type === "pointer" &&
-          action.kind === "click" &&
-          button &&
-          contains(button, action.cell))
-      ) {
-        if (load && action.type !== "cancel") {
-          load();
-        } else {
-          stack.pop();
-        }
+      if (action.type === "showStatistics") {
+        stack.push(createStatisticsScreen(stack, game, content, text));
+      } else if (action.type === "cancel") {
+        stack.pop();
+      } else {
+        menu.onAction(action);
       }
     },
     render(term) {
-      if (term.cols < 56 || term.rows < 10) {
-        button = undefined;
+      if (term.cols < LEFT + MENU_WIDTH || term.rows < 22) {
+        menu.hide();
         return;
       }
-      const box = centered(term, 56, 10);
-      const title = text.t("ui.death.title");
-      titledFrame(term, box, title);
-      print(
-        term,
-        box.x + Math.floor((box.width - [...title].length) / 2),
-        box.y + 1,
-        title,
-        "danger",
-      );
-      const cause = damageCauseLabel(text, content, game.state.core.statistics.death, true);
-      print(
-        term,
-        box.x + 2,
-        box.y + 2,
-        text.t("ui.statistics.death", { cause }),
-        "danger",
-        undefined,
-        box.width - 4,
-      );
-      log
-        .filter((entry) => entry.key !== "log.playerDied")
-        .slice(-2)
-        .forEach((entry, row) => {
-          drawLogEntry(term, box.x + 2, box.y + 3 + row, box.width - 4, text, entry, "text");
+      drawScene(term);
+      const roomy = term.rows >= 34;
+      const top = roomy ? Math.max(3, Math.floor((term.rows - 32) / 3)) : 1;
+      const line = BLOCK_LETTER_ROWS + 1;
+      text
+        .t("ui.death.title")
+        .split(" ")
+        .forEach((word, row) => {
+          // Letters come out of the dark one by one.
+          const shown = Math.ceil(
+            [...word].length * Math.min(1, Math.max(0, (time - row * 400) / LETTERS_MS)),
+          );
+          drawBlockLetters(
+            term,
+            LEFT,
+            top + row * line,
+            [...word].slice(0, shown).join(""),
+            "hero",
+            6,
+          );
         });
-      const label = text.t(load ? "ui.menu.load" : "ui.death.back");
-      const width = [...label].length + 3;
-      const x = box.x + Math.floor((box.width - width) / 2);
-      button = { x, y: box.y + 6, width, height: 1 };
-      highlightRow(term, button.x, button.y, width);
-      print(term, button.x + 2, button.y, label, "hero", "selection");
-      shortcut(term, box.x + 2, box.y + 7, "Shift+K", text.t("ui.statistics.shortcut"));
-      shortcut(term, box.x + 2, box.y + 8, load ? "Esc" : "Enter / Esc", text.t("ui.death.back"));
+      const { core, location } = game.state;
+      const cause = damageCauseLabel(text, content, core.statistics.death, true);
+      const place = text.t(core.world?.locations[location.id]?.nameKey ?? `${location.id}.name`);
+      let y = top + 2 * line + (roomy ? 1 : 0);
+      const write = (value: string, tone: ColorId, x = LEFT) => engrave(term, x, y, value, tone);
+      for (const row of wrapText(
+        text.t(cause === text.t("ui.statistics.unknown") ? "ui.death.place" : "ui.death.cause", {
+          cause,
+          place,
+          date: gameDateLabel(text, core.time, content.calendar),
+        }),
+        COLUMN + 4,
+      ).slice(0, 3)) {
+        write(row, "danger");
+        y += 1;
+      }
+      y += 1;
+      facts().forEach(([label, value], index) => {
+        if (time > 900 + index * 250) {
+          write(label, "dim");
+          write(value, "text", LEFT + COLUMN - [...value].length);
+        }
+        y += 1;
+      });
+      y += roomy ? 3 : 1;
+      menu.render(term, LEFT - 1, y, MENU_WIDTH, roomy ? 2 : 1, true);
+      const pool = grave ? "dark" : "road";
+      const words = `ui.death.words.${pool}.${1 + (hashString(core.meta.worldSeed + core.time) % lastWords[pool])}`;
+      engrave(
+        term,
+        LEFT,
+        Math.min(term.rows - 2, y + items().length * (roomy ? 2 : 1) + 1),
+        failure ?? text.t(words),
+        failure ? "warn" : "dim",
+      );
     },
   };
 }

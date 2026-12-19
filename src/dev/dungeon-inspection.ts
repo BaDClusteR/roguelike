@@ -1,3 +1,4 @@
+import { standsInWay } from "../sim/rules/terrain";
 import type { Point } from "../sim/core/geometry";
 import { cellIndex, cellPoint } from "../sim/core/grid";
 import type { Game } from "../sim/game";
@@ -247,7 +248,7 @@ export function inspectFloor(content: ContentRegistry, floor: DungeonPreviewFloo
     const entity = entitiesByCell.get(cell);
     return (
       content.tiles[tiles[cell]!]?.passable === true &&
-      !(entity?.object && content.objects?.[entity.object]?.pushStrength !== undefined) &&
+      !standsInWay(content, entity?.object) &&
       !entity?.terminal
     );
   });

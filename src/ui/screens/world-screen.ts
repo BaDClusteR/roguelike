@@ -17,6 +17,7 @@ import { objectAt } from "../../sim/commands/interact";
 import { resolveBump } from "../../sim/commands/resolve-bump";
 import type { Direction, Point } from "../../sim/core/geometry";
 import {
+  DIRECTIONS,
   CELL_FACES,
   cellFaceMask,
   chebyshevDistance,
@@ -27,7 +28,7 @@ import { hashString } from "../../sim/core/hash";
 import { cellIndex, isInBounds, neighbors } from "../../sim/core/grid";
 import type { EntityId } from "../../sim/core/ids";
 import { TICKS_PER_SECOND } from "../../sim/core/time";
-import type { GameEvent } from "../../sim/events/event";
+import type { Cry, GameEvent } from "../../sim/events/event";
 import type { LogEntry } from "../../sim/events/log";
 import { appendLog } from "../../sim/events/log";
 import type { LogKind } from "../../sim/events/log-kind";
@@ -54,12 +55,13 @@ import type { DeepReadonly } from "../../sim/state/readonly";
 import type { CoreState, Entity, LocationState } from "../../sim/state/state";
 import { ammoAvailable, floorPile, heldGun, itemsOnFloor, slotItem } from "../../sim/rules/items";
 import { carriedLoad } from "../../sim/rules/carrying";
-import { bedAt } from "../../sim/rules/rest";
+import { bedAt, canSleepAt } from "../../sim/rules/rest";
 import { dayPeriod, scheduleCells, scheduledAtTime } from "../../sim/world/schedule";
 import { areHostile } from "../../sim/rules/relations";
 import { progressionSummary } from "../../sim/rules/progression";
 import { psiCost, psiMaximum } from "../../sim/rules/psi";
 import { doorAt, exitAt, tileAt } from "../../sim/rules/terrain";
+import { ringingLocks } from "../../sim/security/alarm";
 import { BLOOD_POOL_MIN, bloodFacing } from "../../sim/state/blood";
 import { siteAt } from "../../sim/world/overworld";
 import { createSitesScreen, siteGlyph } from "./sites-screen";
@@ -77,11 +79,14 @@ import { gameDateLabel } from "../game-time";
 import type { ColorId, Terminal, Tint } from "../terminal";
 import { facilitySwitchAppearance } from "../facility-switch";
 import {
+  alarmLit,
   campfireFlicker,
   fanFrame,
   fixtureLight,
   fluorescentStart,
   machineBlink,
+  drawCry,
+  drawDrip,
 } from "../fixture-light";
 import { powerChangeColor, powerDeviceGlyph, terminalGlyph } from "../facility-power";
 import { bloodTones, isColorId } from "../theme";
@@ -96,7 +101,11 @@ import { drawTextParts, print, printRight, shortcut, wrapTextParts } from "../wi
 import { followCamera } from "./camera";
 import { createAimScreen } from "./aim-screen";
 import type { ThrowChoice } from "./aim-screen";
+import type { SavedView } from "./saves-screen";
 import { createDeathScreen } from "./death-screen";
+import type { DeathActions, DrawGrave } from "./death-screen";
+import { drawDark } from "./death-dark";
+import type { RunClock } from "../clock";
 import { createJournalScreen } from "./journal-screen";
 import { createHelpScreen } from "./help-screen";
 import { memoPlaces } from "../memo";
@@ -132,6 +141,8 @@ import { showBadgeLock } from "./badge-lock-screen";
 import { createKeypadScreen } from "./keypad-screen";
 import { halves, ledges, wallBehind, wallByDoor, wallSide } from "../wall-mounts";
 import type { WallMount } from "../wall-mounts";
+import { drawBlastWave, waveFront } from "../blast-wave";
+import type { BlastWave } from "../blast-wave";
 import { drawSleep, drawStartled, sleeperOpacity } from "../sleepers";
 import { createRestScreen } from "./rest-screen";
 import { createHackScreen } from "./hack-screen";
@@ -192,9 +203,23 @@ interface ActionFrame {
   readonly hasLineOfSight: (point: Point) => boolean;
   readonly distanceAt: (point: Point) => number;
 }
-type Animate = (paint: (progress: number | undefined) => void) => void;
+type Animate = (paint: (progress: number | undefined) => void, duration?: number) => void;
+
+/** How long the hero lies under the blanket before the dark, and after it. */
+const LIE_MS = 1400;
 
 /** What the hero notices underfoot just appears in the log: it does not light up. */
+const CRY_MS = 3600;
+/** How far the place of death is shown, and the light at which its lamps are worth going out. */
+const GRAVE_SIGHT = 18;
+const GRAVE_LIT = 35;
+const cryTones: Readonly<Record<Cry, ColorId>> = {
+  roar: "alarmLight",
+  growl: "warn",
+  hiss: "warn",
+  squeal: "dim",
+};
+
 const quietMessages: ReadonlySet<string> = new Set([
   "log.itemSeen",
   "log.pileSeen",
@@ -204,6 +229,7 @@ const quietMessages: ReadonlySet<string> = new Set([
   "log.neutralRemainsSeen",
   "log.fixtureSeen",
   "log.decorationSeen",
+  "command.blockedTile",
 ]);
 
 interface WorldScreenOptions {
@@ -233,7 +259,9 @@ interface WorldScreenOptions {
   readonly dev?: boolean;
   // The menu over the world needs the cell of the hero: the color leaves the map around it.
   readonly onPause?: (heroCell: () => Point | undefined) => void;
-  readonly onLoad?: () => void;
+  /** What can be done when the way is over. */
+  readonly deathActions?: DeathActions;
+  readonly runClock?: RunClock;
   // The memo of the Courier. New topics are announced in the journal line.
   readonly memo?: Memo;
 }
@@ -245,6 +273,8 @@ export interface WorldScreen extends Screen {
   isInteractionTop(): boolean;
   notify(key: string): void;
   readonly surveillanceDisplay: SurveillanceDisplay;
+  /** The map as it is now, without the panels around it. */
+  readonly still: SavedView;
 }
 
 function glyphColor(color: string | undefined, fallback: ColorId): ColorId {
@@ -281,7 +311,8 @@ export function createWorldScreen(
     animateCritical,
     dev = false,
     onPause,
-    onLoad,
+    deathActions,
+    runClock,
     memo,
   }: WorldScreenOptions = {},
 ): WorldScreen {
@@ -358,7 +389,7 @@ export function createWorldScreen(
     | {
         frame: ActionFrame;
         progress: number;
-        embers?: readonly Point[];
+        wave?: BlastWave;
         thrown?: { readonly event: Thrown; readonly flying: boolean };
       }
     | undefined;
@@ -373,13 +404,17 @@ export function createWorldScreen(
   let previousTurn = Infinity;
   let stopCriticalPulse: (() => void) | undefined;
   let criticalPulse = 0;
-  let restDisplay: { elapsed: number; progress: number } | undefined;
+  let restDisplay: { elapsed: number; progress: number; duration: number } | undefined;
+  // The hero in bed: getting under the blanket, then asleep until the light comes back.
+  let lying: "down" | "asleep" | undefined;
+  let lyingClock = 0;
   let restAnimation = 0;
   let covered = false;
   let lightPhase: number | undefined;
+  let cardMoves = false;
   const lampStarts = new Map<string, { cancel?: () => void; scale: number }>();
   let stopFire: (() => void) | undefined;
-  let soundCue: { point: Point; at: number } | undefined;
+  let soundCue: { point: Point; at: number; cry?: Cry } | undefined;
   let clearCue: (() => void) | undefined;
   let unsubscribeSounds: (() => void) | undefined;
   // Those who slept in front of the hero, and those of them who have just been woken.
@@ -509,8 +544,8 @@ export function createWorldScreen(
       memo && newTopic && memoPlaces(memo.sections).find(({ topic }) => topic === newTopic);
     newTopic = undefined;
     if (place) {
-      const { topic, number } = place;
-      say("log.memo.opened", "quest", { number, title: topic.titleKey });
+      const { topic } = place;
+      say("log.memo.opened", "quest", { title: topic.titleKey });
       hint = { topic, entry: messages.at(-1)! };
     }
   }
@@ -598,7 +633,7 @@ export function createWorldScreen(
     const route = walkTarget;
     const { core, location } = game.state;
     const from = location.entities[core.playerId]?.position;
-    if (!from || !route || covered || pendingNotices.length || playback || restDisplay) {
+    if (!from || !route || covered || pendingNotices.length || playback || restDisplay || lying) {
       stopWalking();
       return;
     }
@@ -691,22 +726,118 @@ export function createWorldScreen(
     say(reason);
   }
 
-  let interactionScreen:
-    { kind: NonNullable<CoreState["interaction"]>["kind"]; screen: Screen } | undefined;
+  type OpenInteraction = {
+    readonly kind: NonNullable<CoreState["interaction"]>["kind"];
+    readonly screen: Screen;
+  };
+  let interactionScreen: OpenInteraction | undefined;
+  let searching: OpenInteraction | undefined;
 
   function showDeath(): void {
     pendingNotices.length = 0;
-    stack.replace(createDeathScreen(stack, text, messages, game, content, onLoad));
+    stack.replace(
+      createDeathScreen(stack, text, game, content, {
+        saves: deathActions,
+        grave: digGrave(),
+        ...(runClock && { run: moveScene }),
+      }),
+    );
   }
+
+  /** The place where the hero has fallen below the ground, seen by the last light there was. */
+  function digGrave(): DrawGrave | undefined {
+    const { core, location } = game.state;
+    const { fall } = core.statistics;
+    if (!fall || core.world?.locations[location.id]?.kind !== "dungeon") {
+      return;
+    }
+    const { place, lantern } = fall;
+    const vision = locationVision(content, location, place, GRAVE_SIGHT, core.time);
+    const view: SurveillanceView = {
+      origin: place,
+      distanceAt: vision.distanceAt,
+      canSee: vision.canSee,
+      remembered(point) {
+        const index = cellIndex(point, location.width);
+        return isInBounds(location, point) && location.explored[index]
+          ? (location.rememberedTiles?.[index] ?? location.tiles[index])
+          : undefined;
+      },
+    };
+    const weather = localWeather(content, core, location);
+    const lamps = lightField(content, location, core.time, undefined, undefined, weather);
+    // The lantern rolls to where there is more room for its light.
+    const room = (way: Point) => {
+      let cells = 0;
+      while (
+        cells < GRAVE_SIGHT &&
+        vision.canSee({ x: place.x + way.x * (cells + 1), y: place.y + way.y * (cells + 1) })
+      ) {
+        cells += 1;
+      }
+      return cells * (way.x ? 1 : 1.5);
+    };
+    const ways = DIRECTIONS.map((direction) => step({ x: 0, y: 0 }, direction)).filter(
+      ({ x, y }) => x === 0 || y === 0,
+    );
+    const ahead = ways.reduce((best, way) => (room(way) > room(best) ? way : best));
+    const light = lantern
+      ? "lantern"
+      : surfaceLight(location, lamps, place, place).level >= GRAVE_LIT
+        ? "lamps"
+        : "none";
+    return (term, area, time) => {
+      const origin = {
+        x: place.x - Math.floor(area.width / 2),
+        y: place.y - Math.floor(area.height / 2),
+      };
+      drawMap(term, area, origin, 1, view);
+      const hero = { x: area.x + place.x - origin.x, y: area.y + place.y - origin.y };
+      drawDark(term, area, {
+        time,
+        hero,
+        light,
+        ahead,
+        reaches: ({ x, y }) =>
+          vision.canSee({ x: x - area.x + origin.x, y: y - area.y + origin.y }),
+      });
+    };
+  }
+
+  const moveScene: RunClock = (paint, interval) =>
+    runClock?.((ms) => {
+      paint(ms);
+      stack.requestRender();
+    }, interval) ?? (() => {});
 
   const surveillanceDisplay: SurveillanceDisplay = {
     draw: (term, area, origin, feed) => drawMap(term, area, origin, 1, feed),
     describe: describeCameraCell,
+    ...(runClock && { run: moveScene }),
   };
 
   function syncInteraction(): void {
-    const kind = game.state.core.interaction?.kind;
+    const { interaction } = game.state.core;
+    const kind = interaction?.kind;
     if (interactionScreen?.kind === kind) {
+      return;
+    }
+    // The paper is put away, and the search goes on where it was.
+    if (searching && kind === searching.kind && interactionScreen) {
+      if (stack.isTop(interactionScreen.screen)) {
+        interactionScreen = searching;
+        searching = undefined;
+        stack.pop();
+      }
+      return;
+    }
+    if (interaction?.kind === "readable" && interaction.from && interactionScreen) {
+      searching = interactionScreen;
+      interactionScreen = {
+        kind: "readable",
+        screen: createReadableScreen(game, content, text, submit),
+      };
+      stack.push(interactionScreen.screen);
       return;
     }
     if (interactionScreen) {
@@ -969,13 +1100,21 @@ export function createWorldScreen(
         if (!clip.rings.length || local < lead) {
           playback = { frame: clip.start, progress: lead ? local / lead : local };
         } else {
-          const wave = (local - lead) / (1 - lead);
-          const ring = Math.min(clip.rings.length - 1, Math.floor(wave * clip.rings.length));
-          const previous = clip.rings[ring - 1]?.visual;
+          const burning = (local - lead) / (1 - lead);
+          const rings = clip.rings.flatMap(({ visual }) =>
+            visual?.kind === "blast" ? [visual.ring] : [],
+          );
+          const ring = Math.min(
+            clip.rings.length - 1,
+            Math.floor(waveFront(rings.length, burning)),
+          );
+          const frame = clip.rings[ring]!;
           playback = {
-            frame: clip.rings[ring]!,
-            progress: wave,
-            embers: previous?.kind === "blast" ? previous.ring : undefined,
+            frame,
+            progress: burning,
+            ...(frame.visual?.kind === "blast" && {
+              wave: { center: frame.visual.center, rings, progress: burning },
+            }),
           };
         }
         stack.requestRender();
@@ -1011,14 +1150,19 @@ export function createWorldScreen(
       );
       if (passed && passed.elapsed > 0 && animateBreak) {
         const animation = ++restAnimation;
-        restDisplay = { elapsed: passed.elapsed, progress: 0 };
+        const duration = REST_ANIMATION_MS + (lying ? LIE_MS : 0);
+        restDisplay = { elapsed: passed.elapsed, progress: 0, duration };
         animateBreak((progress) => {
           if (animation === restAnimation) {
-            restDisplay =
-              progress === undefined ? undefined : { elapsed: passed.elapsed, progress };
+            if (progress === undefined) {
+              restDisplay = lying = undefined;
+            } else {
+              restDisplay = { elapsed: passed.elapsed, progress, duration };
+              lyingClock = LIE_MS + progress * duration;
+            }
             stack.requestRender();
           }
-        });
+        }, duration);
       }
     }
     return result;
@@ -1240,15 +1384,26 @@ export function createWorldScreen(
     }
   }
 
-  /** A step into a breaker or a light switch on the wall flips it, as E beside it would. */
+  /** A step into a breaker, a light switch or a lock on the wall uses it, as E beside it would. */
   function wallSwitch(direction: Direction): Command | undefined {
     const { core, location } = game.state;
     const position = location.entities[core.playerId]?.position;
     const wall = position && step(position, direction);
     const thing =
       wall && isInBounds(location, wall) ? hung.get(cellIndex(wall, location.width)) : undefined;
-    const fixture = thing && objectAt(location, thing);
-    if (!fixture?.controls || !game.isVisible(wall!)) {
+    if (!thing || !game.isVisible(wall!)) {
+      return;
+    }
+    const door = doorAt(location, thing);
+    if (door?.locked && (door.codeLock || door.badgeLock)) {
+      return {
+        type: door.badgeLock ? "openDoor" : "interact",
+        actor: core.playerId,
+        target: thing,
+      };
+    }
+    const fixture = objectAt(location, thing);
+    if (!fixture?.controls) {
       return;
     }
     return { type: "interact", actor: core.playerId, target: fixture.id };
@@ -1276,6 +1431,9 @@ export function createWorldScreen(
       return { type: force ? "forceDoor" : "openDoor", actor, target };
     }
     const fixture = objectAt(location, target);
+    if (fixture?.object && fixture.object === content.traces?.materials.barricade) {
+      return { type: "attack", actor, target };
+    }
     const object = includeLoot
       ? (fixture ?? floorPile(location, target))
       : fixture?.object === content.traces?.materials.corpse
@@ -1326,13 +1484,16 @@ export function createWorldScreen(
       return pickUp;
     }
     const here = objectAt(location, position);
-    if (here && !here.item && here.object !== content.traces?.materials.corpse) {
-      return () =>
-        submit(
-          bedAt(content, location, position)
-            ? { type: "sleep", actor }
-            : { type: "interact", actor, target: here.id },
-        );
+    if (canSleepAt(content, location, position)) {
+      return lieDown;
+    }
+    if (
+      here &&
+      !here.item &&
+      here.object !== content.traces?.materials.corpse &&
+      !bedAt(content, location, position)
+    ) {
+      return () => submit({ type: "interact", actor, target: here.id });
     }
     const item = items[0];
     if (item && items.length === 1) {
@@ -1351,6 +1512,54 @@ export function createWorldScreen(
       return () => submit({ type: "interact", actor, target: remains.id });
     }
     return items.length ? pickUp : undefined;
+  }
+
+  function openRest(): void {
+    const { core, location } = game.state;
+    const point = location.entities[core.playerId]?.position;
+    stack.push(
+      createRestScreen(
+        stack,
+        text,
+        core.playerId,
+        !!point && canSleepAt(content, location, point),
+        (command) => {
+          if (command.type === "sleep") {
+            stack.pop();
+            lieDown();
+            return { ok: true, events: [] };
+          }
+          return submit(command, "rest");
+        },
+      ),
+    );
+  }
+
+  /** The hero gets under the blanket first, and only then it becomes dark. */
+  function lieDown(): void {
+    const sleep = () => submit({ type: "sleep", actor: game.state.core.playerId });
+    if (!animateBreak) {
+      sleep();
+      return;
+    }
+    const animation = ++restAnimation;
+    lying = "down";
+    animateBreak((progress) => {
+      if (animation !== restAnimation) {
+        return;
+      }
+      if (progress === undefined) {
+        lying = "asleep";
+        sleep();
+        if (!restDisplay) {
+          lying = undefined;
+        }
+      } else {
+        lyingClock = progress * LIE_MS;
+      }
+      stack.requestRender();
+    }, LIE_MS);
+    stack.requestRender();
   }
 
   function interact(universal: boolean): void {
@@ -1633,7 +1842,8 @@ export function createWorldScreen(
     }
     const flash = sky && moving ? lightningFlash(sky) : 0;
     const sleeps = (entity: DeepReadonly<Entity>) =>
-      activityOf(content, entity, at, location) === "sleep";
+      activityOf(content, entity, at, location) === "sleep" ||
+      (!!lying && !feed && entity.id === core.playerId);
     signsMove ||=
       moving &&
       Object.values(location.entities).some(
@@ -1661,6 +1871,9 @@ export function createWorldScreen(
     const remembered: { mount: WallMount; device: RememberedPower; tone: ColorId }[] = [];
     const locks: { mount: WallMount; door: Point; tone: ColorId }[] = [];
     const taken = new Set<number>();
+    const ringing = new Set(
+      ringingLocks(content, location, core.time).map((point) => cellIndex(point, location.width)),
+    );
     for (const { position, object, controls } of Object.values(location.entities)) {
       const mount =
         position && (controls || (object && content.objects?.[object]?.flat))
@@ -1761,13 +1974,17 @@ export function createWorldScreen(
           if (door && lockMount) {
             const tone = !visible
               ? "memory"
-              : device && !live
-                ? "powerOff"
-                : !door.locked
-                  ? "ok"
-                  : door.badgeLock
-                    ? "badgeLock"
-                    : "terminalLight";
+              : ringing.has(index)
+                ? alarmLit(lightPhase)
+                  ? "alarmLight"
+                  : "alarmGlow"
+                : device && !live
+                  ? "powerOff"
+                  : !door.locked
+                    ? "ok"
+                    : door.badgeLock
+                      ? "badgeLock"
+                      : "terminalLight";
             locks.push({ mount: lockMount, door: point, tone });
           }
           const locked =
@@ -1829,6 +2046,9 @@ export function createWorldScreen(
               (onOverworld && !visible ? 0.5 : 1),
             colors.haze,
           );
+          if (visible && tile?.leak) {
+            drawDrip(term, { x: area.x + x, y: area.y + y }, lightPhase, opacity);
+          }
           if (atlasRain && visible && !transition && tile?.passable) {
             const frame = Math.floor(weatherClock / 180);
             const px = x - frame;
@@ -2078,7 +2298,7 @@ export function createWorldScreen(
         if (sleeps(entity)) {
           const covered =
             !!content.creatures[templateId]?.bedding || bedAt(content, location, position);
-          const now = moving ? weatherClock : undefined;
+          const now = id === core.playerId ? lyingClock : moving ? weatherClock : undefined;
           drawVisibleGlyph(cell, position, glyph.ch, role, sleeperOpacity(cell, covered, now));
           drawSleep(term, cell, covered, now, opacity);
         } else {
@@ -2100,7 +2320,9 @@ export function createWorldScreen(
         term.overlayGlyph(cell.x, cell.y, glyph.ch, glyphColor(glyph.fg, "tech"), 0.3 * opacity);
       }
     }
-    let movingLightVisible = false;
+    let movingLightVisible = locks.some(
+      ({ tone }) => tone === "alarmLight" || tone === "alarmGlow",
+    );
     for (let y = 0; y < area.height; y += 1) {
       for (let x = 0; x < area.width; x += 1) {
         const point = { x: origin.x + x, y: origin.y + y };
@@ -2110,6 +2332,7 @@ export function createWorldScreen(
         const tile = tileAt(content, location, point);
         movingLightVisible ||=
           (!!tile?.light && !tile.hiddenLight && tile.light.kind === "warm") ||
+          !!tile?.leak ||
           (!!tile?.running &&
             powered(
               location,
@@ -2123,11 +2346,13 @@ export function createWorldScreen(
             continue;
           }
           const fire = kind === lightTone.fire;
-          movingLightVisible ||= fire;
+          const alarm = kind === lightTone.alarm;
+          movingLightVisible ||= fire || alarm;
+          const flash = alarm && !alarmLit(lightPhase) ? 0.2 : 1;
           term.tint(cell, [
             {
               color,
-              opacity: (glow / MAX_LIGHT) * opacity * glowScale * (fire ? 0.86 : 0.68),
+              opacity: (glow / MAX_LIGHT) * opacity * glowScale * flash * (fire ? 0.86 : 0.68),
               backgroundOnly: true,
               ...(quarters === undefined ? {} : { quarters }),
             },
@@ -2140,7 +2365,7 @@ export function createWorldScreen(
       }
     }
     if (!feed) {
-      updateFire(movingLightVisible);
+      updateFire(movingLightVisible || cardMoves || !!soundCue?.cry);
     }
     if (sky && (wetness > 0 || flash > 0 || sky.kind !== "clear")) {
       const standing = new Set(
@@ -2267,7 +2492,9 @@ export function createWorldScreen(
           x: area.x + soundCue.point.x - origin.x,
           y: area.y + soundCue.point.y - origin.y,
         };
-        if (contains(area, point) && (!eye || distanceSquared(eye, soundCue.point) !== 0)) {
+        if (soundCue.cry) {
+          drawCry(term, area, point, cryTones[soundCue.cry], lightPhase, opacity);
+        } else if (contains(area, point) && (!eye || distanceSquared(eye, soundCue.point) !== 0)) {
           term.put(point.x, point.y, "?", "dim");
         }
       }
@@ -2278,7 +2505,7 @@ export function createWorldScreen(
     if (!playback) {
       return;
     }
-    const { frame, progress, thrown, embers } = playback;
+    const { frame, progress, thrown, wave } = playback;
     const { visual } = frame;
     const draw = (
       points: readonly Point[],
@@ -2303,26 +2530,14 @@ export function createWorldScreen(
         draw([trajectory[index]!], template?.glyph.ch ?? "∙", color);
       }
     } else if (visual?.kind === "blast") {
-      if (embers && visual.distance > 1) {
-        for (const [index, point] of embers.entries()) {
-          if ((index + visual.distance) % 3 === 0) {
-            draw([point], "·", "fireLight", 0.65 * (1 - progress));
-          }
-        }
-      }
-      if (visual.distance > 0) {
-        draw(visual.ring, visual.distance > 2 ? "∙" : "*", "warn", 1 - 0.55 * progress);
-      }
-      if (progress < 0.72) {
-        const glyph = progress < 0.2 ? "✹" : progress < 0.45 ? "✦" : "·";
-        const flash = progress < 0.2;
-        const intensity = (1 - progress) * (frame.visible(visual.center) ? 1 : 0.48);
-        draw(
-          [visual.center],
-          glyph,
-          flash ? "hero" : "fireLight",
-          intensity,
-          flash ? frame.hasLineOfSight : frame.visible,
+      if (wave) {
+        drawBlastWave(
+          term,
+          area,
+          origin,
+          wave,
+          { lit: frame.visible, open: frame.hasLineOfSight },
+          opacity,
         );
       }
     } else if (visual?.kind === "shot") {
@@ -2718,7 +2933,15 @@ export function createWorldScreen(
 
   function preview(point: Point) {
     return lookAt(
-      { game, content, text, isThreat, inspecting: !!inspection, hovering: !!pointer },
+      {
+        game,
+        content,
+        text,
+        isThreat,
+        inspecting: !!inspection,
+        hovering: !!pointer,
+        ...(lightPhase !== undefined && { phase: lightPhase }),
+      },
       point,
     );
   }
@@ -2982,6 +3205,21 @@ export function createWorldScreen(
 
   return {
     surveillanceDisplay,
+    still: {
+      get health() {
+        const hero = game.state.location.entities[game.state.core.playerId];
+        const max = hero && maximumHealth(content, hero);
+        return hero?.health && max ? { hp: hero.health.hp, max } : undefined;
+      },
+      draw(term, area) {
+        const { core, location } = game.state;
+        const at = location.entities[core.playerId]?.position;
+        if (at) {
+          const origin = followCamera(undefined, location, area, at, location.width);
+          drawMap(term, area, origin, 1);
+        }
+      },
+    },
     notify(key) {
       if (!playback) {
         syncLog();
@@ -2991,7 +3229,7 @@ export function createWorldScreen(
       stack.requestRender();
     },
     isAwaitingNotice() {
-      return !!restDisplay || !!playback || pendingNotices.length > 0;
+      return !!restDisplay || !!lying || !!playback || pendingNotices.length > 0;
     },
     actorUnderPointer() {
       const point = viewport && viewOrigin && pointedCell(viewport, viewOrigin);
@@ -3086,11 +3324,23 @@ export function createWorldScreen(
           }
         }
         watchSleepers();
-        const heard = events.filter((event) => event.type === "noiseHeard" && event.marker).at(-1);
-        if (heard?.type === "noiseHeard" && heard.marker) {
+        const sounds = events.flatMap((event) =>
+          (event.type === "noiseHeard" || event.type === "creatureCried") && event.marker
+            ? [
+                {
+                  point: event.marker,
+                  at: event.at,
+                  ...(event.type === "creatureCried" && { cry: event.cry }),
+                },
+              ]
+            : [],
+        );
+        // A voice in the dark matters more than the sound it answers.
+        const heard = sounds.filter(({ cry }) => cry).at(-1) ?? sounds.at(-1);
+        if (heard) {
           clearCue?.();
-          soundCue = { point: heard.marker, at: heard.at };
-          clearCue = scheduleSoundCue?.(1400, () => {
+          soundCue = heard;
+          clearCue = scheduleSoundCue?.(heard.cry ? CRY_MS : 1400, () => {
             soundCue = undefined;
             clearCue = undefined;
           });
@@ -3122,9 +3372,9 @@ export function createWorldScreen(
       if (action.type !== "pointer" || action.kind === "click") {
         stopWalking();
       }
-      if (restDisplay) {
+      if (restDisplay || lying) {
         if (action.type === "cancel" || (action.type === "wait" && !action.repeat)) {
-          restDisplay = undefined;
+          restDisplay = lying = undefined;
           restAnimation += 1;
           suppressRepeat = true;
         }
@@ -3294,17 +3544,7 @@ export function createWorldScreen(
       } else if (action.type === "toggleLight") {
         submit({ type: "toggleLight", actor: game.state.core.playerId });
       } else if (action.type === "openRest") {
-        const { core, location } = game.state;
-        const point = location.entities[core.playerId]?.position;
-        stack.push(
-          createRestScreen(
-            stack,
-            text,
-            core.playerId,
-            !!point && bedAt(content, location, point),
-            (command) => submit(command, "rest"),
-          ),
-        );
+        openRest();
       } else if (action.type === "focusAttack") {
         if (!checkEmptyGun()) {
           windUp();
@@ -3390,7 +3630,11 @@ export function createWorldScreen(
           const breakable = point && tileAt(content, location, point)?.destructible;
           if (target !== undefined) {
             command = { type: manual === "windup" ? "aim" : "attack", actor, target };
-          } else if (manual === "attack" && point && (breakable?.partition || breakable?.fragile)) {
+          } else if (
+            manual === "attack" &&
+            point &&
+            (breakable?.partition || breakable?.fragile || breakable?.blow)
+          ) {
             command = { type: "attack", actor, target: point };
           } else {
             reject("command.noTarget");
@@ -3456,6 +3700,7 @@ export function createWorldScreen(
         examined
           ? preview(examined)
           : undefined;
+      cardMoves = !!look?.card.picture?.moving && (!!inspection || hoverCard);
       viewport = area;
       viewOrigin = origin;
       const opacity = notice ? NOTICE_MAP_OPACITY : 1;
@@ -3586,8 +3831,8 @@ export function createWorldScreen(
         health: hero?.health && healthMaximum ? hero.health.hp / healthMaximum : 1,
       });
       if (restDisplay) {
-        const { elapsed, progress } = restDisplay;
-        const ms = progress * REST_ANIMATION_MS;
+        const { elapsed, progress, duration } = restDisplay;
+        const ms = progress * duration;
         const ease = (value: number) => {
           const ratio = Math.max(0, Math.min(1, value));
           return ratio * ratio * (3 - 2 * ratio);

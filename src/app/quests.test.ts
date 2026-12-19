@@ -11,6 +11,7 @@ import type { TemplateId } from "../sim/core/ids";
 import { TICKS_PER_SECOND } from "../sim/core/time";
 import { loadGame } from "../sim/game";
 import type { Game } from "../sim/game";
+import type { QuestEffect } from "../sim/quests/types";
 import { validateQuests } from "../sim/quests/validate";
 import { ammoAvailable } from "../sim/rules/items";
 import { doorAt, tileAt } from "../sim/rules/terrain";
@@ -285,21 +286,49 @@ it("renders the empty journal, active quests ordered by start time and the archi
   run.goto(basementLocation.id);
   run.apply({ type: "dev.setHealth", actor, target: run.find("creature.technician").id, hp: 0 });
   stack.handle({ type: "openJournal" });
-  expect(term.toText()).toContain("Пока здесь пусто");
-  stack.handle({ type: "cycleTarget", delta: 1 });
   expect(term.toText()).toMatchSnapshot("all");
-  stack.handle({ type: "move", direction: "south" });
-  expect(term.toText()).toContain("Провалено");
+  expect(term.toText()).toContain("Закрыто");
+  expect(term.toText()).toContain("провалено");
   const rows = term.toText().split("\n");
-  for (const [name, color] of [
-    ["Пропавший техник", "danger"],
-    ["Посылка на пустошь", "dim"],
+  for (const [name, pen] of [
+    ["Пропавший техник", "bookRed"],
+    ["Посылка на пустошь", "bookInk"],
   ] as const) {
-    const y = rows.findIndex((line) => line.includes(name));
+    const y = rows.findIndex((line) => line.slice(0, 38).includes(name));
     const x = rows[y]!.indexOf(name);
-    expect(term.cellAt(x, y)).toMatchObject({ fg: color, struck: true });
-    expect(term.cellAt(x + name.length - 1, y)?.struck).toBe(true);
+    expect(term.cellAt(x, y)).toMatchObject({ fg: "bookInk", struck: pen });
+    expect(term.cellAt(x + name.length - 1, y)?.struck).toBe(pen);
   }
+});
+
+it("keeps quest notes in one ink, frames goals and crosses out what is over", () => {
+  const game = factory();
+  const apply = (effect: QuestEffect) =>
+    expect(game.execute({ type: "dev.quest", actor, effect } as Command).ok).toBe(true);
+  apply({ type: "startQuest", quest: delivery });
+  apply({ type: "setQuestStage", quest: delivery, stage: "road" });
+  apply({ type: "finishQuest", quest: delivery, status: "failed" });
+  expect(game.state.core.quests?.[delivery]?.entries.map(({ mark }) => mark)).toEqual([
+    "done",
+    "failed",
+    undefined,
+  ]);
+  const term = new MemoryTerminal(120, 40);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(createWorldScreen(stack, game, depotContent, text));
+  stack.handle({ type: "openJournal" });
+  term.flush();
+  const rows = term.toText().split("\n");
+  const note = (words: string) => {
+    const y = rows.findIndex((line) => line.includes(words));
+    return { cell: term.cellAt(rows[y]!.indexOf(words), y), line: rows[y]! };
+  };
+  expect(note("Я взял у").cell).toMatchObject({ fg: "bookInk", struck: "bookInk" });
+  expect(note("Я вышел").cell).toMatchObject({ fg: "bookInk", struck: "bookRed" });
+  expect(note("Я вышел").line).toContain("│ Я вышел");
+  expect(note("Связной погиб").cell?.fg).toBe("bookInk");
+  expect(note("Связной погиб").cell?.struck).toBeUndefined();
+  expect(note("Связной погиб").line).not.toContain("│ Связной");
 });
 
 it("loads a quest fixture and rejects a read cursor past the final note", () => {

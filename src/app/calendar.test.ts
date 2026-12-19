@@ -316,9 +316,20 @@ it("offers sleep at a bed, waits an entered duration, and renders the transition
   expect(term.toText()).not.toContain("Отдых и ожидание");
   frame?.(undefined);
   stack.handle({ type: "interact" });
+  // The hero gets under the blanket before anything else happens.
+  const lies = () => {
+    term.flush();
+    return Array.from({ length: 25 * 80 }, (_, cell) =>
+      term.cellAt(cell % 80, Math.floor(cell / 80)),
+    ).some((cell) => cell?.ch === "@" && cell.layers?.some(({ color }) => color === "blanket"));
+  };
+  expect(game.state.core.time).toBe(8 * minute);
+  frame?.(0.5);
+  expect(lies()).toBe(true);
+  frame?.(undefined);
   expect(game.state.core.time).toBeGreaterThan(6 * hour);
   expect(frame).toBeDefined();
-  frame?.(0.1);
+  frame?.(0.05);
   expect(term.toText().split("\n").slice(4)).not.toContainEqual(expect.stringContaining("Прошло"));
   expect(term.cellAt(0, 0)?.layers?.at(-1)?.color).toBe("restDark");
   frame?.(0.5);

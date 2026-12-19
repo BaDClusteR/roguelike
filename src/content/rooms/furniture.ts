@@ -29,7 +29,8 @@ export const facilityObjects = {
   },
   "object.facilityConsole": {
     nameKey: "facility.object.console",
-    glyph: { ch: "≡", fg: "metal" },
+    glyph: { ch: "▤", fg: "techMuted" },
+    solid: true,
     do: [],
   },
   "object.facilityCrate": {
@@ -92,7 +93,7 @@ export const furnitureTiles = [
     passable: false,
     transparent: false,
     glyph: { ch: "╳", fg: "metal" },
-    destructible: { hp: 8, becomes: "tile.traceDebris" },
+    destructible: { hp: 14, becomes: "tile.traceDebris", loudness: 18, blow: { loudness: 14 } },
     stainSurface: "wall",
   },
   {

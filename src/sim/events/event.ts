@@ -36,6 +36,8 @@ interface AttackEvent {
   readonly target: Combatant;
 }
 
+export type Cry = "roar" | "growl" | "squeal" | "hiss";
+
 export type GameEvent =
   | {
       readonly type: "documentRead";
@@ -136,6 +138,20 @@ export type GameEvent =
       readonly marker?: Point;
     }
   | { readonly type: "noiseAnswered"; readonly actor: EntityId; readonly at: number }
+  | {
+      /** A beast gives voice, and the hero hears it. */
+      readonly type: "creatureCried";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly cry: Cry;
+      readonly loudness: number;
+      readonly direction: Direction;
+      readonly creature?: TemplateId;
+      /** The hero can tell whose voice it is. */
+      readonly known?: boolean;
+      /** Where it seems to come from, when it is not seen. */
+      readonly marker?: Point;
+    }
   | {
       readonly type: "lightToggled";
       readonly actor: EntityId;

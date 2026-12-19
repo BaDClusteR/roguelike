@@ -3,10 +3,11 @@ import type { LocationId } from "../../sim/core/ids";
 import type { Game } from "../../sim/game";
 import type { ContentRegistry } from "../../sim/templates";
 import { facilityTemplate } from "../../sim/world/facility";
+import { drawCover, drawFolio, drawLeaf, layBook, MARK_WIDTH } from "../book";
 import { notedCodes, UNKNOWN_PLACE } from "../found-codes";
 import type { NotedCode } from "../found-codes";
 import type { InputAction } from "../input/input";
-import { drawSheet, writeByHand } from "../notebook-paper";
+import { strikeLines, writeByHand } from "../notebook-paper";
 import type { ColorId, Terminal } from "../terminal";
 import { contains } from "../widgets/box";
 import type { Rect } from "../widgets/box";
@@ -14,11 +15,9 @@ import { print, printRight, wrapText } from "../widgets/text";
 
 export type AnimatePage = (paint: (progress: number | undefined) => void) => () => void;
 
-const PAGE = { width: 42, height: 31 };
 /** Rows of a page taken by its heading, folio and edges. */
 const PAGE_MARGINS = 5;
 const PLACE_X = 12;
-const MARK_WIDTH = 13;
 const marks: readonly ColorId[] = [
   "portraitNavy",
   "portraitSage",
@@ -174,16 +173,7 @@ export function createNotebook(
     number: number,
   ): void {
     const left = number % 2 === 0;
-    drawSheet(term, { x, y, width, height }, left ? 41 : 43, {
-      ruledFrom: 2,
-      ruledTo: height - 1,
-    });
-    for (let fold = 0; fold < 4; fold += 1) {
-      const at = left ? x + width - 1 - fold : x + fold;
-      term.tint({ x: at, y, width: 1, height }, [
-        { color: "bookCoverDark", opacity: (4 - fold) * 0.08, backgroundOnly: true },
-      ]);
-    }
+    drawLeaf(term, { x, y, width, height }, left);
     const lines = list[number];
     if (!lines) {
       return;
@@ -210,15 +200,10 @@ export function createNotebook(
       );
       if (spent) {
         const pen = spent === "broken" ? "bookRed" : "bookInk";
-        term.strike(x + 2, row, spaced.length + 2, pen);
-        line.place.forEach((part, index) =>
-          term.strike(placeX, row + index, [...part].length, pen),
-        );
+        strikeLines(term, x + 2, placeX, row, line.place, pen);
       }
     }
-    const folio = [...String(number + 1)];
-    const folioX = left ? x + 2 : x + width - 2 - folio.length;
-    folio.forEach((ch, index) => term.letter(folioX + index, y + height - 1, ch, "bookFaded"));
+    drawFolio(term, { x, y, width, height }, left, number + 1);
   }
 
   /** The turning page covers what is under it and gets narrower up to the middle of the way. */
@@ -338,41 +323,27 @@ export function createNotebook(
         return;
       }
       open = chapter.id;
-      const width = Math.min(PAGE.width, Math.floor((term.cols - MARK_WIDTH - 7) / 2));
-      const height = Math.min(PAGE.height, term.rows - 6);
-      const book = {
-        x: Math.max(3, Math.floor((term.cols - MARK_WIDTH - 2 * width) / 2)),
-        y: Math.max(2, Math.floor((term.rows - 2 - height) / 2)),
-        width: 2 * width,
-        height,
-      };
-      pages = [0, 1].map((side) => ({ x: book.x + side * width, y: book.y, width, height }));
+      const layout = layBook(term, true);
+      const { cover } = layout;
+      pages = [...layout.pages];
+      const { x, y, width, height } = layout.pages[0];
       const lines = paginate(chapter, height - PAGE_MARGINS, width);
       spreads = Math.max(1, Math.ceil(lines.length / 2));
       spread = Math.min(spread, spreads - 1);
 
-      const cover = { x: book.x - 1, y: book.y - 1, width: book.width + 2, height: height + 2 };
-      for (let row = cover.y; row < cover.y + cover.height; row += 1) {
-        print(term, cover.x, row, " ".repeat(cover.width), "bookInk", "bookCover");
-      }
-      term.tint({ ...cover, height: 1 }, [
-        { color: "bookCoverLight", opacity: 1, backgroundOnly: true, band: [0, 0.3] },
-      ]);
-      term.tint({ ...cover, y: cover.y + cover.height - 1, height: 1 }, [
-        { color: "bookCoverDark", opacity: 1, backgroundOnly: true, band: [0.6, 1] },
-      ]);
+      drawCover(term, layout);
       drawTabs(term, cover, list);
       const from = flip?.from ?? spread;
       const [left, right] = flip && flip.step > 0 ? [from, spread] : [spread, from];
       drawPage(term, pages[0]!, chapter, lines, 2 * left!);
       drawPage(term, pages[1]!, chapter, lines, 2 * right! + 1);
       drawFlip(term, pages[0]!);
-      const last = book.y + height - 1;
+      const last = y + height - 1;
       if (!flip && spread < spreads - 1) {
-        term.letter(book.x + book.width - 6, last, "→", "bookMargin");
+        term.letter(x + 2 * width - 6, last, "→", "bookMargin");
       }
       if (!flip && spread > 0) {
-        term.letter(book.x + 5, last, "←", "bookMargin");
+        term.letter(x + 5, last, "←", "bookMargin");
       }
       if (spreads > 1) {
         printRight(

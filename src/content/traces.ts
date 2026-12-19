@@ -261,7 +261,13 @@ export const traceObjects = {
     bump: true,
     do: [],
   },
-  "object.staffSafe": { nameKey: "trace.object.safe", glyph: { ch: "▣", fg: "metal" }, do: [] },
+  "object.staffSafe": {
+    nameKey: "trace.object.safe",
+    glyph: { ch: "▣", fg: "metal" },
+    bump: true,
+    solid: true,
+    do: [],
+  },
   "object.traceWreckage": {
     nameKey: "trace.object.wreckage",
     glyph: { ch: "≈", fg: "soot" },

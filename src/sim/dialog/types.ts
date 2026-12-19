@@ -27,14 +27,25 @@ export interface DialogInteraction {
   readonly choices?: readonly string[];
 }
 
+export interface TransferInteraction {
+  readonly kind: "transfer";
+  readonly npcId: EntityId;
+  readonly pile?: true;
+}
+
 export type Interaction =
   | DialogInteraction
-  | { readonly kind: "readable"; readonly document: TraceDocument }
+  | {
+      readonly kind: "readable";
+      readonly document: TraceDocument;
+      /** The search or the trade the hero was busy with: it goes on when the paper is put away. */
+      readonly from?: TradeInteraction | TransferInteraction;
+    }
   | TradeInteraction
   | TerminalInteraction
   | KeypadInteraction
   | HackInteraction
-  | { readonly kind: "transfer"; readonly npcId: EntityId; readonly pile?: true };
+  | TransferInteraction;
 
 export type DialogParam =
   | { readonly kind: "hero" }

@@ -24,7 +24,7 @@ import { ammoAvailable, heldGun, slotItem } from "../rules/items";
 import { isLitFor, lightField } from "../rules/light";
 import type { LineOfFire } from "../rules/line-of-fire";
 import { lineOfFire } from "../rules/line-of-fire";
-import { tileAt } from "../rules/terrain";
+import { canStandAt, tileAt } from "../rules/terrain";
 import { seesCombatTarget } from "../rules/vision";
 import { specialArea } from "../rules/special-attack";
 import {
@@ -63,7 +63,7 @@ import { prepareUse } from "./use-turn";
 import { prepareThrow } from "./throw";
 import { applyImpulse } from "./impulse";
 import { inflictWound } from "./wounds";
-import { bedAt, sleepDuration } from "../rules/rest";
+import { bedAt, bodyAt, sleepDuration } from "../rules/rest";
 import { areHostile } from "../rules/relations";
 import { sameParty } from "../rules/party";
 import type { Weather } from "../world/weather";
@@ -202,6 +202,9 @@ function validate(
       if (!actor.position || !bedAt(content, location, actor.position)) {
         return { ok: false, reason: "command.noBed" };
       }
+      if (bodyAt(content, location, actor.position)) {
+        return { ok: false, reason: "command.bedTaken" };
+      }
       return { ok: true, action: { type: "sleep" } };
     }
     case "move": {
@@ -216,7 +219,7 @@ function validate(
       if (!isInBounds(location, to)) {
         return { ok: false, reason: "command.outsideMap" };
       }
-      if (!tileAt(content, location, to)?.passable) {
+      if (!canStandAt(content, location, to)) {
         return { ok: false, reason: "command.blockedTile" };
       }
       const object = Object.values(location.entities).find(
@@ -271,16 +274,17 @@ function validate(
         if (
           command.type !== "attack" ||
           command.zone !== undefined ||
-          !(breakable?.partition || breakable?.fragile)
+          !(breakable?.partition || breakable?.fragile || breakable?.blow)
         ) {
           return { ok: false, reason: "command.noTarget" };
         }
         if (chebyshevDistance(position, target) !== 1) {
           return { ok: false, reason: "command.outOfReach" };
         }
-        const weapon = breakable.fragile
-          ? meleeWeapon(content, actor)
-          : partitionWeapon(content, actor);
+        const weapon =
+          breakable.partition === undefined
+            ? meleeWeapon(content, actor)
+            : partitionWeapon(content, actor);
         return weapon
           ? { ok: true, action: { type: "strikePartition", target, weapon } }
           : { ok: false, reason: "command.partitionWeapon" };
@@ -727,7 +731,11 @@ function applyShot(
   }
   if (line.impact.kind === "cell") {
     const tile = tileAt(content, state.location, line.impact.position);
-    if (tile?.light && tile.destructible) {
+    if (tile?.destructible?.shootable && !tile.passable && !tile.destructible.fragile) {
+      const { position } = line.impact;
+      const damage = rng.roll(...weapon.dice);
+      events.push(...strikeFixture(state, content, spatial, actor, position, damage, present));
+    } else if (tile?.light && tile.destructible) {
       const destroyed = damageTerrain(
         state,
         content,
@@ -898,6 +906,20 @@ function apply(
       if (fragile?.fragile) {
         return strikeFixture(state, content, spatial, actor, action.target, fragile.hp, present);
       }
+      if (fragile?.blow) {
+        const damage = rng.roll(...action.weapon.dice);
+        return [
+          {
+            type: "noiseEmitted",
+            actor: actor.id,
+            at,
+            kind: "impact",
+            position: { ...action.target },
+            loudness: fragile.blow.loudness,
+          },
+          ...strikeFixture(state, content, spatial, actor, action.target, damage, present),
+        ];
+      }
       return strikePartition(
         state,
         content,
@@ -1004,10 +1026,7 @@ function apply(
       if (special.shape === "leap") {
         let to: Point | undefined;
         for (const point of cells) {
-          if (
-            !tileAt(content, state.location, point)?.passable ||
-            spatial.actorAt(point) !== undefined
-          ) {
+          if (!canStandAt(content, state.location, point) || spatial.actorAt(point) !== undefined) {
             break;
           }
           to = point;

@@ -211,9 +211,9 @@ it("triggers every barrel at most once in a ring when the first gets shot", () =
   for (const [index, center] of centers.entries()) {
     paint?.((index + 1.04) / 5);
     expect(
-      term.cellAt(x + center.x, y + center.y - 1)?.ch,
+      term.cellAt(x + center.x, y + center.y - 1),
       `blast ${index + 1} at ${center.x},${center.y}`,
-    ).toBe("✹");
+    ).toMatchObject({ ch: expect.stringMatching(/[█▓]/u), fg: "hero" });
   }
   paint?.(undefined);
 });

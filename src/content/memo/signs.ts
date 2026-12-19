@@ -4,6 +4,8 @@ import type { ObjectId } from "../../sim/script/types";
 import type { Sign } from "./types";
 
 interface SignText extends Sign {
+  /** A small "z" rises over the letter. */
+  readonly asleep?: true;
   readonly meaning: string;
 }
 
@@ -38,8 +40,10 @@ const columns: readonly (readonly SignGroupText[])[] = [
         { ch: "s", fg: "neutral", meaning: "первым не тронет" },
         { ch: "В", fg: "ok", meaning: "ваш спутник" },
         { ch: "b", fg: "lurk", meaning: "кто-то в темноте" },
-        { ch: "z", fg: "dim", meaning: "спит" },
+        { ch: "b", fg: "hostile", meaning: "спит", asleep: true },
         { ch: "?", fg: "dim", meaning: "шум, не видно чей" },
+        { ch: "?", fg: "alarmLight", meaning: "чей-то рёв" },
+        { ch: "!", fg: "warn", meaning: "сюда сейчас ударят" },
       ],
     },
     {
@@ -62,17 +66,19 @@ const columns: readonly (readonly SignGroupText[])[] = [
         tile("tile.closedDoor", "закрытая дверь"),
         { ch: "+", fg: "warn", meaning: "заперта" },
         { ch: "+", fg: "badgeLock", meaning: "нужен пропуск" },
+        { ch: "+", fg: "powerOff", meaning: "нет питания" },
         tile("tile.openDoor", "открытая дверь"),
         { ch: ">", fg: "item", meaning: "спуск, < — подъём" },
         { ch: "↗", fg: "item", meaning: "на большую карту" },
         tile("tile.rubble", "завал"),
         tile("tile.debris", "обломки, идти дольше"),
-        tile("tile.lamp", "лампа"),
+        tile("tile.traceBarricade", "баррикада, ломается"),
+        tile("tile.puddle", "вода, шаги громче"),
         tile("tile.campfire", "костёр"),
         { ch: "▄", fg: "fixturePlan", meaning: "схема этажа, щит" },
+        tile("tile.couch", "кушетка, можно спать"),
         object("object.surveillanceCamera", "камера"),
         object("object.explosiveBarrel", "может взорваться"),
-        { ch: "!", fg: "warn", meaning: "сюда сейчас ударят" },
       ],
     },
   ],
@@ -82,7 +88,7 @@ const columns: readonly (readonly SignGroupText[])[] = [
       signs: [
         { ch: "¤", fg: "tech", meaning: "терминал" },
         { ch: "╤", fg: "tech", meaning: "рубильник, замок" },
-        tile("tile.serverRack", "серверная стойка"),
+        tile("tile.serverRack", "серверы, приборы"),
         object("object.staffLocker", "шкафчик"),
         object("object.unusedLocker", "заперт"),
         object("object.staffSafe", "сейф или ящик"),
@@ -109,6 +115,7 @@ const columns: readonly (readonly SignGroupText[])[] = [
 const texts: Record<string, string> = {};
 
 export interface SignRow extends Sign {
+  readonly asleep?: true;
   readonly key: string;
 }
 
@@ -123,10 +130,10 @@ export const signColumns: readonly (readonly SignGroup[])[] = columns.map((group
     texts[titleKey] = title;
     return {
       titleKey,
-      signs: signs.map(({ ch, fg, meaning }, row) => {
+      signs: signs.map(({ ch, fg, meaning, asleep }, row) => {
         const key = `${titleKey}.${row + 1}`;
         texts[key] = meaning;
-        return { ch, fg, key };
+        return { ch, fg, key, ...(asleep && { asleep }) };
       }),
     };
   }),

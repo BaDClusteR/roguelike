@@ -78,7 +78,8 @@ export const brains = {
     tactics: { pack: { rally: 6, engage: 3, minimum: 2 } },
   },
   "brain.cat": {
-    noise: fleeFromNoise,
+    // Curious: it comes to look at anything but an explosion.
+    noise: { ...investigate, blast: "flee" },
     behaviors: ["fearLight", ...chase],
     fleeBelow: 0,
     morale: { outcome: "flee", below: 0.4, returnAfter: 1200 },
@@ -206,6 +207,7 @@ const baseCreatures = {
   },
   "creature.rat": {
     id: "creature.rat",
+    voice: { noise: "squeal", light: "squeal" },
     nightSight: 6,
     hearing: 2,
     body: "body.small",
@@ -232,6 +234,7 @@ const baseCreatures = {
   },
   "creature.cat": {
     id: "creature.cat",
+    voice: { noise: "growl", light: "hiss" },
     nightSight: 7,
     hearing: 3,
     body: "body.beast",
@@ -282,6 +285,7 @@ const baseCreatures = {
   },
   "creature.mutant": {
     id: "creature.mutant",
+    voice: { noise: "roar" },
     formerStaff: true,
     body: "body.mutant",
     nameKey: "creature.mutant.name",

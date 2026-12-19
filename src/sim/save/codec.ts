@@ -1116,6 +1116,7 @@ function validStatistics(value: unknown, content: ContentRegistry): boolean {
   const {
     steps,
     saves,
+    doors,
     damageDealt,
     damageTaken,
     shots,
@@ -1129,6 +1130,8 @@ function validStatistics(value: unknown, content: ContentRegistry): boolean {
   return (
     integer(steps) &&
     integer(saves) &&
+    // Migrations check older saves too, before anybody counted the doors.
+    (doors === undefined || integer(doors)) &&
     integer(damageDealt) &&
     integer(damageTaken) &&
     record(shots) &&
@@ -1248,7 +1251,8 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
             !isScriptKey(entry.textKey) ||
             seen.has(entry.textKey) ||
             !integer(entry.at, latest) ||
-            entry.at > time
+            entry.at > time ||
+            (entry.mark !== undefined && entry.mark !== "done" && entry.mark !== "failed")
           ) {
             return false;
           }
@@ -1426,6 +1430,15 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
             record(action.blast) &&
             validBlast(action.blast as unknown as BlastProfile),
         ))
+    ) {
+      return false;
+    }
+    if (
+      !cells(
+        map.leaks,
+        explored.length,
+        (value) => record(value) && integer(value.at, 0) && integer(value.left, 1),
+      )
     ) {
       return false;
     }
@@ -2166,23 +2179,37 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
   if (core.interaction !== undefined) {
     const active = value.locations.find((map) => map.id === activeLocationId) as
       LocationState | undefined;
-    const interaction = core.interaction;
-    if (!record(interaction)) {
+    const opened = core.interaction;
+    if (!record(opened)) {
       return false;
     }
     const hero = active?.entities[playerId];
-    if (interaction.kind === "readable") {
+    if (opened.kind === "readable") {
       if (
         !hero?.actor ||
-        !readable(interaction.document, world, content) ||
-        !record(interaction.document) ||
-        !isScriptKey(interaction.document.id) ||
+        !readable(opened.document, world, content) ||
+        !record(opened.document) ||
+        !isScriptKey(opened.document.id) ||
         !record(core.readDocuments) ||
-        core.readDocuments[interaction.document.id] !== true
+        core.readDocuments[opened.document.id] !== true
       ) {
         return false;
       }
-    } else if (interaction.kind === "terminal" || interaction.kind === "hack") {
+    }
+    // Under an open paper the search it was found in goes on.
+    const interaction = opened.kind === "readable" ? opened.from : opened;
+    if (opened.kind === "readable" && interaction === undefined) {
+      return playerFound && locations.has(activeLocationId);
+    }
+    if (
+      !record(interaction) ||
+      (opened.kind === "readable" &&
+        interaction.kind !== "trade" &&
+        interaction.kind !== "transfer")
+    ) {
+      return false;
+    }
+    if (interaction.kind === "terminal" || interaction.kind === "hack") {
       const device = integer(interaction.entityId, 1)
         ? active?.entities[interaction.entityId]
         : undefined;
@@ -2593,6 +2620,16 @@ const migrations: Readonly<Record<number, (value: unknown, content: ContentRegis
     45: (snapshot) => snapshot,
     // Messages had neither a kind nor a place; nobody wrote the door codes down.
     46: (snapshot) => snapshot,
+    // Water did not run out of broken things.
+    47: (snapshot) => snapshot,
+    // Notes about quests were not crossed out, and nobody counted the opened doors.
+    48: (snapshot) =>
+      record(snapshot) && record(snapshot.core) && record(snapshot.core.statistics)
+        ? {
+            ...snapshot,
+            core: { ...snapshot.core, statistics: { doors: 0, ...snapshot.core.statistics } },
+          }
+        : snapshot,
   };
 
 export function checkSnapshot(

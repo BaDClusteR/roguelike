@@ -3,6 +3,7 @@ import type { Rng } from "../core/rng";
 import type { GameEvent } from "../events/event";
 import { itemWeight } from "../rules/items";
 import { impulsePath, impulseResistance } from "../rules/impulse";
+import { solidAt } from "../rules/terrain";
 import type { SpatialIndex } from "../state/spatial-index";
 import type { Entity, GameView } from "../state/state";
 import { creatureTemplate, DEFAULT_CREATURE_MASS } from "../templates";
@@ -30,7 +31,8 @@ export function applyImpulse(
   const to = impulsePath(content, state.location, from, direction, force, impulseResistance(mass), {
     maximumSteps,
     bounce: !!entity.item,
-    occupied: (point) => spatial.actorAt(point) !== undefined,
+    occupied: (point) =>
+      spatial.actorAt(point) !== undefined || solidAt(content, state.location, point),
   }).at(-1)!;
   if (to.x === from.x && to.y === from.y) {
     return [];

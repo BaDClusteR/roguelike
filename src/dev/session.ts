@@ -33,6 +33,7 @@ export interface DevHost {
   readonly show: (game: Game) => void;
   readonly actorUnderPointer: () => EntityId | undefined;
   readonly pointUnderPointer?: () => Point | undefined;
+  readonly openDream?: (kind: "cold" | "warm") => void;
   readonly saveFile: (json: string) => void;
   readonly selectFile: () => Promise<string | undefined>;
   readonly restore: (snapshot: GameSnapshot, profiler: Profiler, debug: DebugSink) => Game;
@@ -170,6 +171,7 @@ export function createDevSession(host: DevHost) {
         createDungeonPreviewScreen(stack, host.content, text, seed, floors, depth, game, host),
       );
     },
+    openDream: host.openDream,
     replaySave() {
       if (!recording) {
         throw new ConsoleError("dev.error.noGame");

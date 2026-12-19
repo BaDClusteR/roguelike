@@ -2,6 +2,7 @@ import { bresenhamLine, CELL_FACES, chebyshevDistance, step } from "../core/geom
 import type { Direction, Point } from "../core/geometry";
 import { cellIndex, cellPoint, isInBounds } from "../core/grid";
 import type { EntityId } from "../core/ids";
+import type { Cry } from "../events/event";
 import { TICKS_PER_SECOND } from "../core/time";
 import type { DeepReadonly } from "../state/readonly";
 import type { BrainMemory, GameView, LocationState } from "../state/state";
@@ -28,6 +29,8 @@ export const noiseKinds = [
 export type NoiseKind = (typeof noiseKinds)[number];
 export type NoiseReaction = "ignore" | "investigate" | "flee" | "alarm";
 export const MAX_NOISE = 100;
+/** From here on a sound is loud enough to startle. */
+const LOUD_NOISE = 16;
 export const WATCH_TICKS = 3 * TICKS_PER_SECOND;
 
 export interface NoiseRules {
@@ -37,6 +40,8 @@ export interface NoiseRules {
   readonly doorLoss: number;
   readonly hearing: number;
   readonly wake: number;
+  /** How far the voices of beasts carry. */
+  readonly cries?: Readonly<Record<Cry, number>>;
 }
 
 export interface HeardNoise {
@@ -192,6 +197,7 @@ export function emitNoise(
   const field = spread(() => noiseField(content, location, position, loudness, weather));
   let listeners = 0;
   let heardByPlayer: number | undefined;
+  const callers: { id: EntityId; cry: Cry }[] = [];
   for (const entity of Object.values(location.entities)) {
     if (entity.id === sourceId || !entity.actor || !entity.position) {
       continue;
@@ -283,9 +289,14 @@ export function emitNoise(
         ...(repeated && last.alarmed ? { alarmed: true } : {}),
       },
     };
+    // It gives voice once, when it turns to a new loud sound and has no enemy before its eyes.
+    const cry = creatureTemplate(content, entity.templateId)?.voice?.noise;
+    if (cry && !last && field.peak >= LOUD_NOISE && memory.awareness?.level !== "alert") {
+      callers.push({ id: entity.id, cry });
+    }
     listeners += 1;
   }
-  return { field, listeners, heardByPlayer };
+  return { field, listeners, heardByPlayer, callers };
 }
 
 export function weaponNoise(

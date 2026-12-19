@@ -1,3 +1,4 @@
+import { standsInWay } from "../../rules/terrain";
 import { scorchBlastSurfaces } from "../../commands/blast";
 import { chebyshevDistance } from "../../core/geometry";
 import { cellIndex, cellPoint, neighbors } from "../../core/grid";
@@ -56,10 +57,7 @@ export function generateContainmentAftermath(
   };
   const obstacles = new Set(
     Object.values(location.entities).flatMap(({ position, actor, object, terminal }) =>
-      position &&
-      (actor || terminal || (object && content.objects?.[object]?.pushStrength !== undefined))
-        ? [at(position)]
-        : [],
+      position && (actor || terminal || standsInWay(content, object)) ? [at(position)] : [],
     ),
   );
   const open = Uint8Array.from(location.tiles, (_, cell) =>

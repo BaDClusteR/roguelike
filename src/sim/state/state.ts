@@ -164,6 +164,8 @@ export interface LocationState extends GridSize {
   smoke?: Record<number, Smoke>;
   devices?: Record<EntityId, DeployedDevice>;
   scheduled?: Record<EntityId, ScheduledExplosion>;
+  /** Water that still runs, by the cell it comes from. */
+  leaks?: Record<number, { at: number; left: number }>;
   corpses?: Record<EntityId, Corpse>;
   terrainDamage?: Record<number, number>;
   doors?: Record<number, Door>;

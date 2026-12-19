@@ -1,59 +1,59 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`chooses among ground items, equips the knife and updates the HUD > ground 1`] = `
-"┌─ КУЧА ВЕЩЕЙ ─────────────────────────────────────────────────────────────────┐
-│                                                                              │
-│  СОДЕРЖИМОЕ                            ВАШИ ВЕЩИ                             │
-│                                  Кол.                                  Кол.  │
-│    ОРУЖИЕ                                Пусто                               │
-│  › Нож                              1                                        │
-│    ПАТРОНЫ                                                                   │
-│    Патрон                           8                                        │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│  Enter — перенести стопку                                        Esc — уйти  │
-└──────────────────────────────────────────────────────────────────────────────┘"
+"  КУЧА ВЕЩЕЙ
+
+               СОДЕРЖИМОЕ                              ВАШИ ВЕЩИ
+     ОРУЖИЕ                                  Пусто
+   › Нож
+     ПАТРОНЫ
+     Патрон                       ×8
+
+
+
+
+
+
+
+
+
+                                            Груз 0/15 кг
+
+                             Нож  ближнее оружие
+                             Урон 1к10   Вес 0,3 кг
+   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀     Влезает в карман. На складе за такой попросят
+   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀        половину аванса.
+
+
+  Enter — перенести стопку                                          Esc — уйти"
 `;
 
 exports[`chooses among ground items, equips the knife and updates the HUD > ground colors 1`] = `
-"2*faint/background 12*text/background 66*faint/background
-faint/background 78*. faint/background
-faint/background 2*. 10*text/background 28*. 9*dim/background 29*. faint/background
-faint/background 34*. 4*dim/background 34*. 4*dim/background 2*. faint/background
-faint/background 4*. 6*dim/background 32*. 5*dim/background 31*. faint/background
-faint/background 2*. hero/selection 34*text/selection dim/selection 40*. faint/background
-faint/background 4*. 7*dim/background 67*. faint/background
-faint/background 4*. 6*text/background 27*. dim/background 40*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 78*. faint/background
-faint/background 2*. 24*text/background 40*. 10*text/background 2*. faint/background
-80*faint/background"
+"2*. 10*hero/background 68*.
+. 4*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 7*text/slabBody text/slabSeam text/slabBody text/slabSeam 3*text/slabBody 3*. text/background 2*text/packCloth 2*text/packDark 26*text/packCloth 2*text/packDark 2*text/packCloth text/background 2*.
+. 4*text/slabBody text/slabSeam 8*text/slabBody 12*bookInk/bookPaper 7*text/slabBody text/slabSeam text/slabBody text/slabSeam 3*text/slabBody 2*. 4*text/packCloth 2*text/copierDust 7*text/packCloth 11*dim/slabSeam 8*text/packCloth 2*text/copierDust 4*text/packCloth .
+. 4*text/slabBody dim/slabSeam 4*dim/slabBody dim/slabSeam 4*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 3*text/slabBody 2*. 2*text/packCloth 2*text/packInside 5*dim/packInside 27*text/packInside 2*text/packCloth .
+. 2*text/slabBody hero/selection 33*text/selection 2*text/slabBody 2*. 2*text/packCloth 34*text/packInside 2*text/packCloth .
+. 4*text/slabBody dim/slabSeam 3*dim/slabBody dim/slabSeam 2*dim/slabBody 3*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 3*text/slabBody text/slabSeam 5*text/slabBody text/slabSeam 3*text/slabBody 2*. 2*text/packCloth 34*text/packInside 2*text/packCloth .
+. text/slabSeam 3*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 8*text/slabBody 2*text/slabSeam 8*text/slabBody dim/slabBody dim/slabSeam 3*text/slabBody 2*. 2*text/packCloth 34*text/packInside 2*text/packCloth .
+. 4*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam text/slabBody text/slabSeam 6*text/slabBody 2*text/slabSeam 3*text/slabBody 2*. 2*text/packCloth 34*text/packInside 2*text/packCloth .
+. text/slabSeam 3*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 2*text/slabBody text/slabSeam 6*text/slabBody text/slabSeam text/slabBody 5*text/slabSeam 3*text/slabBody text/slabSeam 3*text/slabBody 2*. 2*text/packCloth 34*text/packInside 2*text/packCloth .
+. 4*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 3*text/slabBody 2*. 2*text/packCloth 34*text/packInside 2*text/packCloth .
+. 4*text/slabBody text/slabSeam 9*text/slabBody 2*text/slabSeam 8*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 3*text/slabBody 2*. 2*text/packCloth 34*text/packInside 2*text/packCloth .
+. 4*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 3*text/slabBody 2*. 2*text/packCloth 34*text/packInside 2*text/packCloth .
+. 4*text/slabBody text/slabSeam 8*text/slabBody 2*text/slabSeam 9*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 3*text/slabBody 2*. 2*text/packCloth 34*text/packInside 2*text/packCloth .
+. 4*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 2*text/slabBody text/slabSeam 6*text/slabBody text/slabSeam 3*text/slabBody 2*. 2*text/packCloth 34*text/packInside 2*text/packCloth .
+. 4*text/slabBody text/slabSeam 6*text/slabBody 4*text/slabSeam 9*text/slabBody text/slabSeam 2*text/slabBody text/slabSeam 6*text/slabBody text/slabSeam 3*text/slabBody 2*. 2*text/packCloth 34*text/packInside 2*text/packCloth .
+. 3*text/slabBody 2*text/slabSeam 9*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam text/slabBody text/slabSeam 7*text/slabBody text/slabSeam 3*text/slabBody 2*. 2*text/packCloth 34*text/packInside 2*text/packCloth .
+. 4*text/slabBody text/slabSeam 3*text/slabBody text/slabSeam 5*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 3*text/slabBody 3*. text/background 34*text/packCloth text/background 2*.
+80*.
+29*. 3*hero/background 2*. 14*dim/background 32*.
+29*. 5*dim/background 4*text/background 3*. 4*dim/background 6*text/background 29*.
+3*. 7*background/metal background/faint 12*text/dim text/background 5*. 45*dim/background 6*.
+3*. 7*metal/background faint/background dim/faint 9*dim/background 8*. 16*dim/background 35*.
+80*.
+80*.
+2*. 24*text/background 42*. 10*text/background 2*."
 `;
 
 exports[`chooses among ground items, equips the knife and updates the HUD > selected 1`] = `

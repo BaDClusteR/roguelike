@@ -158,7 +158,7 @@ it("points at the line that mentions something that does not exist", () => {
 
 it("keeps the examples of the author guide working", () => {
   const examples = [...guide.matchAll(/```\n([\s\S]*?)```/gu)].map(([, source = ""]) => source);
-  expect(examples).toHaveLength(3);
+  expect(examples).toHaveLength(4);
   for (const source of examples) {
     expect(() => parseDialog("dialog.guide", source, "README.md")).not.toThrow();
   }

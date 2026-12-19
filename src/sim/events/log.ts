@@ -181,6 +181,19 @@ export function logEvent(
       }
       break;
     }
+    case "creatureCried": {
+      const { creature, cry, known, marker } = event;
+      const name = known && creature && content.creatures[creature]?.nameKey;
+      write({
+        key: `log.cry.${cry}${name ? (marker ? ".known" : ".seen") : ""}`,
+        at: event.at,
+        params: {
+          direction: `noise.direction.${event.direction}`,
+          ...(name && { actor: { kind: "nounKey" as const, key: name } }),
+        },
+      });
+      break;
+    }
     case "noiseAnswered": {
       write({ key: "log.noiseAnswered", at: event.at, params: {} });
       break;

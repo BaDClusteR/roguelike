@@ -81,12 +81,13 @@ function keypad(
     };
     return { ok: true, events: [] };
   }
-  const complete = interaction.entered.length === profile.length;
+  // Any digits sent to the lock are a guess, even when some of them are missing.
+  const tried = interaction.entered.length > 0;
   const position = cellPoint(interaction.cell, location.width);
   if (interaction.entered !== core.flags?.[profile.codeKey]) {
     const lockout = profile.lockout ?? context.content.keypadLockout;
     let alarm = false;
-    if (complete && lockout) {
+    if (tried && lockout) {
       const failures = (door.codeFailures ?? 0) + 1;
       if (failures >= lockout.failures) {
         delete door.codeFailures;
@@ -102,7 +103,7 @@ function keypad(
       events: [
         { type: "keypadRejected", actor: actor.id, at },
         ...(alarm ? [{ type: "keypadAlarm" as const, actor: actor.id, at, position }] : []),
-        ...(complete && !alarm ? runEffects(profile.onError ?? [], context) : []),
+        ...(tried && !alarm ? runEffects(profile.onError ?? [], context) : []),
       ],
     };
   }

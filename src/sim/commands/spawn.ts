@@ -3,7 +3,7 @@ import { isInBounds } from "../core/grid";
 import type { TemplateId } from "../core/ids";
 import type { GameEvent } from "../events/event";
 import { initializeInventory, itemsNeeded } from "../rules/items";
-import { tileAt } from "../rules/terrain";
+import { canStandAt } from "../rules/terrain";
 import { initializeActor } from "../state/actor";
 import type { SpatialIndex } from "../state/spatial-index";
 import type { Entity, GameView } from "../state/state";
@@ -26,7 +26,7 @@ export function spawnActor(
   if (!isInBounds(location, point)) {
     return { ok: false, reason: "command.outsideMap" };
   }
-  if (!tileAt(content, location, point)?.passable) {
+  if (!canStandAt(content, location, point)) {
     return { ok: false, reason: "command.blockedTile" };
   }
   if (spatial.actorAt(point) !== undefined) {

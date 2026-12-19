@@ -2,11 +2,13 @@ import type { Point } from "../core/geometry";
 import { cellIndex } from "../core/grid";
 import type { EntityId } from "../core/ids";
 import type { GameEvent } from "../events/event";
+import { Rng } from "../core/rng";
 import { tileAt } from "../rules/terrain";
 import { spendLock } from "../security/codes";
 import { bloodFacing } from "../state/blood";
 import type { GameView } from "../state/state";
 import type { ContentRegistry } from "../templates";
+import { scatterPieces, startLeak } from "./leaks";
 
 export function damageTerrain(
   state: GameView,
@@ -32,6 +34,17 @@ export function damageTerrain(
     return;
   }
   location.tiles[index] = replacement;
+  if (destructible.scatter) {
+    scatterPieces(content, location, position, destructible.scatter, new Rng(state.core.rng));
+  }
+  startLeak(content, location, position, state.core.time);
+  // Boards that blocked the way fall together with it.
+  const barricade = content.traces?.materials.barricade;
+  for (const { id, object, position: at } of Object.values(location.entities)) {
+    if (object && object === barricade && at && cellIndex(at, location.width) === index) {
+      delete location.entities[id];
+    }
+  }
   const blood = location.blood;
   const stain = blood?.[index];
   if (blood && stain && content.tiles[replacement]?.stainSurface !== "wall") {

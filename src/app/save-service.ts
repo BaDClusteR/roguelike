@@ -272,6 +272,11 @@ export class SaveService {
     return game;
   }
 
+  /** The game of a save only to look at: nothing is written after it. */
+  async view(id: string, restore: (snapshot: GameSnapshot) => Game): Promise<Game> {
+    return restore((await this.read(id)).snapshot);
+  }
+
   async export(id: string): Promise<string> {
     const { record, snapshot } = await this.read(id);
     return encodeSave(record.name, snapshot);

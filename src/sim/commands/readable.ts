@@ -4,9 +4,15 @@ import { runEffects } from "../script/effects";
 import type { ScriptContext } from "../script/effects";
 import { noteCodes } from "../security/codes";
 import type { TraceDocument } from "../world/traces";
+import type { TransferInteraction } from "../dialog/types";
+import type { TradeInteraction } from "../trade/types";
 import type { ReadCommand, RejectedCommand } from "./command";
 
-export function openDocument(document: TraceDocument, context: ScriptContext): GameEvent[] {
+export function openDocument(
+  document: TraceDocument,
+  context: ScriptContext,
+  from?: TradeInteraction | TransferInteraction,
+): GameEvent[] {
   const {
     content,
     state: { core, location },
@@ -14,7 +20,7 @@ export function openDocument(document: TraceDocument, context: ScriptContext): G
   if (!content.traces?.documents[document.template]) {
     return [];
   }
-  core.interaction = { kind: "readable", document };
+  core.interaction = { kind: "readable", document, ...(from && { from }) };
   noteCodes(core, location.id, document.params);
   const read = (core.readDocuments ??= {});
   if (read[document.id]) {
@@ -59,11 +65,17 @@ export function readDocument(
     subject,
     content,
   } = context;
-  if (core.interaction || !subject?.position || subject.id !== core.playerId) {
+  const busy = core.interaction;
+  const from = busy?.kind === "transfer" || busy?.kind === "trade" ? busy : undefined;
+  if ((busy && !from) || !subject?.position || subject.id !== core.playerId) {
     return { ok: false, reason: "command.interactionActive" };
   }
   const target = location.entities[command.target];
-  const item = subject.inventory?.items.find(({ id }) => id === command.target);
+  // What lies in the locker can be read without taking it. A merchant would not like that.
+  const partner = from?.kind === "transfer" ? location.entities[from.npcId] : undefined;
+  const item = [subject, partner]
+    .flatMap((owner) => owner?.inventory?.items ?? [])
+    .find(({ id }) => id === command.target);
   if (!item && (!target?.position || chebyshevDistance(subject.position, target.position) > 1)) {
     return { ok: false, reason: "command.outOfReach" };
   }
@@ -71,5 +83,5 @@ export function readDocument(
   if (!document || !content.traces?.documents[document.template]) {
     return { ok: false, reason: "command.noReadable" };
   }
-  return { ok: true, events: openDocument(document, context) };
+  return { ok: true, events: openDocument(document, context, from) };
 }

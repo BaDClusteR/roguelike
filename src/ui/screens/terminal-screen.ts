@@ -30,6 +30,8 @@ import { drawPopup } from "../widgets/popup";
 import { drawScrollbar } from "../widgets/scrollbar";
 import { print, printRight, wrapText } from "../widgets/text";
 import { drawTerminalKeys } from "../widgets/terminal-keys";
+import { drawCameraPicture, STATIC_STEP_MS } from "../camera-static";
+import type { RunClock } from "../clock";
 import type { Screen } from "./screen-stack";
 
 type TerminalInput =
@@ -45,6 +47,8 @@ export type BlinkTerminalCursor = (
 
 export interface SurveillanceDisplay {
   draw(term: Terminal, area: Rect, origin: Point, feed: SurveillanceView): void;
+  /** Moves the static on the screen. */
+  readonly run?: RunClock;
   describe(point: Point, width: number, feed: SurveillanceView): string;
 }
 
@@ -82,6 +86,8 @@ export function createTerminalScreen(
   let recognizing = false;
   let recognized: Point | undefined;
   let cameraFrame: { area: Rect; origin: Point; feed: SurveillanceView } | undefined;
+  let staticClock: number | undefined;
+  let stopStatic: (() => void) | undefined;
   let bodyOffset = 0;
   let bodyPage = 1;
   let bodyMax = 0;
@@ -106,6 +112,17 @@ export function createTerminalScreen(
   let cursorVisible = true;
   let cancelCursor: (() => void) | undefined;
   let shortcuts: { area: Rect; act: () => void }[] = [];
+
+  function runStatic(shown: boolean): void {
+    if (shown) {
+      stopStatic ??= display?.run?.((ms) => {
+        staticClock = ms;
+      }, STATIC_STEP_MS);
+    } else {
+      stopStatic?.();
+      stopStatic = staticClock = undefined;
+    }
+  }
 
   function correspondent(letter: TerminalMail) {
     const { senderKey, personal, sender: explicit } = letter;
@@ -474,10 +491,14 @@ export function createTerminalScreen(
         restartCursor();
       }
     },
-    onCover: stopCursor,
+    onCover() {
+      stopCursor();
+      runStatic(false);
+    },
     onReveal: restartCursor,
     onExit() {
       stopCursor();
+      runStatic(false);
       cancelStatus?.();
     },
     onAction(action) {
@@ -990,6 +1011,9 @@ export function createTerminalScreen(
         }
       });
 
+      if (!watching) {
+        runStatic(false);
+      }
       if (terminal.surveillance && watching && display) {
         const { location, core } = game.state;
         const camera = cameras[mailIndex];
@@ -1002,7 +1026,10 @@ export function createTerminalScreen(
             y: feed.origin.y - Math.floor(area.height / 2),
           };
           cameraFrame = { area, origin, feed };
-          display.draw(term, area, origin, feed);
+          runStatic(true);
+          drawCameraPicture(term, area, staticClock, (screen) =>
+            display.draw(screen, area, origin, feed),
+          );
           const cursor = recognizing ? (recognized ?? feed.origin) : undefined;
           if (cursor) {
             const cell = {

@@ -21,6 +21,18 @@ export function print(
     .forEach((ch, i) => term.put(x + i, y, ch, fg, bg, opacity));
 }
 
+/** Words over a picture: what is painted under them stays. */
+export function engrave(
+  term: Terminal,
+  x: number,
+  y: number,
+  text: string,
+  fg: ColorId,
+  width = term.cols - x,
+): void {
+  [...text].slice(0, Math.max(0, width)).forEach((ch, i) => term.letter(x + i, y, ch, fg));
+}
+
 export function wrapText(text: string, width: number): string[] {
   if (width < 1) {
     return [];

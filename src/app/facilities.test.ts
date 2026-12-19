@@ -334,13 +334,20 @@ it("sizes laboratory locker rooms to the staff assigned to each floor", () => {
         assigned + 1,
       );
     }
+    const homes = new Set(staff.map(({ cabin }) => cabin.room));
     const owners = Object.values(entities).flatMap(({ object, staff, position }) => {
-      if (object !== locker || !staff) {
+      if (object !== locker) {
         return [];
       }
+      expect(staff).toBeDefined();
       const cell = cellIndex(position!, definition.source.width);
+      const room = facility!.byCell[cell]! - 1;
+      // Somebody may keep one more locker at work.
+      if (!homes.has(room)) {
+        return [];
+      }
       expect(tiles[cell]).toBe(lockerTile);
-      return [{ id: staff.id, room: facility!.byCell[cell]! - 1 }];
+      return [{ id: staff!.id, room }];
     });
     expect(owners).toHaveLength(staff.length);
     for (const { id, cabin } of staff) {

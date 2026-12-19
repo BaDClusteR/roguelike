@@ -9,6 +9,7 @@ import { groupDuty } from "./ai/groups";
 import { powered } from "./world/facility";
 import { rememberPower } from "./world/power-memory";
 import { GENERATOR_PERIOD, generatorNoise, runningGenerators } from "./commands/facility";
+import { nextDrip, runLeaks } from "./commands/leaks";
 import { reputationEvents } from "./events/reputation";
 import { validateQuests } from "./quests/validate";
 import { executeTrade } from "./commands/trade-turn";
@@ -88,6 +89,7 @@ import { lineOfFire } from "./rules/line-of-fire";
 import { maximumHealth, meleeWeapon } from "./rules/combat";
 import { ammoAvailable, heldGun } from "./rules/items";
 import { activityOf } from "./rules/activity";
+import { cries, frightenedByFlare, metFlag } from "./rules/cries";
 import { habitFlag } from "./rules/habits";
 import {
   emitNoise,
@@ -114,7 +116,7 @@ import {
 } from "./world/schedule";
 import { clearExpiredSmoke, SIGHT_UNITS_PER_CELL, smokeField, smokeSightCost } from "./rules/smoke";
 import { activeFlares, flareLightAt } from "./rules/flares";
-import { doorAt, hasLineOfSight, tileAt } from "./rules/terrain";
+import { doorAt, hasLineOfSight, solidAt, tileAt } from "./rules/terrain";
 import { locationVision, seesCombatTarget } from "./rules/vision";
 import type { WeatherKind } from "./world/weather";
 import { localWeather, WEATHER_OVERRIDE, weatherSight } from "./world/weather";
@@ -480,6 +482,9 @@ function bindGame(
       sound = { position: source.position, kind: "door" };
     } else if (source.type === "terrainDestroyed" && source.loudness) {
       sound = { position: source.position, kind: "impact", loudness: source.loudness };
+    } else if (source.type === "itemThrown" && source.device !== undefined) {
+      const scared = frightenedByFlare(state, content, source.device);
+      return cries(state, content, scared, isVisible);
     } else {
       return [];
     }
@@ -505,6 +510,7 @@ function bindGame(
     }));
     const hero = state.location.entities[state.core.playerId];
     const heard = response.heardByPlayer;
+    const voices = cries(state, content, response.callers, isVisible);
     if (hero?.position && heard) {
       return [
         {
@@ -518,7 +524,11 @@ function bindGame(
             ? undefined
             : nearbyNoiseMarker(sound.position, hero.position),
         },
+        ...voices,
       ];
+    }
+    if (voices.length) {
+      return voices;
     }
     if (
       source.actor === state.core.playerId &&
@@ -564,6 +574,8 @@ function bindGame(
       refreshLight();
     }
     const produced = turnSound ? [turnSound, ...events] : events;
+    // Beasts answer when the deed is done: the roar follows the shot.
+    const answers: GameEvent[] = [];
     for (const event of produced) {
       if (
         event.type === "damageTaken" &&
@@ -605,12 +617,19 @@ function bindGame(
           resolved.push(...triggerBlast(source, state.location));
         }
         for (const heard of resolveSound(source)) {
-          resolved.push(heard, ...runReactors(state, heard, eventContext));
+          if (heard.type === "creatureCried") {
+            answers.push(heard);
+          } else {
+            resolved.push(heard, ...runReactors(state, heard, eventContext));
+          }
         }
       }
       for (const morale of reactToMorale(state, content, event)) {
         resolved.push(morale, ...runReactors(state, morale, eventContext));
       }
+    }
+    for (const answer of answers) {
+      resolved.push(answer, ...runReactors(state, answer, eventContext));
     }
     refreshCombat();
     return resolved;
@@ -808,10 +827,12 @@ function bindGame(
     const heard = Object.values(location.entities).some(
       ({ actor, id }) => actor && id !== core.playerId,
     );
-    let next =
+    let next = Math.min(
+      nextDrip(location),
       heard && runningGenerators(state).length
         ? (Math.floor(core.time / GENERATOR_PERIOD) + 1) * GENERATOR_PERIOD
-        : Infinity;
+        : Infinity,
+    );
     for (const id of locations.ids()) {
       for (const { at } of Object.values(locations.get(id)?.scheduled ?? {})) {
         next = Math.min(next, at);
@@ -822,6 +843,10 @@ function bindGame(
 
   function runScheduled(): GameEvent[] {
     const events: GameEvent[] = [];
+    const { core, location: here } = state;
+    if (here.leaks && runLeaks(content, here, core.time, new Rng(core.rng))) {
+      refreshVision();
+    }
     if (state.core.time % GENERATOR_PERIOD === 0) {
       events.push(
         ...react(runningGenerators(state).map((device) => generatorNoise(device, state.core.time))),
@@ -1352,6 +1377,7 @@ function bindGame(
           (occupant === undefined || occupant === actor.id) &&
           (!actor.tetherZone || zoneContains(location, actor.tetherZone, point)) &&
           !explosiveAt(content, location.entities, point) &&
+          !solidAt(content, location, point) &&
           (!!flareThreat ||
             !scaryFlares.some((flare) => flareLightAt(content, location, point, flare, smoke) > 0))
         );
@@ -1501,7 +1527,11 @@ function bindGame(
     } else if (
       rest.activity === "sleep" &&
       content.noise &&
-      events.some((event) => event.type === "noiseHeard" && event.loudness >= content.noise!.wake)
+      events.some(
+        (event) =>
+          (event.type === "noiseHeard" || event.type === "creatureCried") &&
+          event.loudness >= content.noise!.wake,
+      )
     ) {
       rest.interrupted ??= "noise";
     }
@@ -1791,6 +1821,10 @@ function bindGame(
       return result.ok ? { ...result, events: react(result.events) } : result;
     }
     if (command.type === "endInteraction" && core.interaction?.kind === "readable") {
+      if (core.interaction.from) {
+        core.interaction = core.interaction.from;
+        return { ok: true, events: [] };
+      }
       delete core.interaction;
       advanceToPlayer();
       return { ok: true, events: [] };
@@ -2036,6 +2070,11 @@ function bindGame(
           entity.position &&
           areHostile(content, actor, entity, state.core, state.location.entities),
       );
+      for (const { templateId } of visible) {
+        if (templateId && content.creatures[templateId]?.voice) {
+          (core.flags ??= {})[metFlag(templateId)] = true;
+        }
+      }
       const recentlySeen = core.recentThreats ?? {};
       const turns = activity
         ? Math.max(1, Math.ceil((core.time - startedAt) / TICKS_PER_SECOND))

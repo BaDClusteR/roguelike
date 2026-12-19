@@ -163,14 +163,14 @@ it("has no broken marks in the memo and names only things that exist", () => {
   }
 });
 
-it("hides closed topics and counts the open ones", () => {
+it("shows open topics and gives no hint at closed ones", () => {
   const memo = createMemo(memoSections, memory({ melee: "opened" }));
   const { term } = openHelp({ memo, tab: "memo" });
   expect(term.toText()).toContain("ОСНОВЫ");
   expect(term.toText()).toContain("Ближний бой");
   expect(term.toText()).not.toContain("Стрельба");
   expect(term.toText()).not.toContain("ЛЮДИ");
-  expect(term.toText()).toContain("▒▒▒▒▒▒▒▒▒");
+  expect(term.toText()).not.toMatch(/▒|\d\/\d|§/u);
 });
 
 it("leads from page to page and marks a topic read on its last page", () => {
@@ -231,7 +231,7 @@ it("announces a new topic in the journal and opens it with the help key", () => 
   stack.handle({ type: "pickUp" });
   stack.handle({ type: "confirm" });
   expect(game.state.core.memo).toEqual({ load: "opened" });
-  expect(term.toText()).toMatch(/Памятка, § 5\.1 «Груз»/u);
+  expect(term.toText()).toMatch(/Памятка, «Груз»/u);
   expect(term.toText()).toContain("F1 — памятка");
   stack.handle({ type: "openHelp" });
   expect(term.toText()).toContain("ГРУЗ");

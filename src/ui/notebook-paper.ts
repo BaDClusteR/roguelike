@@ -64,3 +64,19 @@ export function writeByHand(
   term.slant(x, y, shown.length);
   return x + shown.length;
 }
+
+/** A code and its place crossed out in one stroke. The rest of a long place gets its own. */
+export function strikeLines(
+  term: Terminal,
+  x: number,
+  placeX: number,
+  y: number,
+  lines: readonly string[],
+  pen: ColorId,
+  part = 1,
+): void {
+  lines.forEach((line, index) => {
+    const from = index ? placeX : x;
+    term.strike(from, y + index, Math.round((placeX + [...line].length - from) * part), pen);
+  });
+}

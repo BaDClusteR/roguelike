@@ -1,3 +1,4 @@
+import { standsInWay } from "../../rules/terrain";
 import { cellIndex } from "../../core/grid";
 import type { Entity } from "../../state/state";
 import type { Door } from "../world";
@@ -59,9 +60,8 @@ export function dungeonRoute({
     }
     if (
       entity.terminal ||
-      (entity.object &&
-        (entity.object === theme.barrel ||
-          content?.objects?.[entity.object]?.pushStrength !== undefined))
+      (entity.object && entity.object === theme.barrel) ||
+      standsInWay(content, entity.object)
     ) {
       walkable[cell] = 0;
     }

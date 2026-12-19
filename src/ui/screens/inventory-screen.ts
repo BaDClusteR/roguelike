@@ -576,6 +576,8 @@ export function createInventoryScreen({
     const badge = ground && selected && badgeCard(game, content, text, selected.item);
     if (badge) {
       controls.push(["X", "ui.badge.view"]);
+    } else if (ground && selected?.item.readable) {
+      controls.push(["X", "ui.readable.read"]);
     }
     controls.push(["Esc", count === undefined ? "ui.close" : "ui.inventory.cancelCount"]);
     for (const [key, label] of controls) {
@@ -698,6 +700,8 @@ export function createInventoryScreen({
         if (action.type === "inspect" && badge) {
           const copying = badgeCopying(game, content, text, item, submit);
           stack.push(createBadgeScreen(stack, badge, text, copying));
+        } else if (action.type === "inspect" && item.readable) {
+          execute({ type: "read", actor, target: item.id });
         } else if (action.type === "confirm") {
           if (ground) {
             execute({ type: "pickUp", actor, item: item.id });
