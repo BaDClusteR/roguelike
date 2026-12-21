@@ -1,4 +1,4 @@
-import type { DialogId } from "../dialog/types";
+import type { DialogId, DialogLine } from "../dialog/types";
 import type { QuestId } from "../quests/types";
 import type { Direction, Point } from "../core/geometry";
 import type { EntityId, FactionId, LocationId, TemplateId } from "../core/ids";
@@ -12,7 +12,7 @@ import type { FlagValue, ObjectId } from "../script/types";
 import type { TerminalId } from "../terminal/types";
 import type { NeedGauge } from "../rules/needs";
 import type { NoiseKind, NoiseSource } from "../rules/noise";
-import type { BlastProfile } from "../templates";
+import type { BlastProfile, PersonId } from "../templates";
 import type { BlastCause, DamageCause } from "../state/statistics";
 import type { WeatherKind } from "../world/weather";
 
@@ -231,6 +231,14 @@ export type GameEvent =
       readonly npc: EntityId;
     }
   | {
+      /** A single line over the head of the speaker: it opens nothing and is not logged. */
+      readonly type: "barkSpoken";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly position: Point;
+      readonly line: DialogLine;
+    }
+  | {
       readonly type: "dialogChosen";
       readonly dialog: DialogId;
       readonly actor: EntityId;
@@ -280,6 +288,13 @@ export type GameEvent =
       readonly at: number;
       readonly item: ItemTemplateId;
       readonly delta: number;
+    }
+  | {
+      readonly type: "factLearned";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly person: PersonId;
+      readonly fact: string;
     }
   | {
       readonly type: "weaknessLearned";
@@ -401,6 +416,20 @@ export type GameEvent =
       readonly at: number;
     }
   | {
+      readonly type: "weaponMisfired";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly owner: Combatant;
+      readonly item: ItemTemplateId;
+    }
+  | {
+      /** The hero has cleaned a weapon with a kit. */
+      readonly type: "weaponCleaned";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly item: ItemTemplateId;
+    }
+  | {
       readonly type: "weaponReloaded" | "weaponUnloaded";
       readonly actor: EntityId;
       readonly at: number;
@@ -408,6 +437,16 @@ export type GameEvent =
       readonly item: ItemTemplateId;
       readonly count: number;
       readonly loaded: number;
+    }
+  | {
+      readonly type: "weaponFitted" | "weaponUnfitted";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly owner: Combatant;
+      readonly item: ItemTemplateId;
+      readonly part: ItemTemplateId;
+      /** Rounds that no longer fit once a long magazine came off, back in the bag. */
+      readonly spilled?: number;
     }
   | {
       readonly type:
@@ -428,6 +467,41 @@ export type GameEvent =
       readonly trajectory: readonly Point[];
       readonly device?: EntityId;
       readonly fuseAt?: number;
+    }
+  | {
+      readonly type: "ordnanceFailed";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly item: ItemTemplateId;
+      /**
+       * A grenade that never went off, a mine that clicked under a foot or did not get ready, one
+       * that went off in the hand or under the fingers of who was taking it out.
+       */
+      readonly failure: "dud" | "click" | "noArm" | "inHand" | "disarm";
+      readonly position: Point;
+    }
+  | {
+      readonly type: "mineLaid";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly item: ItemTemplateId;
+      readonly owner: Combatant;
+      readonly position: Point;
+    }
+  | {
+      readonly type: "mineTriggered";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly item: ItemTemplateId;
+      readonly subject: Combatant;
+    }
+  | {
+      readonly type: "mineDisarmed";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly item: ItemTemplateId;
+      readonly position: Point;
+      readonly ok: boolean;
     }
   | {
       readonly type: "actorMoved";
@@ -458,6 +532,12 @@ export type GameEvent =
       readonly topic: string;
     }
   | {
+      readonly type: "stationHeard";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly station: string;
+    }
+  | {
       readonly type: "lockInspected";
       readonly actor: EntityId;
       readonly at: number;
@@ -481,7 +561,11 @@ export type GameEvent =
       readonly at: number;
       readonly position: Point;
     }
-  | (AttackEvent & { readonly type: "attackMissed" })
+  | (AttackEvent & {
+      readonly type: "attackMissed";
+      /** What the bullet has hit instead: the furniture the target hides behind. */
+      readonly cover?: { readonly position: Point; readonly nameKey: string };
+    })
   | (AttackEvent & { readonly type: "attackAimed"; readonly stacks: number })
   | (AttackEvent & {
       readonly type: "damageTaken";

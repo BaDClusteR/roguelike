@@ -9,8 +9,8 @@ import { isFoundCode, isSpentLock } from "../security/codes";
 import { isAttribute } from "../state/progression";
 import { chebyshevDistance } from "../core/geometry";
 import { cellPoint } from "../core/grid";
-import { scoreGuess } from "../security/rules";
-import type { HackDifficulty, Lockout } from "../security/types";
+import type { Lockout } from "../security/types";
+import { DUMP_BLOCKS, isDumpWord, validBlock } from "../security/dump";
 import { isKnownFaction, MIN_REPUTATION, MAX_REPUTATION } from "../rules/reputation";
 import { isFlagValue, isScriptKey } from "../script/types";
 import {
@@ -24,12 +24,17 @@ import type { LocationState } from "../state/state";
 import { isSiteId, siteKinds } from "../world/overworld";
 import type { LocationMap } from "../world/build-location";
 import type { ContentRegistry } from "../templates";
+import { creatureTemplate } from "../templates";
 import { SMOKE_DURATION, SMOKE_MAX_DENSITY } from "../rules/smoke";
 import { CELL_FACES } from "../core/geometry";
 import { BLOOD_CELL_CAPACITY, bloodOnWall } from "../state/blood";
 import type { BloodStain } from "../state/blood";
 import { isEquipSlot, isItemTemplateId } from "../state/items";
+import { fittedRight, fittedWeapon } from "../rules/fittings";
+import { ordnanceOf } from "../rules/ordnance";
 import { decodeBadge } from "../world/staff-badges";
+import { radioBands } from "../rules/radio";
+import { MAX_AGE } from "../rules/rust";
 import { SAVE_VERSION } from "./types";
 import { bodyZones } from "../rules/wounds";
 import { isEffectId, isPsiAbilityId } from "../state/effects";
@@ -189,6 +194,7 @@ function tacticalMemory(
         (tactics.packed === undefined || tactics.packed === true) &&
         (tactics.waypoint === undefined ||
           (integer(tactics.waypoint) && tactics.waypoint < CELL_FACES.length)) &&
+        (tactics.coverAfter === undefined || integer(tactics.coverAfter)) &&
         (tactics.ambush === undefined ||
           (record(tactics.ambush) &&
             point(tactics.ambush.point, width, height) &&
@@ -664,10 +670,19 @@ function repairConversation(snapshot: unknown, content: ContentRegistry): unknow
   if (!dialog || typeof open.nodeId !== "string" || Object.hasOwn(dialog.nodes, open.nodeId)) {
     return snapshot;
   }
-  const { kind, npcId, dialogId } = open;
+  const { kind, npcId, dialogId, device } = open;
   return {
     ...snapshot,
-    core: { ...core, interaction: { kind, npcId, dialogId, nodeId: dialog.start } },
+    core: {
+      ...core,
+      interaction: {
+        kind,
+        npcId,
+        dialogId,
+        nodeId: dialog.start,
+        ...(device !== undefined && { device }),
+      },
+    },
   };
 }
 
@@ -1013,67 +1028,33 @@ function worldSource(value: unknown, id: string, content: ContentRegistry): bool
   );
 }
 
-function validHack(
-  session: Record<string, unknown>,
-  profile: HackDifficulty,
-  content: ContentRegistry,
-): boolean {
-  const allowed = (text: unknown, exact: boolean): text is string =>
-    typeof text === "string" &&
-    (exact ? text.length === profile.length : text.length <= profile.length) &&
-    [...text].every((symbol) => profile.alphabet.includes(symbol));
-  const { secret, entered, attempts, attemptsLeft, excluded, used, revealed, outcome } = session;
-  if (
-    !allowed(secret, true) ||
-    !allowed(entered, false) ||
-    !integer(attemptsLeft) ||
-    !Array.isArray(attempts) ||
-    (outcome !== undefined && outcome !== "success" && outcome !== "failed") ||
-    (outcome !== "success" && (outcome === "failed") !== (attemptsLeft === 0)) ||
-    (excluded !== undefined &&
-      (typeof excluded !== "string" ||
-        new Set(excluded).size !== excluded.length ||
-        [...excluded].some(
-          (symbol) =>
-            !profile.alphabet.includes(symbol) ||
-            secret.includes(symbol) ||
-            entered.includes(symbol),
-        ))) ||
-    (used !== undefined &&
-      (!record(used) ||
-        !Object.entries(used).every(
+function validHack(session: Record<string, unknown>, content: ContentRegistry): boolean {
+  const { secret, hintKey, blocks, alarm, limit, tried, warm, used, outcome } = session;
+  return (
+    isDumpWord(secret) &&
+    isScriptKey(hintKey) &&
+    Array.isArray(blocks) &&
+    blocks.length === DUMP_BLOCKS &&
+    blocks.every(validBlock) &&
+    blocks.some(({ words }) => words.some(({ word }) => word === secret)) &&
+    integer(limit, 1) &&
+    integer(alarm) &&
+    alarm <= limit &&
+    (outcome === undefined || outcome === "success" || outcome === "failed") &&
+    (outcome === "failed") === alarm >= limit &&
+    (warm === undefined || (integer(warm) && warm < DUMP_BLOCKS)) &&
+    (tried === undefined ||
+      (Array.isArray(tried) && tried.every((word) => isDumpWord(word) && word !== secret))) &&
+    (used === undefined ||
+      (record(used) &&
+        Object.entries(used).every(
           ([id, count]) =>
             integer(count, 1) &&
             (content.hackPrograms ?? []).some(
               (program) => program.id === id && count <= program.uses,
             ),
-        ))) ||
-    (revealed !== undefined &&
-      (!record(revealed) ||
-        !Object.entries(revealed).every(
-          ([key, symbol]) =>
-            String(Number(key)) === key &&
-            integer(Number(key)) &&
-            Number(key) < secret.length &&
-            symbol === secret[Number(key)],
         )))
-  ) {
-    return false;
-  }
-  if (!attempts.length && outcome !== undefined) {
-    return false;
-  }
-  return attempts.every((attempt, index) => {
-    if (!record(attempt) || !allowed(attempt.guess, true)) {
-      return false;
-    }
-    const { exact, misplaced } = scoreGuess(secret, attempt.guess);
-    return (
-      attempt.exact === exact &&
-      attempt.misplaced === misplaced &&
-      (exact === profile.length) === (outcome === "success" && index === attempts.length - 1)
-    );
-  });
+  );
 }
 
 function validDamageCause(value: unknown, content: ContentRegistry): boolean {
@@ -1164,6 +1145,22 @@ function validStatistics(value: unknown, content: ContentRegistry): boolean {
   );
 }
 
+function validRadio(value: unknown): boolean {
+  return (
+    record(value) &&
+    radioBands.some((id) => id === value.band) &&
+    integer(value.step) &&
+    Array.isArray(value.heard) &&
+    value.heard.every(isScriptKey) &&
+    new Set(value.heard).size === value.heard.length &&
+    (value.caught === undefined ||
+      (Array.isArray(value.caught) &&
+        value.caught.every(isScriptKey) &&
+        new Set(value.caught).size === value.caught.length &&
+        value.heard.every((id) => (value.caught as unknown[]).includes(id))))
+  );
+}
+
 function validSnapshot(value: unknown, content: ContentRegistry): value is GameSnapshot {
   if (!record(value) || !record(value.core) || !Array.isArray(value.locations)) {
     return false;
@@ -1187,6 +1184,7 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
         !Object.entries(core.flags).every(
           ([key, value]) => isScriptKey(key) && isFlagValue(value),
         ))) ||
+    (core.radio !== undefined && !validRadio(core.radio)) ||
     (core.firedTriggers !== undefined &&
       (!record(core.firedTriggers) ||
         !Object.entries(core.firedTriggers).every(
@@ -1260,6 +1258,21 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
           latest = entry.at;
           return true;
         });
+      }))
+  ) {
+    return false;
+  }
+  if (
+    core.people !== undefined &&
+    (!record(core.people) ||
+      !Object.entries(core.people).every(([person, facts]) => {
+        const known = content.people?.[person as `person.${string}`]?.facts;
+        return (
+          !!known &&
+          Array.isArray(facts) &&
+          facts.every((fact) => typeof fact === "string" && Object.hasOwn(known, fact)) &&
+          new Set(facts).size === facts.length
+        );
       }))
   ) {
     return false;
@@ -1358,11 +1371,25 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
         (data.charred === true && data.templateId === content.traces?.materials.badge)) &&
       (data.access === undefined || (!template.stackable && isScriptKey(data.access))) &&
       (data.lit === undefined || (data.lit === true && !!template.light)) &&
+      (data.age === undefined ||
+        (("weapon" in template || !!ordnanceOf(template)) &&
+          integer(data.age, 1) &&
+          data.age <= MAX_AGE)) &&
+      data.channel === undefined &&
       (template.stackable || data.count === 1) &&
+      (data.fittings === undefined ||
+        (template.kind === "ranged" &&
+          Array.isArray(data.fittings) &&
+          data.fittings.length > 0 &&
+          data.fittings.every(isItemTemplateId) &&
+          fittedRight(content, data.templateId, data.fittings))) &&
       (data.loaded === undefined ||
         (template.kind === "ranged" &&
           integer(data.loaded) &&
-          data.loaded <= template.weapon.capacity))
+          data.loaded <=
+            fittedWeapon(content, template.weapon, {
+              fittings: Array.isArray(data.fittings) ? data.fittings.filter(isItemTemplateId) : [],
+            }).capacity))
     );
   }
   const waitingRoom = {
@@ -1428,7 +1455,28 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
             (action.item === undefined ||
               (isItemTemplateId(action.item) && !!content.items?.[action.item]?.explosion)) &&
             record(action.blast) &&
-            validBlast(action.blast as unknown as BlastProfile),
+            validBlast(action.blast as unknown as BlastProfile) &&
+            (action.dud === undefined || (action.dud === true && action.item !== undefined)) &&
+            (action.age === undefined || (integer(action.age, 1) && action.age <= MAX_AGE)),
+        ))
+    ) {
+      return false;
+    }
+    if (
+      map.mines !== undefined &&
+      (!record(map.mines) ||
+        !Object.entries(map.mines).every(
+          ([key, mine]) =>
+            String(Number(key)) === key &&
+            addId(Number(key)) &&
+            record(mine) &&
+            isItemTemplateId(mine.templateId) &&
+            ordnanceOf(content.items?.[mine.templateId]) === "mine" &&
+            point(mine.position, width, height) &&
+            (mine.owner === undefined || (integer(mine.owner, 1) && mine.owner < nextId)) &&
+            (mine.age === undefined || (integer(mine.age, 1) && mine.age <= MAX_AGE)) &&
+            integer(mine.laidAt) &&
+            mine.laidAt <= time,
         ))
     ) {
       return false;
@@ -1607,6 +1655,12 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
       ) {
         return false;
       }
+      if (
+        entity.lastBark !== undefined &&
+        (!actor || typeof entity.lastBark !== "string" || entity.lastBark.length > 80)
+      ) {
+        return false;
+      }
       const combat = entity.combat;
       if (
         combat !== undefined &&
@@ -1733,7 +1787,11 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
         if (
           template?.kind !== "ranged" ||
           template.weapon.reloadMode !== "staged" ||
-          (typeof gun.loaded === "number" && gun.loaded >= template.weapon.capacity)
+          (typeof gun.loaded === "number" &&
+            gun.loaded >=
+              fittedWeapon(content, template.weapon, {
+                fittings: Array.isArray(gun.fittings) ? gun.fittings.filter(isItemTemplateId) : [],
+              }).capacity)
         ) {
           return false;
         }
@@ -2176,6 +2234,25 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
   ) {
     return false;
   }
+  if (core.parkedTalk !== undefined) {
+    const active = value.locations.find((map) => map.id === activeLocationId) as
+      LocationState | undefined;
+    const talk = core.parkedTalk;
+    if (
+      !record(talk) ||
+      talk.kind !== "dialog" ||
+      !record(core.interaction) ||
+      core.interaction.kind === "dialog" ||
+      talk.npcId !== playerId ||
+      !integer(talk.device) ||
+      !active?.entities[playerId]?.inventory?.items.some(({ id }) => id === talk.device) ||
+      !content.walkie?.calls.some(({ dialog }) => dialog === talk.dialogId) ||
+      !Object.hasOwn(content.dialogs ?? {}, talk.dialogId as DialogId) ||
+      !validConversation(content, talk)
+    ) {
+      return false;
+    }
+  }
   if (core.interaction !== undefined) {
     const active = value.locations.find((map) => map.id === activeLocationId) as
       LocationState | undefined;
@@ -2227,7 +2304,7 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
         const profile = level === undefined ? undefined : content.hackLevels?.[level];
         if (
           !profile ||
-          !validHack(interaction, profile, content) ||
+          !validHack(interaction, content) ||
           (interaction.remote !== undefined && (interaction.remote !== true || !meta.cheats)) ||
           (!interaction.remote && chebyshevDistance(hero.position, device.position) > 1)
         ) {
@@ -2248,6 +2325,17 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
         entered.length > door.codeLock.length ||
         (status !== undefined && status !== "open" && status !== "error") ||
         (status === "open") === !!door.locked
+      ) {
+        return false;
+      }
+    } else if (interaction.kind === "dialog" && interaction.device !== undefined) {
+      const { device, dialogId, npcId } = interaction;
+      if (
+        npcId !== playerId ||
+        !hero?.inventory?.items.some(({ id }) => id === device) ||
+        !content.walkie?.calls.some(({ dialog }) => dialog === dialogId) ||
+        !Object.hasOwn(content.dialogs ?? {}, dialogId as DialogId) ||
+        !validConversation(content, interaction)
       ) {
         return false;
       }
@@ -2283,7 +2371,10 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
       if (interaction.kind === "dialog") {
         if (
           typeof interaction.dialogId !== "string" ||
-          talkerFor(content, npc) !== interaction.dialogId ||
+          // Someone who has just joined still finishes the sentence of their own talk.
+          (talkerFor(content, npc) !== interaction.dialogId &&
+            (npc.talker ?? creatureTemplate(content, npc.templateId)?.talker) !==
+              interaction.dialogId) ||
           !Object.hasOwn(content.dialogs ?? {}, interaction.dialogId) ||
           !validConversation(content, interaction)
         ) {
@@ -2299,6 +2390,24 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
     }
   }
   return playerFound && locations.has(activeLocationId);
+}
+
+const GUARD_TALK = "dialog.tradeGuard";
+
+/** Takes the channel off every item anywhere in a snapshot: bags, floors, shops, the waiting room. */
+function withoutChannels(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(withoutChannels);
+  }
+  if (!record(value) || value instanceof Uint8Array || value instanceof Uint16Array) {
+    return value;
+  }
+  const isItem = typeof value.templateId === "string" && typeof value.count === "number";
+  return Object.fromEntries(
+    Object.entries(value).flatMap(([key, inner]) =>
+      isItem && key === "channel" ? [] : [[key, withoutChannels(inner)]],
+    ),
+  );
 }
 
 // Each migration accepts the previous snapshot and returns the next representation.
@@ -2630,6 +2739,53 @@ const migrations: Readonly<Record<number, (value: unknown, content: ContentRegis
             core: { ...snapshot.core, statistics: { doors: 0, ...snapshot.core.statistics } },
           }
         : snapshot,
+    // There was no radio. A tester is switched on for the first time in every earlier save.
+    49: (snapshot) => snapshot,
+    // The hidden age of weapons is optional: those from older saves stay as good as new.
+    // The guards of the shops no longer open a conversation, they just say a word.
+    50: (snapshot) => {
+      const quiet = (location: unknown) =>
+        record(location) && record(location.entities)
+          ? {
+              ...location,
+              entities: Object.fromEntries(
+                Object.entries(location.entities).map(([id, entity]) => {
+                  if (!record(entity) || entity.talker !== GUARD_TALK) {
+                    return [id, entity];
+                  }
+                  const { talker: _talker, ...rest } = entity;
+                  return [id, rest];
+                }),
+              ),
+            }
+          : location;
+      if (!record(snapshot) || !record(snapshot.core)) {
+        return snapshot;
+      }
+      const { interaction, ...core } = snapshot.core;
+      return {
+        ...snapshot,
+        core:
+          record(interaction) && interaction.dialogId === GUARD_TALK
+            ? core
+            : record(interaction) && interaction.kind === "hack"
+              ? {
+                  ...core,
+                  // The digits are gone: the rootkit now reads words, so it starts again.
+                  interaction: {
+                    kind: "terminal",
+                    terminalId: interaction.terminalId,
+                    entityId: interaction.entityId,
+                  },
+                }
+              : snapshot.core,
+        ...(snapshot.location !== undefined && { location: quiet(snapshot.location) }),
+        ...(Array.isArray(snapshot.locations) && { locations: snapshot.locations.map(quiet) }),
+      };
+    },
+    // There were no belt, no laid mines and no parts on guns; grenades did not rust.
+    // A walkie-talkie had channels: now it has one frequency, and the knob is gone.
+    51: (snapshot) => withoutChannels(snapshot),
   };
 
 export function checkSnapshot(

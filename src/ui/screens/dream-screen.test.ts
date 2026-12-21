@@ -9,17 +9,14 @@ const text = createTranslator("ru", {
   "ui.dream.asleep": "Вы засыпаете.",
   "ui.dream.next": "Пробел — дальше",
   "ui.dream.awake": "Вы проснулись.",
-  "ui.dream.notes": "В блокноте:",
-  "ui.dream.nothing": "Ничего.",
   "ui.dream.close": "Пробел — встать",
   cat: "Кошка убегает от меня.",
   someone: "Кто-то убегает от меня.",
   door: "Дверь настоящая.",
-  note: "кошка",
 });
 const dream = {
   palette: "warm",
-  lines: [{ text: "cat", under: "someone", note: "note" }, { text: "door" }],
+  lines: [{ text: "cat", under: "someone" }, { text: "door" }],
 } as const;
 
 function open(run?: RunClock) {
@@ -35,7 +32,7 @@ function open(run?: RunClock) {
   return { stack, shown };
 }
 
-it("melts a phrase left alone, waits for a key and leaves notes in the morning", () => {
+it("melts a phrase left alone, waits for a key and says nothing of it in the morning", () => {
   let paint: Parameters<RunClock>[0] = () => {};
   let running = true;
   const { stack, shown } = open((frame) => {
@@ -65,7 +62,6 @@ it("melts a phrase left alone, waits for a key and leaves notes in the morning",
   stack.handle({ type: "confirm" });
   pass(12_000);
   expect(shown()).toContain("Вы проснулись.");
-  expect(shown()).toContain("кошка");
   stack.handle({ type: "confirm" });
   expect(shown()).toContain("@");
   expect(running).toBe(false);

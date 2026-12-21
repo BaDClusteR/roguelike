@@ -193,3 +193,14 @@ it("flashes the empty weapon without tinting the space before cargo", () => {
   expect(term.cellAt(held.x + "Пистолет 0/6".length, held.y)?.layers).toBeUndefined();
   expect(term.cellAt(load.x, load.y)?.layers).toBeUndefined();
 });
+
+it("leaves nothing of the longer line under the odds of a zone", () => {
+  const { stack, term } = setup();
+  stack.handle({ type: "aimShot" });
+  stack.handle({ type: "aimZone" });
+  const line = term
+    .toText()
+    .split("\n")
+    .find((row) => row.includes("промах"))!;
+  expect(line).toMatch(/промах \d+%\s*$/u);
+});

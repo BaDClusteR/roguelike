@@ -1,5 +1,6 @@
 import { TICKS_PER_SECOND } from "../sim/core/time";
 import type { ContentRegistry } from "../sim/templates";
+import { guideCodes } from "./guide";
 
 export const labCodeKey = "basement.serverCode";
 /** The storeroom under the first hall of the old warehouse: an example of two notes about one code. */
@@ -10,6 +11,7 @@ export const readerProgram = "program.relayReader";
 export const doorCodes = {
   [labCodeKey]: { length: 4 },
   [depotClosetCodeKey]: { length: 4 },
+  ...guideCodes,
 } as const satisfies ContentRegistry["doorCodes"];
 
 /** Three errors in a row, and the lock calls for the guard for a few seconds and stops listening. */
@@ -21,11 +23,15 @@ export const keypadLockout = {
 
 export const hackLevels = {
   1: {
-    alphabet: "012345",
-    length: 4,
-    baseAttempts: 5,
-    intelligenceStep: 2,
-    attemptTicks: 2 * TICKS_PER_SECOND,
+    alarm: 24,
+    techniqueStep: 2,
+    techniqueAlarm: 2,
+    noise: { turn: 1, shot: 3, guess: 6 },
+    ticks: {
+      turn: TICKS_PER_SECOND / 2,
+      shot: TICKS_PER_SECOND,
+      guess: 2 * TICKS_PER_SECOND,
+    },
     lockoutTicks: 30 * TICKS_PER_SECOND,
   },
 } as const satisfies ContentRegistry["hackLevels"];
@@ -36,20 +42,20 @@ export const hackPrograms = [
     nameKey: "hack.program.read",
     if: { type: "flag", key: readerProgram, equals: true },
     uses: 1,
-    effect: { type: "reveal" },
+    effect: "align",
   },
   {
     id: "filter",
     nameKey: "hack.program.filter",
     if: { type: "flag", key: readerProgram, equals: true },
     uses: 1,
-    effect: { type: "exclude", count: 1 },
+    effect: "wash",
   },
   {
     id: "buffer",
     nameKey: "hack.program.buffer",
     if: { type: "questStatus", quest: "quest.technician", status: "done" },
     uses: 1,
-    effect: { type: "attempts", amount: 2 },
+    effect: "warm",
   },
 ] as const satisfies ContentRegistry["hackPrograms"];

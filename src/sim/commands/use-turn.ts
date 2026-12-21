@@ -19,6 +19,42 @@ import type { RejectedCommand, UseItemCommand, UsePsiCommand } from "./command";
 import { applyActionEffects, updateNeedEffects } from "./effects";
 import { applyImpulse } from "./impulse";
 import { retaliate } from "./hostility";
+import { ageOf, cleanedAge, cleaningLimit } from "../rules/rust";
+import { slotItem } from "../rules/items";
+import type { ItemInstance } from "../state/items";
+
+/** The kit is for what is in the hands, otherwise for the oldest weapon it can still help. */
+function weaponToClean(
+  content: ContentRegistry,
+  actor: Actor,
+  technique: number,
+): { item: ItemInstance } | { reason: "command.notRusty" | "command.tooRusty" } {
+  const rusty = (actor.inventory?.items ?? []).filter((item) => {
+    const template = content.items?.[item.templateId];
+    return template && "weapon" in template && ageOf(item) > 0;
+  });
+  const limit = cleaningLimit(technique);
+  const held = slotItem(actor, "hand");
+  const fit = rusty
+    .filter((item) => ageOf(item) <= limit)
+    .sort(
+      (a, b) =>
+        Number(b.id === held?.id) - Number(a.id === held?.id) || ageOf(b) - ageOf(a) || a.id - b.id,
+    );
+  return fit[0]
+    ? { item: fit[0] }
+    : { reason: rusty.length ? "command.tooRusty" : "command.notRusty" };
+}
+
+function cleanWeapon(at: number, actor: Actor, item: ItemInstance, technique: number): GameEvent[] {
+  const age = cleanedAge(ageOf(item), technique);
+  if (age > 0) {
+    item.age = age;
+  } else {
+    delete item.age;
+  }
+  return [{ type: "weaponCleaned", actor: actor.id, at, item: item.templateId }];
+}
 
 export function prepareUse(
   state: GameView,
@@ -46,6 +82,11 @@ export function prepareUse(
     const treatment = use.treatment;
     if (treatment && !canTreat(content, actor, treatment)) {
       return { ok: false, reason: "command.noTreatment" };
+    }
+    const { technique } = effectiveStats(content, actor);
+    const dirty = use.cleans ? weaponToClean(content, actor, technique) : undefined;
+    if (dirty && "reason" in dirty) {
+      return { ok: false, reason: dirty.reason };
     }
     return {
       ok: true,
@@ -83,6 +124,7 @@ export function prepareUse(
             rng,
           ),
           ...(treatment ? treatWounds(state, content, actor, treatment) : []),
+          ...(dirty ? cleanWeapon(at, actor, dirty.item, technique) : []),
         ];
       },
     };

@@ -11,6 +11,7 @@ const names: Readonly<Partial<Record<string, string>>> = {
   PageDown: "PgDn",
   Equal: "+",
   Minus: "−",
+  Comma: ",",
 };
 
 function keyName(text: Translator, code: string): string {

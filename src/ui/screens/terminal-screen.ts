@@ -26,6 +26,11 @@ import { dispatchSender, scriptText, staffName } from "../script-text";
 import type { ColorId, Terminal } from "../terminal";
 import { centered, contains, frame } from "../widgets/box";
 import type { Rect } from "../widgets/box";
+import { drawLogin } from "../widgets/login-card";
+import type { LoginOwner } from "../widgets/login-card";
+import { cyrillicLetter } from "../input/cyrillic";
+import { staffBadges } from "../../sim/world/staff-badges";
+import { staffPatronymic, traceStaff } from "../../sim/world/traces";
 import { drawPopup } from "../widgets/popup";
 import { drawScrollbar } from "../widgets/scrollbar";
 import { print, printRight, wrapText } from "../widgets/text";
@@ -53,6 +58,8 @@ export interface SurveillanceDisplay {
 }
 
 const PASSWORD_CURSOR_HALF_PERIOD_MS = 500;
+const SHAKE_MS = 420;
+const HELLO_MS = 1300;
 const accessPopupStyle = {
   background: "terminalDialog",
   border: "terminalError",
@@ -103,12 +110,13 @@ export function createTerminalScreen(
   let mailArea: Rect | undefined;
   let actionsArea: Rect | undefined;
   let bodyArea: Rect | undefined;
-  let passwordArea: Rect | undefined;
-  let acknowledgeArea: Rect | undefined;
   let actionStart = 0;
   let password = "";
-  let passwordNotice: string | undefined;
-  let explicitPasswordEntry = false;
+  /** The last answer of the login screen and how far it has played. */
+  let reply:
+    { readonly mode: "bad" | "good"; readonly typed: number; progress: number } | undefined;
+  let tries = 0;
+  let cancelReply: (() => void) | undefined;
   let cursorVisible = true;
   let cancelCursor: (() => void) | undefined;
   let shortcuts: { area: Rect; act: () => void }[] = [];
@@ -196,6 +204,7 @@ export function createTerminalScreen(
     return {
       terminal,
       id,
+      device,
       actor: core.playerId,
       context,
       allowed,
@@ -210,8 +219,62 @@ export function createTerminalScreen(
   }
   type Current = NonNullable<ReturnType<typeof data>>;
 
+  /** Whose face the login screen shows: a person of the story or one of the staff. */
+  function terminalOwner({ terminal, device }: Current): LoginOwner | undefined {
+    const { owner } = terminal;
+    if (owner) {
+      return {
+        surname: text.t(owner.surnameKey),
+        name: text.t(owner.nameKey),
+        job: text.t(owner.jobKey),
+        face: owner.face,
+      };
+    }
+    const ref = device?.staff;
+    const plan = ref && game.state.core.world?.facilities?.[ref.facility]?.traces;
+    const entry = ref && traceStaff(content, ref, plan);
+    const site = ref && content.facilities?.find(({ id }) => id === ref.facility);
+    if (!plan || !entry || !site) {
+      return;
+    }
+    const { person, job } = entry;
+    const first = text.t(person.name);
+    const middle = staffPatronymic(content, person, plan);
+    const badge = staffBadges(plan, content, game.state.core.meta.worldSeed, site).get(person.id);
+    if (!badge) {
+      return;
+    }
+    const { hair, skin, clothing } = badge;
+    const head = text.t("trace.name.gender", { first }) === "f" ? "long" : "short";
+    return {
+      surname: text.t(person.surname),
+      name: middle ? `${first} ${text.t(middle)}` : first,
+      job: text.t(job.title),
+      face: { head, hair, skin, clothing },
+    };
+  }
+
   function acceptsPassword(current: Current | undefined): boolean {
-    return !!current?.passwordLocked && current.lockTicks === 0 && !passwordNotice;
+    return !!current?.passwordLocked && current.lockTicks === 0 && !greeting();
+  }
+
+  /** The terminal has opened and says hello before it shows the letters. */
+  const greeting = () => reply?.mode === "good";
+
+  function answer(mode: "bad" | "good", typed: number): void {
+    cancelReply?.();
+    cancelReply = undefined;
+    const next = { mode, typed, progress: animate ? 0 : 1 };
+    reply = mode === "good" && !animate ? undefined : next;
+    cancelReply = animate?.(mode === "bad" ? SHAKE_MS : HELLO_MS, (progress) => {
+      if (reply !== next) {
+        return;
+      }
+      next.progress = progress ?? 1;
+      if (progress === undefined && mode === "good") {
+        reply = undefined;
+      }
+    });
   }
 
   function stopCursor(): void {
@@ -252,15 +315,6 @@ export function createTerminalScreen(
 
   function send(command: TerminalInput): boolean {
     const result = execute(command);
-    if (
-      !result.ok &&
-      (command.type === "terminalPassword" ||
-        (command.type === "hackStart" && data()?.passwordLocked))
-    ) {
-      passwordNotice = text.t(result.messageKey ?? result.reason);
-      stopCursor();
-      return false;
-    }
     setStatus(
       result.ok
         ? result.events.find((entry) => entry.type === "terminalActionCompleted")?.resultKey
@@ -271,39 +325,29 @@ export function createTerminalScreen(
   }
 
   function submitPassword(current: Current): void {
+    if (!password) {
+      return;
+    }
     const value = password;
+    const typed = [...value].length;
     password = "";
-    stopCursor();
-    send({ type: "terminalPassword", actor: current.actor, password: value });
+    const opened = send({ type: "terminalPassword", actor: current.actor, password: value });
+    if (!opened) {
+      tries += 1;
+    }
+    answer(opened ? "good" : "bad", typed);
+    restartCursor();
   }
 
-  function drawAccessNotice(
-    term: Terminal,
-    message: string,
-    button: boolean,
-    parent?: Rect,
-    title?: string,
-  ): void {
+  function drawAccessNotice(term: Terminal, message: string, title?: string): void {
     const width = Math.min(52, term.cols - 4);
     const lines = wrapText(message, width - 8);
-    const center = centered(term, width, lines.length + (button ? 6 : 4));
-    const y = parent ? Math.max(center.y, parent.y + 2) : center.y;
-    const body = drawPopup(term, { ...center, y }, { ...accessPopupStyle, title });
+    const area = centered(term, width, lines.length + 4);
+    const body = drawPopup(term, area, { ...accessPopupStyle, title });
     lines.forEach((line, row) => {
       const x = body.x + Math.floor((body.width - [...line].length) / 2);
       print(term, x, body.y + row, line, "hero", accessPopupStyle.background);
     });
-    if (button) {
-      const label = `[  ${text.t("ui.terminal.acknowledge")}  ]`;
-      const length = [...label].length;
-      acknowledgeArea = {
-        x: body.x + Math.floor((body.width - length) / 2),
-        y: body.y + lines.length + 1,
-        width: length,
-        height: 1,
-      };
-      print(term, acknowledgeArea.x, acknowledgeArea.y, label, "terminalDialog", "terminalError");
-    }
   }
 
   function selectMail(current: Current, index: number, focus: "mail" | "body") {
@@ -500,23 +544,18 @@ export function createTerminalScreen(
       stopCursor();
       runStatic(false);
       cancelStatus?.();
+      cancelReply?.();
     },
     onAction(action) {
       const current = data();
       if (!current) {
         return;
       }
-      if (!current.allowed && passwordNotice && current.lockTicks === 0) {
-        if (
-          action.type === "confirm" ||
-          action.type === "cancel" ||
-          (action.type === "pointer" &&
-            action.kind === "click" &&
-            acknowledgeArea &&
-            contains(acknowledgeArea, action.cell))
-        ) {
-          passwordNotice = undefined;
-          restartCursor();
+      if (greeting()) {
+        // Nobody has to wait for the greeting to end.
+        if (action.type === "confirm" || action.type === "cancel") {
+          cancelReply?.();
+          cancelReply = reply = undefined;
         }
         return;
       }
@@ -544,23 +583,18 @@ export function createTerminalScreen(
         (action.type === "openCharacter" ||
           (action.type === "text" &&
             (action.code === "KeyH" || /^[hH]$/u.test(action.text)) &&
-            !password &&
-            !explicitPasswordEntry))
+            !current.passwordLocked) ||
+          // Every letter belongs to the password there.
+          (current.passwordLocked && action.type === "switchPanel"))
       ) {
         send({ type: "hackStart", actor: current.actor });
         return;
       }
       if (acceptsPassword(current)) {
-        if (
-          action.type === "switchPanel" ||
-          (action.type === "pointer" &&
-            action.kind === "click" &&
-            passwordArea &&
-            contains(passwordArea, action.cell))
-        ) {
-          explicitPasswordEntry = true;
-        } else if (action.type === "text" && password.length < 256) {
-          password += action.text;
+        if (action.type === "text" && password.length < 256) {
+          // The refusal needs no button: the next letter simply starts a new try.
+          reply = undefined;
+          password += cyrillicLetter(action) ?? action.text.toUpperCase();
           restartCursor();
         } else if (action.type === "editText" && action.key === "backspace") {
           password = [...password].slice(0, -1).join("");
@@ -678,8 +712,6 @@ export function createTerminalScreen(
       const hasList = mail.length > 0 || terminal.surveillance;
       const { cols, rows } = term;
       const footer = rows - 4;
-      acknowledgeArea = undefined;
-      passwordArea = undefined;
       const put = (
         x: number,
         y: number,
@@ -704,7 +736,9 @@ export function createTerminalScreen(
       const keys: { label: readonly [string, string]; act: () => void }[] = [];
       const addKey = (key: string, label: string, act: () => void) =>
         keys.push({ label: [key, text.t(label)], act });
-      if (current.allowed) {
+      if (greeting()) {
+        shortcuts = [];
+      } else if (current.allowed) {
         if ((mail.length && actions.length) || panel === "body") {
           addKey("Tab", "ui.terminal.keyPanel", () => switchPanel(current));
         }
@@ -730,12 +764,9 @@ export function createTerminalScreen(
         }
       } else if (current.passwordLocked && current.lockTicks === 0) {
         addKey("Enter", "ui.terminal.keyPassword", () => submitPassword(current));
-        addKey("Tab", "ui.terminal.keyField", () => {
-          explicitPasswordEntry = true;
-        });
       }
       if (current.canHack && current.lockTicks === 0) {
-        addKey("H", "ui.terminal.keyRootkit", () =>
+        addKey(current.passwordLocked ? "Tab" : "H", "ui.terminal.keyRootkit", () =>
           send({ type: "hackStart", actor: current.actor }),
         );
       }
@@ -762,6 +793,28 @@ export function createTerminalScreen(
           status?.error && !confirmation ? "terminalError" : "tech",
         );
       }
+      if (current.passwordLocked || greeting()) {
+        const level = terminal.protection?.level;
+        const lockout = (level && content.hackLevels?.[level]?.lockoutTicks) || current.lockTicks;
+        const locked = current.lockTicks > 0 && !greeting();
+        drawLogin(
+          term,
+          text,
+          { x: 2, y: 2, width: cols - 4, height: footer - 3 },
+          text.t(terminal.nameKey),
+          terminalOwner(current),
+          {
+            mode: locked ? "locked" : (reply?.mode ?? "wait"),
+            typed: reply ? reply.typed : [...password].length,
+            progress: reply?.progress ?? 1,
+            cursor: cursorVisible,
+            tries,
+            secondsLeft: Math.ceil(current.lockTicks / TICKS_PER_SECOND),
+            blocked: current.lockTicks / Math.max(1, lockout),
+          },
+        );
+        return;
+      }
       if (!current.allowed) {
         if (current.lockTicks > 0) {
           drawAccessNotice(
@@ -769,45 +822,11 @@ export function createTerminalScreen(
             text.t("ui.hack.locked", {
               seconds: Math.ceil(current.lockTicks / TICKS_PER_SECOND),
             }),
-            false,
-            undefined,
             text.t("ui.terminal.lockedTitle"),
           );
           return;
         }
-        const center = centered(term, Math.min(52, cols - 4), 8);
-        const modal = current.passwordLocked ? { ...center, y: center.y + 1 } : undefined;
-        if (modal) {
-          const body = drawPopup(term, modal, {
-            ...accessPopupStyle,
-            title: text.t("ui.terminal.accessDenied"),
-          });
-          const prompt = text.t("ui.terminal.passwordPrompt");
-          const promptX = body.x + Math.max(0, Math.floor((body.width - [...prompt].length) / 2));
-          put(promptX, body.y + 1, prompt, "hero", body.width, "terminalDialog");
-          const fieldWidth = Math.min(30, body.width);
-          passwordArea = {
-            x: body.x + Math.floor((body.width - fieldWidth) / 2),
-            y: body.y + 2,
-            width: fieldWidth,
-            height: 1,
-          };
-          const stars = "•".repeat(Math.min(fieldWidth - 1, [...password].length));
-          const caret = cursorVisible && acceptsPassword(current) ? "█" : "";
-          put(
-            passwordArea.x,
-            passwordArea.y,
-            (stars + caret).padEnd(passwordArea.width),
-            "hero",
-            passwordArea.width,
-            "background",
-          );
-        }
-        if (passwordNotice) {
-          drawAccessNotice(term, passwordNotice, true, modal);
-        } else if (!current.passwordLocked) {
-          drawAccessNotice(term, text.t(terminal.deniedKey ?? "command.terminalDenied"), false);
-        }
+        drawAccessNotice(term, text.t(terminal.deniedKey ?? "command.terminalDenied"));
         return;
       }
 

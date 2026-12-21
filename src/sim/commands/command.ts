@@ -7,6 +7,7 @@ import type { FlagValue } from "../script/types";
 import type { EffectId, PsiAbilityId } from "../state/effects";
 import type { EquipSlot, ItemId, ItemTemplateId } from "../state/items";
 import type { Attribute } from "../state/progression";
+import type { RadioBandId } from "../rules/radio";
 import type { WoundSeverity, ZoneId } from "../state/wounds";
 import type { TerminalId } from "../terminal/types";
 
@@ -71,7 +72,21 @@ export type InventoryCommand =
       readonly slot: EquipSlot;
     }
   | { readonly type: "unequip"; readonly actor: EntityId; readonly slot: EquipSlot }
-  | { readonly type: "unload"; readonly actor: EntityId; readonly item?: ItemId };
+  | { readonly type: "unload"; readonly actor: EntityId; readonly item?: ItemId }
+  | {
+      /** Screws a part from the bag onto a gun in the bag or in the hands. */
+      readonly type: "fit";
+      readonly actor: EntityId;
+      readonly item: ItemId;
+      readonly weapon: ItemId;
+    }
+  | {
+      /** Takes a part off a gun and puts it into the bag. */
+      readonly type: "unfit";
+      readonly actor: EntityId;
+      readonly weapon: ItemId;
+      readonly part: ItemTemplateId;
+    };
 
 export type UseItemCommand = {
   readonly type: "use";
@@ -88,6 +103,16 @@ export type ThrowCommand = {
   readonly type: "throw";
   readonly actor: EntityId;
   readonly item: ItemId;
+  readonly target: Point;
+  /**
+   * A grenade goes off where it lands instead of after its fuse; a mine is laid under the feet
+   * instead of thrown.
+   */
+  readonly mode?: "impact" | "lay";
+};
+export type DisarmCommand = {
+  readonly type: "disarm";
+  readonly actor: EntityId;
   readonly target: Point;
 };
 export type SpendSkillPointCommand = {
@@ -117,6 +142,7 @@ export type TurnCommand =
   | UseItemCommand
   | UsePsiCommand
   | ThrowCommand
+  | DisarmCommand
   | DoorCommand
   | SpendSkillPointCommand;
 
@@ -159,9 +185,20 @@ export type SecurityCommand =
   | { readonly type: "keypadClear"; readonly actor: EntityId; readonly backspace?: true }
   | { readonly type: "keypadSubmit"; readonly actor: EntityId }
   | { readonly type: "hackStart"; readonly actor: EntityId }
-  | { readonly type: "hackEdit"; readonly actor: EntityId; readonly symbol?: string }
+  | {
+      readonly type: "hackTurn";
+      readonly actor: EntityId;
+      readonly block: number;
+      readonly delta: -1 | 1;
+    }
+  | { readonly type: "hackShot"; readonly actor: EntityId }
   | { readonly type: "hackGuess"; readonly actor: EntityId; readonly guess: string }
-  | { readonly type: "hackUseProgram"; readonly actor: EntityId; readonly program: string };
+  | {
+      readonly type: "hackUseProgram";
+      readonly actor: EntityId;
+      readonly program: string;
+      readonly block: number;
+    };
 
 export type DevHackCommand = { readonly type: "dev.hackWin"; readonly actor: EntityId };
 
@@ -175,6 +212,7 @@ export function isSecurityCommand(command: Command): command is SecurityCommand 
 
 export type DialogCommand =
   | { readonly type: "talk"; readonly actor: EntityId; readonly target: EntityId }
+  | { readonly type: "callWalkie"; readonly actor: EntityId; readonly item: ItemId }
   | {
       readonly type: "dialogChoose";
       readonly actor: EntityId;
@@ -191,9 +229,19 @@ export type DevDialogCommand = {
 
 export function isDialogCommand(command: Command): command is DialogCommand {
   return (
-    command.type === "talk" || command.type === "dialogChoose" || command.type === "endInteraction"
+    command.type === "talk" ||
+    command.type === "callWalkie" ||
+    command.type === "dialogChoose" ||
+    command.type === "endInteraction"
   );
 }
+
+/** A talk of others was heard to the end. */
+export type FinishChatCommand = {
+  readonly type: "finishChat";
+  readonly actor: EntityId;
+  readonly chat: string;
+};
 
 /** Marks a topic of the help as read. */
 export type ReadMemoCommand = {
@@ -208,6 +256,17 @@ export type InspectLockCommand = {
   readonly actor: EntityId;
   readonly target: Point;
 };
+
+/** Things in the bag that are switched on or tuned. */
+export type DeviceCommand =
+  | { readonly type: "startTester"; readonly actor: EntityId; readonly item: ItemId }
+  | {
+      readonly type: "tuneRadio";
+      readonly actor: EntityId;
+      readonly item: ItemId;
+      readonly band: RadioBandId;
+      readonly step: number;
+    };
 
 export type ReadQuestCommand = {
   readonly type: "readQuest";
@@ -348,7 +407,9 @@ export type Command =
   | SecurityCommand
   | ReadQuestCommand
   | ReadMemoCommand
+  | FinishChatCommand
   | InspectLockCommand
+  | DeviceCommand
   | DevCommand;
 
 export function isDevCommand(command: Command): command is DevCommand {
@@ -357,6 +418,12 @@ export function isDevCommand(command: Command): command is DevCommand {
 
 export type RejectReason =
   | "command.noEncounter"
+  | "command.noMine"
+  | "command.notFitting"
+  | "command.doesNotFit"
+  | "command.slotTaken"
+  | "command.ownMine"
+  | "command.deadOrdnance"
   | "command.wrongPassword"
   | "command.npcAsleep"
   | "command.pushBlocked"
@@ -382,6 +449,7 @@ export type RejectReason =
   | "command.hackLocked"
   | "command.hackGuess"
   | "command.hackProgram"
+  | "command.hackAligned"
   | "command.terminalDenied"
   | "command.terminalUnavailable"
   | "command.terminalDone"
@@ -429,6 +497,10 @@ export type RejectReason =
   | "command.invalidHealth"
   | "command.invalidTime"
   | "command.notConsumable"
+  | "command.notRusty"
+  | "command.tooRusty"
+  | "command.seized"
+  | "command.notAimed"
   | "command.unknownEffect"
   | "command.unknownAbility"
   | "command.noPsi"
@@ -468,6 +540,7 @@ export type RejectReason =
   | "command.interactionActive"
   | "command.noTalker"
   | "command.noDialog"
+  | "command.walkieSilent"
   | "command.dialogUnavailable"
   | "command.dialogChoiceUnavailable"
   | "command.invalidReputation"

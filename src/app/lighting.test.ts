@@ -94,6 +94,35 @@ it.each(["L", "W", "F"])("casts a shadow behind an NPC lit by %s", (source) => {
   expect(shade()).toBe(0);
 });
 
+it("throws the light of a blast along the open ways only", () => {
+  const { location } = map([
+    "...........",
+    "...........",
+    "....r#.....",
+    "...........",
+    "@..........",
+  ]);
+  const at = (x: number, y: number) => cellIndex({ x, y }, location.width);
+  const flash = { point: { x: 2, y: 2 }, radius: 12, intensity: 100 };
+  const dark = lightField(depotContent, location, 0, undefined, undefined, undefined, () => 1);
+  const lit = lightField(
+    depotContent,
+    location,
+    0,
+    undefined,
+    undefined,
+    undefined,
+    () => 1,
+    flash,
+  );
+  expect(dark.glow[at(3, 1)]).toBe(0);
+  expect(lit.glow[at(3, 1)]).toBeGreaterThan(0);
+  expect(lit.kind[at(3, 1)]).toBe(lightTone.blast);
+  // Behind the wall it stays dark, and the rat in front of it throws a shadow.
+  expect(lit.glow[at(8, 2)]).toBe(0);
+  expect(lit.glow[at(8, 0)]).toBeGreaterThan(0);
+});
+
 it("brightens terminal light and deepens its cast shadow", () => {
   const { location } = map([".........", "...r.....", "........@"]);
   const position = { x: 1, y: 1 };

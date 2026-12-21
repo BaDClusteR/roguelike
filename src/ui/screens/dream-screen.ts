@@ -3,7 +3,6 @@ import type { Translator } from "../../i18n";
 import type { RunClock } from "../clock";
 import { grain } from "../grain";
 import { clamp01, rise, smoothStep } from "../half-cells";
-import { writeByHand } from "../notebook-paper";
 import type { ColorId, Terminal } from "../terminal";
 import { print, wrapText } from "../widgets/text";
 import type { Screen, ScreenStack } from "./screen-stack";
@@ -232,24 +231,6 @@ export function createDreamScreen(
     }
     const top = Math.floor(term.rows / 2) - 3;
     center(term, top, text.t("ui.dream.awake"), "text", shown(300));
-    // Only what was dreamed to its end is remembered.
-    const notes = lines
-      .slice(0, Math.max(0, index))
-      .flatMap(({ note }) => (note ? [text.t(note)] : []));
-    center(
-      term,
-      top + 3,
-      text.t(notes.length ? "ui.dream.notes" : "ui.dream.nothing"),
-      "dim",
-      shown(1700),
-    );
-    wrapText(notes.join(" · "), term.cols - 8).forEach((line, row) => {
-      const left = Math.floor((term.cols - [...line].length) / 2);
-      const count = Math.floor(
-        (calm ? 1 : rise(after, 2700, 2700 + 55 * line.length)) * line.length,
-      );
-      writeByHand(term, left, top + 5 + row, [...line].slice(0, count).join(""), "item");
-    });
     center(term, term.rows - 3, text.t("ui.dream.close"), "faint", shown(5200));
   }
 

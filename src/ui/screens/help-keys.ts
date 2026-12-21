@@ -24,7 +24,10 @@ export const keySheet: readonly KeyColumn[] = [
     x: 3,
     groups: [
       { title: "move", pad: true, labels: ["wait", "panCamera"] },
-      { title: "inventory", labels: ["pickUp", "drop", "split", "throwItem"] },
+      {
+        title: "inventory",
+        labels: ["pickUp", "drop", "split", "heal", "eat", "belt", "beltAlt"],
+      },
     ],
   },
   {
@@ -109,22 +112,24 @@ export function drawKeySheet(
   { x, y }: CellPosition,
   text: Translator,
   source = bindings,
+  spread = 0,
 ): void {
-  for (const column of keySheet) {
+  for (const [index, column] of keySheet.entries()) {
+    const left = x + column.x + index * spread;
     let row = y;
     for (const { title, labels, pad } of column.groups) {
-      print(term, x + column.x, row, text.t(`ui.help.section.${title}`), "dim");
+      print(term, left, row, text.t(`ui.help.section.${title}`), "dim");
       row += 1;
       if (pad) {
-        drawPad(term, x + column.x, row);
+        drawPad(term, left, row);
         row += PAD_ROWS;
-        print(term, x + column.x, row - 1, text.t("ui.help.numpad"), "faint");
+        print(term, left, row - 1, text.t("ui.help.numpad"), "faint");
       }
       for (const label of labels) {
         const keys =
           label === "panCamera" ? text.t("ui.help.arrows") : keysFor(text, label, source);
-        print(term, x + column.x, row, keys, "item");
-        print(term, x + column.x + KEY_WIDTH, row, text.t(`ui.help.${label}`), "text");
+        print(term, left, row, keys, "item");
+        print(term, left + KEY_WIDTH, row, text.t(`ui.help.${label}`), "text");
         row += 1;
       }
       row += 1;

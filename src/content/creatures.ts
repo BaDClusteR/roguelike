@@ -139,7 +139,11 @@ export const brains = {
     preferredRange: 4,
     opensDoors: true,
     morale: { outcome: "surrender", below: 0.45 },
-    tactics: { holdPosition: { search: 3 }, callForHelp: { range: 8 } },
+    tactics: {
+      takeCover: { search: 3, ticks: 6 * TICKS_PER_SECOND },
+      holdPosition: { search: 3 },
+      callForHelp: { range: 8 },
+    },
   },
   "brain.cyborg": {
     noise: { ...investigate, shot: "alarm", blast: "alarm" },

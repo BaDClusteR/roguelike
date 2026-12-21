@@ -79,7 +79,7 @@ export function executeTerminal(
       return { ok: false, reason: "command.hackLocked" };
     }
     if (
-      command.password !== terminalPassword(profile, core.meta.worldSeed, interaction.terminalId)
+      command.password !== terminalPassword(content, core.meta.worldSeed, interaction.terminalId)
     ) {
       return { ok: false, reason: "command.wrongPassword" };
     }

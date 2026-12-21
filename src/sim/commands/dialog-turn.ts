@@ -2,9 +2,11 @@ import { Rng } from "../core/rng";
 import { activityOf } from "../rules/activity";
 import { chebyshevDistance } from "../core/geometry";
 import { ACTION_COST } from "../core/time";
-import { dialogView, talkerFor, talkTarget, withFarewell } from "../dialog/dialog";
+import { dialogSpeaker, dialogView, talkerFor, talkTarget, withFarewell } from "../dialog/dialog";
+import { pickBark } from "../dialog/chatter";
 import { DIALOG_END } from "../dialog/steps";
-import type { DialogStep } from "../dialog/types";
+import type { DialogId, DialogStep } from "../dialog/types";
+import { walkieCall } from "../rules/walkie";
 import type { GameEvent } from "../events/event";
 import { checkCondition, runEffects } from "../script/effects";
 import type { ScriptContext } from "../script/effects";
@@ -48,6 +50,18 @@ export function executeDialog(
               talkTarget(state, content, actor, entity.id),
           );
     const dialog = npc && talkerFor(content, npc);
+    const bark = npc && !dialog ? pickBark(content, state, npc, actor, context.rng) : undefined;
+    const person = bark && location.entities[npc!.id];
+    if (npc?.position && person) {
+      person.lastBark = bark.id;
+      actor.actor.nextActAt = scheduled;
+      return {
+        ok: true,
+        events: [
+          { type: "barkSpoken", actor: npc.id, at, position: { ...npc.position }, line: bark },
+        ],
+      };
+    }
     if (!npc || !dialog) {
       return { ok: false, reason: "command.noTalker" };
     }
@@ -73,6 +87,27 @@ export function executeDialog(
     };
   }
 
+  if (command.type === "callWalkie") {
+    if (interaction) {
+      return { ok: false, reason: "command.interactionActive" };
+    }
+    const item = actor.inventory?.items.find(({ id }) => id === command.item);
+    const call = walkieCall(content, state, item);
+    const start = call && content.dialogs?.[call.dialog]?.start;
+    if (!item || !call || !start) {
+      return { ok: false, reason: item ? "command.walkieSilent" : "command.noItem" };
+    }
+    core.interaction = {
+      kind: "dialog",
+      npcId: actor.id,
+      device: item.id,
+      dialogId: call.dialog,
+      nodeId: start,
+    };
+    actor.actor.nextActAt = scheduled;
+    return { ok: true, events: enterNode(start, context) };
+  }
+
   if (interaction?.kind !== "dialog") {
     return { ok: false, reason: "command.noDialog" };
   }
@@ -82,7 +117,10 @@ export function executeDialog(
     delete core.interaction;
     return { ok: true, events: [end] };
   }
-  const view = dialogView(interaction, { ...context, speaker: location.entities[npc] });
+  const view = dialogView(interaction, {
+    ...context,
+    speaker: dialogSpeaker(interaction, location.entities),
+  });
   const choice = command.node === nodeId && view.choices.find(({ id }) => id === command.choice);
   if (!choice) {
     return { ok: false, reason: "command.dialogChoiceUnavailable" };
@@ -133,12 +171,14 @@ function enterNode(start: string, context: ScriptContext): GameEvent[] {
     return [];
   }
   const { dialogId, npcId } = opened;
+  const partner = { npcId, ...(opened.device !== undefined && { device: opened.device }) };
   const nodes = context.content.dialogs?.[dialogId]?.nodes ?? {};
   const events: GameEvent[] = [];
   const lines: string[] = [];
   let choices: string[] = [];
   let nodeId = start;
   let next: string | undefined = start;
+  let waiting = false;
 
   // Returns false when the rest of the place has to be skipped.
   function run(steps: readonly DialogStep[]): boolean {
@@ -156,6 +196,10 @@ function enterNode(start: string, context: ScriptContext): GameEvent[] {
           next = step.node;
           return false;
         }
+        case "wait": {
+          waiting = true;
+          break;
+        }
         case "random": {
           if (!run([context.rng.pick(step.of)])) {
             return false;
@@ -163,7 +207,7 @@ function enterNode(start: string, context: ScriptContext): GameEvent[] {
           break;
         }
         case "if": {
-          const speaker = location.entities[npcId];
+          const speaker = dialogSpeaker(partner, location.entities);
           const branch = checkCondition(step.if, { ...context, speaker }) ? step.then : step.else;
           if (!run(branch ?? [])) {
             return false;
@@ -196,6 +240,7 @@ function enterNode(start: string, context: ScriptContext): GameEvent[] {
     nodeId = next;
     next = undefined;
     choices = [];
+    waiting = false;
     core.interaction = { ...opened, nodeId };
     run(nodes[nodeId] ?? []);
   }
@@ -205,11 +250,44 @@ function enterNode(start: string, context: ScriptContext): GameEvent[] {
   if (next === DIALOG_END) {
     choices = [];
   }
-  if (lines.length || choices.length) {
+  if (waiting) {
+    core.interaction = { ...core.interaction, lines, choices };
+  } else if (lines.length || choices.length) {
     core.interaction = { ...core.interaction, lines, choices: [...withFarewell(choices)] };
   } else {
     delete core.interaction;
     events.push({ type: "dialogEnded", actor: core.playerId, at: core.time, npc: npcId });
+  }
+  return events;
+}
+
+/**
+ * Something happened that the other side of an open conversation hears about: it moves to another
+ * place of the talk, says what is there and offers new replies.
+ */
+export function jumpDialog(dialog: DialogId, node: string, context: ScriptContext): GameEvent[] {
+  const { core } = context.state;
+  const open = core.interaction;
+  if (open?.kind === "dialog" && open.dialogId === dialog) {
+    return enterNode(node, context);
+  }
+  // A talk set aside under a keypad hears it too, and stays aside.
+  const parked = core.parkedTalk;
+  if (parked?.dialogId !== dialog) {
+    return [];
+  }
+  core.interaction = parked;
+  const events = enterNode(node, context);
+  const moved = core.interaction;
+  if (moved?.kind === "dialog") {
+    core.parkedTalk = moved;
+  } else {
+    delete core.parkedTalk;
+  }
+  if (open) {
+    core.interaction = open;
+  } else {
+    delete core.interaction;
   }
   return events;
 }

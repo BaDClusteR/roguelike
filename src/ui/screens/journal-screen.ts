@@ -3,37 +3,47 @@ import type { TemplateId } from "../../sim/core/ids";
 import type { Game } from "../../sim/game";
 import type { EntryMark, QuestId } from "../../sim/quests/types";
 import { habitFlag } from "../../sim/rules/habits";
+import { caughtStations } from "../../sim/rules/radio";
 import type { ContentRegistry } from "../../sim/templates";
 import { creatureTemplate } from "../../sim/templates";
+import type { Face, PersonId } from "../../sim/templates";
+import { sketchHeads } from "../../content/looks/faces";
+import { faceTones } from "../portraits";
 import { drawBookTabs, drawCover, drawFolio, drawLeaf, layBook } from "../book";
 import { gameDateLabel } from "../game-time";
+import { stationFrequency } from "../radio-words";
 import { writeByHand } from "../notebook-paper";
 import type { ColorId, Terminal } from "../terminal";
 import type { Rect } from "../widgets/box";
-import { contains, titledFrame } from "../widgets/box";
+import { contains, fill, titledFrame } from "../widgets/box";
 import { drawPicture, pictureSize } from "../widgets/picture";
 import { print, wrapText } from "../widgets/text";
 import { createNotebook } from "./notebook";
 import type { AnimatePage } from "./notebook";
 import type { Screen, ScreenStack } from "./screen-stack";
 
-type Section = "quests" | "habits" | "findings" | "codes";
+type Section = "quests" | "habits" | "people" | "findings" | "radio" | "codes";
 
 const titles: Readonly<Record<Section, string>> = {
   quests: "ui.journal.title",
   habits: "ui.journal.habits",
+  people: "ui.journal.people",
   findings: "ui.journal.findings",
+  radio: "ui.journal.radio",
   codes: "ui.notebook.title",
 };
 const tabLabels: Readonly<Record<Section, string>> = {
   quests: "ui.journal.quests",
   habits: "ui.journal.habits",
+  people: "ui.journal.people",
   findings: "ui.journal.findings",
+  radio: "ui.journal.radio",
   codes: "ui.journal.codes",
 };
 const headings = {
   quests: "ui.journal.quests",
   habits: "ui.journal.met",
+  people: "ui.journal.people",
   findings: "ui.journal.findings",
 } as const;
 
@@ -41,6 +51,11 @@ const headings = {
 const TOP = 3;
 const BOTTOM = 2;
 const SKETCH_HEIGHT = 24;
+/** The leaf with a person's head: cells wide and rows high. */
+const LEAF_COLUMNS = 16;
+const LEAF_ROWS = 9;
+/** Empty rows under a station: room to write more about it later. */
+const RADIO_GAP = 4;
 /** Something the Courier has written down. */
 interface Note {
   readonly words: string;
@@ -62,6 +77,8 @@ interface Topic {
   readonly fresh?: boolean;
   readonly glyph?: string;
   readonly sketch?: readonly string[] | undefined;
+  /** A person: their head drawn on a leaf taped into the book. */
+  readonly face?: Face;
   readonly notes: readonly Note[];
 }
 
@@ -192,14 +209,102 @@ export function createJournalScreen(
   }
 
   function topics(): Topic[] {
-    return section === "quests" ? quests() : section === "habits" ? habits() : findings();
+    return section === "quests"
+      ? quests()
+      : section === "habits"
+        ? habits()
+        : section === "people"
+          ? people()
+          : section === "findings"
+            ? findings()
+            : [];
+  }
+
+  /** People the Courier knows something about, by the places where they live. */
+  function people(): Topic[] {
+    const known = game.state.core.people ?? {};
+    const list = Object.entries(known).flatMap(([id, facts]): Topic[] => {
+      const person = content.people?.[id as PersonId];
+      return person && facts.length
+        ? [
+            {
+              id,
+              title: text.t(person.nameKey),
+              under: text.t(person.jobKey),
+              group: person.placeKey,
+              ...(person.face && { face: person.face }),
+              notes: facts.flatMap((fact): Note[] => {
+                const entry = person.facts[fact];
+                return entry
+                  ? [
+                      {
+                        words: text.t(entry.textKey),
+                        ...(entry.psi && { ink: "bookPsi" as const }),
+                      },
+                    ]
+                  : [];
+              }),
+            },
+          ]
+        : [];
+    });
+    return list.sort((a, b) => text.t(a.group!).localeCompare(text.t(b.group!)));
+  }
+
+  const stations = () => caughtStations(content, game.state.core);
+
+  /** Every station the Courier came upon, two leaves at a time, with room left under each. */
+  function drawStations(term: Terminal, pages: readonly [Rect, Rect]): void {
+    const heard = new Set(game.state.core.radio?.heard ?? []);
+    const list = stations();
+    const block = 2 + RADIO_GAP;
+    const perPage = Math.max(1, Math.floor((pages[0].height - TOP - BOTTOM + RADIO_GAP) / block));
+    pageCount = Math.max(1, Math.ceil(list.length / (perPage * 2)));
+    const spread = Math.min(page ?? pageCount - 1, pageCount - 1);
+    underline(term, pages[0].x + 3, pages[0].y + 1, text.t("ui.journal.radio.heading"), 30);
+    pages.forEach((area, side) => {
+      const from = (spread * 2 + side) * perPage;
+      list.slice(from, from + perPage).forEach((station, index) => {
+        const { x, width } = area;
+        const y = area.y + TOP + index * block;
+        const band = content.radio?.bands.find(({ id }) => id === station.band);
+        const tune = stationFrequency(text, band, station);
+        const known = heard.has(station.id);
+        const head = `${text.t(`ui.radio.${station.band}`)} ${tune}`;
+        const end = writeByHand(term, x + 4, y, head, "bookInk", width - 6);
+        writeByHand(
+          term,
+          end + 2,
+          y,
+          known ? text.t(station.nameKey) : "???",
+          known ? "bookInk" : "bookRed",
+          x + width - end - 4,
+        );
+        writeByHand(
+          term,
+          x + 5,
+          y + 1,
+          text.t(known ? station.noteKey : "ui.journal.radio.unknown"),
+          "bookFaded",
+          width - 8,
+        );
+      });
+    });
+    if (!list.length) {
+      writeByHand(term, pages[0].x + 4, pages[0].y + TOP, text.t("ui.journal.empty"), "bookFaded");
+    }
+    if (pageCount > 1) {
+      drawFolio(term, pages[1], false, spread + 1);
+    }
   }
 
   function sections(): Section[] {
     return [
       "quests",
       "habits",
+      ...(people().length ? (["people"] as const) : []),
       ...(Object.keys(game.state.core.findings ?? {}).length ? (["findings"] as const) : []),
+      ...(stations().length ? (["radio"] as const) : []),
       ...(notebook.hasCodes() ? (["codes"] as const) : []),
     ];
   }
@@ -233,6 +338,7 @@ export function createJournalScreen(
   function open(to: Section): void {
     notebook.stop();
     section = to;
+    page = undefined;
     hovered = undefined;
     first = 0;
     selected = undefined;
@@ -366,7 +472,14 @@ export function createJournalScreen(
       term.supportsHalfBlocks && height >= SKETCH_HEIGHT && topic.sketch?.length
         ? topic.sketch
         : undefined;
-    const top = TOP + (sketch ? pictureSize(sketch).height + 1 : 0);
+    const leaf = topic.face && height >= SKETCH_HEIGHT - 6 ? topic.face : undefined;
+    const top = TOP + (sketch ? pictureSize(sketch).height + 1 : 0) + (leaf ? LEAF_ROWS + 2 : 0);
+    if (leaf) {
+      if (topic.under) {
+        writeByHand(term, x + 4, y + 2, topic.under, "bookFaded", width - 8);
+      }
+      drawTapedFace(term, x + Math.floor((width - LEAF_COLUMNS) / 2), y + TOP + 1, leaf);
+    }
     const pages = paginate(topic.notes, width - 9, height - top - BOTTOM);
     pageCount = pages.length;
     const shown = Math.min(page ?? pageCount - 1, pageCount - 1);
@@ -486,6 +599,11 @@ export function createJournalScreen(
       const all = sections();
       if (section === "codes") {
         notebook.render(term);
+      } else if (section === "radio") {
+        drawCover(term, book);
+        drawLeaf(term, book.pages[0], true);
+        drawLeaf(term, book.pages[1], false);
+        drawStations(term, [book.pages[0], book.pages[1]]);
       } else {
         const list = topics();
         const chosen = list.find(({ id }) => id === selected);
@@ -507,7 +625,13 @@ export function createJournalScreen(
       ).forEach((rect, index) => tabs.push({ section: all[index]!, rect }));
 
       const footer = term.rows - 2;
-      const keys = text.t(section === "codes" ? "ui.notebook.keys" : "ui.journal.keys");
+      const keys = text.t(
+        section === "codes"
+          ? "ui.notebook.keys"
+          : section === "radio"
+            ? "ui.journal.radio.keys"
+            : "ui.journal.keys",
+      );
       const end = text.t("ui.journal.close");
       const tab = text.t("ui.journal.next");
       const size = (value: string) => [...value].length;
@@ -558,4 +682,39 @@ function inked(sketch: readonly string[]): Record<string, ColorId> {
   return Object.fromEntries(
     [...counts].map(([letter, count]) => [letter, count === main ? "bookFaded" : "bookInk"]),
   );
+}
+
+/** A head in colored pencil on a leaf of its own, held in the book by a strip of tape. */
+function drawTapedFace(term: Terminal, x: number, y: number, face: Face): void {
+  fill(term, { x, y, width: LEAF_COLUMNS, height: LEAF_ROWS }, "sketchLeaf");
+  // The leaf is a little askew: its lower right corner peeks out.
+  term.tint({ x: x + LEAF_COLUMNS, y: y + 1, width: 1, height: LEAF_ROWS - 1 }, [
+    { color: "bookCoverDark", opacity: 0.25, backgroundOnly: true },
+  ]);
+  const head = sketchHeads[face.head === "long" ? "long" : "short"];
+  const pale = face.skin === "pale" || face.skin === "fair";
+  const tones = {
+    ...faceTones(face),
+    ...(pale && { s: "sketchSkin" as const }),
+    o: "bookFaded" as const,
+  };
+  const size = pictureSize(head);
+  drawPicture(
+    term,
+    x + Math.floor((LEAF_COLUMNS - size.width) / 2),
+    y + LEAF_ROWS - size.height,
+    head,
+    tones,
+    "sketchLeaf",
+  );
+  // Pencil, not paint: the colors fade into the paper.
+  term.tint({ x, y: y + 1, width: LEAF_COLUMNS, height: LEAF_ROWS - 1 }, [
+    { color: "sketchLeaf", opacity: 0.25 },
+  ]);
+  term.tint({ x: x + 5, y: y - 1, width: 6, height: 2 }, [
+    { color: "sketchTape", opacity: 0.75, backgroundOnly: true, quarters: 12 },
+  ]);
+  term.tint({ x: x + 5, y, width: 6, height: 1 }, [
+    { color: "sketchTape", opacity: 0.6, backgroundOnly: true },
+  ]);
 }

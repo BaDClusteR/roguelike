@@ -68,6 +68,10 @@ it("opens the document with and without points and lets the player confirm or ca
   expect(term.toText()).toContain("34/34");
   stack.handle({ type: "move", direction: "north" });
   stack.handle({ type: "confirm" });
+  expect(term.toText()).toContain("Повысить «Техника»?");
+  stack.handle({ type: "cancel" });
+  stack.handle({ type: "move", direction: "north" });
+  stack.handle({ type: "confirm" });
   expect(term.toText()).toContain("Повысить «Внимание»?");
   stack.handle({ type: "cancel" });
   stack.handle({ type: "move", direction: "north" });

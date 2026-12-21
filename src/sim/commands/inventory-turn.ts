@@ -11,7 +11,10 @@ import {
   stashItem,
 } from "../rules/items";
 import { EQUIP_SLOTS } from "../state/items";
-import type { ItemInstance } from "../state/items";
+import { fillBelt } from "./throw";
+import { isDead } from "../rules/ordnance";
+import type { ItemInstance, ItemTemplateId } from "../state/items";
+import { fittedWeapon, fittingRefusal } from "../rules/fittings";
 import type { Actor, GameView } from "../state/state";
 import type { ContentRegistry } from "../templates";
 import { combatant } from "./actor-death";
@@ -44,6 +47,25 @@ export function executeInventory(
     ],
   });
   const items = actor.inventory?.items ?? [];
+  const fitted = (
+    type: "weaponFitted" | "weaponUnfitted",
+    gun: ItemInstance,
+    part: ItemTemplateId,
+    spilled = 0,
+  ): InventoryResult => ({
+    ok: true,
+    events: [
+      {
+        type,
+        actor: actor.id,
+        owner: combatant(actor, position),
+        at: state.core.time,
+        item: gun.templateId,
+        part,
+        ...(spilled && { spilled }),
+      },
+    ],
+  });
   const item = "item" in command ? items.find((entry) => entry.id === command.item) : undefined;
   switch (command.type) {
     case "copyBadges": {
@@ -120,6 +142,7 @@ export function executeInventory(
         delete state.location.entities[command.item];
       }
       stashItem(content, (actor.inventory ??= { items }).items, picked);
+      fillBelt(content, actor, picked);
       return finish("itemPickedUp", picked);
     }
     case "drop": {
@@ -162,6 +185,9 @@ export function executeInventory(
         !canGrip(content, actor, template.weapon)
       ) {
         return { ok: false, reason: "command.cannotGrip" };
+      }
+      if (isDead(template, item)) {
+        return { ok: false, reason: "command.deadOrdnance" };
       }
       if (equipment?.[command.slot] === item.id) {
         return { ok: false, reason: "command.alreadyEquipped" };
@@ -224,6 +250,56 @@ export function executeInventory(
           },
         ],
       };
+    }
+    case "fit": {
+      const gun = items.find((entry) => entry.id === command.weapon);
+      if (!item || !gun || gun === item) {
+        return { ok: false, reason: "command.noItem" };
+      }
+      const refusal = fittingRefusal(content, gun, item.templateId);
+      if (refusal) {
+        return { ok: false, reason: refusal };
+      }
+      gun.fittings = [...(gun.fittings ?? []), item.templateId];
+      item.count -= 1;
+      if (item.count === 0) {
+        items.splice(items.indexOf(item), 1);
+        for (const slot of EQUIP_SLOTS) {
+          if (equipment?.[slot] === item.id) {
+            delete equipment[slot];
+          }
+        }
+      }
+      return fitted("weaponFitted", gun, item.templateId);
+    }
+    case "unfit": {
+      const gun = items.find((entry) => entry.id === command.weapon);
+      const template = gun && content.items?.[gun.templateId];
+      if (!gun || template?.kind !== "ranged" || !gun.fittings?.includes(command.part)) {
+        return { ok: false, reason: "command.noItem" };
+      }
+      if (!Number.isSafeInteger(state.core.nextId + 2)) {
+        return { ok: false, reason: "command.idExhausted" };
+      }
+      const rest = gun.fittings.filter((part) => part !== command.part);
+      if (rest.length) {
+        gun.fittings = rest;
+      } else {
+        delete gun.fittings;
+      }
+      // Rounds the short magazine cannot hold go back into the bag.
+      const room = fittedWeapon(content, template.weapon, gun).capacity;
+      const spilled = Math.max(0, (gun.loaded ?? 0) - room);
+      if (spilled) {
+        gun.loaded = room;
+        stashItem(content, items, {
+          id: state.core.nextId++,
+          templateId: template.weapon.ammo,
+          count: spilled,
+        });
+      }
+      stashItem(content, items, { id: state.core.nextId++, templateId: command.part, count: 1 });
+      return fitted("weaponUnfitted", gun, command.part, spilled);
     }
   }
 }

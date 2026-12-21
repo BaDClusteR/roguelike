@@ -76,6 +76,74 @@ export function wallSide(
   return CELL_FACES.find((face) => isWall(content, location, step(cell, face)));
 }
 
+const OPEN_SIDE = 1500;
+const insides = new WeakMap<object, Map<number, CellFace | null>>();
+
+/** How many cells one can walk to from here without going through the door. */
+function reach(content: ContentRegistry, location: Place, from: Point, door: Point): number {
+  const seen = new Set([cellIndex(door, location.width)]);
+  const queue = [from];
+  let count = 0;
+  while (queue.length > 0 && count < OPEN_SIDE) {
+    const point = queue.pop()!;
+    const cell = cellIndex(point, location.width);
+    if (
+      seen.has(cell) ||
+      !isInBounds(location, point) ||
+      (!tileAt(content, location, point)?.passable && !doorAt(location, point))
+    ) {
+      continue;
+    }
+    seen.add(cell);
+    count += 1;
+    for (const face of CELL_FACES) {
+      queue.push(step(point, face));
+    }
+  }
+  return count;
+}
+
+/**
+ * A lock looks out of the room it keeps: of the two sides of the door, the one with less floor
+ * behind it is the room. Two equal sides keep the lock on both.
+ */
+export function lockOutside(
+  content: ContentRegistry,
+  location: Place,
+  door: Point,
+): CellFace | undefined {
+  const known = insides.get(location.tiles) ?? new Map<number, CellFace | null>();
+  insides.set(location.tiles, known);
+  const cell = cellIndex(door, location.width);
+  const cached = known.get(cell);
+  if (cached !== undefined) {
+    return cached ?? undefined;
+  }
+  const acrossX =
+    isWall(content, location, step(door, "east")) || isWall(content, location, step(door, "west"));
+  const [first, second]: readonly CellFace[] = acrossX ? ["north", "south"] : ["west", "east"];
+  const a = reach(content, location, step(door, first!), door);
+  const b = reach(content, location, step(door, second!), door);
+  const outside = a === b ? undefined : a > b ? first : second;
+  known.set(cell, outside ?? null);
+  return outside;
+}
+
+/** Whether the one who looks stands on the side of the door where its lock is. */
+export function facesLock(
+  content: ContentRegistry,
+  location: Place,
+  door: Point,
+  eye: Point,
+): boolean {
+  const outside = lockOutside(content, location, door);
+  if (!outside) {
+    return true;
+  }
+  const delta = outside === "north" || outside === "south" ? eye.y - door.y : eye.x - door.x;
+  return outside === "north" || outside === "west" ? delta <= 0 : delta >= 0;
+}
+
 /** The wall next to a door, on the side of the one who looks: the lock hangs there. */
 export function wallByDoor(
   content: ContentRegistry,

@@ -13,11 +13,17 @@ import { drawTextParts, print, printRight } from "../widgets/text";
 /** The column of the line between the list and the page. */
 export const MEMO_SEAM = 27;
 const PAGE = { x: MEMO_SEAM + 3, width: 47, top: 3, picture: 6, bottom: 20 };
-const LIST = { top: 4, bottom: 21 };
+const LIST_TOP = 4;
+/** Longer lines are hard to follow. */
+const WIDEST = 72;
 
 /** How many rows the page takes between its heading and the page marks. */
-export function memoPageHeight(text: Translator, page: MemoPage): number {
-  const lines = memoLines(text, page.textKey, PAGE.width).length;
+export function memoPageHeight(
+  text: Translator,
+  page: MemoPage,
+  width: number = PAGE.width,
+): number {
+  const lines = memoLines(text, page.textKey, width).length;
   return lines + (page.picture ? page.picture.rows.length + 1 : 0);
 }
 export const MEMO_PAGE = { width: PAGE.width, height: PAGE.bottom - PAGE.picture - 1 } as const;
@@ -33,12 +39,32 @@ export function createMemoPanel(memo: Memo, text: Translator, requested?: string
     reachable()[0];
   let page = 0;
   let offset = 0;
+  let size = { width: PAGE.width, bottom: PAGE.bottom, list: PAGE.bottom + 1 };
   let clicks: { area: Rect; act: () => void }[] = [];
+
+  /** On a tall sheet the next pages go under the first one, as many as fit whole. */
+  function spreads(topic: MemoTopic): MemoPage[][] {
+    const room = size.bottom - PAGE.picture - 1;
+    const sheets: MemoPage[][] = [];
+    let used = 0;
+    for (const entry of topic.pages) {
+      const height = memoPageHeight(text, entry, size.width);
+      const sheet = sheets.at(-1);
+      if (sheet && used + height + 3 <= room) {
+        sheet.push(entry);
+        used += height + 3;
+      } else {
+        sheets.push([entry]);
+        used = height;
+      }
+    }
+    return sheets;
+  }
 
   function show(next: typeof current, last = false): void {
     if (next) {
       current = next;
-      page = last ? next.topic.pages.length - 1 : 0;
+      page = last ? spreads(next.topic).length - 1 : 0;
     }
   }
 
@@ -50,7 +76,7 @@ export function createMemoPanel(memo: Memo, text: Translator, requested?: string
 
   function turnPage(delta: -1 | 1): void {
     const next = page + delta;
-    if (current && next >= 0 && next < current.topic.pages.length) {
+    if (current && next >= 0 && next < spreads(current.topic).length) {
       page = next;
     } else {
       // Reading goes on from one topic to the next.
@@ -75,7 +101,7 @@ export function createMemoPanel(memo: Memo, text: Translator, requested?: string
 
   function drawList(term: Terminal, { x, y }: CellPosition): void {
     const rows = listRows();
-    const height = LIST.bottom - LIST.top + 1;
+    const height = size.list - LIST_TOP + 1;
     const chosen = rows.findIndex((row) => "topic" in row && row.topic === current?.topic);
     offset = Math.max(0, Math.min(offset, rows.length - height));
     if (chosen >= 0) {
@@ -84,7 +110,7 @@ export function createMemoPanel(memo: Memo, text: Translator, requested?: string
       offset = Math.max(offset, chosen - height + 1);
     }
     rows.slice(offset, offset + height).forEach((row, line) => {
-      const top = y + LIST.top + line;
+      const top = y + LIST_TOP + line;
       if ("title" in row) {
         print(term, x + 2, top, row.title, "dim");
       } else if (row.topic) {
@@ -105,41 +131,49 @@ export function createMemoPanel(memo: Memo, text: Translator, requested?: string
       }
     });
     if (offset > 0) {
-      print(term, x + 2, y + LIST.top - 1, "▲", "faint");
+      print(term, x + 2, y + LIST_TOP - 1, "▲", "faint");
     }
     if (offset + height < rows.length) {
-      print(term, x + 2, y + LIST.bottom + 1, "▼", "faint");
+      print(term, x + 2, y + size.list + 1, "▼", "faint");
     }
   }
 
   function drawPage(term: Terminal, { x, y }: CellPosition): void {
-    const shown = current?.topic.pages[page];
-    if (!current || !shown) {
+    if (!current) {
       return;
     }
     const { topic } = current;
+    const sheets = spreads(topic);
+    // A window that has grown holds more on one sheet.
+    page = Math.min(page, sheets.length - 1);
     const left = x + PAGE.x;
-    const right = left + PAGE.width - 1;
+    const { width } = size;
+    const right = left + width - 1;
     print(term, left, y + PAGE.top, text.t(topic.titleKey).toUpperCase(), "hero");
-    print(term, left, y + PAGE.top + 1, text.t(shown.titleKey), "text");
-    print(term, left, y + PAGE.top + 2, "─".repeat(PAGE.width), "faint");
-    let row = y + PAGE.picture;
-    if (shown.picture) {
-      row += drawMemoPicture(term, left, row, shown.picture) + 1;
-    }
-    for (const line of memoLines(text, shown.textKey, PAGE.width)) {
-      drawTextParts(term, left, row, PAGE.width, line, "text");
+    let row = y + PAGE.top + 1;
+    for (const { titleKey, picture, textKey } of sheets[page] ?? []) {
+      print(term, left, row, text.t(titleKey), "text");
+      print(term, left, row + 1, "─".repeat(width), "faint");
+      row += 2;
+      if (picture) {
+        row += drawMemoPicture(term, left, row, picture) + 1;
+      }
+      for (const line of memoLines(text, textKey, width)) {
+        drawTextParts(term, left, row, width, line, "text");
+        row += 1;
+      }
       row += 1;
     }
-    const count = topic.pages.length;
+    const count = sheets.length;
     if (count > 1) {
-      topic.pages.forEach((_, index) => {
-        const area = { x: left + index * 2, y: y + PAGE.bottom, width: 1, height: 1 };
+      const marks = y + size.bottom;
+      sheets.forEach((_, index) => {
+        const area = { x: left + index * 2, y: marks, width: 1, height: 1 };
         term.put(area.x, area.y, index === page ? "●" : "○", index === page ? "item" : "dim");
         clicks.push({ area, act: () => (page = index) });
       });
       const label = text.t("ui.memo.page", { page: page + 1, count });
-      printRight(term, right, y + PAGE.bottom, label, "dim");
+      printRight(term, right, marks, label, "dim");
     }
   }
 
@@ -165,15 +199,20 @@ export function createMemoPanel(memo: Memo, text: Translator, requested?: string
     },
     /** A topic counts as read when its last page has been on the screen. */
     noteReading,
-    render(term: Terminal, box: CellPosition): void {
+    render(term: Terminal, box: Rect): void {
       clicks = [];
+      size = {
+        width: Math.min(WIDEST, box.width - PAGE.x - 3),
+        bottom: box.height - 5,
+        list: box.height - 4,
+      };
       drawList(term, box);
       drawPage(term, box);
     },
   };
 
   function noteReading(): void {
-    if (current && page === current.topic.pages.length - 1) {
+    if (current && page === spreads(current.topic).length - 1) {
       memo.markRead(current.topic);
     }
   }

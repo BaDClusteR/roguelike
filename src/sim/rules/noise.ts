@@ -175,7 +175,7 @@ export function noiseBearing(eye: Point, source: Point): Direction {
   return dx > 0 ? (dy > 0 ? "southEast" : "northEast") : dy > 0 ? "southWest" : "northWest";
 }
 
-export function nearbyNoiseMarker(source: Point, listener: Point): Point {
+function nearbyNoiseMarker(source: Point, listener: Point): Point {
   return bresenhamLine(source, listener)[1] ?? source;
 }
 

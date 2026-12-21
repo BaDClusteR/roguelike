@@ -1,3 +1,4 @@
+import { isSeized } from "../rules/rust";
 import type { TurnCommand } from "../commands/command";
 import { chebyshevDistance, DIRECTIONS, step } from "../core/geometry";
 import type { Point } from "../core/geometry";
@@ -48,6 +49,7 @@ export function resupplyInCombat(
       template?.kind === "ranged" &&
       !content.items?.[template.weapon.ammo]?.explosion &&
       !!item.loaded &&
+      !isSeized(item) &&
       canGrip(content, actor, template.weapon) &&
       itemWeight(content, item) <= room
     ) {

@@ -1,3 +1,4 @@
+import { findLine } from "../sim/dialog/steps";
 import tradeFixture from "../sim/save/examples/v7.json?raw";
 import { expect, it } from "vitest";
 import { depotContent } from "../content/depot";
@@ -73,7 +74,7 @@ function open(game: Game) {
   expect(game.state.core.interaction).toEqual({ kind: "trade", merchantId: npc(game).id });
 }
 
-it("opens a short guard conversation on bump and preserves the selected line in save and replay", () => {
+it("says a short line over the guard on bump, never the same twice in a row", () => {
   const recording = recordGame(factory("guard-conversation"));
   const game = recording.game;
   const guard = (current: Game) =>
@@ -89,24 +90,22 @@ it("opens a short guard conversation on bump and preserves the selected line in 
   const stack = new ScreenStack(term, (draw) => draw());
   stack.push(createWorldScreen(stack, game, depotContent, text));
   stack.handle(bump);
-  expect(game.state.core.interaction).toMatchObject({
-    kind: "dialog",
-    dialogId: "dialog.tradeGuard",
-    npcId: guard(game).id,
-  });
-  expect(term.toText()).toMatch(/торговцу|торговца|хозяину/u);
-  expect(term.toText()).toContain("1. До встречи.");
-  expect(term.toText()).not.toContain("2.");
-  const saved = decodeSave(encodeSave("guard", game.snapshot()), depotContent);
-  if (!saved.ok) {
-    throw new Error(saved.reason);
-  }
-  expect(loadGame(saved.value.snapshot, depotContent).state.core.interaction).toEqual(
-    game.state.core.interaction,
-  );
-  expect(replayScenario(factory, recording.replay()).hash).toBe(stateHash(game.state));
-  stack.handle({ type: "confirm" });
   expect(game.state.core.interaction).toBeUndefined();
+  const said = () => guard(game).lastBark;
+  const first = said();
+  expect(first).toBeDefined();
+  const group = depotContent.dialogs["dialog.tradeGuard"];
+  const words = text.t(findLine(group, first!)!.textKey);
+  expect(term.toText()).toContain(words.split(" ")[0]);
+  // The same words never come twice in a row.
+  for (let turn = 0; turn < 12; turn += 1) {
+    const before = said();
+    stack.handle(bump);
+    expect(said()).not.toBe(before);
+  }
+  const saved = decodeSave(encodeSave("guard", game.snapshot()), depotContent);
+  expect(saved.ok).toBe(true);
+  expect(replayScenario(factory, recording.replay()).hash).toBe(stateHash(game.state));
 });
 
 it("maintains a spread at every reputation and improves both sides of the quote with reputation", () => {
@@ -284,6 +283,14 @@ it("restores an open shop and snapshots both baskets, the balances and a rejecte
   expect(headings.slice(0, 40)).toContain("ТОВАРЫ");
   expect(headings.slice(40)).toContain("ВАШИ ВЕЩИ");
   expect(term.toText()).toMatchSnapshot("empty");
+  // The bar moves the list under the mouse and leaves the chosen thing alone.
+  const line = term.toText().split("\n");
+  const end = line.findIndex((row) => row[39] === "↓" || row.includes("↓"));
+  const down = { x: line[end]!.indexOf("↓"), y: end };
+  const before = line[end - 1];
+  stack.handle({ type: "pointer", kind: "click", cell: down });
+  expect(term.toText().split("\n")[end - 1]).not.toBe(before);
+  expect(term.toText()).toContain("Нож  ближнее оружие");
   const selected = () =>
     term
       .toText()

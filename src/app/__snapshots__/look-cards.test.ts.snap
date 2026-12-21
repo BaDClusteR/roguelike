@@ -6,7 +6,7 @@ exports[`compares a weapon on the floor with the one in the hands > brief 1`] = 
 │ Дубинка                          ▼ │
 │ урон 1к8                           │
 │ у вас в руках: нож                 │
-└──────────────────────── G — взять ─┘"
+└──────────────────────── , — взять ─┘"
 `;
 
 exports[`compares a weapon on the floor with the one in the hands > full 1`] = `
@@ -21,7 +21,7 @@ exports[`compares a weapon on the floor with the one in the hands > full 1`] = `
 │ Дубинка                          ▼ │
 │ урон 1к8                           │
 │ у вас в руках: нож                 │
-└──────────────────────── G — взять ─┘
+└──────────────────────── , — взять ─┘
 
 ┌────────────────────────────────────┐
 │ ЕДА                         1,2 кг │

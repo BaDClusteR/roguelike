@@ -19,6 +19,8 @@ export type InputAction =
   | { readonly type: "rest" }
   | { readonly type: "openRest" }
   | { readonly type: "toggleLight" }
+  | { readonly type: "eat" }
+  | { readonly type: "heal" }
   | { readonly type: "openLog" }
   | { readonly type: "switchPanel" }
   | { readonly type: "openHelp" }
@@ -42,6 +44,7 @@ export type InputAction =
   | { readonly type: "exportSave" }
   | { readonly type: "importSave" }
   | { readonly type: "pickUp" }
+  | { readonly type: "useBelt" }
   | { readonly type: "dropItem" }
   | { readonly type: "throwItem" }
   | { readonly type: "splitStack" }

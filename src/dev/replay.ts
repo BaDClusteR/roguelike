@@ -9,6 +9,7 @@ import type { Replay } from "../sim/replay";
 import { isEffectId, isPsiAbilityId } from "../sim/state/effects";
 import { isEquipSlot, isItemTemplateId } from "../sim/state/items";
 import { isAttribute } from "../sim/state/progression";
+import { radioBands } from "../sim/rules/radio";
 import { MAX_NOISE } from "../sim/rules/noise";
 import { MAX_BLAST_RADIUS } from "../sim/rules/blast";
 
@@ -48,6 +49,12 @@ function readCommand(value: unknown): Command | undefined {
       }
       break;
     }
+    case "finishChat": {
+      if (isScriptKey(value.chat)) {
+        return { type, actor, chat: value.chat };
+      }
+      break;
+    }
     case "dev.memo": {
       if (typeof value.open === "boolean") {
         return { type, actor, open: value.open };
@@ -58,6 +65,25 @@ function readCommand(value: unknown): Command | undefined {
       const target = readPoint(value.target);
       if (target) {
         return { type, actor, target };
+      }
+      break;
+    }
+    case "startTester": {
+      if (isInt(value.item) && value.item > 0) {
+        return { type, actor, item: value.item };
+      }
+      break;
+    }
+    case "callWalkie": {
+      if (isInt(value.item) && value.item > 0) {
+        return { type, actor, item: value.item };
+      }
+      break;
+    }
+    case "tuneRadio": {
+      const band = radioBands.find((id) => id === value.band);
+      if (band && isInt(value.item) && value.item > 0 && isInt(value.step)) {
+        return { type, actor, item: value.item, band, step: value.step };
       }
       break;
     }
@@ -177,6 +203,7 @@ function readCommand(value: unknown): Command | undefined {
       break;
     }
     case "hackStart":
+    case "hackShot":
     case "dev.hackWin":
     case "keypadSubmit":
       return { type, actor };
@@ -192,12 +219,9 @@ function readCommand(value: unknown): Command | undefined {
       }
       break;
     }
-    case "hackEdit": {
-      if (
-        value.symbol === undefined ||
-        (typeof value.symbol === "string" && value.symbol.length === 1)
-      ) {
-        return { type, actor, ...(value.symbol === undefined ? {} : { symbol: value.symbol }) };
+    case "hackTurn": {
+      if (isInt(value.block) && (value.delta === 1 || value.delta === -1)) {
+        return { type, actor, block: value.block, delta: value.delta };
       }
       break;
     }
@@ -208,8 +232,8 @@ function readCommand(value: unknown): Command | undefined {
       break;
     }
     case "hackUseProgram": {
-      if (isScriptKey(value.program)) {
-        return { type, actor, program: value.program };
+      if (isScriptKey(value.program) && isInt(value.block)) {
+        return { type, actor, program: value.program, block: value.block };
       }
       break;
     }

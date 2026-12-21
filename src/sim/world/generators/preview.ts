@@ -7,6 +7,7 @@ import { createRngState, deriveSeed, Rng } from "../../core/rng";
 import type { ContentRegistry } from "../../templates";
 import { facilityLayout, facilityLift, facilityTemplate } from "../facility";
 import type { LocationDefinition } from "../world";
+import { ageFurniture, yearsAbandoned } from "../aging";
 import { fitRooms } from "./fit-rooms";
 import { generateDungeon, isDungeonDefinition } from "./dungeon";
 
@@ -60,6 +61,11 @@ export function prepareDungeonPreviews(
           effective.exits.map(({ position }) => [cellIndex(position, width), true]),
         );
         fitRooms(content, { ...generated, width, height, exits }, floor, level.seed);
+      }
+      const years = yearsAbandoned(content, plan?.traces);
+      if (years !== undefined) {
+        const { tiles, facility } = generated;
+        ageFurniture(content, seed, { id: definition.id, tiles, facility }, years);
       }
       return {
         ...generated,

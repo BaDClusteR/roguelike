@@ -338,7 +338,7 @@ it("compares a weapon on the floor with the one in the hands", () => {
   const cards = [1, 2, 3].map((x) => cardAt(game, { x, y: 1 })!.card);
   expect(cards.map((card) => shown(card)).join("\n\n")).toMatchSnapshot("full");
   expect(shown(cards[0]!, 6)).toMatchSnapshot("brief");
-  expect(cards[0]!.actions).toEqual([{ key: "G", label: "взять" }]);
+  expect(cards[0]!.actions).toEqual([{ key: ",", label: "взять" }]);
   expect(cards[1]!.actions).toBeUndefined();
 });
 

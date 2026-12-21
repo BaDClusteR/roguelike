@@ -4,6 +4,7 @@ import type { MemoOpening } from "../../sim/rules/memo";
 export interface Sign {
   readonly ch: string;
   readonly fg: string;
+  readonly bg?: string;
 }
 
 /**

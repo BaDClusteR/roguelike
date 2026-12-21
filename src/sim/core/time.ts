@@ -7,6 +7,7 @@ export const TICKS_PER_MINUTE = 60 * TICKS_PER_SECOND;
 
 export const ACTION_COST = {
   talk: TICKS_PER_SECOND,
+  callWalkie: TICKS_PER_SECOND,
   dialogChoose: TICKS_PER_SECOND,
   endInteraction: 0,
   move: TICKS_PER_SECOND,
@@ -22,8 +23,11 @@ export const ACTION_COST = {
   releaseAttack: TICKS_PER_SECOND,
   fire: 90,
   throw: TICKS_PER_SECOND,
+  disarm: 3 * TICKS_PER_SECOND,
   reload: 210,
   unload: 90,
+  fit: 2 * TICKS_PER_SECOND,
+  unfit: 2 * TICKS_PER_SECOND,
   copyBadges: TICKS_PER_SECOND,
   pickUp: 30,
   drop: 40,

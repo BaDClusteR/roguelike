@@ -5,7 +5,7 @@ const tradeGuard = {
   body: "body.human",
   nameKey: "creature.tradeGuard.name",
   brain: "brain.tradeGuard",
-  talker: "dialog.tradeGuard",
+  barks: "dialog.tradeGuard",
   speed: 120,
   sightRadius: 12,
   maxHp: 150,

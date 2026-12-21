@@ -109,6 +109,34 @@ export const terminals = {
       },
     ],
   },
+  "terminal.storekeeper": {
+    durability: 10,
+    nameKey: "terminal.storekeeper.name",
+    owner: {
+      surnameKey: "terminal.storekeeper.surname",
+      nameKey: "terminal.storekeeper.person",
+      jobKey: "terminal.storekeeper.job",
+      face: { head: "long", hair: "grey", skin: "pale", clothing: "slate" },
+    },
+    protection: { level: 1, entrance: true, password: true },
+    mail: [
+      {
+        id: "count",
+        senderKey: "terminal.storekeeper.count.sender",
+        subjectKey: "terminal.storekeeper.count.subject",
+        textKey: "terminal.storekeeper.count.body",
+        date: { year: 2148, month: 7, day: 18, hour: 21, minute: 40 },
+      },
+      {
+        id: "son",
+        senderKey: "terminal.storekeeper.son.sender",
+        subjectKey: "terminal.storekeeper.son.subject",
+        textKey: "terminal.storekeeper.son.body",
+        date: { year: 2148, month: 7, day: 12, hour: 8, minute: 5 },
+      },
+    ],
+    actions: [],
+  },
   "terminal.warehouse": {
     durability: 10,
     nameKey: "terminal.warehouse.name",

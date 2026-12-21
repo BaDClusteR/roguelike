@@ -1,4 +1,5 @@
 import type { Translator } from "../../i18n";
+import { itemPictureRows } from "../item-picture";
 import { objectAt } from "../../sim/commands/interact";
 import { chebyshevDistance, distanceSquared } from "../../sim/core/geometry";
 import type { Point } from "../../sim/core/geometry";
@@ -16,6 +17,8 @@ import { itemSlot, itemsOnFloor, itemWeight, slotItem } from "../../sim/rules/it
 import { bedAt } from "../../sim/rules/rest";
 import { doorAt, exitAt, tileAt } from "../../sim/rules/terrain";
 import { woundsOf } from "../../sim/rules/wounds";
+import { yearsAbandoned } from "../../sim/world/aging";
+import { conditionOf, paintOf, rustedPicture, rustOf, rustWords } from "../rusted-picture";
 import type { ItemInstance } from "../../sim/state/items";
 import type { StaffRef } from "../../sim/world/traces";
 import type { Attribute } from "../../sim/state/progression";
@@ -38,7 +41,13 @@ import { conditionKey, intentionOf } from "../creature-facts";
 import { rememberedPowerChange } from "../../sim/world/power-memory";
 import { activeFlares } from "../../sim/rules/flares";
 import { smokeField } from "../../sim/rules/smoke";
-import { powerDescription, powerDeviceName } from "../facility-power";
+import {
+  leverChangeKey,
+  powerChangeColor,
+  powerDescription,
+  powerDeviceName,
+} from "../facility-power";
+import { leverDoorChanges } from "../../sim/rules/levers";
 import { heads } from "../../content/looks/faces";
 import { faceTones } from "../portraits";
 import { pictureFrame } from "../fixture-light";
@@ -115,7 +124,15 @@ export function lookAt(context: LookContext, point: Point): LookResult | undefin
         wait: LATER,
       };
     }
-    return;
+    const moved = leverDoorChanges(content, location).get(index);
+    return moved === undefined
+      ? undefined
+      : {
+          card: {
+            lines: [{ text: text.t(leverChangeKey(moved)), tone: powerChangeColor(moved) }],
+          },
+          wait: LATER,
+        };
   }
   const id = game.actorAt(point);
   const actor = id === undefined ? undefined : location.entities[id];
@@ -616,18 +633,33 @@ function itemCard(
         tone: "dim",
       },
     );
+    const condition = conditionOf(text, template, item);
+    if (condition) {
+      lines.push({ text: condition.text, tone: condition.tone });
+    }
+    const rust = rustWords(text, template, item);
+    if (rust) {
+      lines.push({ text: rust, tone: "warn" });
+    }
   }
-  const rows = content.pictures?.items[item.templateId];
+  const rows = itemPictureRows(content, item);
   return {
     strip: {
       left: text.t(`look.strip.item.${itemKind(content, template, item)}`),
       right: text.t("ui.inventory.kilograms", { value: itemWeight(content, item) / 1000 }),
       tone: "item",
     },
-    ...(rows ? { picture: { rows, tones: content.pictures?.tones ?? {} } } : {}),
+    ...(rows && {
+      picture: rustedPicture(
+        { rows, tones: content.pictures?.tones ?? {} },
+        String(item.id),
+        rustOf(item.age),
+        paintOf(template),
+      ),
+    }),
     showcase: true,
     lines,
-    ...action(context, distanceTo(context, point) === 0, "take", "G"),
+    ...action(context, distanceTo(context, point) === 0, "take", ","),
   };
 }
 
@@ -849,7 +881,12 @@ function tileCard(context: LookContext, point: Point): LookCard | undefined {
       ? "ui.world.surface.soot"
       : undefined;
   const on = hasPower(context, supply);
-  const shown = on ? look : { ...look, frames: [], ...look.unpowered };
+  const place = `${location.id}/${cellKey(point)}`;
+  const shown = on
+    ? { ...look, ...variantOf(look, place) }
+    : { ...look, frames: [], ...look.unpowered };
+  const rust = look.rusts ? rustAt(context, place) : 0;
+  const { picture } = portrait(context, shown);
   const strip = marked(context, look).strip;
   return {
     ...(strip && {
@@ -861,14 +898,44 @@ function tileCard(context: LookContext, point: Point): LookCard | undefined {
           }
         : strip,
     }),
-    ...portrait(context, shown),
+    ...(picture && { picture: { ...picture, ...rustedPicture(picture, place, rust) } }),
     lines: [
       title(context, tile.nameKey),
       ...(surface ? [{ text: context.text.t(surface), tone: "dim" } as const] : []),
-      ...story(context, shown.lines, cellKey(point)),
+      ...story(
+        context,
+        rust > 0.65 ? ["look.rusty.1", "look.rusty.2"] : shown.lines,
+        cellKey(point),
+      ),
     ],
     ...action(context, !!tile.bed && distanceTo(context, point) === 0, "sleep"),
   };
+}
+
+/** Which of its looks a thing has here, if there are several. */
+function variantOf({ variants }: Look, place: string) {
+  if (!variants?.length) {
+    return;
+  }
+  let roll =
+    hashString(`${place}/variant`) % variants.reduce((total, { weight }) => total + weight, 0);
+  const { picture, lines } = variants.find(({ weight }) => (roll -= weight) < 0)!;
+  return { picture, lines };
+}
+
+/** The iron of a place left long ago has had more time to rust, every piece in its own way. */
+function rustAt({ game, content }: LookContext, place: string): number {
+  const { core, location } = game.state;
+  const site = content.facilities?.find(({ levels }) =>
+    levels.some(({ id }) => id === location.id),
+  );
+  const years = site && yearsAbandoned(content, core.world?.facilities?.[site.id]?.traces);
+  const own = (hashString(`${place}/rust`) % 100) / 100;
+  return years === undefined
+    ? own * 0.3
+    : years < 5
+      ? 0.1 + years * 0.07 + own * 0.25
+      : 0.45 + Math.min(0.3, years * 0.012) + own * 0.25;
 }
 
 function marked({ text }: LookContext, { strip }: Look): Pick<LookCard, "strip"> {

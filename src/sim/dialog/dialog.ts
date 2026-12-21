@@ -8,6 +8,7 @@ import type { DeepReadonly } from "../state/readonly";
 import type { Entity, GameView } from "../state/state";
 import type { ContentRegistry } from "../templates";
 import { creatureTemplate } from "../templates";
+import { barksOf } from "./chatter";
 import { DIALOG_END, findChoice, findLine } from "./steps";
 import type { DialogInteraction, DialogStep } from "./types";
 
@@ -38,11 +39,19 @@ export function talkTarget(
     target.id !== actor.id &&
     activityOf(content, target, state.core.time, state.location) !== "sleep" &&
     chebyshevDistance(actor.position, target.position) === 1 &&
-    talkerFor(content, target) &&
+    (talkerFor(content, target) || barksOf(content, target)) &&
     !areHostile(content, actor, target, state.core, state.location.entities)
   ) {
     return target;
   }
+}
+
+/** Who speaks with the hero; a voice from a device belongs to nobody around. */
+export function dialogSpeaker<Person>(
+  interaction: Pick<DialogInteraction, "npcId" | "device">,
+  entities: Readonly<Record<EntityId, Person>>,
+): Person | undefined {
+  return interaction.device === undefined ? entities[interaction.npcId] : undefined;
 }
 
 /** What the open conversation shows now. */
@@ -53,7 +62,7 @@ export function dialogView(interaction: DialogInteraction, context: ConditionCon
       ? { lines: interaction.lines, choices: interaction.choices }
       : reread(template?.nodes[interaction.nodeId] ?? [], {
           ...context,
-          speaker: context.state.location.entities[interaction.npcId],
+          speaker: dialogSpeaker(interaction, context.state.location.entities),
         });
   return {
     lines: lines.flatMap((id) => findLine(template, id) ?? []),
@@ -66,9 +75,12 @@ export function dialogView(interaction: DialogInteraction, context: ConditionCon
 function reread(steps: readonly DialogStep[], context: ConditionContext) {
   const lines: string[] = [];
   const choices: string[] = [];
+  let waiting = false;
   function read(steps: readonly DialogStep[]): void {
     for (const step of steps) {
-      if (step.type === "line") {
+      if (step.type === "wait") {
+        waiting = true;
+      } else if (step.type === "line") {
         lines.push(step.id);
       } else if (step.type === "choice") {
         choices.push(step.id);
@@ -80,7 +92,7 @@ function reread(steps: readonly DialogStep[], context: ConditionContext) {
     }
   }
   read(steps);
-  return { lines, choices: withFarewell(choices) };
+  return { lines, choices: waiting ? choices : withFarewell(choices) };
 }
 
 export function withFarewell(choices: readonly string[]): readonly string[] {

@@ -90,7 +90,7 @@ export function createState(content: ContentRegistry, seed: string, start: GameS
           ? Number.isSafeInteger(effect.loudness) &&
             effect.loudness >= 1 &&
             effect.loudness <= MAX_NOISE
-          : effect.kind === "blast"
+          : effect.kind === "blast" || effect.kind === "mine"
             ? !!profile
             : Number.isSafeInteger(effect.radius) &&
               effect.radius >= 1 &&
@@ -108,6 +108,7 @@ export function createState(content: ContentRegistry, seed: string, start: GameS
         !Number.isSafeInteger(thrown.range) ||
         thrown.range < 1 ||
         (effect.kind !== "noise" &&
+          effect.kind !== "mine" &&
           (!Number.isSafeInteger(effect.duration) || effect.duration < 1)) ||
         !validEffect
       ) {

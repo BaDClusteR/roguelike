@@ -155,7 +155,8 @@ export function fallingDrops(
   const step = storm ? 42 : 60;
   const count = Math.round(map.width * map.height * (storm ? 0.8 : 0.45) * strength);
   for (let i = 0; i < count; i += 1) {
-    const near = i % 3 === 0;
+    // A weak rain is a drizzle: only the small drops of the distance.
+    const near = i % 3 === 0 && grain(885, i, 3) < (storm ? 1 : (strength - 0.2) * 2);
     const path = near ? 4 : 3;
     const period = step * path + 260 + grain(881, i, 1) * 520;
     const at = clock + grain(882, i, 2) * period;

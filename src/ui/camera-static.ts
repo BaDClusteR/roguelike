@@ -105,6 +105,9 @@ class TornTerminal implements Terminal {
   flush(): void {
     this.term.flush();
   }
+  capture(): () => void {
+    return this.term.capture();
+  }
   onResize(callback: () => void): () => void {
     return this.term.onResize(callback);
   }

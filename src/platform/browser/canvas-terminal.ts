@@ -231,6 +231,17 @@ export class CanvasTerminal implements Terminal {
     this.current.fill(undefined);
   }
 
+  capture(): () => void {
+    const picture = this.shown.slice();
+    const { cols } = this;
+    return () => {
+      // After a change of size the old picture does not fit any more.
+      if (cols === this.cols && picture.length === this.current.length) {
+        this.current = picture.slice();
+      }
+    };
+  }
+
   flush(): void {
     const { canvas, context, layout } = this;
     if (!layout) {

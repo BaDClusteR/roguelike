@@ -8,6 +8,7 @@ import { dayPeriod } from "../../sim/world/schedule";
 import { isWet, localWeather } from "../../sim/world/weather";
 import type { RunClock } from "../clock";
 import { gameDateLabel } from "../game-time";
+import { clamp01, smoothStep } from "../half-cells";
 import type { ColorId, Terminal } from "../terminal";
 import type { Rect } from "../widgets/box";
 import { BLOCK_LETTER_ROWS, drawBlockLetters } from "../widgets/block-letters";
@@ -34,7 +35,10 @@ const COLUMN = 36;
 const MENU_WIDTH = 46;
 /** A still picture for those who do not want motion: the scene has already settled. */
 const SETTLED_MS = 24000;
-const LETTERS_MS = 900;
+/** The game goes out, it stays dark for a moment, and the last screen comes out of that dark. */
+const CURTAIN = { fall: 900, dark: 420, rise: 1100 };
+const CURTAIN_DOWN = CURTAIN.fall + CURTAIN.dark;
+const CURTAIN_STEP = 33;
 const lastWords = { road: 3, dark: 3 } as const;
 
 export function createDeathScreen(
@@ -51,6 +55,9 @@ export function createDeathScreen(
 ): Screen {
   const { saves, run, grave } = options;
   let time = SETTLED_MS;
+  /** Since the moment of death, while the curtain moves; nothing afterwards. */
+  let curtain: number | undefined;
+  let lastPicture: (() => void) | undefined;
   let stop: (() => void) | undefined;
   let records: readonly SaveHeader[] = [];
   let busy = false;
@@ -147,11 +154,28 @@ export function createDeathScreen(
     });
   }
 
+  function play(): void {
+    stop = run?.((ms) => {
+      curtain = ms;
+      time = ms === undefined ? SETTLED_MS : Math.max(0, ms - CURTAIN_DOWN);
+      if (ms !== undefined && ms >= CURTAIN_DOWN + CURTAIN.rise) {
+        // The scene itself moves slower than the curtain, so it needs fewer frames.
+        const from = time;
+        curtain = undefined;
+        stop?.();
+        stop = run((passed) => {
+          time = passed === undefined ? SETTLED_MS : from + passed;
+        });
+      }
+    }, CURTAIN_STEP);
+  }
+
   return {
     onEnter() {
-      stop = run?.((ms) => {
-        time = ms ?? SETTLED_MS;
-      });
+      if (run) {
+        curtain = 0;
+        play();
+      }
       void saves?.list().then(
         (list) => {
           const { worldSeed } = game.state.core.meta;
@@ -167,7 +191,8 @@ export function createDeathScreen(
       stop?.();
     },
     onAction(action) {
-      if (busy) {
+      // Keys of the last fight must not choose anything that is not seen yet.
+      if (busy || (curtain !== undefined && curtain < CURTAIN_DOWN)) {
         return;
       }
       if (action.type === "showStatistics") {
@@ -179,6 +204,12 @@ export function createDeathScreen(
       }
     },
     render(term) {
+      if (curtain !== undefined && curtain < CURTAIN_DOWN) {
+        lastPicture ??= term.capture();
+        lastPicture();
+        cover(term, curtain / CURTAIN.fall);
+        return;
+      }
       if (term.cols < LEFT + MENU_WIDTH || term.rows < 22) {
         menu.hide();
         return;
@@ -191,18 +222,7 @@ export function createDeathScreen(
         .t("ui.death.title")
         .split(" ")
         .forEach((word, row) => {
-          // Letters come out of the dark one by one.
-          const shown = Math.ceil(
-            [...word].length * Math.min(1, Math.max(0, (time - row * 400) / LETTERS_MS)),
-          );
-          drawBlockLetters(
-            term,
-            LEFT,
-            top + row * line,
-            [...word].slice(0, shown).join(""),
-            "hero",
-            6,
-          );
+          drawBlockLetters(term, LEFT, top + row * line, word, "hero", 6);
         });
       const { core, location } = game.state;
       const cause = damageCauseLabel(text, content, core.statistics.death, true);
@@ -239,6 +259,18 @@ export function createDeathScreen(
         failure ?? text.t(words),
         failure ? "warn" : "dim",
       );
+      if (curtain !== undefined) {
+        cover(term, 1 - (curtain - CURTAIN_DOWN) / CURTAIN.rise);
+      }
     },
   };
+}
+
+function cover(term: Terminal, part: number): void {
+  const opacity = smoothStep(clamp01(part));
+  if (opacity > 0) {
+    term.tint({ x: 0, y: 0, width: term.cols, height: term.rows }, [
+      { color: "background", opacity },
+    ]);
+  }
 }

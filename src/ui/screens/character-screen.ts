@@ -25,7 +25,7 @@ import type { Screen, ScreenStack } from "./screen-stack";
 import { createStatisticsScreen } from "./statistics-screen";
 
 const ATTRIBUTE_ROW = 8;
-const EFFECT_ROW = 16;
+const EFFECT_ROW = 17;
 
 interface CharacterOptions {
   readonly stack: ScreenStack;

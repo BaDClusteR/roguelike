@@ -1,6 +1,6 @@
 import type { CoreState, LocationState } from "../state/state";
 
-export const SAVE_VERSION = 49;
+export const SAVE_VERSION = 52;
 
 export interface GameSnapshot {
   readonly core: CoreState;

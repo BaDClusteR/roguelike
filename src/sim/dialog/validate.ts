@@ -3,7 +3,7 @@ import { isScriptKey } from "../script/types";
 import type { ContentRegistry } from "../templates";
 import { allSteps, DIALOG_END } from "./steps";
 import type { ParsedDialog } from "./parse";
-import type { DialogStep } from "./types";
+import type { DialogStep, DialogTemplate } from "./types";
 
 function destinations(step: DialogStep): string[] {
   if (step.type === "goto") {
@@ -45,6 +45,16 @@ export function validateDialogSource(
   }
 }
 
+/** Words over the head only sound: they offer no replies and change nothing. */
+function requireOnlyLines(id: string, dialog: DialogTemplate): void {
+  const wrong = Object.values(dialog.nodes)
+    .flatMap((steps) => [...allSteps(steps)])
+    .find(({ type }) => type !== "line" && type !== "if" && type !== "random");
+  if (wrong) {
+    throw new Error(`Invalid lines ${id}: only words and conditions are allowed.`);
+  }
+}
+
 export function validateDialogs(
   content: ContentRegistry,
   keyExists?: (key: string) => boolean,
@@ -57,6 +67,34 @@ export function validateDialogs(
   for (const creature of Object.values(content.creatures)) {
     if (creature?.talker && !content.dialogs?.[creature.talker]) {
       throw new Error(`Unknown dialogue ${creature.talker} for ${creature.id}.`);
+    }
+  }
+  for (const creature of Object.values(content.creatures)) {
+    const group = creature?.barks && content.dialogs?.[creature.barks];
+    if (creature?.barks && !group) {
+      throw new Error(`Unknown group of lines ${creature.barks} for ${creature.id}.`);
+    }
+    if (group) {
+      requireOnlyLines(creature.barks!, group);
+    }
+  }
+  for (const [id, chat] of Object.entries(content.chats ?? {})) {
+    const dialog = content.dialogs?.[chat.dialog];
+    if (!dialog || !isScriptKey(id) || chat.chance < 1 || chat.chance > 100) {
+      throw new Error(`Invalid talk ${id}.`);
+    }
+    requireOnlyLines(chat.dialog, dialog);
+    if (chat.if) {
+      scriptValidator(content, `talk ${id}`, keyExists).condition(chat.if);
+    }
+  }
+  for (const { dialog, barks } of content.walkie?.calls ?? []) {
+    const group = barks && content.dialogs?.[barks];
+    if (!content.dialogs?.[dialog] || (barks && !group)) {
+      throw new Error(`Unknown words for the walkie-talkie: ${dialog}.`);
+    }
+    if (group) {
+      requireOnlyLines(barks, group);
     }
   }
   for (const [id, dialog] of Object.entries(content.dialogs ?? {})) {
@@ -87,7 +125,7 @@ export function validateDialogs(
       }
     }
     const reachable = new Set<string>();
-    const pending = [start];
+    const pending = [start, ...(dialog.entries ?? [])];
     while (pending.length) {
       const node = pending.pop()!;
       if (node !== DIALOG_END && !reachable.has(node)) {

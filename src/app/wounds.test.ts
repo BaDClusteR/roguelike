@@ -170,8 +170,12 @@ it("records the chosen zone and teaches a visible weakness, while rejecting call
   expect(term.toText()).not.toContain("уязвима");
   expect(term.toText()).not.toContain("бронирована");
   expect(term.toText()).toMatchSnapshot("unknown zones");
+  // The first Enter steadies the hand, the second one shoots.
   stack.handle({ type: "confirm" });
-  expect(game.state.core.time).toBe(130);
+  expect(game.state.core.time).toBe(70);
+  expect(game.state.location.entities[1]!.combat?.aim?.stacks).toBe(1);
+  stack.handle({ type: "confirm" });
+  expect(game.state.core.time).toBe(200);
   expect(game.state.core.knownZones?.["creature.mutant"]).toEqual(["head"]);
   expect(game.state.core.log.some(({ params }) => params.zone === "zone.head")).toBe(true);
   stack.handle({ type: "aimZone" });

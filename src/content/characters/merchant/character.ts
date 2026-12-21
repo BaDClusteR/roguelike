@@ -86,6 +86,7 @@ export const merchants = {
       { item: "item.cannedFood", minimum: 2, maximum: 4 },
       { item: "item.knife", minimum: 1, maximum: 1 },
       { item: "item.pistol", minimum: 1, maximum: 1 },
+      { item: "item.cleaningKit", minimum: 1, maximum: 2 },
     ],
   },
   "merchant.scrap": {

@@ -57,16 +57,18 @@ const wait = (game: Game, seconds: number) => {
   }
 };
 
-it("breaks a sink: shards fly, water runs into a puddle and then stops", () => {
+it("breaks a sink: shards fly, a drop, several drops and a puddle follow, then it is dry", () => {
   const recording = recordGame(room("sink", "tile.sink"));
   const { game } = recording;
   strikeUntilBroken(game, "tile.sink");
   expect(tileAt(content, game.state.location, sink)?.id).toBe("tile.sinkLeaking");
   expect(count(game, "tile.sinkShards")).toBe(3);
-  expect(count(game, "tile.waterDrops") + count(game, "tile.puddle")).toBe(0);
+  const wet = () =>
+    ["tile.waterDrop", "tile.waterDrops", "tile.puddle"].map((id) => count(game, id));
+  expect(wet()).toEqual([0, 0, 0]);
   const started = game.state.core.time;
-  wait(game, 14);
-  expect(count(game, "tile.waterDrops")).toBe(1);
+  wait(game, 9);
+  expect(wet()).toEqual([1, 0, 0]);
 
   const middle = decodeSave(encodeSave("leak", game.snapshot()), content);
   if (!middle.ok) {
@@ -79,11 +81,45 @@ it("breaks a sink: shards fly, water runs into a puddle and then stops", () => {
     }
   }
   expect(stateHash(loaded.state)).toEqual(stateHash(game.state));
-  expect(game.state.core.time - started).toBeGreaterThanOrEqual(9 * 12 * TICKS_PER_SECOND);
+  expect(game.state.core.time - started).toBeGreaterThanOrEqual(16 * 8 * TICKS_PER_SECOND);
   expect(tileAt(content, game.state.location, sink)?.id).toBe("tile.sinkBroken");
   expect(count(game, "tile.puddle")).toBeGreaterThan(0);
   const replayed = replayScenario((seed) => room(seed, "tile.sink"), recording.replay());
   expect(replayed.hash).toEqual(stateHash(game.state));
+});
+
+it("lets water out past the shards when a sink in a corner has them all around it", () => {
+  const start = asciiStart(["s@...", ".....", "....."], {
+    "@": { tile: 0, creature: "creature.courier", player: true },
+    s: { tile: tileOf("tile.sink") },
+    ".": { tile: 0 },
+  });
+  const game = createGame({ content, start, seed: "corner" });
+  while (tileAt(content, game.state.location, { x: 0, y: 0 })?.id === "tile.sink") {
+    expect(game.execute({ type: "attack", actor, target: { x: 0, y: 0 } }).ok).toBe(true);
+  }
+  expect(count(game, "tile.sinkShards")).toBe(3);
+  while (game.state.location.leaks) {
+    wait(game, 1);
+  }
+  expect(count(game, "tile.puddle")).toBeGreaterThan(0);
+});
+
+it("paints water like blood: drops color the floor, a puddle fills its cell", () => {
+  const colors = ["tile.waterDrop", "tile.waterDrops", "tile.puddle"].map((id) => {
+    const term = new MemoryTerminal(80, 25);
+    const stack = new ScreenStack(term, (draw) => draw());
+    stack.push(createWorldScreen(stack, room(id, id), content, text));
+    const rows = term.toText().split("\n");
+    const y = rows.findIndex((row) => row.includes("@."));
+    const cell = term.cellAt(rows[y]!.indexOf("@") + 1, y)!;
+    return [cell.ch, cell.fg, cell.bg];
+  });
+  expect(colors).toEqual([
+    [".", "regionWater", "background"],
+    [".", "rain", "background"],
+    [".", "rain", "waterPool"],
+  ]);
 });
 
 it("shows a drop falling from the broken sink", () => {

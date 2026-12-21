@@ -1,0 +1,103 @@
+{
+  "saveVersion": 50,
+  "name": "Radio",
+  "snapshot": {
+    "core": {
+      "statistics": {
+        "steps": 0,
+        "saves": 0,
+        "doors": 0,
+        "damageDealt": 0,
+        "damageTaken": 0,
+        "shots": {},
+        "kills": {},
+        "itemsUsed": {}
+      },
+      "meta": {
+        "worldSeed": "v50",
+        "cheats": true
+      },
+      "time": 0,
+      "rng": [2216556369, 3876266676, 2485967892, 3919929921],
+      "nextId": 4,
+      "playerId": 1,
+      "activeLocationId": "test",
+      "log": [
+        {
+          "key": "log.locationEntered",
+          "params": {
+            "location": "test.name"
+          },
+          "at": 0
+        }
+      ],
+      "radio": {
+        "band": "short",
+        "step": 44,
+        "heard": ["radio.numbers"]
+      },
+      "flags": {
+        "tester.started": true
+      }
+    },
+    "locations": [
+      {
+        "id": "test",
+        "width": 2,
+        "height": 1,
+        "tiles": {
+          "$array": "u16",
+          "data": "AAAAAA=="
+        },
+        "explored": {
+          "$array": "u8",
+          "data": "AQE="
+        },
+        "entities": {
+          "1": {
+            "id": 1,
+            "templateId": "creature.courier",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "actor": {
+              "nextActAt": 0
+            },
+            "health": {
+              "hp": 32
+            },
+            "faction": "faction.courier",
+            "psi": {
+              "points": 20,
+              "recovery": 0
+            },
+            "needs": {
+              "satiety": 51840000,
+              "rest": 23400000
+            },
+            "progression": {
+              "xp": 0,
+              "allocation": [],
+              "visited": ["test"]
+            },
+            "inventory": {
+              "items": [
+                {
+                  "id": 2,
+                  "templateId": "item.radio",
+                  "count": 1
+                },
+                {
+                  "id": 3,
+                  "templateId": "item.badgeCopier",
+                  "count": 1
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  }
+}

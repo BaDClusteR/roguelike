@@ -17,6 +17,7 @@ import { generateCaves } from "./generators/caves";
 import { generateRooms } from "./generators/rooms";
 import { facilityLayout, facilityLift, facilityTemplate, planFacility } from "./facility";
 import { planIncident } from "./generators/incident-plan";
+import { ageFurniture, layForgottenMines, ageWeapons, yearsAbandoned } from "./aging";
 import type { FacilityPlan } from "./facility";
 import { fitRooms } from "./generators/fit-rooms";
 import { furnishFacility } from "./generators/room-content";
@@ -329,5 +330,11 @@ export function prepareLocation(
   }
   numberPdas(content, seed, location, sites);
   wearPdas(content, seed, location);
+  const years = yearsAbandoned(content, plan?.traces);
+  if (years !== undefined) {
+    ageFurniture(content, seed, location, years);
+    layForgottenMines(content, seed, location, years, allocate);
+  }
+  ageWeapons(content, seed, location, years, definition.source.kind !== "map");
   return { location, nextId };
 }

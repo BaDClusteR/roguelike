@@ -466,12 +466,17 @@ it.each([80, 104])(
     const { stack, term } = inspect(game, width);
     stack.handle({ type: "openInventory" });
     stack.handle({ type: "confirm" });
-    expect(term.toText()).toContain("Память пуста");
-    stack.handle({ type: "aimShot" });
-    expect(term.toText()).toContain("Новых копий — 19. Не удалось прочитать — 1.");
+    expect(term.toText()).toContain("вложите пропуск");
+    expect(term.toText()).toContain("ПАМЯТЬ 0000/4096");
+    stack.handle({ type: "aimAttack" });
+    expect(term.toText()).toContain("ЗАПИСАНО: 19   НЕ ЧИТАЕТСЯ: 1");
+    expect(term.toText()).toContain("ПАМЯТЬ 0019/4096");
+    if (width === 80) {
+      expect(term.toText()).toMatchSnapshot("tester with copies");
+    }
     const at = game.state.core.time;
-    stack.handle({ type: "aimShot" });
-    expect(term.toText()).toContain("Новые штрих-коды повреждены");
+    stack.handle({ type: "aimAttack" });
+    expect(term.toText()).toContain("НОВЫХ КОДОВ НЕТ");
     stack.handle({ type: "cancel" });
     stack.handle({ type: "cancel" });
     stack.handle({ type: "move", direction: "west" });
@@ -603,14 +608,21 @@ it("copies by mouse, keeps the second tester empty and scans the original when s
   const { stack, term } = inspect(game);
   stack.handle({ type: "openInventory" });
   stack.handle({ type: "confirm" });
-  stack.handle({ type: "pointer", kind: "click", cell: { x: 3, y: 23 } });
-  expect(term.toText()).toContain("В памяти — 1");
+  const rows = term.toText().split("\n");
+  const y = rows.findIndex((row) => row.includes("СНЯТЬ ВСЕ"));
+  // The key itself is under the glass, right below its name.
+  stack.handle({
+    type: "pointer",
+    kind: "click",
+    cell: { x: rows[y]!.indexOf("СНЯТЬ ВСЕ") + 4, y: y + 1 },
+  });
+  expect(term.toText()).toContain("ПАМЯТЬ 0001/4096");
   const at = game.state.core.time;
   stack.handle({ type: "dropItem" });
   stack.handle({ type: "cancel" });
   stack.handle({ type: "move", direction: "south" });
   stack.handle({ type: "confirm" });
-  expect(term.toText()).toContain("Память пуста");
+  expect(term.toText()).toContain("ПАМЯТЬ 0000/4096");
   expect(game.execute(electronic).ok).toBe(false);
   stack.handle({ type: "cancel" });
   stack.handle({ type: "cancel" });
@@ -624,6 +636,94 @@ it("copies by mouse, keeps the second tester empty and scans the original when s
   expect(game.state.core.time).toBe(at);
   stack.handle({ type: "confirm" });
   expect(game.state.location.doors![9]!.open).toBe(true);
+});
+
+it("copies the pass in hand, tells a known one and a burnt one, and folds a floor", () => {
+  const game = withTester(fullDeck());
+  const { stack, term } = inspect(game);
+  stack.handle({ type: "openInventory" });
+  stack.handle({ type: "confirm" });
+  const { time } = game.state.core;
+  expect(term.toText()).toContain("1 / 20");
+  stack.handle({ type: "aimShot" });
+  expect(term.toText()).toContain("ЗАПИСАНО");
+  expect(term.toText()).toContain("ПАМЯТЬ 0001/4096");
+  expect(term.toText()).toMatch(/ВОЛКОВ +0188 ✓/u);
+  expect(game.state.core.time).toBeGreaterThan(time);
+  stack.handle({ type: "aimShot" });
+  expect(term.toText()).toContain("УЖЕ В ПАМЯТИ");
+  stack.handle({ type: "move", direction: "east" });
+  expect(term.toText()).toContain("2 / 20");
+  expect(term.toText()).not.toContain("УЖЕ В ПАМЯТИ");
+  stack.handle({ type: "aimShot" });
+  expect(term.toText()).toContain("КОД НЕ ЧИТАЕТСЯ");
+  expect(term.toText()).toContain("ПАМЯТЬ 0001/4096");
+  expect(term.toText()).toContain("▾");
+  expect(term.toText()).toContain("ВОЛКОВ И.И.");
+  stack.handle({ type: "confirm" });
+  expect(term.toText()).toContain("▸");
+  expect(term.toText()).not.toContain("ВОЛКОВ И.И.");
+  stack.handle({ type: "confirm" });
+  expect(term.toText()).toContain("ВОЛКОВ И.И.");
+});
+
+it("starts for the first time line by line, and at once ever after", () => {
+  const game = withTester();
+  const frames: Parameters<AnimateTerminalText>[1][] = [];
+  const { stack, term } = inspect(game, 80, (_, frame) => {
+    frames.push(frame);
+    return () => {};
+  });
+  const see = (part: number | undefined) => {
+    frames.at(-1)!(part);
+    stack.requestRender();
+    return term.toText();
+  };
+  stack.handle({ type: "openInventory" });
+  stack.handle({ type: "confirm" });
+  expect(see(0)).toContain("СВЕРЧОК ТП-2  вер. 1.4");
+  expect(see(0)).not.toContain("512 КБ");
+  // The first line is at its full brightness from the start.
+  const rows = term.toText().split("\n");
+  const row = rows.findIndex((line) => line.includes("вер. 1.4"));
+  expect(term.cellAt(rows[row]!.indexOf("СВЕРЧОК"), row)?.fg).toBe("plasmaHot");
+  expect(see(0.2)).toContain("память 512 КБ — ИСПРАВНА");
+  expect(see(0.9)).toContain("54 786 дней назад");
+  expect(see(undefined)).toContain("ПАМЯТЬ 0000/4096");
+  expect(game.state.core.flags).toMatchObject({ "tester.started": true });
+  stack.handle({ type: "cancel" });
+  stack.handle({ type: "confirm" });
+  expect(term.toText()).toContain("ПАМЯТЬ 0000/4096");
+  expect(term.toText()).not.toContain("вер. 1.4");
+});
+
+it("writes a copy only when the reading is over, and none when it is turned off earlier", () => {
+  const game = withTester();
+  let paint: Parameters<AnimateTerminalText>[1] | undefined;
+  const { stack, term } = inspect(game, 80, (_, frame) => {
+    paint = frame;
+    return () => {
+      paint = undefined;
+    };
+  });
+  const copies = () =>
+    game.state.location.entities[1]!.inventory!.items.find((item) => item.id === 5)!.badgeCopies;
+  stack.handle({ type: "openInventory" });
+  stack.handle({ type: "confirm" });
+  stack.handle({ type: "confirm" });
+  stack.handle({ type: "aimShot" });
+  paint!(0.3);
+  stack.requestRender();
+  expect(term.toText()).toContain("ЧТЕНИЕ ▓");
+  stack.handle({ type: "cancel" });
+  expect(paint).toBeUndefined();
+  expect(copies()).toBeUndefined();
+  stack.handle({ type: "confirm" });
+  stack.handle({ type: "aimShot" });
+  paint!(0.6);
+  expect(copies()).toHaveLength(1);
+  paint!(undefined);
+  expect(copies()).toHaveLength(1);
 });
 
 it("slides the tester out in steps", () => {

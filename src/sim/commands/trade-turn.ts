@@ -8,6 +8,7 @@ import type { RejectedCommand, TradeCommand } from "./command";
 import { chebyshevDistance } from "../core/geometry";
 import { floorPile, placeItem } from "../rules/items";
 import { EQUIP_SLOTS } from "../state/items";
+import { fillBelt } from "./throw";
 
 export function executeTrade(
   player: Actor,
@@ -48,6 +49,10 @@ export function executeTrade(
         }
       }
     }
+    const incoming = command.buy.flatMap((line) => {
+      const found = companion?.inventory?.items.find(({ id }) => id === line.item);
+      return found ? [found.templateId] : [];
+    });
     const deal = prepareTrade(content, core, player, companion, command, true, !!pile);
     if (!deal.ok) {
       return { ok: false, reason: deal.reason };
@@ -83,6 +88,9 @@ export function executeTrade(
         }
       }
     }
+    for (const templateId of incoming) {
+      fillBelt(content, player, { templateId });
+    }
     core.nextId = deal.nextId;
     const issued = { actor: player.id, at: core.time };
     const events: GameEvent[] = [{ type: "itemsTransferred", ...issued, target: companion.id }];
@@ -117,12 +125,19 @@ export function executeTrade(
   if (!merchant?.actor || !merchantTemplate(content, merchant)) {
     return { ok: false, reason: "command.noTrade" };
   }
+  const bought = command.buy.flatMap((line) => {
+    const found = merchant.inventory?.items.find(({ id }) => id === line.item);
+    return found ? [found.templateId] : [];
+  });
   const deal = prepareTrade(content, core, player, merchant, command);
   if (!deal.ok) {
     return { ok: false, reason: deal.reason };
   }
   player.inventory = { items: deal.player };
   merchant.inventory = { items: deal.merchant };
+  for (const templateId of bought) {
+    fillBelt(content, player, { templateId });
+  }
   core.nextId = deal.nextId;
   return {
     ok: true,

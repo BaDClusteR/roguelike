@@ -123,3 +123,29 @@ it.each([
 ])("points at the line of a mistake: %j", (source, message) => {
   expect(() => parse(source)).toThrow(`test/dialog.dlg:${message}`);
 });
+
+it("writes a fact about a person into the book and refuses a half of the command", () => {
+  const { dialog } = parse(`
+:hello
+learn: keeper boxes
+Сорок.
+`);
+  expect([...allSteps(dialog.nodes["hello"]!)]).toContainEqual({
+    type: "do",
+    effect: { type: "learnFact", person: "person.keeper", fact: "boxes" },
+  });
+  expect(() => parse(":hello\nlearn: keeper\n")).toThrow(/person and one of their facts/u);
+  expect(() => parse(":hello\nlearn: keeper boxes more\n")).toThrow(
+    /person and one of their facts/u,
+  );
+});
+
+it("lets a place wait with no replies at all", () => {
+  const { dialog } = parse(`
+:hello
+Понял. Жду.
+wait:
+`);
+  expect([...allSteps(dialog.nodes["hello"]!)]).toContainEqual({ type: "wait" });
+  expect(() => parse(":hello\nwait: now\n")).toThrow(/nothing is expected/u);
+});

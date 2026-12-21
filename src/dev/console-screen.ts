@@ -97,6 +97,8 @@ export function createConsoleScreen(stack: ScreenStack, options: ConsoleOptions)
           }
           break;
         }
+        case "eat":
+        case "heal":
         case "openJournal":
         case "openSites":
         case "panCamera":
@@ -135,6 +137,7 @@ export function createConsoleScreen(stack: ScreenStack, options: ConsoleOptions)
         case "pickUp":
         case "dropItem":
         case "throwItem":
+        case "useBelt":
         case "splitStack":
         case "changeFontSize":
         case "devConsole":

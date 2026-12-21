@@ -24,6 +24,7 @@ export function walkObstacle(game: Game, content: ContentRegistry, point: Point)
 /** Outweighs any sum of deviations from the line on a map. */
 const DIAGONAL_STEP = 2 ** 32;
 
+/** A way over the cells the hero remembers, however long; only without one, through the unknown. */
 export function walkRoute(
   game: Game,
   content: ContentRegistry,
@@ -31,6 +32,21 @@ export function walkRoute(
   to: Point,
   blocked: ReadonlySet<number>,
   origin = from,
+) {
+  return (
+    findRoute(game, content, from, to, blocked, origin, false) ??
+    findRoute(game, content, from, to, blocked, origin, true)
+  );
+}
+
+function findRoute(
+  game: Game,
+  content: ContentRegistry,
+  from: Point,
+  to: Point,
+  blocked: ReadonlySet<number>,
+  origin: Point,
+  throughUnknown: boolean,
 ) {
   const { location, core } = game.state;
   if (!isInBounds(location, to)) {
@@ -50,7 +66,7 @@ export function walkRoute(
       );
     }
     if (!location.explored[cell]) {
-      return true;
+      return throughUnknown;
     }
     const tile = content.tiles[(location.rememberedTiles ?? location.tiles)[cell]!];
     return tile?.passable === true || tile?.glyph?.fg === "door";

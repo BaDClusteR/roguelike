@@ -306,7 +306,8 @@ export const generationThemes = {
 export const facilityLever = {
   nameKey: "object.facilityLever.name",
   glyph: { ch: "/", fg: "psi" },
-  do: [{ type: "setDoor", tag: maintenanceTag, open: true }],
+  lever: true,
+  do: [{ type: "toggleDoor", tag: maintenanceTag }],
 } as const satisfies NonNullable<ContentRegistry["objects"]>["object.facilityLever"];
 
 const profiles = [

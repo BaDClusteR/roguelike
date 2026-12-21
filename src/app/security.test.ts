@@ -1,5 +1,8 @@
 import { expect, it } from "vitest";
 import { depotContent } from "../content/depot";
+import { hackWords } from "../content/hack-words";
+import { Rng, createRngState } from "../sim/core/rng";
+import { choosePassword, createDump } from "../sim/security/dump";
 import { hackLevels, labCodeKey, readerProgram, warehouseGateTag } from "../content/security";
 import { terminals } from "../content/terminals";
 import { parseReplay, recordGame } from "../dev/replay";
@@ -14,12 +17,7 @@ import { lightField, lightTone } from "../sim/rules/light";
 import { doorAt } from "../sim/rules/terrain";
 import { decodeSave, encodeSave } from "../sim/save/codec";
 import hackFixture from "../sim/save/examples/v13.json?raw";
-import {
-  hackAccessFlag,
-  hackLockedUntil,
-  scoreGuess,
-  terminalPassword,
-} from "../sim/security/rules";
+import { hackAccessFlag, hackLockedUntil, terminalPassword } from "../sim/security/rules";
 import { replayScenario } from "../sim/testing/replay";
 import { asciiStart, stateHash } from "../sim/testing/scenario";
 import type { ContentRegistry } from "../sim/templates";
@@ -83,8 +81,18 @@ function puzzle(game: Game) {
   return session;
 }
 
+/** A word of the right length that opens nothing. */
 function wrong(secret: string) {
-  return secret === "0000" ? "1111" : "0000";
+  return (secret.startsWith("Ъ") ? "Ы" : "Ъ").repeat(secret.length);
+}
+
+function wrongCode(code: string) {
+  return code === "0000" ? "1111" : "0000";
+}
+
+/** The password this world gave to a terminal. */
+function passwordOf(game: Game) {
+  return terminalPassword(depotContent, game.state.core.meta.worldSeed, terminalId)!;
 }
 
 /** The lamps at the sides of the keypad stay over the keys, on the row of the mistakes. */
@@ -135,7 +143,7 @@ it("locks out repeated keypad errors, recovers in game time and opens with the s
   const game = recording.game;
   keypad(game);
   for (let trial = 0; trial < 3; trial += 1) {
-    enter(game, wrong(code(game)));
+    enter(game, wrongCode(code(game)));
     expect(run(game, { ...hero, type: "keypadSubmit" })).toContainEqual(
       expect.objectContaining({ type: "keypadRejected" }),
     );
@@ -173,13 +181,13 @@ it("cries out when someone guesses the code: the panel blinks three times, the l
   };
   const { term, stack } = mount(game, { scheduleKeypad: schedule });
   const submit = () => {
-    enter(game, wrong(code(game)));
+    enter(game, wrongCode(code(game)));
     return run(game, { ...hero, type: "keypadSubmit" });
   };
   submit();
   expect(submit()).not.toContainEqual(expect.objectContaining({ type: "keypadAlarm" }));
   timers.length = 0;
-  for (const digit of wrong(code(game))) {
+  for (const digit of wrongCode(code(game))) {
     stack.handle({ type: "text", text: digit });
   }
   stack.handle({ type: "confirm" });
@@ -220,7 +228,7 @@ it("answers to guessing at the locks of old saves, which have no limit of their 
   const game = factory("old-lock");
   keypad(game);
   expect(doorAt(game.state.location, lock)?.codeLock).not.toHaveProperty("lockout");
-  enter(game, wrong(code(game)));
+  enter(game, wrongCode(code(game)));
   run(game, { ...hero, type: "keypadSubmit" });
   expect(doorAt(game.state.location, lock)?.codeFailures).toBe(1);
   const decoded = decodeSave(encodeSave("one error", game.snapshot()), depotContent);
@@ -363,7 +371,7 @@ it("counts mistakes with three silent lamps", () => {
   };
   expect(mistakes()).toBe(0);
   for (let count = 1; count <= 3; count += 1) {
-    enter(game, wrong(code(game)));
+    enter(game, wrongCode(code(game)));
     run(game, { ...hero, type: "keypadSubmit" });
     term.resize(80, 25 + (count % 2));
     expect(mistakes()).toBe(count);
@@ -384,10 +392,10 @@ it("advances the world on guesses, blocks the warehouse after failure and retrie
   const at = game.state.core.time;
   const guess = wrong(puzzle(game).secret);
   const events = run(game, { ...hero, type: "hackGuess", guess });
-  expect(game.state.core.time - at).toBe(hackLevels[1].attemptTicks);
+  expect(game.state.core.time - at).toBe(hackLevels[1].ticks.guess);
   expect(events.some(({ actor }) => actor !== 1)).toBe(true);
   const later = [];
-  while (puzzle(game).attemptsLeft > 0) {
+  while (!puzzle(game).outcome) {
     later.push(...run(game, { ...hero, type: "hackGuess", guess }));
   }
   expect(puzzle(game).outcome).toBe("failed");
@@ -404,14 +412,11 @@ it("advances the world on guesses, blocks the warehouse after failure and retrie
   });
   const { term, stack } = mount(game);
   const locked = game.snapshot();
-  expect(term.toText()).toContain("Терминал заблокирован ещё на");
-  expect(term.toText()).toContain("Заблокирован");
-  expect(term.toText()).not.toContain("Доступ запрещён");
-  expect(term.toText()).not.toContain("Введите пароль:");
-  expect(term.toText()).not.toContain("[  ОК  ]");
-  expect(term.toText()).not.toContain("█");
+  expect(term.toText()).toContain("ЗАКРЫТО");
+  expect(term.toText()).toContain("ещё 30 с");
+  expect(term.toText()).toContain("Защита заметила взлом.");
   expect(stack.wantsText).toBe(false);
-  expect(term.toText()).toMatchSnapshot("terminal lockout popup");
+  expect(term.toText()).toMatchSnapshot("terminal lockout");
   stack.handle({ type: "confirm" });
   stack.handle({ type: "openCharacter" });
   expect(game.snapshot()).toEqual(locked);
@@ -420,11 +425,12 @@ it("advances the world on guesses, blocks the warehouse after failure and retrie
   run(game, { ...hero, type: "dev.advanceTime", ticks: until - game.state.core.time });
   run(game, { ...hero, type: "interact", target: store });
   run(game, { ...hero, type: "hackStart" });
-  expect(puzzle(game).attempts).toEqual([]);
+  expect(puzzle(game)).toMatchObject({ alarm: 0 });
+  expect(puzzle(game).tried).toBeUndefined();
 });
 
-it("masks password input and keeps focus on the top popup until the error is acknowledged", () => {
-  const game = factory("terminal-password-popup");
+it("shows the answers of the terminal in the field itself and starts a new try with a letter", () => {
+  const game = factory("terminal-password");
   warehouse(game);
   let paintCursor: ((visible: boolean) => void) | undefined;
   let stopped = 0;
@@ -438,59 +444,59 @@ it("masks password input and keeps focus on the top popup until the error is ack
     },
   });
   expect(stack.wantsText).toBe(true);
-  expect(term.toText()).toMatchSnapshot("empty password popup");
-  expect(term.cellAt(16, 10)).toMatchObject({ ch: "╔", bg: "terminalDialog" });
-  expect(term.cellAt(66, 13)?.layers).toEqual([
-    { color: "restDark", opacity: 0.35 },
-    { color: "restDark", opacity: 0.65 },
-  ]);
-  expect(term.cellAt(25, 13)?.ch).toBe("█");
+  expect(term.toText()).toMatchSnapshot("empty password field");
+  expect(term.toText()).toContain("█");
   paintCursor?.(false);
   stack.requestRender();
-  expect(term.cellAt(25, 13)?.ch).toBe(" ");
-  stack.handle({ type: "text", text: "wrong" });
-  expect(term.toText()).toContain("•••••█");
-  expect(term.toText()).not.toContain("wrong");
+  expect(term.toText()).not.toContain("█");
+  // The layout of the keyboard does not matter: the letters go by the places of the keys.
+  stack.handle({ type: "text", text: "f", code: "KeyF" });
+  stack.handle({ type: "text", text: "ж" });
+  expect(term.toText()).toContain("●●");
   stack.handle({ type: "confirm" });
-  expect(stopped).toBe(2);
-  expect(stack.wantsText).toBe(false);
-  expect(term.toText()).toContain("Неправильный пароль. Попробуйте снова.");
-  expect(term.toText()).toMatchSnapshot("wrong password popup");
-  const rows = term.toText().split("\n");
-  const buttonY = rows.findIndex((line) => line.includes("[  ОК  ]"));
-  const buttonX = rows[buttonY]!.indexOf("[  ОК  ]");
-  expect(term.cellAt(buttonX + 3, buttonY)).toMatchObject({
-    fg: "terminalDialog",
-    bg: "terminalError",
-  });
-  const shortcutsY = rows.findIndex((line) => line.includes("Руткит"));
-  stack.handle({
-    type: "pointer",
-    kind: "click",
-    cell: {
-      x: rows[shortcutsY]!.indexOf("Руткит"),
-      y: shortcutsY,
-    },
-  });
-  expect(game.state.core.interaction?.kind).toBe("terminal");
+  expect(stopped).toBeGreaterThan(0);
   expect(term.toText()).toContain("Неправильный пароль.");
-  stack.handle({ type: "text", text: "ignored" });
-  stack.handle({ type: "confirm" });
-  expect(stack.wantsText).toBe(true);
-  expect(term.toText()).not.toContain("•");
+  expect(term.toText()).toMatchSnapshot("wrong password");
+  expect(game.state.core.interaction?.kind).toBe("terminal");
+  stack.handle({ type: "text", text: "А" });
   expect(term.toText()).not.toContain("Неправильный пароль.");
-  stack.handle({ type: "confirm" });
-  stack.handle({ type: "pointer", kind: "click", cell: { x: buttonX + 2, y: buttonY } });
-  expect(stack.wantsText).toBe(true);
-  const secret = terminalPassword(hackLevels[1], game.state.core.meta.worldSeed, terminalId);
-  stack.handle({ type: "text", text: secret });
+  expect(term.toText()).toContain("Неверных попыток: 1");
+  stack.handle({ type: "editText", key: "backspace" });
+  for (const letter of passwordOf(game)) {
+    stack.handle({ type: "text", text: letter.toLowerCase() });
+  }
   stack.handle({ type: "confirm" });
   expect(game.state.core.flags?.[hackAccessFlag(terminalId)]).toBe(true);
-  expect(term.toText()).not.toContain("Доступ запрещён");
   expect(stack.wantsText).toBe(false);
+  expect(term.toText()).toContain("Управление дверью склада");
 });
 
-it("uses each available program once, records guesses and unlocks the warehouse with a replay", () => {
+it("meets the owner of a personal terminal by name and everybody else with a lock", () => {
+  const game = factory("terminal-owner");
+  run(game, { ...hero, type: "dev.terminal", terminal: "terminal.storekeeper" });
+  const paints: ((progress: number | undefined) => void)[] = [];
+  const { stack, term } = mount(game, {
+    animateTerminalText(_, paint) {
+      paints.push(paint);
+      return () => {};
+    },
+  });
+  expect(term.toText()).toContain("СУХАРЕВА");
+  expect(term.toText()).toMatchSnapshot("personal terminal");
+  const seed = game.state.core.meta.worldSeed;
+  stack.handle({
+    type: "text",
+    text: terminalPassword(depotContent, seed, "terminal.storekeeper")!,
+  });
+  stack.handle({ type: "confirm" });
+  expect(term.toText()).toContain("Здравствуйте, Нина Павловна.");
+  expect(term.toText()).not.toContain("Пересчёт");
+  paints.at(-1)!(undefined);
+  stack.requestRender();
+  expect(term.toText()).toContain("Пересчёт");
+});
+
+it("reads the memory: turns, snapshots, programs and wrong words until the password, with a replay", () => {
   const recording = recordGame(factory("hack-programs"));
   const game = recording.game;
   run(game, { ...hero, type: "dev.setFlag", key: readerProgram, value: true });
@@ -506,50 +512,72 @@ it("uses each available program once, records guesses and unlocks the warehouse 
   });
   warehouse(game);
   run(game, { ...hero, type: "hackStart" });
-  const { attemptsLeft, secret } = puzzle(game);
+  const { secret, blocks } = puzzle(game);
+  expect(secret).toBe(passwordOf(game));
+  const started = game.state.core.time;
+  run(game, { ...hero, type: "hackTurn", block: 1, delta: 1 });
+  expect(puzzle(game).blocks[1]!.dial).toBe((blocks[1]!.dial + 1) % 8);
+  run(game, { ...hero, type: "hackTurn", block: 1, delta: -1 });
+  expect(puzzle(game)).toMatchObject({ alarm: 2, blocks });
+  run(game, { ...hero, type: "hackShot" });
+  expect(puzzle(game).alarm).toBe(5);
+  expect(game.state.core.time - started).toBe(2 * 50 + 100);
+
   for (const program of ["read", "filter", "buffer"]) {
-    run(game, { ...hero, type: "hackUseProgram", program });
-    expect(game.execute({ ...hero, type: "hackUseProgram", program })).toEqual({
-      ok: false,
-      reason: "command.hackProgram",
-    });
+    const use = { ...hero, type: "hackUseProgram", program, block: 0 } as const;
+    run(game, use);
+    expect(game.execute(use)).toEqual({ ok: false, reason: "command.hackProgram" });
   }
-  const [index, symbol] = Object.entries(puzzle(game).revealed ?? {})[0]!;
-  expect(secret[Number(index)]).toBe(symbol);
-  expect(puzzle(game).excluded).toHaveLength(1);
-  expect(secret.includes(puzzle(game).excluded!)).toBe(false);
-  expect(puzzle(game).attemptsLeft).toBe(attemptsLeft + 2);
-  const other = [...hackLevels[1].alphabet].find(
-    (symbol) => symbol !== secret[0] && symbol !== puzzle(game).excluded,
-  )!;
-  const guess = other + secret.slice(1);
-  run(game, { ...hero, type: "hackGuess", guess });
-  expect(puzzle(game).attempts).toEqual([scoreGuess(secret, guess)]);
-  expect(mount(game).term.toText()).toMatchSnapshot("attempt history with programs");
-  run(game, { ...hero, type: "hackGuess", guess: secret });
+  const after = puzzle(game);
+  expect(after.alarm).toBe(5);
+  expect(after.blocks[0]!.dial).toBe(after.blocks[0]!.real);
+  expect(after.blocks[after.warm!]!.words.some(({ word }) => word === secret)).toBe(true);
+
+  const { stack, term } = mount(game);
+  for (const letter of wrong(secret)) {
+    stack.handle({ type: "text", text: letter });
+  }
+  stack.handle({ type: "confirm" });
+  expect(puzzle(game)).toMatchObject({ alarm: 11, tried: [wrong(secret)] });
+  expect(term.toText()).toContain("Не подошло.");
+  expect(decodeSave(encodeSave("hack", game.snapshot()), depotContent).ok).toBe(true);
+  expect(term.toText()).toMatchSnapshot("dump of memory");
+  // Two clicks on the ends of a word type it in.
+  const own = puzzle(game).blocks[0]!;
+  const { word } = own.words[0]!;
+  const lines = term.toText().split("\n");
+  const y = lines.findIndex((line) => line.includes(word));
+  const x = lines[y]!.indexOf(word);
+  stack.handle({ type: "pointer", kind: "click", cell: { x, y } });
+  stack.handle({ type: "pointer", kind: "click", cell: { x: x + word.length - 1, y } });
+  expect(term.cellAt(x, y)?.bg).toBe("warn");
+  for (let index = 0; index < word.length; index += 1) {
+    stack.handle({ type: "editText", key: "backspace" });
+  }
+  for (const letter of secret) {
+    stack.handle({ type: "text", text: letter });
+  }
+  stack.handle({ type: "confirm" });
+  expect(puzzle(game).outcome).toBe("success");
+  expect(term.toText()).toContain("Доступ открыт.");
   expect(game.state.core.flags?.[hackAccessFlag(terminalId)]).toBe(true);
-  run(game, { ...hero, type: "endInteraction" });
+  stack.handle({ type: "confirm" });
   run(game, { ...hero, type: "terminalAction", action: "open", confirmed: true });
   expect(doorAt(game.state.location, { x: 29, y: 6 })?.open).toBe(true);
   expect(replayScenario(factory, recording.replay()).hash).toBe(stateHash(game.state));
 });
 
-it("restores the secret, draft entry and attempt history of a hack", () => {
+it("returns to the terminal from a hack with digits in an older save", () => {
   const saved = decodeSave(hackFixture, depotContent);
   if (!saved.ok) {
     throw new Error(saved.reason);
   }
   const { name, snapshot } = saved.value;
   const game = loadGame(snapshot, depotContent);
-  const { stack, term } = mount(game);
-  expect(term.toText()).toContain("3210 · на месте 0 · не там 4");
-  expect(term.toText()).toContain("⟦ 0 1 · · ⟧");
+  expect(game.state.core.interaction?.kind).toBe("terminal");
   expect(decodeSave(encodeSave(name, game.snapshot()), depotContent)).toEqual(saved);
-  stack.handle({ type: "text", text: "2" });
-  stack.handle({ type: "text", text: "3" });
-  stack.handle({ type: "confirm" });
-  expect(term.toText()).toContain("Комбинация верна");
-  expect(puzzle(game).outcome).toBe("success");
+  run(game, { ...hero, type: "hackStart" });
+  expect(puzzle(game).blocks).toHaveLength(3);
 });
 
 it("keeps selected mail and actions protected when the rest of the terminal is public", () => {
@@ -642,10 +670,7 @@ it("accepts the seeded password and toggles the warehouse door only when the doo
     reason: "command.wrongPassword",
   });
   expect(game.snapshot()).toEqual(before);
-  run(
-    game,
-    tryPassword(terminalPassword(hackLevels[1], game.state.core.meta.worldSeed, terminalId)),
-  );
+  run(game, tryPassword(passwordOf(game)));
   const door = { x: 29, y: 6 };
   const toggle = { ...hero, type: "terminalAction", action: "open" } as const;
   expect(run(game, toggle)).toContainEqual(
@@ -681,23 +706,21 @@ it("accepts the seeded password and toggles the warehouse door only when the doo
   expect(replayScenario(factory, replay!).hash).toBe(stateHash(game.state));
 });
 
-it("counts misplaced digits only after reserving all positional matches", () => {
-  const digits = ["0", "1", "2"];
-  const codes = digits.flatMap((a) =>
-    digits.flatMap((b) => digits.flatMap((c) => digits.map((d) => a + b + c + d))),
-  );
-  const scored = codes.every((secret) =>
-    codes.every((guess) => {
-      const exact = [...secret].filter((value, index) => guess[index] === value).length;
-      const shared = digits.reduce(
-        (sum, digit) =>
-          sum + Math.min(secret.split(digit).length - 1, guess.split(digit).length - 1),
-        0,
+it("never gives a password away by its length: every theme has a twin of every word", () => {
+  const { themes, service } = hackWords;
+  for (const { words } of themes) {
+    for (const word of words) {
+      const twins = [...service, ...themes.flatMap((theme) => theme.words)].filter(
+        (other) => other.length === word.length && !(words as readonly string[]).includes(other),
       );
-      const result = scoreGuess(secret, guess);
-      return result.exact === exact && result.misplaced === shared - exact;
-    }),
-  );
-  expect(scored).toBe(true);
-  expect(scoreGuess("1123", "1211")).toMatchObject({ exact: 1, misplaced: 2 });
+      expect(twins.length, word).toBeGreaterThan(0);
+    }
+  }
+  for (let index = 0; index < 200; index += 1) {
+    const rng = new Rng(createRngState(`words-${index}`));
+    const { secret, hintKey } = choosePassword(hackWords, rng);
+    const words = createDump(hackWords, secret, hintKey, rng).flatMap((block) => block.words);
+    const twins = words.filter(({ word }) => word.length === secret.length);
+    expect(twins.length).toBeGreaterThan(1);
+  }
 });

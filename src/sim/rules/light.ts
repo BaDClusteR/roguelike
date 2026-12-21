@@ -39,8 +39,12 @@ export const lightTone = {
   flashlight: 6,
   terminal: 7,
   alarm: 8,
+  blast: 9,
 } as const;
-type SourceTone = Exclude<keyof typeof lightTone, "ordinary" | "flare" | "terminal" | "alarm">;
+type SourceTone = Exclude<
+  keyof typeof lightTone,
+  "ordinary" | "flare" | "terminal" | "alarm" | "blast"
+>;
 /** The red light of a lock that calls for the guard. */
 const ALARM_LIGHT = { radius: 5, intensity: 80 } as const;
 export interface LightSource {
@@ -367,6 +371,8 @@ export function lightField(
   measure?: (calculate: () => LightField) => LightField,
   weather?: Weather,
   visual?: LightAppearance,
+  /** An explosion lights the place only while it is drawn, so it never gets into the rules. */
+  flash?: { readonly point: Point; readonly radius: number; readonly intensity: number },
 ): LightField {
   const rules = content.lighting;
   const period = dayPeriod(content, at);
@@ -426,6 +432,9 @@ export function lightField(
       intensity: Math.ceil(MAX_LIGHT * flare.glow * (0.5 + 0.5 * scale)),
       kind: lightTone.flare,
     });
+  }
+  if (flash) {
+    moving.push({ ...flash, kind: lightTone.blast });
   }
   const night = period === "night" || period === "evening";
   const sourceKey = ({ point, radius, intensity, kind }: Source) =>

@@ -1,6 +1,7 @@
 import type { Translator } from "../../i18n";
 import type { Command } from "../../sim/commands/command";
 import type { Game } from "../../sim/game";
+import { itemsOnFloor } from "../../sim/rules/items";
 import type { ContentRegistry } from "../../sim/templates";
 import { drawOldPaper, paperSeed } from "../old-paper";
 import { scriptText } from "../script-text";
@@ -35,6 +36,21 @@ export function createReadableScreen(
   const onPower = (cell: CellPosition) =>
     buttons.some((button) => button.action === "close" && contains(button, cell));
   const shut = () => submit({ type: "endInteraction", actor: game.state.core.playerId });
+  // A note found lying about may go into the bag right from the reading.
+  const lying = () => {
+    const { core, location } = game.state;
+    const position = location.entities[core.playerId]?.position;
+    return interaction?.kind === "readable" && !interaction.from && position && document
+      ? itemsOnFloor(location, position).find(({ readable }) => readable?.id === document.id)
+      : undefined;
+  };
+  const takeIt = () => {
+    const item = lying();
+    if (item) {
+      shut();
+      submit({ type: "pickUp", actor: game.state.core.playerId, item: item.id });
+    }
+  };
   function hold(next: typeof power): void {
     power = next;
     if (power?.over) {
@@ -49,6 +65,7 @@ export function createReadableScreen(
   let page = 1;
   let limit = 0;
   let close: Rect | undefined;
+  let take: Rect | undefined;
   let scrollBar: ReturnType<typeof drawScrollbar>;
   return {
     transparent: true,
@@ -84,6 +101,10 @@ export function createReadableScreen(
       }
       const click = action.type === "pointer" && action.kind === "click" ? action.cell : undefined;
       const button = click && buttons.find((rect) => contains(rect, click))?.action;
+      if (action.type === "confirm" || (click && take && contains(take, click))) {
+        takeIt();
+        return;
+      }
       if (
         action.type === "cancel" ||
         button === "close" ||
@@ -118,10 +139,11 @@ export function createReadableScreen(
         return;
       }
       if (pda) {
-        ({ buttons, panel, offset, page, limit, scrollBar, close, scroll, damage } = pda(
+        ({ buttons, panel, offset, page, limit, scrollBar, close, scroll, damage, take } = pda(
           term,
           offset,
           held,
+          !!lying(),
         ));
         return;
       }
@@ -203,6 +225,19 @@ export function createReadableScreen(
         width: [...closeLabel].length,
         height: 1,
       };
+      take = undefined;
+      if (lying()) {
+        const takeLabel = text.t("ui.readable.takePaper");
+        const row = side ? footer - 1 : Math.max(0, sheet.y - 1);
+        const takeRight = side ? panelX + [...takeLabel].length - 1 : right;
+        printRight(term, takeRight, row, takeLabel, "text", "background");
+        take = {
+          x: takeRight - [...takeLabel].length + 1,
+          y: row,
+          width: [...takeLabel].length,
+          height: 1,
+        };
+      }
     },
   };
 }

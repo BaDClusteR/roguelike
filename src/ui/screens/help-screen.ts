@@ -20,9 +20,17 @@ export interface HelpOptions {
   readonly source?: typeof bindings;
 }
 
-const WIDTH = 80;
-const HEIGHT = 25;
-const FOOTER = HEIGHT - 2;
+/** The smallest sheet; a bigger window gives it more air and more of the memo at once. */
+const SMALL = { width: 80, height: 25 };
+const LARGE = { width: 112, height: 37 };
+const MARGIN = { x: 4, y: 2 };
+
+function sheetSize(cols: number, rows: number) {
+  return {
+    width: Math.max(SMALL.width, Math.min(LARGE.width, cols - 2 * MARGIN.x)),
+    height: Math.max(SMALL.height, Math.min(LARGE.height, rows - 2 * MARGIN.y)),
+  };
+}
 
 export function createHelpScreen(
   stack: ScreenStack,
@@ -63,17 +71,21 @@ export function createHelpScreen(
   function drawMemoLines(term: Parameters<Screen["render"]>[0], box: Rect): void {
     const x = box.x + MEMO_SEAM;
     term.put(x, box.y + 2, "┬", "faint");
-    for (let row = 3; row < FOOTER - 1; row += 1) {
+    const line = box.height - 3;
+    for (let row = 3; row < line; row += 1) {
       term.put(x, box.y + row, "│", "faint");
     }
-    print(term, box.x, box.y + FOOTER - 1, `├${"─".repeat(box.width - 2)}┤`, "faint");
-    term.put(x, box.y + FOOTER - 1, "┴", "faint");
+    print(term, box.x, box.y + line, `├${"─".repeat(box.width - 2)}┤`, "faint");
+    term.put(x, box.y + line, "┴", "faint");
   }
 
   return {
     acceptsTab: true,
     onAction(action) {
       if (action.type === "cancel" || action.type === "openHelp") {
+        if (tab === "memo") {
+          panel?.noteReading();
+        }
         stack.pop();
         return;
       }
@@ -94,11 +106,19 @@ export function createHelpScreen(
       }
     },
     render(term) {
-      if (term.cols < WIDTH || term.rows < HEIGHT) {
+      if (term.cols < SMALL.width || term.rows < SMALL.height) {
         tabAreas = [];
         return;
       }
-      const box = centered(term, WIDTH, HEIGHT);
+      const { width, height } = sheetSize(term.cols, term.rows);
+      const box = centered(term, width, height);
+      const footer = box.y + height - 2;
+      // The columns move apart, and the whole sheet stays in the middle.
+      const spread = Math.floor((width - SMALL.width) / 3);
+      const sheet = {
+        x: box.x + Math.floor((width - SMALL.width - 2 * spread) / 2),
+        y: box.y + 4 + Math.floor((height - SMALL.height) / 3),
+      };
       titledFrame(
         term,
         box,
@@ -110,12 +130,12 @@ export function createHelpScreen(
         drawMemoLines(term, box);
         panel.render(term, box);
       } else if (tab === "keys") {
-        drawKeySheet(term, { x: box.x, y: box.y + 4 }, text, source);
+        drawKeySheet(term, sheet, text, source, spread);
       } else {
-        drawSignSheet(term, { x: box.x, y: box.y + 4 }, text);
+        drawSignSheet(term, sheet, text, spread);
       }
-      print(term, box.x + 3, box.y + FOOTER, text.t(`ui.help.foot.${tab}`), "dim");
-      printRight(term, box.x + box.width - 4, box.y + FOOTER, text.t("ui.help.close"), "faint");
+      print(term, box.x + 3, footer, text.t(`ui.help.foot.${tab}`), "dim");
+      printRight(term, box.x + box.width - 4, footer, text.t("ui.help.close"), "faint");
     },
   };
 }

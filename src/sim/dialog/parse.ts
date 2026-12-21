@@ -104,6 +104,10 @@ const commands: Readonly<Record<string, Command>> = {
           faction: qualified("faction", faction),
           delta: whole(delta, fail),
         }),
+  learn: ([person, fact, extra], fail) =>
+    !person || !fact || extra
+      ? fail("expected a person and one of their facts: medic hands")
+      : act({ type: "learnFact", person: qualified("person", person), fact }),
   reveal: ([site, extra], fail) =>
     !site || extra
       ? fail("expected one site")
@@ -114,6 +118,8 @@ const commands: Readonly<Record<string, Command>> = {
       : act({ type: "searchSurrendered", found, empty }),
   goto: ([node, extra], fail) =>
     !node || extra ? fail("expected one place") : { type: "goto", node },
+  wait: (words, fail) =>
+    words.length ? fail("nothing is expected after this command") : { type: "wait" },
   trade: bare({ type: "openTrade" }),
   exchange: bare({ type: "openTransfer" }),
   join: bare({ type: "joinParty" }),
@@ -125,6 +131,7 @@ const KNOWN = [
   ...Object.keys(commands),
   ...Object.keys(SPEECH),
   "write",
+  "entry",
   "if",
   "else if",
   "else",
@@ -336,6 +343,11 @@ export function parseDialog(id: DialogId, source: string, file: string): ParsedD
         add(row, say(row.text.replace(/^\\(?![[\]])/u, ""), "speech", fail));
       } else if (name === "action" || name === "note") {
         add(row, say(rest || fail("the words are missing"), SPEECH[name], fail));
+      } else if (name === "entry") {
+        if (rest || guard.length || indent) {
+          fail('"entry:" stands alone at the top of a place');
+        }
+        entries.add(node);
       } else if (name === "write") {
         add(row, write(rest, fail));
       } else if (name === "if") {
@@ -369,6 +381,7 @@ export function parseDialog(id: DialogId, source: string, file: string): ParsedD
   }
 
   let start: string | undefined;
+  const entries = new Set<string>();
   while (at < lines.length) {
     const row = lines[at]!;
     const fail = failAt(row.number);
@@ -402,6 +415,7 @@ export function parseDialog(id: DialogId, source: string, file: string): ParsedD
   return {
     dialog: {
       start,
+      ...(entries.size > 0 && { entries: [...entries] }),
       nodes: Object.fromEntries(
         Object.entries(nodes).map(([name, steps]) => [name, marked(steps, nodes)]),
       ),
@@ -445,6 +459,7 @@ function outcome(steps: readonly DialogStep[]): DialogChoice["leads"] {
       step.type === "line" ||
       step.type === "choice" ||
       step.type === "goto" ||
+      step.type === "wait" ||
       (step.type === "do" && step.effect.type === "searchSurrendered")
     ) {
       leads = undefined;

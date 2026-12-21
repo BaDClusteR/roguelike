@@ -28,6 +28,7 @@ export interface TacticsContext {
   readonly exposed: (point: Point) => boolean;
   readonly spotted: (point: Point) => boolean;
   readonly canShoot: (point: Point) => boolean;
+  readonly covered: (point: Point) => boolean;
   readonly chokepoint: (point: Point) => boolean;
   readonly nearWall: (point: Point) => boolean;
 }
@@ -224,6 +225,25 @@ export function planTactics(
       }
     } else {
       delete memory.ambush;
+    }
+  }
+
+  if (rules.takeCover && target && context.armed && context.enemyArmed) {
+    if (context.covered(position) && context.canShoot(position)) {
+      return result("takeCover", undefined, position);
+    }
+    // After a run it shoots for a while, or the enemy would lead it around a table forever.
+    if ((memory.coverAfter ?? 0) <= at && range(target.position) > 2) {
+      const cover = tiles(rules.takeCover.search).find(
+        (point) => range(point) > 0 && context.covered(point) && context.canShoot(point),
+      );
+      const direction = cover && route(cover);
+      if (direction) {
+        if (range(cover) === 1) {
+          memory.coverAfter = Math.min(Number.MAX_SAFE_INTEGER, at + rules.takeCover.ticks);
+        }
+        return result("takeCover", move(direction), cover);
+      }
     }
   }
 

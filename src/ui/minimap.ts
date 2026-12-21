@@ -1,6 +1,7 @@
 import type { Point } from "../sim/core/geometry";
 import { cellIndex, cellPoint, isInBounds } from "../sim/core/grid";
 import { facilityRoomAt } from "../sim/world/facility";
+import { leverDoorChanges } from "../sim/rules/levers";
 import { rememberedPowerChange } from "../sim/world/power-memory";
 import type { LocationId } from "../sim/core/ids";
 import { companionsOf } from "../sim/rules/party";
@@ -9,7 +10,7 @@ import type { GameView } from "../sim/state/state";
 import type { ContentRegistry, TileTemplate } from "../sim/templates";
 import type { ColorId } from "./theme";
 import { isColorId } from "./theme";
-import { powerChangeColor, powerDeviceName } from "./facility-power";
+import { leverChangeKey, powerChangeColor, powerDeviceName } from "./facility-power";
 
 interface MinimapPixel {
   readonly color: ColorId;
@@ -70,6 +71,7 @@ export function buildMinimap(
     }
   }
 
+  const levered = leverDoorChanges(content, location);
   for (let index = 0; index < location.tiles.length; index += 1) {
     const room = facilityRoomAt(location, index, true);
     const revealed = room && location.facility?.revealed[room.zone];
@@ -102,7 +104,14 @@ export function buildMinimap(
       });
       continue;
     }
-    if (exit && exit.kind !== "site") {
+    const moved = levered.get(index);
+    if (moved !== undefined) {
+      plot(position, {
+        color: powerChangeColor(moved),
+        labelKey: leverChangeKey(moved),
+        priority: 5,
+      });
+    } else if (exit && exit.kind !== "site") {
       plot(position, { color: "warn", labelKey: locationName(exit.destination), priority: 4 });
     } else if (revealed) {
       plot(position, {

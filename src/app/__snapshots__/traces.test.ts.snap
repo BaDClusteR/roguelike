@@ -24,7 +24,7 @@ exports[`records a whole story in any discovery order and preserves the read scr
   │                                                                              │
   │                                                                              │
   │──────────────────────────────────────────────────────────────────────────────│
-  │ ↑↓ Листать  Esc Закрыть                                                      │
+  │ ↑↓ Листать  Esc Закрыть  Enter Забрать                                       │
   └──────────────────────────────────────────────────────────────────────────────┘"
 `;
 
@@ -59,7 +59,7 @@ exports[`records a whole story in any discovery order and preserves the read scr
 exports[`records a whole story in any discovery order and preserves the read screen in a save > paper 1`] = `
 "   ИССЛЕДОВАТЕЛЬСКИЙ КОМПЛЕКС · УРОВЕНЬ 3
  ▌· Вы вошли в локацию «Исследовательский комплекс · уровень 3».
- ▌◆ Вы видите: Бумажная записка.
+ ▌◆ Вы видите: бумажную записку.
  ▌! Вы записали находку в дневник.
   • СЕРВЕРНАЯ •
 
@@ -72,7 +72,7 @@ exports[`records a whole story in any discovery order and preserves the read scr
        горела ещё час после того, как оттуда
        перестали отвечать».
 
-
+                                                     Enter — забрать
                                                      Esc — отложить
 
 

@@ -320,7 +320,7 @@ it("copies one pass at a time from the bag, the box and the floor, and says when
   const hero = game.state.location.entities[actor]!;
   const copies = () =>
     hero.inventory!.items.find(({ templateId }) => templateId === "item.badgeCopier")!.badgeCopies;
-  const copy = { type: "aimShot" } as const;
+  const copy = { type: "inspect" } as const;
 
   // Without a tester nothing is offered.
   stack.handle({ type: "openInventory" });
@@ -329,12 +329,14 @@ it("copies one pass at a time from the bag, the box and the floor, and says when
   expect(game.execute(give).ok).toBe(true);
   stack.handle({ type: "openInventory" });
   stack.handle({ type: "switchPanel" });
-  expect(term.toText()).toContain("F — снять копию");
+  expect(term.toText()).toContain("X — копия");
+  expect(term.toText()).toContain("Esc — закрыть");
   stack.handle(copy);
   expect(copies()).toHaveLength(1);
   expect(term.toText()).toContain("Копия снята.");
   expect(term.toText()).toContain("✓");
   expect(term.toText()).not.toContain("снять копию");
+  // The same key does nothing more with the pass that is copied already.
   stack.handle(copy);
   expect(copies()).toHaveLength(1);
   stack.handle(esc);
@@ -351,13 +353,13 @@ it("copies one pass at a time from the bag, the box and the floor, and says when
   stack.handle(enter);
   expect(game.state.location.entities[boxId]!.inventory!.items).toHaveLength(3);
   const start = game.state.core.time;
-  stack.handle({ type: "inspect" });
+  // The pass itself lies under the lists, there is nothing to open.
+  expect(term.toText()).not.toContain("осмотреть");
   for (let i = 0; i < 2 && term.toText().includes("Копия уже есть"); i += 1) {
-    stack.handle(esc);
     stack.handle(down);
-    stack.handle({ type: "inspect" });
   }
-  expect(term.toText()).toContain("F — снять копию");
+  expect(term.toText()).toContain("X — снять копию");
+  expect(term.toText()).toContain("таб. №");
   expect(term.toText()).toMatchSnapshot("copying in the box");
   stack.handle(copy);
   expect(term.toText()).toContain("Копия снята.");
@@ -365,7 +367,6 @@ it("copies one pass at a time from the bag, the box and the floor, and says when
   expect(game.state.core.time).toBe(start);
   expect(game.state.core.interaction).toBeDefined();
   expect(game.state.location.entities[boxId]!.inventory!.items).toHaveLength(3);
-  stack.handle(esc);
   stack.handle(esc);
   stack.handle(esc);
 
@@ -377,4 +378,30 @@ it("copies one pass at a time from the bag, the box and the floor, and says when
     ok: false,
     reason: "command.noBadges",
   });
+});
+
+it("copies a pass from under the feet with one key and then looks around with it again", () => {
+  const { game } = setup(1);
+  const { stack, term } = screen(game);
+  const hero = game.state.location.entities[actor]!;
+  const pass = hero.inventory!.items[0]!.id;
+  expect(game.execute({ type: "drop", actor, item: pass }).ok).toBe(true);
+  stack.requestRender();
+  expect(term.toText()).not.toContain("снять копию");
+  expect(
+    game.execute({ type: "dev.give", actor, templateId: "item.badgeCopier", count: 1 }).ok,
+  ).toBe(true);
+  stack.requestRender();
+  expect(term.toText()).toContain("X — снять копию с пропуска");
+  const start = game.state.core.time;
+  stack.handle({ type: "inspect" });
+  const tester = hero.inventory!.items.find(({ templateId }) => templateId === "item.badgeCopier")!;
+  expect(tester.badgeCopies).toHaveLength(1);
+  expect(game.state.core.time).toBeGreaterThan(start);
+  expect(itemsOnFloor(game.state.location, hero.position!).map(({ id }) => id)).toContain(pass);
+  expect(term.toText()).not.toContain("снять копию");
+  // Now the key looks around, as everywhere else.
+  stack.handle({ type: "inspect" });
+  stack.handle(down);
+  expect(game.state.location.entities[actor]!.position).toEqual(hero.position);
 });

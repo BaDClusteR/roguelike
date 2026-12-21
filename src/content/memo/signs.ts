@@ -1,6 +1,7 @@
 import { depotContent } from "../depot";
 import type { ItemTemplateId } from "../../sim/state/items";
 import type { ObjectId } from "../../sim/script/types";
+import type { TileTemplate } from "../../sim/templates";
 import type { Sign } from "./types";
 
 interface SignText extends Sign {
@@ -26,8 +27,14 @@ const item = (id: ItemTemplateId, meaning: string) =>
   sign((depotContent.items as Partial<Record<string, { glyph: Sign }>>)[id]?.glyph, meaning);
 const object = (id: ObjectId, meaning: string) =>
   sign((depotContent.objects as Partial<Record<string, { glyph?: Sign }>>)[id]?.glyph, meaning);
-const tile = (id: string, meaning: string) =>
-  sign(depotContent.tiles.find((entry) => entry.id === id)?.glyph, meaning);
+function tile(id: string, meaning: string): SignText {
+  const template = depotContent.tiles.find((entry) => entry.id === id);
+  const pool = (template as TileTemplate | undefined)?.pool;
+  return {
+    ...sign(template?.glyph, meaning),
+    ...(pool ? { bg: pool } : {}),
+  };
+}
 
 /** Columns of the legend, from left to right. */
 const columns: readonly (readonly SignGroupText[])[] = [

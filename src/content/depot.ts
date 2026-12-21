@@ -1,3 +1,6 @@
+import { hackWords } from "./hack-words";
+import { walkie, walkieDialogs } from "./walkie";
+import { chats, chatterDialogs } from "./chatter";
 import { traceContent, traceItems, traceObjects, staffTerminals } from "./traces";
 import { facilities } from "./facilities";
 import { roomRoles } from "./rooms";
@@ -20,8 +23,10 @@ import { duels, perks } from "./combat-depth";
 import { bodies, recovery, woundEffects } from "./wounds";
 
 import { dayCycle, storyStart } from "./calendar";
-import { dialogs, schedules } from "./characters";
+import { acquaintances, dialogs, schedules } from "./characters";
+import { guideItems, guideObjects } from "./guide";
 import { quests } from "./quests";
+import { radio } from "./radio";
 import { trade } from "./trade";
 import { objects } from "./objects";
 import { facilityCodes, facilityLever, facilityTerminals, generationThemes } from "./dungeons";
@@ -51,6 +56,8 @@ export const depotTools = [
   { templateId: "item.smokeGrenade", count: 2, position: { x: 12, y: 11 } },
   { templateId: "item.flare", count: 2, position: { x: 12, y: 12 } },
   { templateId: "item.flashlight", count: 1, position: { x: 11, y: 9 } },
+  { templateId: "item.radio", count: 1, position: { x: 13, y: 8 } },
+  { templateId: "item.walkie", count: 1, position: { x: 16, y: 8 } },
 ] as const;
 
 export const depotWeapons = [
@@ -59,11 +66,44 @@ export const depotWeapons = [
   { templateId: "item.shotgun", count: 1, loaded: 2, position: { x: 40, y: 14 } },
 ] as const;
 
+/** Every gun with and without parts, and the parts alone, to try fitting them. */
+export const depotFittings = [
+  { templateId: "item.silencer", count: 2, position: { x: 38, y: 18 } },
+  { templateId: "item.pistolMagazine", count: 1, position: { x: 39, y: 18 } },
+  { templateId: "item.machinePistolMagazine", count: 1, position: { x: 40, y: 18 } },
+  {
+    templateId: "item.pistol",
+    count: 1,
+    loaded: 12,
+    fittings: ["item.silencer", "item.pistolMagazine"],
+    position: { x: 42, y: 18 },
+  },
+  {
+    templateId: "item.machinePistol",
+    count: 1,
+    loaded: 24,
+    fittings: ["item.machinePistolMagazine"],
+    position: { x: 43, y: 18 },
+  },
+  { templateId: "item.pistol", count: 1, loaded: 6, position: { x: 44, y: 18 } },
+] as const;
+
+/** A bench of charges from new to dead, to try the belt, both throws and the rust on them. */
+export const depotCharges = [
+  { templateId: "item.fragGrenade", count: 3, position: { x: 42, y: 14 } },
+  { templateId: "item.fragGrenade", count: 1, age: 60, position: { x: 43, y: 14 } },
+  { templateId: "item.fragGrenade", count: 1, age: 84, position: { x: 44, y: 14 } },
+  { templateId: "item.fragGrenade", count: 1, age: 95, position: { x: 45, y: 14 } },
+  { templateId: "item.mine", count: 3, position: { x: 42, y: 16 } },
+  { templateId: "item.mine", count: 1, age: 60, position: { x: 43, y: 16 } },
+] as const;
+
 export const depotContent = {
   overworld,
   generationThemes,
   facilities,
   traces: traceContent,
+  radio,
   roomRoles,
   party: {
     limit: 2,
@@ -75,7 +115,10 @@ export const depotContent = {
   habits: {
     "creature.rat": { pack: "habit.rat.pack" },
     "creature.cat": { fearLight: "habit.cat.fearLight", hitAndRun: "habit.cat.hitAndRun" },
-    "creature.banditShooter": { holdPosition: "habit.bandit.holdPosition" },
+    "creature.banditShooter": {
+      holdPosition: "habit.bandit.holdPosition",
+      takeCover: "habit.bandit.takeCover",
+    },
     "creature.labGuard": { guardTerritory: "habit.guard.territory" },
     "creature.cyborg": { investigateNoise: "habit.cyborg.noise" },
   },
@@ -100,6 +143,7 @@ export const depotContent = {
       id: "tile.rubble",
       passable: false,
       transparent: true,
+      cover: true,
       nameKey: "tile.rubble.name",
       glyph: { ch: "~", fg: "dim" },
     },
@@ -209,6 +253,7 @@ export const depotContent = {
     ...facilityObjects,
     ...traceObjects,
     "object.facilityLever": facilityLever,
+    ...guideObjects,
   },
   terminals: { ...terminals, ...facilityTerminals, ...staffTerminals },
   doorCodes: { ...doorCodes, ...facilityCodes },
@@ -216,7 +261,11 @@ export const depotContent = {
   namelessLockKey: "door.nameless.name",
   hackLevels,
   hackPrograms,
-  dialogs,
+  hackWords,
+  dialogs: { ...dialogs, ...chatterDialogs, ...walkieDialogs },
+  people: acquaintances,
+  walkie,
+  chats,
   surrenderDialog: "dialog.surrender",
   sparedDialog: "dialog.spared",
   quests,
@@ -226,7 +275,7 @@ export const depotContent = {
   trade,
   brains,
   relations,
-  items: { ...items, ...traceItems },
+  items: { ...items, ...traceItems, ...guideItems },
   pictures,
   looks,
   memo: memoRules,
@@ -246,6 +295,25 @@ export const depotContent = {
   },
 } as const satisfies ContentRegistry;
 
+/** Furniture of the cover range, by the numbers of its tiles. */
+export const rangeTiles = { table: 22, shelf: 33, boxes: 64, metalTable: 72 } as const;
+const { table, shelf, boxes, metalTable } = rangeTiles;
+
+/** A room to try out cover: two shooters at the far wall and something to hide behind. */
+const coverRange: readonly { readonly x: number; readonly y: number; readonly tile: number }[] = [
+  ...[26, 27].map((y) => ({ x: 37, y, tile: boxes })),
+  ...[29, 30].map((y) => ({ x: 38, y, tile: table })),
+  ...[24, 25].map((y) => ({ x: 41, y, tile: shelf })),
+  ...[32, 33].map((y) => ({ x: 41, y, tile: metalTable })),
+  ...[42, 43].map((x) => ({ x, y: 28, tile: table })),
+  ...[25, 26].map((y) => ({ x: 46, y, tile: table })),
+  ...[30, 31].map((y) => ({ x: 46, y, tile: boxes })),
+  { x: 49, y: 28, tile: metalTable },
+  { x: 49, y: 33, tile: boxes },
+  { x: 40, y: 28, tile: lightTiles.whiteLamp },
+  { x: 50, y: 29, tile: lightTiles.whiteLamp },
+];
+
 export const depot = {
   id: "location.depot",
   width: 132,
@@ -254,6 +322,7 @@ export const depot = {
   outline: { tile: wall, around: [floor] },
   doors: [
     { position: { x: 26, y: 10 }, ...doorTiles, open: true },
+    { position: { x: 33, y: 28 }, ...doorTiles, open: false },
     {
       position: { x: 6, y: 19 },
       ...doorTiles,
@@ -280,6 +349,19 @@ export const depot = {
     { id: 6, templateId: "creature.settler", position: { x: 10, y: 16 } },
     { id: 7, templateId: "creature.banditShooter", position: { x: 88, y: 13 } },
     { id: 8, templateId: "creature.cyborg", position: { x: 115, y: 16 } },
+    {
+      id: 9,
+      templateId: "creature.banditShooter",
+      position: { x: 48, y: 25 },
+      activity: "guard",
+    },
+    {
+      id: 10,
+      templateId: "creature.banditShooter",
+      position: { x: 47, y: 32 },
+      activity: "guard",
+    },
+    { id: 11, templateId: "creature.depotKeeper", position: { x: 50, y: 16 } },
   ],
   floorItems: [
     { templateId: "item.ammo", count: 8, position: { x: 12, y: 10 } },
@@ -302,6 +384,8 @@ export const depot = {
     { templateId: "item.analgesic", count: 1, position: { x: 8, y: 5 } },
     ...depotTools,
     ...depotWeapons,
+    ...depotCharges,
+    ...depotFittings,
     // Two notes about one code: only the second one tells which door it opens.
     {
       templateId: "item.fieldNote",
@@ -327,6 +411,12 @@ export const depot = {
       },
     },
     { templateId: "item.medkit", count: 1, position: { x: 5, y: 21 } },
+    // Cover range: ammunition at the door, and rusty guns to try the cleaning kit on.
+    { templateId: "item.ammo", count: 24, position: { x: 35, y: 25 } },
+    { templateId: "item.medkit", count: 1, position: { x: 35, y: 24 } },
+    { templateId: "item.pistol", count: 1, loaded: 6, age: 62, position: { x: 14, y: 6 } },
+    { templateId: "item.revolver", count: 1, loaded: 4, age: 95, position: { x: 15, y: 6 } },
+    { templateId: "item.cleaningKit", count: 2, position: { x: 13, y: 6 } },
     { templateId: "item.ammo", count: 12, position: { x: 7, y: 21 } },
   ],
   areas: [
@@ -347,6 +437,8 @@ export const depot = {
     { x: 81, y: 19, width: 3, height: 10, tile: floor },
     { x: 86, y: 43, width: 18, height: 3, tile: floor },
     { x: 114, y: 21, width: 3, height: 14, tile: floor },
+    { x: 20, y: 28, width: 13, height: 1, tile: floor },
+    { x: 34, y: 23, width: 20, height: 13, tile: floor },
   ],
   features: [
     { x: 20, y: 36, tile: lightTiles.psi },
@@ -384,5 +476,10 @@ export const depot = {
     { x: 75, y: 49, tile: wall },
     { x: 122, y: 44, tile: rubble },
     { x: 123, y: 44, tile: rubble },
+    { x: 33, y: 28, tile: doorway },
+    ...coverRange,
   ],
+  // The storekeeper's own terminal: with a face and a password. The one without an owner is at
+  // the warehouse of the settlement.
+  terminals: [{ position: { x: 39, y: 4 }, templateId: "terminal.storekeeper" }],
 } as const satisfies LocationBlueprint;

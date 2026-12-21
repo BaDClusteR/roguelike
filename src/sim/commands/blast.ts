@@ -14,6 +14,7 @@ import { corpseContainer } from "../rules/corpses";
 import { SMOKE_DURATION, SMOKE_MAX_DENSITY, smokeDensity } from "../rules/smoke";
 import { tileAt } from "../rules/terrain";
 import { placeItem } from "../rules/items";
+import { isDead } from "../rules/ordnance";
 import type { SpatialIndex } from "../state/spatial-index";
 import type { BlastProfile, ContentRegistry } from "../templates";
 import { combatant, removeActor } from "./actor-death";
@@ -57,6 +58,7 @@ export type ActionVisual =
       readonly center: Point;
       readonly ring: readonly Point[];
       readonly distance: number;
+      readonly look?: "shrapnel";
     }
   | {
       readonly kind: "special";
@@ -194,6 +196,21 @@ export function detonate(
       if (location.scheduled && !Object.keys(location.scheduled).length) {
         delete location.scheduled;
       }
+      // A laid mine goes off with its neighbour, unless rust has already killed it.
+      for (const [id, mine] of Object.entries(location.mines ?? {})) {
+        const next = content.items?.[mine.templateId]?.explosion;
+        if (
+          next &&
+          !isDead(content.items?.[mine.templateId], mine) &&
+          covered.get(cellIndex(mine.position, location.width)) === distance
+        ) {
+          delete location.mines![Number(id)];
+          enqueue(mine.position, next, mine.templateId);
+        }
+      }
+      if (location.mines && !Object.keys(location.mines).length) {
+        delete location.mines;
+      }
       for (const point of ring) {
         scorchBlood(location, content, point, origin);
         const charged = chargeAt(state, content, point);
@@ -234,7 +251,8 @@ export function detonate(
           }
         }
         if (entity.item) {
-          const next = content.items?.[entity.item.templateId]?.explosion;
+          const template = content.items?.[entity.item.templateId];
+          const next = !isDead(template, entity.item) && template?.explosion;
           if (next) {
             delete location.entities[entity.id];
             enqueue(point, next, entity.item.templateId);
@@ -374,7 +392,13 @@ export function detonate(
       if (impact) {
         wave.push(...impact(wave.splice(firstEvent)));
       }
-      present?.(location, { kind: "blast", center: origin, ring, distance });
+      present?.(location, {
+        kind: "blast",
+        center: origin,
+        ring,
+        distance,
+        ...(profile.look && { look: profile.look }),
+      });
     });
     events.push(
       { type: "explosion", actor: source.id, at, center: origin, rings, destroyed },

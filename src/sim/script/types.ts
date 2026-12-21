@@ -8,7 +8,7 @@ import type { EffectId } from "../state/effects";
 import type { ItemTemplateId } from "../state/items";
 import type { Attribute } from "../state/progression";
 import type { ZoneId } from "../state/wounds";
-import type { Glyph } from "../templates";
+import type { Glyph, PersonId } from "../templates";
 import type { Appointment, DayPeriod } from "../world/schedule";
 import type { WeatherKind } from "../world/weather";
 
@@ -60,13 +60,20 @@ export type Effect =
       readonly open?: boolean;
       readonly locked?: boolean;
     }
+  /** Opens a locked door, and locks an open one again. */
+  | { readonly type: "toggleDoor"; readonly tag: string }
   | { readonly type: "applyEffect"; readonly effect: EffectId; readonly duration: number }
   | { readonly type: "spawn"; readonly creature: TemplateId; readonly at: string }
   | { readonly type: "message"; readonly textKey: string; readonly important?: true }
   | { readonly type: "emitNoise"; readonly kind: NoiseKind; readonly loudness?: number }
   | { readonly type: "toggleLighting" }
   | { readonly type: "explode"; readonly blast: BlastProfile; readonly position?: Point }
-  | { readonly type: "learnWeakness"; readonly creature: TemplateId; readonly zone: ZoneId };
+  | { readonly type: "learnWeakness"; readonly creature: TemplateId; readonly zone: ZoneId }
+  | { readonly type: "learnFact"; readonly person: PersonId; readonly fact: string }
+  /** An open conversation of this kind goes over to another of its places, as if the voice spoke up. */
+  | { readonly type: "jumpDialog"; readonly dialog: DialogId; readonly node: string }
+  /** Someone tagged goes to a free cell of the zone and stays there, sitting or standing. */
+  | { readonly type: "settle"; readonly tag: string; readonly zone: string; readonly sit?: true };
 
 export interface Script {
   readonly if?: Condition;
@@ -104,6 +111,8 @@ export interface ObjectTemplate extends Script {
   readonly solid?: true;
   /** It is flat and hangs on the wall behind its cell, taking half a cell there. */
   readonly flat?: true;
+  /** It hangs on a wall like a breaker does, and a step into it pulls it. */
+  readonly lever?: true;
   readonly pushStrength?: number;
   readonly explosive?: { readonly hp: number; readonly blast: BlastProfile };
 }

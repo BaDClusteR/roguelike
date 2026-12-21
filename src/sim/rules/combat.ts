@@ -1,3 +1,6 @@
+import { COVER_PENALTY } from "./cover";
+import { fittedWeapon } from "./fittings";
+import { rustPenalties } from "./rust";
 import type { Rng } from "../core/rng";
 import { actionCost } from "../core/time";
 import type { Entity, Stats } from "../state/state";
@@ -16,6 +19,7 @@ const baseStats = {
   dexterity: 5,
   intelligence: 5,
   attention: 5,
+  technique: 5,
   armor: 0,
 } satisfies Stats;
 const fists: NaturalWeapon = { dice: [1, 2], verbKey: "verb.hit" };
@@ -122,10 +126,13 @@ export function combatSummary(content: ContentRegistry, entity: Fighter) {
   const held = slotItem(entity, "hand");
   const item = held && content.items?.[held.templateId];
   const ranged = item?.kind === "ranged";
-  const weapon = ranged ? item.weapon : meleeWeapon(content, entity);
+  const weapon =
+    ranged && held ? fittedWeapon(content, item.weapon, held) : meleeWeapon(content, entity);
   const explosion = ranged ? content.items?.[item.weapon.ammo]?.explosion : undefined;
   const [count, sides] = weapon.dice;
-  const bonus = ranged ? 0 : meleeBonus(stats);
+  const bonus =
+    (weapon.damageBonus ?? 0) +
+    (ranged ? 0 : meleeBonus(stats) - rustPenalties(content, entity, weapon).damage);
   return {
     accuracy: explosion ? 100 : attackProfile(content, entity, { stats: baseStats }, weapon).clean,
     minDamage: explosion
@@ -293,12 +300,14 @@ export function attackProfile(
   distance = 1,
   zone?: BodyZone,
   obscured = false,
+  covered = false,
 ): AttackProfile {
   const attacker = effectiveStats(content, actor);
   const target = effectiveStats(content, defender);
   const aim = actor.combat?.aim;
   const stacks = aim && aim.target === defender.id ? aim.stacks : 0;
   const reach = "range" in weapon ? effectiveRange(attacker, weapon, stacks) : 1;
+  const rust = rustPenalties(content, actor, weapon);
   const vulnerability =
     (defender.combat?.exposed ? EXPOSED_BONUS : 0) +
     (defender.combat?.morale === "enrage" ? 12 : 0);
@@ -310,8 +319,10 @@ export function attackProfile(
       vulnerability -
       rangePenalty(distance, reach) -
       8 * strengthShortfall(content, actor, weapon) -
+      rust.hit -
       Math.max(0, (zone?.aimPenalty ?? 0) - stacks * 5) -
-      (obscured ? DARK_TARGET_PENALTY : 0),
+      (obscured ? DARK_TARGET_PENALTY : 0) -
+      (covered ? COVER_PENALTY : 0),
   );
   const critical = Math.min(
     clean,
@@ -321,7 +332,10 @@ export function attackProfile(
   );
   const graze = Math.min(100 - clean, GRAZE_BAND);
   const modifier =
-    ("range" in weapon ? 0 : meleeBonus(attacker)) - zoneArmor(content, defender, zone);
+    ("range" in weapon ? 0 : meleeBonus(attacker)) +
+    (weapon.damageBonus ?? 0) -
+    rust.damage -
+    zoneArmor(content, defender, zone);
   return { clean, critical, graze, miss: 100 - clean - graze, modifier, reach };
 }
 

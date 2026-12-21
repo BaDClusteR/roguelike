@@ -409,7 +409,7 @@ export function createConsoleCommands(context: CommandContext) {
       },
     },
     set: {
-      usage: "set health|psi|strength|dexterity|intelligence|attention value",
+      usage: "set health|psi|strength|dexterity|intelligence|attention|technique value",
       min: 2,
       max: 2,
       run(args) {
@@ -432,7 +432,7 @@ export function createConsoleCommands(context: CommandContext) {
       },
     },
     stat: {
-      usage: "stat strength|dexterity|intelligence|attention value",
+      usage: "stat strength|dexterity|intelligence|attention|technique value",
       min: 2,
       max: 2,
       run(args) {
@@ -1124,7 +1124,7 @@ export function createConsoleCommands(context: CommandContext) {
         const listed = new Set(npc.inventory?.items.map(({ templateId }) => templateId));
         for (const id of listed) {
           const item = context.content.items?.[id];
-          const price = merchantPrices(context.content, core, npc, id);
+          const price = merchantPrices(context.content, core, npc, { templateId: id });
           if (item && price) {
             context.output(
               text.t("dev.result.price", {

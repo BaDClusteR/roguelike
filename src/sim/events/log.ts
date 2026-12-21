@@ -8,7 +8,9 @@ import { corpseAt } from "../rules/corpses";
 import { areHostile } from "../rules/relations";
 import { doorAt, tileAt } from "../rules/terrain";
 import type { Entity, GameView } from "../state/state";
-import type { ContentRegistry } from "../templates";
+import type { ContentRegistry, ItemTemplate } from "../templates";
+import { ordnanceOf } from "../rules/ordnance";
+import { ageOf, wearStage } from "../rules/rust";
 import { creatureTemplate } from "../templates";
 import { facilitySwitchName, isRoomLightCircuit, MAIN_CIRCUIT, powered } from "../world/facility";
 import type { Combatant, GameEvent } from "./event";
@@ -204,6 +206,13 @@ export function logEvent(
       write({ key: "log.storyFragmentFound", at: event.at, params: {} });
       break;
     }
+    case "factLearned": {
+      const person = content.people?.[event.person];
+      if (person) {
+        write({ key: "log.factLearned", at: event.at, params: { name: person.nameKey } });
+      }
+      break;
+    }
     case "questEntryAdded": {
       const quest = content.quests?.[event.quest];
       if (quest) {
@@ -272,7 +281,8 @@ export function logEvent(
     case "weaknessLearned":
     case "scriptItemChanged":
     case "doorLockChanged":
-    case "flagSet": {
+    case "flagSet":
+    case "barkSpoken": {
       break;
     }
     case "xpGained":
@@ -412,6 +422,48 @@ export function logEvent(
       });
       break;
     }
+    case "ordnanceFailed": {
+      const template = content.items?.[event.item];
+      if (template && (event.actor === playerId || isVisible(event.position))) {
+        write({
+          key: `log.ordnance.${event.failure}${event.actor === playerId ? "" : ".other"}`,
+          at: event.at,
+          params: {
+            item: { kind: "nounKey", key: template.nameKey },
+            actor: name({
+              id: event.actor,
+              position: event.position,
+              ...(state.location.entities[event.actor] && {
+                templateId: state.location.entities[event.actor]!.templateId,
+              }),
+            }),
+          },
+        });
+      }
+      break;
+    }
+    case "mineLaid": {
+      if (event.actor === playerId) {
+        write({ key: "log.mineLaid", at: event.at, params: {} });
+      }
+      break;
+    }
+    case "mineTriggered": {
+      if (event.subject.id === playerId || isVisible(event.subject.position)) {
+        write({
+          key: event.subject.id === playerId ? "log.mineTriggered" : "log.mineTriggered.other",
+          at: event.at,
+          params: { target: name(event.subject) },
+        });
+      }
+      break;
+    }
+    case "mineDisarmed": {
+      if (event.actor === playerId) {
+        write({ key: event.ok ? "log.mineDisarmed" : "log.mineHeld", at: event.at, params: {} });
+      }
+      break;
+    }
     case "explosion": {
       if (event.actor === playerId || isVisible(event.center)) {
         write({
@@ -432,9 +484,43 @@ export function logEvent(
       }
       break;
     }
+    case "weaponMisfired":
+    case "weaponCleaned": {
+      const template = content.items?.[event.item];
+      const mine = event.actor === playerId;
+      if (template && (mine || ("owner" in event && isVisible(event.owner.position)))) {
+        write({
+          key: `log.${event.type}`,
+          params: {
+            ...("owner" in event && { actor: name(event.owner) }),
+            item: { kind: "nounKey", key: template.nameKey },
+          },
+          at: event.at,
+        });
+      }
+      break;
+    }
     case "weaponReloadStarted": {
       if (event.actor === playerId) {
         write({ key: "log.weaponReloadStarted", at: event.at, params: {} });
+      }
+      break;
+    }
+    case "weaponFitted":
+    case "weaponUnfitted": {
+      const gun = content.items?.[event.item];
+      const part = content.items?.[event.part];
+      if (gun && part && (event.actor === playerId || isVisible(event.owner.position))) {
+        write({
+          key: `log.${event.type}${event.spilled ? ".spilled" : ""}`,
+          params: {
+            actor: name(event.owner),
+            item: { kind: "nounKey", key: gun.nameKey },
+            part: { kind: "nounKey", key: part.nameKey },
+            count: event.spilled ?? 0,
+          },
+          at: event.at,
+        });
       }
       break;
     }
@@ -492,6 +578,7 @@ export function logEvent(
       break;
     case "memoOpened":
     case "lockInspected":
+    case "stationHeard":
       // The screens tell about these themselves.
       break;
     case "badgeRejected":
@@ -536,7 +623,11 @@ export function logEvent(
             at: event.at,
           });
         } else {
-          write({ key: "log.attackMissed", params, at: event.at });
+          write({
+            key: event.cover ? "log.attackCovered" : "log.attackMissed",
+            params: { ...params, cover: event.cover?.nameKey ?? "" },
+            at: event.at,
+          });
         }
       }
       break;
@@ -656,13 +747,42 @@ export function logEvent(
     case "actorMoved": {
       if (event.actor === playerId) {
         const { location, core } = state;
-        const items = itemsOnFloor(location, event.to);
-        const item = items[0];
-        const name = item && content.items?.[item.templateId]?.nameKey;
-        if (items.length > 1) {
+        // Things of one kind are counted together; too many kinds make a mere heap.
+        const heaps: { key: string; count: number; age: number; template: ItemTemplate }[] = [];
+        for (const item of itemsOnFloor(location, event.to)) {
+          const template = content.items?.[item.templateId];
+          const same = heaps.find((heap) => heap.template === template);
+          if (same) {
+            same.count += item.count;
+          } else if (template) {
+            heaps.push({ key: template.nameKey, count: item.count, age: ageOf(item), template });
+          }
+        }
+        const only = heaps.length === 1 ? heaps[0] : undefined;
+        const worn =
+          only && only.count === 1 && ("weapon" in only.template || ordnanceOf(only.template))
+            ? wearStage(only.age)
+            : 0;
+        if (heaps.length > 3) {
           write({ key: "log.pileSeen", at: event.at, params: {} });
-        } else if (name) {
-          write({ key: "log.itemSeen", at: event.at, params: { item: name } });
+        } else if (only && worn) {
+          write({
+            key: `log.itemSeen.worn.${worn}`,
+            at: event.at,
+            params: { item: { kind: "nounKey", key: only.key } },
+          });
+        } else if (heaps.length) {
+          write({
+            key: "log.itemsSeen",
+            at: event.at,
+            params: {
+              items: {
+                kind: "nounList",
+                keys: heaps.map(({ key }) => key),
+                counts: heaps.map(({ count }) => count),
+              },
+            },
+          });
         }
         const remains = corpseAt(location, event.to);
         if (remains) {

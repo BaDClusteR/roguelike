@@ -1,6 +1,7 @@
 import { isRoomLightCircuit, MAIN_CIRCUIT, powered } from "../world/facility";
 import { generatorNoise } from "../commands/facility";
 import { searchSurrendered } from "../commands/parley";
+import { jumpDialog } from "../commands/dialog-turn";
 import { changeParty } from "../commands/party-turn";
 import { roomForCompanion } from "../rules/party";
 import { changeQuest } from "../quests/progress";
@@ -301,6 +302,18 @@ export const effectHandlers = {
     }
     return events;
   },
+  toggleDoor({ tag }, context): GameEvent[] {
+    const { location } = context.state;
+    const match = Object.entries(location.doors ?? {}).find(([, door]) => door.tag === tag);
+    if (!match) {
+      return [];
+    }
+    const [cell, { open }] = match;
+    if (open && context.spatial.actorAt(cellPoint(Number(cell), location.width)) !== undefined) {
+      return [{ type: "scriptMessage", ...origin(context), textKey: "ui.terminal.doorBlocked" }];
+    }
+    return effectHandlers.setDoor({ type: "setDoor", tag, open: !open, locked: open }, context);
+  },
   applyEffect({ effect, duration }, context) {
     const { state, content, subject } = context;
     return subject?.actor && subject.position
@@ -362,6 +375,48 @@ export const effectHandlers = {
     return point && isInBounds(context.state.location, point)
       ? [{ type: "blastTriggered", ...origin(context), position: { ...point }, blast }]
       : failure(context, "explode");
+  },
+  settle({ tag, zone: name, sit }, context) {
+    const { state, content, spatial } = context;
+    const zone = state.location.zones?.[name];
+    const entity = Object.values(state.location.entities).find((entry) => entry.tag === tag);
+    if (!zone || !entity?.brain) {
+      return failure(context, "settle");
+    }
+    let place: { x: number; y: number } | undefined;
+    for (let y = zone.y; y < zone.y + zone.height && !place; y += 1) {
+      for (let x = zone.x; x < zone.x + zone.width && !place; x += 1) {
+        const point = { x, y };
+        const standing = spatial.actorAt(point);
+        if (
+          tileAt(content, state.location, point)?.passable &&
+          (standing === undefined || standing === entity.id)
+        ) {
+          place = point;
+        }
+      }
+    }
+    if (!place) {
+      return failure(context, "settle");
+    }
+    entity.brain.memory = { ...entity.brain.memory, post: place };
+    if (sit) {
+      entity.activity = "sit";
+    } else {
+      delete entity.activity;
+    }
+    return [];
+  },
+  jumpDialog({ dialog, node }, context) {
+    return jumpDialog(dialog, node, context);
+  },
+  learnFact({ person, fact }, context) {
+    const known = ((context.state.core.people ??= {})[person] ??= []);
+    if (known.includes(fact)) {
+      return [];
+    }
+    known.push(fact);
+    return [{ type: "factLearned", ...origin(context), person, fact }];
   },
   learnWeakness({ creature, zone }, context) {
     learnZone(context.state.core, creature, zone);

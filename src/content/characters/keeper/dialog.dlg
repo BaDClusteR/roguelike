@@ -1,0 +1,24 @@
+# Смотритель старого склада. Пробный: один факт узнаётся словами, другой — через Пси.
+
+:hello
+if: !global.depot.keeperMet
+  set: global.depot.keeperMet
+  Ящики не трогай. Они посчитаны.
+else:
+  Посчитаны ещё. Не трогай.
+* boxes Сколько их?
+if: psi >= 5 and !global.depot.keeperListened
+  * listen Прислушаться к тому, о чём он молчит.
+
+:boxes
+Сорок. Ночью сорок один. Утром опять сорок.
+action: Смотритель загибает пальцы и сбивается на третьем.
+learn: keeper boxes
+if: psi >= 5 and !global.depot.keeperListened
+  * listen Прислушаться к тому, о чём он молчит.
+
+:listen
+set: global.depot.keeperListened
+action: Он смотрит на дальнюю дверь. В голове у него тихо, только одно: «постучат — открою».
+learn: keeper door
+Ты чего замолчал?

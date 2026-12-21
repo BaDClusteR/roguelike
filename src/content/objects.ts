@@ -42,6 +42,7 @@ export const objects = {
   "object.labLever": {
     nameKey: "object.labLever.name",
     glyph: { ch: "/", fg: "psi" },
+    lever: true,
     deniedKey: "script.basement.leverUsed",
     if: { type: "not", of: { type: "flag", key: "basement.lever", equals: true } },
     do: [

@@ -95,7 +95,7 @@ export function createPdaView(
         scriptText(text, content, state, { textKey, params: document.params }),
       );
 
-  return (term: Terminal, requested: number, held: PdaCase["held"]) => {
+  return (term: Terminal, requested: number, held: PdaCase["held"], takeable = false) => {
     if (term.cols > MIN_COLUMNS || term.rows > MIN_ROWS) {
       term.tint({ x: 0, y: 0, width: term.cols, height: term.rows }, [
         { color: "restDark", opacity: 0.65 },
@@ -215,15 +215,16 @@ export function createPdaView(
       "techDim",
       bg,
     );
-    const [scroll, close] = drawTerminalKeys(
+    const [scroll, close, take] = drawTerminalKeys(
       term,
       top + footer + 1,
       [
         ["↑↓", text.t("ui.pda.scroll")],
         ["Esc", text.t("ui.pda.close")],
+        ...(takeable ? [["Enter", text.t("ui.readable.take")] as const] : []),
       ],
       panel,
     );
-    return { buttons, panel, offset, page, limit, scrollBar, close, scroll, damage };
+    return { buttons, panel, offset, page, limit, scrollBar, close, scroll, damage, take };
   };
 }

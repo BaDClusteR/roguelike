@@ -1,0 +1,234 @@
+import { expect, it } from "vitest";
+import { depotContent } from "../content/depot";
+import { chatTags } from "../content/chatter";
+import { createTranslator } from "../i18n";
+import { ruLexicon } from "../locale/ru/lexicon";
+import { ruMessages } from "../locale/ru/messages";
+import type { Game } from "../sim/game";
+import { linesNow } from "../sim/dialog/chatter";
+import { validateDialogs } from "../sim/dialog/validate";
+import { decodeSave, encodeSave } from "../sim/save/codec";
+import { createChatter, readingTime, type Chatter } from "../ui/chatter";
+import { MemoryTerminal } from "../ui/memory-terminal";
+import { ScreenStack } from "../ui/screens/screen-stack";
+import { createWorldScreen } from "../ui/screens/world-screen";
+import { replayScenario } from "../sim/testing/replay";
+import { stateHash } from "../sim/testing/scenario";
+import { recordGame } from "../dev/replay";
+import { createDepotGame } from "./new-game";
+
+const actor = 1;
+const text = createTranslator("ru", ruMessages, ruLexicon);
+
+/** Real time in a box: timers run when the test says so. */
+function clock() {
+  let now = 0;
+  let timers: { at: number; run: () => void }[] = [];
+  return {
+    schedule(ms: number, run: () => void) {
+      const timer = { at: now + ms, run };
+      timers.push(timer);
+      return () => {
+        timers = timers.filter((other) => other !== timer);
+      };
+    },
+    pass(ms: number) {
+      const end = now + ms;
+      for (;;) {
+        const next = timers.filter(({ at }) => at <= end).sort((a, b) => a.at - b.at)[0];
+        if (!next) {
+          break;
+        }
+        timers = timers.filter((timer) => timer !== next);
+        now = next.at;
+        next.run();
+      }
+      now = end;
+    },
+  };
+}
+
+function village(x: number, y: number): Game {
+  const game = createDepotGame("chatter", { allowDevCommands: true });
+  game.execute({ type: "dev.goto", actor, location: "location.settlement" });
+  expect(game.execute({ type: "dev.teleport", actor, to: { x, y } }).ok).toBe(true);
+  return game;
+}
+
+/** Waits next to the lamp until the single talk starts there. */
+function listen(game: Game, chatter: Chatter, time: ReturnType<typeof clock>): void {
+  for (let turn = 0; turn < 80 && chatter.chat !== "lamp.laundry"; turn += 1) {
+    game.execute({ type: "wait", actor });
+    chatter.turn([], false);
+    if (chatter.chat !== "lamp.laundry") {
+      time.pass(60_000);
+    }
+  }
+  expect(chatter.chat).toBe("lamp.laundry");
+}
+
+const byTag = (game: Game, tag: string) =>
+  Object.values(game.state.location.entities).find((entity) => entity.tag === tag)!;
+
+it("offers the lines whose conditions hold", () => {
+  const game = village(7, 13);
+  const keeper = byTag(game, chatTags.stoveKeeper);
+  const words = () =>
+    linesNow(depotContent, "dialog.chatter.villagers", {
+      state: game.state,
+      subject: game.state.location.entities[actor],
+      speaker: keeper,
+    }).map(({ textKey }) => text.t(textKey));
+  const without = words();
+  expect(without.join()).toContain("Дверь без пропуска");
+  expect(without.join()).not.toContain("машинка для пропусков");
+  expect(without.join()).not.toContain("Такими руками");
+  game.execute({ type: "dev.give", actor, templateId: "item.badgeCopier", count: 1 });
+  game.execute({ type: "dev.setStat", actor, attribute: "strength", value: 9 });
+  const now = words().join();
+  expect(now).toContain("машинка для пропусков");
+  expect(now).not.toContain("Дверь без пропуска");
+  expect(now).toContain("Такими руками");
+});
+
+it("starts a talk by the lamp on some turn, reads it to the end and never repeats a single one", () => {
+  const game = village(21, 15);
+  const time = clock();
+  const chatter = createChatter({ game, content: depotContent, text, schedule: time.schedule });
+  const heard: string[] = [];
+  listen(game, chatter, time);
+  expect(chatter.chat).toBe("lamp.laundry");
+  const started = game.state.core.time;
+  while (chatter.chat) {
+    const { said } = chatter;
+    if (said && heard.at(-1) !== said.words) {
+      heard.push(said.words);
+    }
+    time.pass(100);
+  }
+  expect(heard).toEqual([
+    "Третий день сохнет.",
+    "И как?",
+    "Стало мокрее.",
+    "Повесь под лампу.",
+    "Под лампой уже ты сохнешь.",
+  ]);
+  // The talk goes on by itself: the world stood still.
+  expect(game.state.core.time).toBe(started);
+  expect(game.state.core.flags?.["chat.lamp.laundry"]).toBe(true);
+  for (let turn = 0; turn < 60; turn += 1) {
+    game.execute({ type: "wait", actor });
+    chatter.turn([], false);
+    expect(chatter.chat).not.toBe("lamp.laundry");
+  }
+  expect(decodeSave(encodeSave("chat", game.snapshot()), depotContent).ok).toBe(true);
+});
+
+it("breaks off when somebody is spoken to, and an unfinished talk comes back", () => {
+  const game = village(21, 15);
+  const time = clock();
+  const chatter = createChatter({ game, content: depotContent, text, schedule: time.schedule });
+  listen(game, chatter, time);
+  const result = game.execute({
+    type: "talk",
+    actor,
+    target: byTag(game, chatTags.lamplighter).id,
+  });
+  expect(result.ok).toBe(true);
+  chatter.turn(result.ok ? result.events : [], false);
+  expect(chatter.chat).toBeUndefined();
+  expect(chatter.said?.speaker).toBe(byTag(game, chatTags.lamplighter).id);
+  expect(game.state.core.flags?.["chat.lamp.laundry"]).toBeUndefined();
+  time.pass(readingTime(chatter.said!.words));
+  expect(chatter.said).toBeUndefined();
+  listen(game, chatter, time);
+});
+
+it("goes on when the hero walks away and waits while another screen is open", () => {
+  const game = village(21, 15);
+  const time = clock();
+  const chatter = createChatter({ game, content: depotContent, text, schedule: time.schedule });
+  listen(game, chatter, time);
+  const first = chatter.said!.words;
+  chatter.hold(true);
+  time.pass(30_000);
+  expect(chatter.said?.words).toBe(first);
+  chatter.hold(false);
+  game.execute({ type: "dev.teleport", actor, to: { x: 4, y: 4 } });
+  chatter.turn([], false);
+  time.pass(readingTime(first) + 1_000);
+  expect(chatter.chat).toBe("lamp.laundry");
+  expect(chatter.said?.words).not.toBe(first);
+});
+
+it("sits by the fire second by second, hears the talk there and gets up", () => {
+  const game = village(7, 13);
+  const time = clock();
+  const term = new MemoryTerminal(100, 34);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(createWorldScreen(stack, game, depotContent, text, { scheduleTalk: time.schedule }));
+  stack.handle({ type: "move", direction: "north" });
+  expect(game.state.location.entities[actor]!.position).toEqual({ x: 7, y: 12 });
+  stack.handle({ type: "move", direction: "north" });
+  stack.requestRender();
+  expect(term.toText()).toContain("Вы сидите у костра");
+  const before = game.state.core.time;
+  time.pass(3_000);
+  expect(game.state.core.time).toBeGreaterThan(before);
+  stack.handle({ type: "move", direction: "south" });
+  expect(game.state.location.entities[actor]!.position).toEqual({ x: 7, y: 12 });
+  time.pass(120_000);
+  const { flags } = game.state.core;
+  expect(flags?.["chat.fire.courier"] ?? flags?.["chat.fire.winter"]).toBe(true);
+  stack.handle({ type: "cancel" });
+  stack.requestRender();
+  expect(term.toText()).not.toContain("Вы сидите у костра");
+  const after = game.state.core.time;
+  time.pass(5_000);
+  expect(game.state.core.time).toBe(after);
+});
+
+it("rejects a group of lines that does anything but speak", () => {
+  const broken = {
+    ...depotContent,
+    dialogs: { ...depotContent.dialogs, "dialog.tradeGuard": depotContent.dialogs["dialog.medic"] },
+  };
+  expect(() => validateDialogs(broken)).toThrow("only words and conditions");
+});
+
+it("hears a walkie-talkie that lies on the floor", () => {
+  const game = createDepotGame("chatter", { allowDevCommands: true });
+  game.execute({ type: "dev.teleport", actor, to: { x: 15, y: 8 } });
+  const time = clock();
+  const chatter = createChatter({ game, content: depotContent, text, schedule: time.schedule });
+  game.execute({ type: "wait", actor });
+  chatter.turn([], false);
+  const walkie = Object.values(game.state.location.entities).find(
+    ({ item }) => item?.templateId === "item.walkie",
+  )!;
+  expect(chatter.said?.speaker).toBe(walkie.id);
+  const first = chatter.said!.words;
+  time.pass(12_000);
+  expect(chatter.said).toBeUndefined();
+  chatter.turn([], false);
+  expect(chatter.said?.words).not.toBe(first);
+});
+
+it("repeats in a replay the single talk that was heard and the words of the passers-by", () => {
+  const recording = recordGame(createDepotGame("chatter", { allowDevCommands: true }));
+  const { game } = recording;
+  game.execute({ type: "dev.goto", actor, location: "location.settlement" });
+  game.execute({ type: "dev.teleport", actor, to: { x: 21, y: 15 } });
+  const time = clock();
+  const chatter = createChatter({ game, content: depotContent, text, schedule: time.schedule });
+  listen(game, chatter, time);
+  while (chatter.chat) {
+    time.pass(1000);
+  }
+  game.execute({ type: "dev.teleport", actor, to: { x: 7, y: 13 } });
+  const keeper = byTag(game, chatTags.stoveKeeper);
+  expect(game.execute({ type: "talk", actor, target: keeper.id }).ok).toBe(true);
+  expect(byTag(game, chatTags.stoveKeeper).lastBark).toBeDefined();
+  const factory = () => createDepotGame("chatter", { allowDevCommands: true });
+  expect(replayScenario(factory, recording.replay()).hash).toBe(stateHash(game.state));
+});

@@ -4,6 +4,7 @@ import type { DeepReadonly } from "../state/readonly";
 import type { Entity, LocationState } from "../state/state";
 import type { ContentRegistry, ItemTemplate } from "../templates";
 import { creatureTemplate } from "../templates";
+import { fittedRight, fittedTemplate, fittedWeapon } from "./fittings";
 import { canGrip } from "./wounds";
 
 interface CarriedItems<T extends Readonly<ItemInstance>> {
@@ -20,6 +21,10 @@ export function itemSlot(template: ItemTemplate): EquipSlot | undefined {
   }
   if (template.kind === "armor") {
     return "body";
+  }
+  // Grenades, mines, smoke and flares hang on the belt, to be at hand in a fight.
+  if (template.throwable && template.throwable.effect.kind !== "noise") {
+    return "belt";
   }
 }
 
@@ -38,7 +43,7 @@ export function heldGun<T extends Readonly<ItemInstance>>(
   const item = slotItem(entity, "hand");
   const template = item && content.items?.[item.templateId];
   if (item && template?.kind === "ranged" && canGrip(content, entity, template.weapon)) {
-    return { item, template };
+    return { item, template: fittedTemplate(content, template, item) };
   }
 }
 
@@ -68,7 +73,12 @@ export function itemWeight(content: ContentRegistry, item: Readonly<ItemInstance
     template?.kind === "ranged"
       ? (content.items?.[template.weapon.ammo]?.weight ?? 0) * (item.loaded ?? 0)
       : 0;
-  return (template?.weight ?? 0) * item.count + ammoWeight;
+  // The parts screwed on weigh as much as they did in the bag.
+  const partsWeight = (item.fittings ?? []).reduce(
+    (sum, part) => sum + (content.items?.[part]?.weight ?? 0),
+    0,
+  );
+  return (template?.weight ?? 0) * item.count + ammoWeight + partsWeight;
 }
 
 export function itemsOnFloor(
@@ -89,6 +99,14 @@ export function floorPile(location: DeepReadonly<LocationState>, position: Point
     : undefined;
 }
 
+/** Things of one kind lie in one pile only when the years have treated them alike. */
+export function sameStack(
+  one: Pick<ItemInstance, "templateId" | "age">,
+  other: Pick<ItemInstance, "templateId" | "age">,
+): boolean {
+  return one.templateId === other.templateId && (one.age ?? 0) === (other.age ?? 0);
+}
+
 export function stashItem(
   content: ContentRegistry,
   inventory: ItemInstance[],
@@ -96,7 +114,7 @@ export function stashItem(
 ): void {
   const stack =
     content.items?.[incoming.templateId]?.stackable &&
-    inventory.find((item) => item.templateId === incoming.templateId);
+    inventory.find((item) => sameStack(item, incoming));
   if (stack) {
     stack.count += incoming.count;
   } else {
@@ -112,7 +130,7 @@ export function placeItem(
 ): void {
   const match =
     content.items?.[incoming.templateId]?.stackable &&
-    itemsOnFloor(location, point).find((item) => item.templateId === incoming.templateId);
+    itemsOnFloor(location, point).find((item) => sameStack(item, incoming));
   const stack = match ? location.entities[match.id]?.item : undefined;
   if (stack) {
     stack.count += incoming.count;
@@ -123,7 +141,7 @@ export function placeItem(
 
 export function itemsNeeded(
   content: ContentRegistry,
-  { templateId, count, loaded }: ItemStack,
+  { templateId, count, loaded, fittings }: ItemStack,
 ): number {
   const template = content.items?.[templateId];
   if (!template || !Number.isSafeInteger(count) || count < 1) {
@@ -147,12 +165,15 @@ export function itemsNeeded(
       throw new Error(`Invalid ranged weapon template ${templateId}.`);
     }
   }
+  if (fittings && !fittedRight(content, templateId, fittings)) {
+    throw new Error(`Invalid fittings in item stack ${templateId}.`);
+  }
   if (
     loaded !== undefined &&
     (template.kind !== "ranged" ||
       !Number.isSafeInteger(loaded) ||
       loaded < 0 ||
-      loaded > template.weapon.capacity)
+      loaded > fittedWeapon(content, template.weapon, { fittings }).capacity)
   ) {
     throw new Error(`Invalid magazine in item stack ${templateId}.`);
   }
@@ -174,6 +195,12 @@ export function addStack(
     };
     if (spec.loaded !== undefined) {
       item.loaded = spec.loaded;
+    }
+    if (spec.age !== undefined) {
+      item.age = spec.age;
+    }
+    if (spec.fittings?.length) {
+      item.fittings = [...spec.fittings];
     }
     stashItem(content, inventory, item);
   }

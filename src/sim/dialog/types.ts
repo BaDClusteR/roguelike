@@ -2,7 +2,7 @@ import type { StaffRef, TraceDocument } from "../world/traces";
 import type { TradeInteraction } from "../trade/types";
 import type { EntityId } from "../core/ids";
 import type { Condition, Effect } from "../script/types";
-import type { ItemTemplateId } from "../state/items";
+import type { ItemTemplateId, ItemId } from "../state/items";
 import type { TerminalInteraction } from "../terminal/types";
 import type { HackInteraction, KeypadInteraction } from "../security/types";
 
@@ -18,7 +18,10 @@ export interface DialogTurn {
 export interface DialogInteraction {
   readonly history?: readonly DialogTurn[];
   readonly kind: "dialog";
+  /** The hero, when the voice comes from a device. */
   readonly npcId: EntityId;
+  /** The walkie-talkie this conversation goes through. */
+  readonly device?: ItemId;
   readonly dialogId: DialogId;
   readonly nodeId: string;
   // What was said and offered when the node ran. Its conditions are not checked again: the node
@@ -93,10 +96,14 @@ export type DialogStep =
       readonly else?: readonly DialogStep[];
     }
   | { readonly type: "random"; readonly of: readonly DialogStep[] }
-  | { readonly type: "goto"; readonly node: string };
+  | { readonly type: "goto"; readonly node: string }
+  /** The other side waits for something to happen: no replies, and the conversation stays open. */
+  | { readonly type: "wait" };
 
 /** A conversation is a set of places. Entering one runs its steps from top to bottom. */
 export interface DialogTemplate {
   readonly start: string;
+  /** Places the talk is sent to from outside, by `jumpDialog` of a map or an object. */
+  readonly entries?: readonly string[];
   readonly nodes: Readonly<Record<string, readonly DialogStep[]>>;
 }

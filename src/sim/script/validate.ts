@@ -12,7 +12,7 @@ import { validBlast } from "../rules/blast";
 import type { BlastProfile } from "../templates";
 import { isAttribute } from "../state/progression";
 import type { LocationState } from "../state/state";
-import type { ContentRegistry } from "../templates";
+import type { ContentRegistry, PersonId } from "../templates";
 import type { LocationMap } from "../world/build-location";
 import { conditionHandlers } from "./conditions";
 import { effectHandlers } from "./effects";
@@ -303,12 +303,16 @@ export function scriptValidator(content: ContentRegistry, source: string, keyExi
           );
           break;
         }
+        case "toggleDoor":
         case "setDoor": {
           requireValid(
             isScriptKey(effect.tag) && (!doors || doors.has(effect.tag)),
             source,
             `unknown door tag ${String(effect.tag)}`,
           );
+          if (effect.type === "toggleDoor") {
+            break;
+          }
           requireValid(
             (effect.open === undefined || typeof effect.open === "boolean") &&
               (effect.locked === undefined || typeof effect.locked === "boolean") &&
@@ -352,6 +356,41 @@ export function scriptValidator(content: ContentRegistry, source: string, keyExi
             effect.important === undefined || effect.important === true,
             source,
             "invalid message priority",
+          );
+          break;
+        }
+        case "settle": {
+          requireValid(
+            isScriptKey(effect.tag) &&
+              isScriptKey(effect.zone) &&
+              (effect.sit === undefined || effect.sit === true),
+            source,
+            "invalid settle effect",
+          );
+          break;
+        }
+        case "jumpDialog": {
+          const dialog =
+            typeof effect.dialog === "string"
+              ? content.dialogs?.[effect.dialog as DialogId]
+              : undefined;
+          requireValid(
+            !!dialog &&
+              typeof effect.node === "string" &&
+              Object.hasOwn(dialog.nodes, effect.node) &&
+              !!dialog.entries?.includes(effect.node),
+            source,
+            "unknown dialog place",
+          );
+          break;
+        }
+        case "learnFact": {
+          requireValid(
+            typeof effect.person === "string" &&
+              typeof effect.fact === "string" &&
+              Object.hasOwn(content.people?.[effect.person as PersonId]?.facts ?? {}, effect.fact),
+            source,
+            "unknown person fact",
           );
           break;
         }

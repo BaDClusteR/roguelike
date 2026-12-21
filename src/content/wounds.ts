@@ -33,6 +33,7 @@ export const bodies = {
     },
     {
       id: "arm",
+      limb: "hands",
       nameKey: "zone.arm",
       weight: 22,
       aimPenalty: 16,
@@ -41,6 +42,7 @@ export const bodies = {
     },
     {
       id: "leg",
+      limb: "feet",
       nameKey: "zone.leg",
       weight: 22,
       aimPenalty: 14,
@@ -70,6 +72,7 @@ export const bodies = {
     },
     {
       id: "arm",
+      limb: "hands",
       nameKey: "zone.arm",
       weight: 20,
       aimPenalty: 15,
@@ -78,6 +81,7 @@ export const bodies = {
     },
     {
       id: "leg",
+      limb: "feet",
       nameKey: "zone.leg",
       weight: 20,
       aimPenalty: 14,
@@ -104,6 +108,7 @@ export const bodies = {
     },
     {
       id: "paws",
+      limb: "feet",
       nameKey: "zone.paws",
       weight: 35,
       aimPenalty: 15,
@@ -133,6 +138,7 @@ export const bodies = {
     },
     {
       id: "manipulator",
+      limb: "hands",
       nameKey: "zone.manipulator",
       weight: 22,
       aimPenalty: 17,
@@ -141,6 +147,7 @@ export const bodies = {
     },
     {
       id: "chassis",
+      limb: "feet",
       nameKey: "zone.chassis",
       weight: 20,
       aimPenalty: 16,

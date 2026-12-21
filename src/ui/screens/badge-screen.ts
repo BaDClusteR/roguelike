@@ -138,12 +138,12 @@ function drawTester(term: Terminal, x: number, y: number, card: DigitalCard) {
   drawOldPlastic(term, { x, y, ...BADGE_SIZE }, 5023);
   engrave(term, x + 2, y + 1, card.heading, "copierDark", 20);
   engrave(term, x + 36 - [...card.clearance].length, y + 1, card.clearance, "copierDark", 14);
-  fill(term, { x: x + 2, y: y + 2, width: 34, height: 6 }, "techBg");
-  print(term, x + 3, y + 2, card.name.toUpperCase(), "hero", "techBg", 20);
-  printRight(term, x + 34, y + 2, card.number, "techMuted", "techBg");
-  print(term, x + 3, y + 3, card.title, "tech", "techBg", 32);
+  fill(term, { x: x + 2, y: y + 2, width: 34, height: 6 }, "plasmaBack");
+  print(term, x + 3, y + 2, card.name.toUpperCase(), "plasmaHot", "plasmaBack", 20);
+  printRight(term, x + 34, y + 2, card.number, "plasmaMid", "plasmaBack");
+  print(term, x + 3, y + 3, card.title, "plasmaText", "plasmaBack", 32);
   for (let i = 0; i < COPY_BARCODE_HEIGHT; i++) {
-    drawBarcode(term, x + 2, y + 7 - i, card.badge.barcode, "tech", "techBg");
+    drawBarcode(term, x + 2, y + 7 - i, card.badge.barcode, "plasmaText", "plasmaBack");
   }
 }
 
@@ -241,6 +241,7 @@ export function createBadgeScreen(
     transparent: true,
     onAction(action) {
       if (
+        action.type === "inspect" ||
         action.type === "aimShot" ||
         (bar && action.type === "pointer" && action.kind === "click" && contains(bar, action.cell))
       ) {
@@ -267,7 +268,7 @@ export function createBadgeScreen(
       if (text && (note || copying?.state === "fresh")) {
         bar = { x, y: y + BADGE_SIZE.height, width: BADGE_SIZE.width, height: 1 };
         fill(term, bar, "panel");
-        const line = note?.text ?? `F — ${text.t("ui.copier.take")}`;
+        const line = note?.text ?? `X — ${text.t("ui.copier.take")}`;
         print(term, x + 2, bar.y, line, note?.tone ?? "action", "panel", bar.width - 4);
       }
     },

@@ -8,6 +8,7 @@ import type { Baskets, MerchantTemplate, TradeLine } from "../trade/types";
 import { carryingCapacity } from "./combat";
 import { ammoAvailable, inventoryWeight, stashItem } from "./items";
 import { reputation } from "./reputation";
+import { agedValue } from "./rust";
 
 export function prices(base: number, shop: MerchantTemplate, standing: number) {
   const rep = Math.max(-100, Math.min(100, standing));
@@ -28,11 +29,12 @@ export function merchantPrices(
   content: ContentRegistry,
   core: DeepReadonly<CoreState>,
   npc: DeepReadonly<Entity>,
-  item: ItemInstance["templateId"],
+  item: Pick<ItemInstance, "templateId" | "age">,
 ) {
   const shop = merchantTemplate(content, npc);
-  const base = content.items?.[item]?.value;
-  if (shop && base) {
+  const value = content.items?.[item.templateId]?.value;
+  if (shop && value) {
+    const base = agedValue(value, item);
     return prices(base, shop, npc.faction ? reputation(core, npc.faction) : 0);
   }
 }
@@ -127,10 +129,10 @@ export function prepareTrade(
   }
   if (shop) {
     for (const { item, count } of purchase.values()) {
-      summary.cost += merchantPrices(content, core, npc, item.templateId)!.buy * count;
+      summary.cost += merchantPrices(content, core, npc, item)!.buy * count;
     }
     for (const { item, count } of sale.values()) {
-      summary.income += merchantPrices(content, core, npc, item.templateId)!.sell * count;
+      summary.income += merchantPrices(content, core, npc, item)!.sell * count;
     }
   }
   const net = summary.cost - summary.income;

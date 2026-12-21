@@ -1,3 +1,4 @@
+import type { Face } from "../templates";
 import type { EntityId } from "../core/ids";
 import type { Condition, Script } from "../script/types";
 import type { TerminalProtection } from "../security/types";
@@ -37,6 +38,13 @@ export interface TerminalTemplate {
   readonly surveillance?: true;
   readonly chronological?: true;
   readonly protection?: TerminalProtection;
+  /** A terminal of one person: the login screen shows their card. */
+  readonly owner?: {
+    readonly surnameKey: string;
+    readonly nameKey: string;
+    readonly jobKey: string;
+    readonly face: Face;
+  };
   readonly access?: Condition;
   readonly deniedKey?: string;
   readonly durability?: number;

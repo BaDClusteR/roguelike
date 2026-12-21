@@ -1,3 +1,4 @@
+import { isSeized } from "../rules/rust";
 import type { TurnCommand } from "../commands/command";
 import type { Trace } from "../core/diagnostics";
 import type { Direction, Point } from "../core/geometry";
@@ -590,7 +591,9 @@ export function decide(context: DecisionContext): TurnCommand {
     }
     const held = heldGun(content, actor);
     const gun =
-      held && (held.item.loaded || ammoAvailable(actor, held.template.weapon.ammo))
+      held &&
+      !isSeized(held.item) &&
+      (held.item.loaded || ammoAvailable(actor, held.template.weapon.ammo))
         ? held
         : undefined;
     let holdPosition = false;
@@ -619,7 +622,7 @@ export function decide(context: DecisionContext): TurnCommand {
       if (tactical.command) {
         return openDoorIfNeeded(battle, tactical.command);
       }
-      holdPosition = tactical.behavior === "holdPosition";
+      holdPosition = tactical.behavior === "holdPosition" || tactical.behavior === "takeCover";
     }
     if (
       !target &&
@@ -654,6 +657,7 @@ export function decide(context: DecisionContext): TurnCommand {
         return (
           template?.kind === "ranged" &&
           canGrip(content, actor, template.weapon) &&
+          !isSeized(item) &&
           (item.loaded || ammoAvailable(actor, template.weapon.ammo))
         );
       });

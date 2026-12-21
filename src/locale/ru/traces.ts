@@ -5,6 +5,8 @@ export const ruTraces = {
   "ui.readable.read": "прочитать",
   "ui.readable.paper": "Бумажная записка",
   "ui.readable.putAway": "Esc — отложить",
+  "ui.readable.takePaper": "Enter — забрать",
+  "ui.readable.take": "Забрать",
   "ui.pda.model": "КПК-4М",
   "ui.pda.inventory": "инв. {number}",
   "ui.pda.batteryLabel": "заряд",

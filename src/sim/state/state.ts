@@ -1,12 +1,13 @@
 import type { FoundCode, SpentLock } from "../security/codes";
 import type { MemoRecord } from "../rules/memo";
+import type { RadioState } from "../rules/radio";
 import type { StaffRef, StoryFinding, TraceDocument } from "../world/traces";
 import type { NpcGroupMembership } from "../ai/groups";
 import type { FacilityMap, Powered } from "../world/facility";
 import type { RememberedPower } from "../world/power-memory";
 import type { QuestId, QuestState } from "../quests/types";
 import type { MerchantState } from "../trade/types";
-import type { DialogId, Interaction } from "../dialog/types";
+import type { DialogId, DialogInteraction, Interaction } from "../dialog/types";
 import type { Point } from "../core/geometry";
 import type { GridSize } from "../core/grid";
 import type { BrainProfileId, EntityId, FactionId, LocationId, TemplateId } from "../core/ids";
@@ -20,6 +21,7 @@ import type { ScheduleId } from "../world/schedule";
 import type { Needs } from "../rules/needs";
 import type { HeardNoise } from "../rules/noise";
 import type { ScheduledExplosion } from "../rules/blast";
+import type { LaidMine } from "../rules/ordnance";
 import type { Lighting, LightSource } from "../rules/light";
 import type { CombatState } from "./combat";
 import type { RunStatistics } from "./statistics";
@@ -34,15 +36,16 @@ export interface ActorState {
   nextActAt: number;
 }
 
-export type Stats = Readonly<Record<Exclude<Attribute, "attention">, number>> & {
+export type Stats = Readonly<Record<Exclude<Attribute, "attention" | "technique">, number>> & {
   readonly armor: number;
-  /** Creatures without a number of their own are as attentive as anybody. */
+  /** Creatures without numbers of their own are as attentive and handy as anybody. */
   readonly attention?: number;
+  readonly technique?: number;
 };
 
 export const THREAT_NOTICE_COOLDOWN_TURNS = 6;
 
-export const activities = ["sleep", "eat", "wander", "guard"] as const;
+export const activities = ["sleep", "eat", "wander", "guard", "sit"] as const;
 export type Activity = (typeof activities)[number];
 export const partySituations = ["enemy", "flee", "hurt", "empty", "victory"] as const;
 export type PartySituation = (typeof partySituations)[number];
@@ -61,6 +64,8 @@ export interface TacticsMemory {
   readonly waypoint?: number;
   readonly ambush?: { readonly point: Point; readonly until: number };
   readonly retreat?: { readonly from: Point; readonly until: number };
+  /** When it will look for another piece of cover at the earliest. */
+  readonly coverAfter?: number;
 }
 
 export interface BrainMemory {
@@ -87,6 +92,8 @@ export interface Entity {
   controls?: Powered;
   schematic?: string;
   talker?: DialogId;
+  /** The line said the last time, so that it is not said twice in a row. */
+  lastBark?: string;
   merchant?: MerchantState;
   readonly id: EntityId;
   readonly tag?: string;
@@ -128,15 +135,20 @@ export interface CoreState {
   codes?: Record<string, FoundCode>;
   spentLocks?: Record<string, SpentLock>;
   memo?: MemoRecord;
+  radio?: RadioState;
   recentThreats?: Record<EntityId, number>;
   quests?: Partial<Record<QuestId, QuestState>>;
   interaction?: Interaction;
+  /** A talk over a walkie set aside while something else is open: a keypad, a terminal, a shop. */
+  parkedTalk?: DialogInteraction;
   factions?: Partial<Record<FactionId, number>>;
   flags?: Record<string, FlagValue>;
   firedTriggers?: Record<string, true>;
   attackedSurrendered?: true;
   fullbright?: true;
   knownZones?: Partial<Record<TemplateId, ZoneId[]>>;
+  /** What the Courier has learned about people: facts by person, in the order they were learned. */
+  people?: Record<string, string[]>;
   readonly meta: { readonly worldSeed: string; cheats?: true };
   time: number;
   rng: RngState;
@@ -164,6 +176,7 @@ export interface LocationState extends GridSize {
   smoke?: Record<number, Smoke>;
   devices?: Record<EntityId, DeployedDevice>;
   scheduled?: Record<EntityId, ScheduledExplosion>;
+  mines?: Record<EntityId, LaidMine>;
   /** Water that still runs, by the cell it comes from. */
   leaks?: Record<number, { at: number; left: number }>;
   corpses?: Record<EntityId, Corpse>;

@@ -16,6 +16,7 @@ import { executeTrade } from "./commands/trade-turn";
 import { validateTrade } from "./trade/validate";
 import { executeDialog } from "./commands/dialog-turn";
 import { validateDialogs } from "./dialog/validate";
+import type { DialogInteraction, Interaction } from "./dialog/types";
 import { validateTerminals } from "./terminal/validate";
 import { terminalAccess, terminalAt } from "./terminal/terminal";
 import { CAMERA_TURN_DEGREES, rememberSurveillance } from "./terminal/surveillance";
@@ -52,6 +53,7 @@ import { expireDevices } from "./commands/throw";
 import { travel } from "./commands/travel";
 import type { NpcTurnPlan } from "./commands/turn";
 import { executeInventory } from "./commands/inventory-turn";
+import { executeDevice } from "./commands/devices";
 import { inspectLock } from "./commands/doors";
 import { markMemoRead } from "./rules/memo";
 import { executeTurn } from "./commands/turn";
@@ -87,20 +89,17 @@ import { runReactors } from "./events/reactors";
 import { alarmBeeps } from "./security/alarm";
 import { lineOfFire } from "./rules/line-of-fire";
 import { maximumHealth, meleeWeapon } from "./rules/combat";
-import { ammoAvailable, heldGun } from "./rules/items";
+import { ammoAvailable, heldGun, placeItem } from "./rules/items";
+import { avoidsMine, mineAt } from "./rules/ordnance";
+import { SEIZED_AGE } from "./rules/rust";
 import { activityOf } from "./rules/activity";
 import { cries, frightenedByFlare, metFlag } from "./rules/cries";
 import { habitFlag } from "./rules/habits";
-import {
-  emitNoise,
-  hasNoiseTask,
-  memoryOfSound,
-  nearbyNoiseMarker,
-  noiseBearing,
-  weaponNoise,
-} from "./rules/noise";
+import { emitNoise, hasNoiseTask, memoryOfSound, noiseBearing, weaponNoise } from "./rules/noise";
 import type { NoiseField, NoiseSource } from "./rules/noise";
 import { areHostile } from "./rules/relations";
+import { chatFlag } from "./dialog/chatter";
+import { partialCover } from "./rules/cover";
 import { recovered } from "./rules/rest";
 import { blastRings, explosiveAt } from "./rules/blast";
 import { throwPath, throwRange } from "./rules/devices";
@@ -520,9 +519,7 @@ function bindGame(
           kind: sound.kind,
           loudness: heard,
           direction: noiseBearing(hero.position, sound.position),
-          marker: isVisible(sound.position)
-            ? undefined
-            : nearbyNoiseMarker(sound.position, hero.position),
+          marker: isVisible(sound.position) ? undefined : { ...sound.position },
         },
         ...voices,
       ];
@@ -865,6 +862,25 @@ function bindGame(
         if (!Object.keys(location.scheduled).length) {
           delete location.scheduled;
         }
+        if (entry.dud && entry.item) {
+          // The fuse has burned down for nothing: the grenade lies there as dead iron.
+          placeItem(content, location, entry.position, {
+            id: Number(key),
+            templateId: entry.item,
+            count: 1,
+            age: Math.max(entry.age ?? 0, SEIZED_AGE),
+          });
+          const failed: GameEvent = {
+            type: "ordnanceFailed",
+            actor: entry.source,
+            at: state.core.time,
+            item: entry.item,
+            failure: "dud",
+            position: { ...entry.position },
+          };
+          events.push(...(location === state.location ? react([failed]) : []));
+          continue;
+        }
         events.push(...blastAt(location, entry.source, entry.position, entry.blast, entry.item));
       }
     }
@@ -1107,6 +1123,18 @@ function bindGame(
     };
     const rng: RngState = [...core.rng];
     const opensDoors = !!leader || brain?.opensDoors === true;
+    // Mines are seen blinking: people walk round them, beasts and the panicked do not care.
+    const keepsOff = {
+      id: actor.id,
+      ...(leader
+        ? { brainProfile: "brain.settler" as const }
+        : actor.brain && { brainProfile: actor.brain.profileId }),
+      fleeing: actor.combat?.morale === "flee",
+    };
+    const minded = (point: Point) => {
+      const found = location.mines && mineAt(location, point);
+      return !!found && avoidsMine(content, keepsOff, found.mine);
+    };
     const danger = new Set(
       Object.values(location.entities).flatMap((other) =>
         other.id === actor.id
@@ -1270,6 +1298,8 @@ function bindGame(
                   sightRadius(content, enemy),
                   enemy.id === core.playerId && core.fullbright,
                 ) !== "unseen",
+              covered: (point) =>
+                !!seen.target && !!partialCover(content, location, seen.target.position, point),
               chokepoint: (point) =>
                 isChokepoint(
                   location,
@@ -1377,6 +1407,7 @@ function bindGame(
           (occupant === undefined || occupant === actor.id) &&
           (!actor.tetherZone || zoneContains(location, actor.tetherZone, point)) &&
           !explosiveAt(content, location.entities, point) &&
+          !minded(point) &&
           !solidAt(content, location, point) &&
           (!!flareThreat ||
             !scaryFlares.some((flare) => flareLightAt(content, location, point, flare, smoke) > 0))
@@ -1778,7 +1809,13 @@ function bindGame(
     if (!player?.actor) {
       return { ok: false, reason: "command.playerDead" };
     }
-    const actor = core.interaction || playerOnly ? (player as Actor) : nextActor(location.entities);
+    // A talk over a walkie does not stop the world: the hero walks on and answers at once.
+    const onAir = core.interaction?.kind === "dialog" && core.interaction.device !== undefined;
+    const blocking = !!core.interaction && !onAir;
+    const actor =
+      blocking || playerOnly || (onAir && isDialogCommand(command))
+        ? (player as Actor)
+        : nextActor(location.entities);
     if (!actor || actor.id !== command.actor) {
       return { ok: false, reason: "command.notYourTurn" };
     }
@@ -1801,6 +1838,18 @@ function bindGame(
       markMemoRead(state, content, command.topic);
       return { ok: true, events: [] };
     }
+    if (command.type === "finishChat") {
+      const chat = Object.hasOwn(content.chats ?? {}, command.chat)
+        ? content.chats?.[command.chat]
+        : undefined;
+      if (!chat) {
+        return { ok: false, reason: "command.dialogUnavailable" };
+      }
+      if (chat.once) {
+        (core.flags ??= {})[chatFlag(command.chat)] = true;
+      }
+      return { ok: true, events: [] };
+    }
     // A badge shown in a shop or in someone's locker is copied right there.
     if (
       command.type === "copyBadges" &&
@@ -1820,12 +1869,41 @@ function bindGame(
       });
       return result.ok ? { ...result, events: react(result.events) } : result;
     }
+    // A keypad or a terminal opened over a talk on the walkie sets the talk aside till it closes;
+    // the voice is gone with the walkie dropped or left behind in another place.
+    const before = core.interaction;
+    const isTalk = (value: Interaction | undefined): value is DialogInteraction =>
+      value?.kind === "dialog" && value.device !== undefined;
+    const keepTalk = () => {
+      if (
+        isTalk(before) &&
+        core.interaction &&
+        core.interaction !== before &&
+        !isTalk(core.interaction)
+      ) {
+        core.parkedTalk = before;
+      }
+      if (!core.interaction && core.parkedTalk) {
+        core.interaction = core.parkedTalk;
+        delete core.parkedTalk;
+      }
+      const held = (talk: DialogInteraction) =>
+        command.type !== "travel" &&
+        !!location.entities[core.playerId]?.inventory?.items.some(({ id }) => id === talk.device);
+      if (core.parkedTalk && !held(core.parkedTalk)) {
+        delete core.parkedTalk;
+      }
+      if (isTalk(core.interaction) && !held(core.interaction)) {
+        delete core.interaction;
+      }
+    };
     if (command.type === "endInteraction" && core.interaction?.kind === "readable") {
       if (core.interaction.from) {
         core.interaction = core.interaction.from;
         return { ok: true, events: [] };
       }
       delete core.interaction;
+      keepTalk();
       advanceToPlayer();
       return { ok: true, events: [] };
     }
@@ -1910,10 +1988,14 @@ function bindGame(
         return result;
       }
       const events = react(result.events);
+      keepTalk();
       if (
         !core.interaction ||
+        (core.interaction.kind === "dialog" && core.interaction.device !== undefined) ||
         command.type === "hackStart" ||
         command.type === "hackGuess" ||
+        command.type === "hackTurn" ||
+        command.type === "hackShot" ||
         command.type === "dev.hackWin"
       ) {
         advanceToPlayer(events);
@@ -1928,11 +2010,15 @@ function bindGame(
       }
       return { ok: true, events };
     }
-    if (core.interaction) {
+    if (blocking) {
       return { ok: false, reason: "command.interactionActive" };
     }
     if (command.type === "inspectLock") {
       const result = inspectLock(state, actor, command);
+      return result.ok ? { ...result, events: react(result.events) } : result;
+    }
+    if (command.type === "startTester" || command.type === "tuneRadio") {
+      const result = executeDevice(state, content, actor, command);
       return result.ok ? { ...result, events: react(result.events) } : result;
     }
     if (command.type === "readQuest") {
@@ -2029,7 +2115,9 @@ function bindGame(
     }
 
     const events = first.events;
-    if (core.interaction) {
+    keepTalk();
+    // A walkie keeps talking while the world goes on; anything else opened by the turn waits.
+    if (core.interaction && !(core.interaction.kind === "dialog" && core.interaction.device)) {
       return { ok: true, events };
     }
     const startedAt = core.time;

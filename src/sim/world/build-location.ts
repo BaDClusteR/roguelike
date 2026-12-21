@@ -105,7 +105,8 @@ export function buildLocation(blueprint: LocationMap): LocationState {
     nextId = Math.max(nextId, spawn.id + 1);
   }
   for (const { position, ...stack } of blueprint.floorItems ?? []) {
-    entities[nextId] = { id: nextId, position, item: { id: nextId, ...stack } };
+    const fittings = stack.fittings && { fittings: [...stack.fittings] };
+    entities[nextId] = { id: nextId, position, item: { id: nextId, ...stack, ...fittings } };
     nextId += 1;
   }
   for (const { position, templateId, tag } of blueprint.objects ?? []) {

@@ -1,3 +1,4 @@
+import { chatTags } from "./chatter";
 import type { Point } from "../sim/core/geometry";
 import type { LocationMap } from "../sim/world/build-location";
 import type { GeneratorParams, LocationDefinition, LocationExit } from "../sim/world/world";
@@ -9,6 +10,7 @@ import { terminalFlags } from "./terminals";
 import { labCodeKey, warehouseGateTag } from "./security";
 import { shopHours, travelers, witnessAppointment } from "./calendar";
 import { fixtures, lightTiles } from "./lighting";
+import { guideHome, guideTags, guideTriggers, guideCodeKey } from "./guide";
 
 const floor = 0;
 const weakWall = 4;
@@ -122,6 +124,34 @@ const settlement: LocationMap = {
       templateId: "creature.companionTechnician",
       tag: "settlement.ilya",
     },
+    {
+      id: 10,
+      position: { x: 6, y: 12 },
+      templateId: "creature.villagerOld",
+      tag: chatTags.oldMan,
+      activity: "sit",
+    },
+    {
+      id: 11,
+      position: { x: 8, y: 12 },
+      templateId: "creature.villagerStoveKeeper",
+      tag: chatTags.stoveKeeper,
+      activity: "sit",
+    },
+    {
+      id: 12,
+      position: { x: 20, y: 16 },
+      templateId: "creature.villagerLamplighter",
+      tag: chatTags.lamplighter,
+      activity: "guard",
+    },
+    {
+      id: 13,
+      position: { x: 21, y: 17 },
+      templateId: "creature.villagerLaundress",
+      tag: chatTags.laundress,
+      activity: "guard",
+    },
   ],
   floorItems: [
     { position: { x: 8, y: 8 }, templateId: "item.cannedFood", count: 2 },
@@ -142,6 +172,7 @@ const settlement: LocationMap = {
     settlerSquare: { x: 7, y: 7, width: 3, height: 2 },
     settlerHome: { x: 8, y: 5, width: 1, height: 1 },
     lodgerWork: { x: 29, y: 13, width: 1, height: 1 },
+    glebSeat: { x: 8, y: 11, width: 1, height: 1 },
   },
   triggers: [
     {
@@ -150,6 +181,7 @@ const settlement: LocationMap = {
       once: true,
       do: [witnessAppointment],
     },
+    guideHome,
   ],
 };
 
@@ -294,6 +326,91 @@ const basement: LocationMap = {
   ],
 };
 
+const wingDepot = { x: 127, y: 5 };
+const wingUp = { x: 2, y: 10 };
+
+/** The security wing under the old warehouse, dark until the breaker is pulled. */
+const securityWing: LocationMap = {
+  id: "location.securityWing",
+  lighting: "dark",
+  width: 46,
+  height: 20,
+  background: rock,
+  outline: { tile: wall, around: [floor] },
+  areas: [
+    { x: 1, y: 7, width: 9, height: 7, tile: floor },
+    { x: 10, y: 9, width: 35, height: 3, tile: floor },
+    { x: 11, y: 2, width: 7, height: 6, tile: floor },
+    { x: 22, y: 13, width: 8, height: 6, tile: floor },
+    { x: 39, y: 13, width: 6, height: 4, tile: floor },
+    { x: 36, y: 2, width: 9, height: 6, tile: floor },
+    { x: 20, y: 9, width: 1, height: 3, tile: wall },
+    { x: 32, y: 9, width: 1, height: 3, tile: wall },
+  ],
+  features: [
+    { x: 14, y: 8, tile: wall },
+    { x: 25, y: 12, tile: wall },
+    { x: 41, y: 12, tile: wall },
+    { x: 40, y: 8, tile: wall },
+  ],
+  doors: [
+    { position: { x: 14, y: 8 }, ...doorTiles, open: false },
+    {
+      position: { x: 20, y: 10 },
+      ...doorTiles,
+      open: false,
+      locked: true,
+      codeLock: {
+        codeKey: guideCodeKey,
+        length: 4,
+        look: "steel",
+        titleKey: "door.securityWing.name",
+      },
+    },
+    { position: { x: 25, y: 12 }, ...doorTiles, open: false },
+    {
+      position: { x: 32, y: 10 },
+      ...doorTiles,
+      open: false,
+      locked: true,
+      tag: guideTags.passDoor,
+      interaction: "object.wingPassDoor",
+    },
+    { position: { x: 41, y: 12 }, ...doorTiles, open: true },
+    { position: { x: 40, y: 8 }, ...doorTiles, open: false, locked: true, tag: guideTags.security },
+  ],
+  actors: [
+    {
+      id: 1,
+      position: { x: 40, y: 4 },
+      templateId: "creature.guardGleb",
+      tag: guideTags.gleb,
+      faction: "faction.settlers",
+    },
+  ],
+  floorItems: [
+    { position: { x: 4, y: 10 }, templateId: "item.walkie", count: 1 },
+    { position: { x: 26, y: 16 }, templateId: "item.securityPass", count: 1 },
+  ],
+  objects: [
+    { position: { x: 12, y: 1 }, templateId: "object.wingBreaker" },
+    { position: { x: 27, y: 16 }, templateId: "object.corpse" },
+    { position: { x: 24, y: 8 }, templateId: "object.surveillanceCamera" },
+    { position: { x: 35, y: 8 }, templateId: "object.surveillanceCamera" },
+    { position: { x: 38, y: 8 }, templateId: "object.wingLever" },
+  ],
+  zones: {
+    breakerRoom: { x: 11, y: 2, width: 7, height: 6 },
+    codeDoor: { x: 17, y: 9, width: 3, height: 3 },
+    pastCode: { x: 21, y: 9, width: 3, height: 3 },
+    archive: { x: 22, y: 13, width: 8, height: 6 },
+    cameraCorridor: { x: 33, y: 9, width: 3, height: 3 },
+    securityDoor: { x: 37, y: 9, width: 6, height: 3 },
+    storeroom: { x: 39, y: 13, width: 6, height: 4 },
+  },
+  triggers: guideTriggers,
+};
+
 function exit(
   kind: LocationExit["kind"],
   position: Point,
@@ -357,7 +474,9 @@ export const depotWorld = [
   authored(depot, "settlement", depot.player.position, [
     exit("exit", depotExit, settlement.id, settlementDepot),
     exit("down", depotResearchStairs, "location.research.1", researchEntryFromDepot),
+    exit("down", wingDepot, securityWing.id, wingUp),
   ]),
+  authored(securityWing, "dungeon", wingUp, [exit("up", wingUp, "location.depot", wingDepot)]),
   authored(settlement, "settlement", settlementDepot, [
     exit("exit", settlementDepot, depot.id, depotExit),
     exit("exit", settlementWastes, wastes.id, wastesSettlement),

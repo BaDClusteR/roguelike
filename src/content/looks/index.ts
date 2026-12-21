@@ -52,6 +52,22 @@ export const looks: LookSet = {
       face: { head: "short", hair: "brown", skin: "warm", clothing: "clay" },
       lines: ["look.settler.1", "look.settler.2"],
     },
+    "creature.villagerOld": {
+      face: { head: "short", hair: "grey", skin: "pale", clothing: "clay" },
+      lines: ["look.villagerOld"],
+    },
+    "creature.villagerStoveKeeper": {
+      face: { head: "long", hair: "chestnut", skin: "warm", clothing: "slate" },
+      lines: ["look.villagerStoveKeeper"],
+    },
+    "creature.villagerLamplighter": {
+      face: { head: "short", hair: "blond", skin: "tan", clothing: "navy" },
+      lines: ["look.villagerLamplighter"],
+    },
+    "creature.villagerLaundress": {
+      face: { head: "long", hair: "black", skin: "fair", clothing: "linen" },
+      lines: ["look.villagerLaundress"],
+    },
     "creature.traveler": {
       face: { head: "short", hair: "grey", skin: "tan", clothing: "sage" },
       lines: ["look.traveler.1", "look.traveler.2"],
@@ -91,6 +107,14 @@ export const looks: LookSet = {
     "creature.medic": {
       face: { head: "long", hair: "grey", skin: "pale", clothing: "linen" },
       lines: ["look.medic"],
+    },
+    "creature.guardGleb": {
+      face: { head: "short", hair: "chestnut", skin: "fair", clothing: "navy" },
+      lines: ["look.guardGleb"],
+    },
+    "creature.depotKeeper": {
+      face: { head: "long", hair: "grey", skin: "fair", clothing: "slate" },
+      lines: ["look.depotKeeper"],
     },
   },
   objects: {
@@ -146,7 +170,12 @@ export const looks: LookSet = {
     },
     "tile.facilityTable": {
       picture: "table",
-      lines: ["look.table.1", "look.table.2", "look.table.3", "look.table.4"],
+      lines: ["look.table.2", "look.table.3", "look.table.4"],
+      variants: [
+        { weight: 9, picture: "table", lines: ["look.table.2", "look.table.3", "look.table.4"] },
+        { weight: 1, picture: "tableShards", lines: ["look.tableShards"] },
+        { weight: 1, picture: "tableJunk", lines: ["look.tableJunk"] },
+      ],
     },
     "tile.serverRack": {
       picture: "rackDead",
@@ -648,12 +677,36 @@ export const looks: LookSet = {
       ".iiiiiiiiii.",
       "............",
     ],
+    tableShards: [
+      "............",
+      "............",
+      "............",
+      "............",
+      "...W..W.WW..",
+      "mmmmmmmmmmmm",
+      "nnnnnnnnnnnn",
+      ".n........n.",
+      ".n........n.",
+      ".n........n.",
+    ],
+    tableJunk: [
+      "............",
+      "............",
+      "............",
+      "...B........",
+      "..BB.....dd.",
+      "mmmmmmmmmmmm",
+      "nnnnnnnnnnnn",
+      ".n........n.",
+      ".n........n.",
+      ".n........n.",
+    ],
     table: [
       "............",
       "............",
-      "......t.....",
-      ".iii..tt....",
-      ".iiii.ttrr..",
+      "............",
+      "............",
+      "............",
       "mmmmmmmmmmmm",
       "nnnnnnnnnnnn",
       ".n........n.",

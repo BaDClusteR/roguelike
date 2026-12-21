@@ -162,7 +162,8 @@ it("reconstructs the containment breach from the same seed as the playable after
         entity.position?.y === y,
     )!;
     const gear = (actor: typeof actual) =>
-      actor.inventory?.items.map(({ id, ...item }) => ({
+      // The rust has come over the years in between.
+      actor.inventory?.items.map(({ id, age: _age, ...item }) => ({
         ...item,
         inHand: id === actor.equipment?.hand,
       }));

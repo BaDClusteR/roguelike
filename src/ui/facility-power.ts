@@ -7,6 +7,7 @@ import { facilitySwitchAppearance } from "./facility-switch";
 export const terminalGlyph = "¤";
 
 export const powerChangeColor = (on: boolean) => (on ? "ok" : "warn");
+export const leverChangeKey = (open: boolean) => `ui.lever.${open ? "opened" : "closed"}`;
 export const powerCircuitLabel = (circuit: string) =>
   isRoomLightCircuit(circuit) ? "facility.zone.roomLight" : `facility.zone.${circuit}`;
 

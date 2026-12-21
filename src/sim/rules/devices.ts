@@ -11,6 +11,8 @@ import { impulsePath, impulseResistance } from "./impulse";
 export type DeviceEffect =
   | { readonly kind: "noise"; readonly loudness: number }
   | { readonly kind: "blast"; readonly duration: number }
+  /** Waits where it fell until someone steps on it. */
+  | { readonly kind: "mine" }
   | {
       readonly kind: "smoke";
       readonly duration: number;
@@ -79,6 +81,7 @@ export function activeDevices(
     return effect &&
       effect.kind !== "blast" &&
       effect.kind !== "noise" &&
+      effect.kind !== "mine" &&
       age >= 0 &&
       age < effect.duration
       ? [{ ...device, id: Number(id), effect, age }]

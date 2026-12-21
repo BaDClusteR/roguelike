@@ -88,6 +88,6 @@ export function countedRussianNoun(noun: Noun, count: number, form: GramCase): s
         ? noun.plural.gen
         : unit === 1
           ? noun.forms[form].toLowerCase()
-          : noun.forms.gen;
+          : (noun.plural.few ?? noun.forms.gen);
   return `${russianNumber(count, noun.gender, animate)} ${name}`;
 }

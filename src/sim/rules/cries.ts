@@ -8,7 +8,7 @@ import { creatureTemplate } from "../templates";
 import { localWeather } from "../world/weather";
 import { activityOf } from "./activity";
 import { activeFlares, flareLightAt } from "./flares";
-import { noiseBearing, noiseField, nearbyNoiseMarker } from "./noise";
+import { noiseBearing, noiseField } from "./noise";
 import { smokeField } from "./smoke";
 
 /** Whether the hero has seen the creature and can tell its voice. */
@@ -60,7 +60,7 @@ export function cries(
         creature: caller.templateId,
         known: seen || core.flags?.[metFlag(caller.templateId)] === true,
       }),
-      ...(!seen && { marker: nearbyNoiseMarker(caller.position!, hero.position!) }),
+      ...(!seen && { marker: { ...caller.position! } }),
     };
   });
 }

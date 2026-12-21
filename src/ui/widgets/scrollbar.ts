@@ -8,7 +8,8 @@ export function drawScrollbar(
   offset: number,
   foreground: ColorId,
   track: ColorId,
-  background: ColorId,
+  /** Without it the bar is written over whatever is there. */
+  background?: ColorId,
 ): ((point: CellPosition, dragFrom?: CellPosition) => number | undefined) | undefined {
   if (height < 3 || count <= height) {
     return;
@@ -16,11 +17,15 @@ export function drawScrollbar(
   const trackLength = height - 2;
   const thumbLength = Math.max(1, Math.floor((trackLength * height) / count));
   const start = Math.round(((trackLength - thumbLength) * offset) / (count - height));
-  term.put(x, y, "↑", offset > 0 ? foreground : track, background);
-  term.put(x, y + height - 1, "↓", offset < count - height ? foreground : track, background);
+  const mark = (row: number, ch: string, tone: ColorId) =>
+    background === undefined
+      ? term.letter(x, y + row, ch, tone)
+      : term.put(x, y + row, ch, tone, background);
+  mark(0, "↑", offset > 0 ? foreground : track);
+  mark(height - 1, "↓", offset < count - height ? foreground : track);
   for (let i = 0; i < trackLength; i += 1) {
     const thumb = i >= start && i < start + thumbLength;
-    term.put(x, y + 1 + i, thumb ? "█" : "│", thumb ? foreground : track, background);
+    mark(1 + i, thumb ? "█" : "│", thumb ? foreground : track);
   }
   return (point, dragFrom) => {
     const row = point.y - y;

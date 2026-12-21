@@ -49,6 +49,18 @@ export function logKind(
       return blow(event.subject, event.source);
     case "playerDied":
       return "hurt";
+    case "ordnanceFailed":
+      return event.failure === "inHand" || event.failure === "disarm"
+        ? ours
+          ? "hurt"
+          : undefined
+        : "alert";
+    case "mineTriggered":
+      return event.subject.id === hero ? "hurt" : undefined;
+    case "mineDisarmed":
+      return ours && event.ok ? "good" : undefined;
+    case "mineLaid":
+      return undefined;
     case "effectApplied":
       return ours
         ? content.effects?.[event.effectId]?.kind === "buff"
@@ -88,6 +100,7 @@ export function logKind(
       return "psi";
     case "storyFragmentFound":
     case "questEntryAdded":
+    case "factLearned":
       return "quest";
     case "itemPickedUp":
       return ours ? "find" : undefined;
@@ -157,15 +170,21 @@ export function logKind(
     case "terminalDestroyed":
     case "terminalMailRead":
     case "terminalOpened":
+    case "stationHeard":
     case "terrainDestroyed":
     case "tradeCompleted":
     case "tradeEnded":
     case "tradeOpened":
     case "triggered":
     case "weaknessLearned":
+    case "weaponCleaned":
+    case "barkSpoken":
+    case "weaponMisfired":
     case "weaponReloadStarted":
     case "weaponReloaded":
     case "weaponUnloaded":
+    case "weaponFitted":
+    case "weaponUnfitted":
     case "weatherChanged":
     case "xpGained":
       return undefined;

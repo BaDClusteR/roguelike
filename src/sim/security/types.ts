@@ -36,12 +36,23 @@ export interface KeypadInteraction {
 }
 
 export interface HackDifficulty {
-  readonly alphabet: string;
-  readonly length: number;
-  readonly baseAttempts: number;
-  readonly intelligenceStep: number;
-  readonly attemptTicks: number;
+  /** How much noise the terminal bears before it closes. */
+  readonly alarm: number;
+  /** Every so many points of technique add this much to it. */
+  readonly techniqueStep: number;
+  readonly techniqueAlarm: number;
+  readonly noise: Readonly<Record<HackMove, number>>;
+  readonly ticks: Readonly<Record<HackMove, number>>;
   readonly lockoutTicks: number;
+}
+
+/** Turning a block, taking a new snapshot of the memory and a wrong word. */
+export type HackMove = "turn" | "shot" | "guess";
+
+export interface HackWords {
+  readonly themes: readonly { readonly hintKey: string; readonly words: readonly string[] }[];
+  /** Words of the machine itself: they lie next to the password and are never it. */
+  readonly service: readonly string[];
 }
 
 export interface TerminalProtection {
@@ -58,16 +69,17 @@ export interface HackProgram {
   readonly nameKey: string;
   readonly if: Condition;
   readonly uses: number;
-  readonly effect:
-    | { readonly type: "reveal" }
-    | { readonly type: "attempts"; readonly amount: number }
-    | { readonly type: "exclude"; readonly count: number };
+  readonly effect: "align" | "wash" | "warm";
 }
 
-export interface HackAttempt {
-  readonly guess: string;
-  readonly exact: number;
-  readonly misplaced: number;
+export interface HackBlock {
+  /** The real letters, row after row. */
+  readonly text: string;
+  readonly words: readonly { readonly word: string; readonly at: number }[];
+  readonly real: number;
+  readonly dial: number;
+  /** Cells known to be rubbish. */
+  readonly dead?: readonly number[];
 }
 
 export interface HackInteraction {
@@ -75,11 +87,14 @@ export interface HackInteraction {
   readonly terminalId: TerminalId;
   readonly entityId: EntityId;
   readonly secret: string;
-  readonly entered: string;
-  readonly attemptsLeft: number;
-  readonly attempts: readonly HackAttempt[];
-  readonly revealed?: Readonly<Partial<Record<number, string>>>;
-  readonly excluded?: string;
+  readonly hintKey: string;
+  readonly blocks: readonly HackBlock[];
+  readonly alarm: number;
+  readonly limit: number;
+  /** Words that did not fit. */
+  readonly tried?: readonly string[];
+  /** The block the password was lately read from. */
+  readonly warm?: number;
   readonly used?: Readonly<Partial<Record<string, number>>>;
   readonly outcome?: "success" | "failed";
   readonly remote?: true;

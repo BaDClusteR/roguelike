@@ -7,7 +7,8 @@ export interface Noun {
   readonly forms: Readonly<Record<GramCase, string>>;
   readonly gender: Gender;
   readonly animate: boolean;
-  readonly plural?: { readonly nom: string; readonly gen: string };
+  /** «Few» is how two to four are said when the name has an adjective: «три дробовых патрона». */
+  readonly plural?: { readonly nom: string; readonly gen: string; readonly few?: string };
 }
 
 export const PLAYER = { kind: "player" } as const;

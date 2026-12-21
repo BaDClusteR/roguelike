@@ -20,6 +20,8 @@ export interface BodyZone {
   readonly armor?: number;
   readonly weakness?: "armored" | "weak";
   readonly injury?: EffectId;
+  /** The limbs a blast in the hand or under the feet tears first. */
+  readonly limb?: "hands" | "feet";
   /** Where its name stands around the target while aiming, and the key that picks it. */
   readonly side?: Direction;
 }

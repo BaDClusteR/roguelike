@@ -89,34 +89,35 @@ export function runLeaks(
   return changed;
 }
 
-/** One more splash: drops fall next to the water, and drops that are already there run together. */
+/** One more splash: it falls on a dry cell, or makes a cell that is wet already wetter. */
 function spill(
   content: ContentRegistry,
   location: LocationState,
   source: Point,
-  { drops, puddle }: NonNullable<TileTemplate["leak"]>,
+  { spills }: NonNullable<TileTemplate["leak"]>,
   rng: Rng,
 ): boolean {
-  const wet = new Set([tileNumber(content, drops), tileNumber(content, puddle)]);
-  const tile = (point: Point) => location.tiles[cellIndex(point, location.width)]!;
+  const stages = spills.map((id) => tileNumber(content, id));
+  const stage = (point: Point) => stages.indexOf(location.tiles[cellIndex(point, location.width)]!);
   const around = neighbors(location, source);
-  const falling = around.filter((point) => bareFloor(content, location, point));
-  const running = around
-    .filter((point) => wet.has(tile(point)))
+  // Shards do not hold water: it runs past them, one cell further.
+  const beyond = around
+    .filter((point) => tileAt(content, location, point)?.passable)
     .flatMap((point) => neighbors(location, point))
-    .filter(
-      (point) => chebyshevDistance(point, source) <= 2 && bareFloor(content, location, point),
-    );
-  const standing = around.filter((point) => tile(point) === tileNumber(content, drops));
-  const dry = falling.length ? falling : running;
+    .filter((point) => chebyshevDistance(point, source) === 2);
+  const bare = (points: readonly Point[]) =>
+    points.filter((point) => bareFloor(content, location, point));
+  const near = bare(around);
+  const dry = near.length ? near : bare(beyond);
+  const standing = [...around, ...beyond].filter(
+    (point) => stage(point) >= 0 && stage(point) < stages.length - 1,
+  );
   const fill = standing.length > 0 && (dry.length === 0 || standing.length > 2 || rng.chance(50));
   const choice = fill ? standing : dry;
   if (!choice.length) {
     return false;
   }
-  location.tiles[cellIndex(rng.pick(choice), location.width)] = tileNumber(
-    content,
-    fill ? puddle : drops,
-  );
+  const point = rng.pick(choice);
+  location.tiles[cellIndex(point, location.width)] = stages[stage(point) + 1]!;
   return true;
 }

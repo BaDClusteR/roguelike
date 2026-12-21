@@ -16,6 +16,9 @@ export interface ScheduledExplosion {
   readonly source: EntityId;
   readonly blast: BlastProfile;
   readonly item?: ItemTemplateId;
+  /** The fuse burns down, but the charge stays silent. */
+  readonly dud?: true;
+  readonly age?: number;
 }
 
 export const MAX_BLAST_RADIUS = 24;
@@ -53,7 +56,8 @@ export function validBlast(profile: BlastProfile): boolean {
     Number.isSafeInteger(profile.edgePercent) &&
     profile.edgePercent >= 0 &&
     profile.edgePercent <= 100 &&
-    (profile.stagger === undefined || profile.stagger === true)
+    (profile.stagger === undefined || profile.stagger === true) &&
+    (profile.look === undefined || profile.look === "shrapnel")
   );
 }
 

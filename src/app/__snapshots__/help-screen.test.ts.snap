@@ -16,13 +16,13 @@ exports[`shows keys, signs and the memo in a 80 × 25 grid > keys 1`] = `
 │  Shift+↑↓  камера         Shift+J   отдых и сон    M         мини-карта      │
 │                           Shift+L   фонарь         F7        места           │
 │  ГРУЗ                                                                        │
-│  G         поднять        ВЕЗДЕ                    СТРЕЛЬБА                  │
+│  ,         поднять        ВЕЗДЕ                    СТРЕЛЬБА                  │
 │  D         выбросить      Enter     да, выбрать    F         прицел          │
 │  S         часть стопки   Esc       назад          Shift+T   другая цель     │
-│  Shift+G   бросить        Tab       раздел         Y         зона тела       │
-│                           PgUp PgDn листать        B         прицел, замах   │
-│                           + −       шрифт          R         зарядить        │
-│                           F5        сохранить      U         разрядить       │
+│  V         лечиться       Tab       раздел         Y         зона тела       │
+│  N         поесть         PgUp PgDn листать        B         прицел, замах   │
+│  G         пояс: бросок   + −       шрифт          R         зарядить        │
+│  Shift+G   пояс: запал    F5        сохранить      U         разрядить       │
 │                           F9        загрузить                                │
 │  Мышь: наведите — осмотр, Shift+щелчок — дойти           F1 / Esc — закрыть  │
 └──────────────────────────────────────────────────────────────────────────────┘"
@@ -102,7 +102,7 @@ exports[`shows keys, signs and the memo in a 80 × 25 grid > signs 1`] = `
 │                           ~  завал                 )  стрелковое оружие      │
 │  ОСТАНКИ                  :  обломки, идти дольше  /  нож, инструменты       │
 │  †  есть что взять        ╳  баррикада, ломается   [  броня                  │
-│  †  уже обыскано          ~  вода, шаги громче     =  патроны, свёрток       │
+│  †  уже обыскано          .  вода, шаги громче     =  патроны, свёрток       │
 │  †  обгорели              ^  костёр                !  лекарства              │
 │  †  давно лежат           ▄  схема этажа, щит      %  еда                    │
 │  &  обломки машины        ▄  кушетка, можно спать  $  жетоны                 │
@@ -115,42 +115,42 @@ exports[`shows keys, signs and the memo in a 80 × 25 grid > signs 1`] = `
 exports[`shows keys, signs and the memo in a 120 × 40 grid > keys 1`] = `
 "
 
-
-
-
-
-
-                    ┌─ СПРАВКА ────────────────────────────────────────────────────────────────────┐
-                    │   КЛАВИШИ   ЗНАКИ   ПАМЯТКА •                                  Tab — раздел  │
-                    ├──────────────────────────────────────────────────────────────────────────────┤
-                    │                                                                              │
-                    │  ДВИЖЕНИЕ                 МИР                      ЭКРАНЫ                    │
-                    │    Q    ↑    9            E         действие       H         личное дело     │
-                    │                           X         осмотреться    K         перки           │
-                    │    ←    @    →            T         поговорить     Shift+K   статистика      │
-                    │                           O         дверь          W         травмы          │
-                    │    Z    ↓    C            A         удар           I         опись груза     │
-                    │  и цифровой блок          P         Пси            F3        дневник         │
-                    │  Пробел    ждать          J         передохнуть    L         журнал          │
-                    │  Shift+↑↓  камера         Shift+J   отдых и сон    M         мини-карта      │
-                    │                           Shift+L   фонарь         F7        места           │
-                    │  ГРУЗ                                                                        │
-                    │  G         поднять        ВЕЗДЕ                    СТРЕЛЬБА                  │
-                    │  D         выбросить      Enter     да, выбрать    F         прицел          │
-                    │  S         часть стопки   Esc       назад          Shift+T   другая цель     │
-                    │  Shift+G   бросить        Tab       раздел         Y         зона тела       │
-                    │                           PgUp PgDn листать        B         прицел, замах   │
-                    │                           + −       шрифт          R         зарядить        │
-                    │                           F5        сохранить      U         разрядить       │
-                    │                           F9        загрузить                                │
-                    │  Мышь: наведите — осмотр, Shift+щелчок — дойти           F1 / Esc — закрыть  │
-                    └──────────────────────────────────────────────────────────────────────────────┘
-
-
-
-
-
-
+    ┌─ СПРАВКА ────────────────────────────────────────────────────────────────────────────────────────────────────┐
+    │   КЛАВИШИ   ЗНАКИ   ПАМЯТКА •                                                                  Tab — раздел  │
+    ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+    │                                                                                                              │
+    │                                                                                                              │
+    │                                                                                                              │
+    │                                                                                                              │
+    │        ДВИЖЕНИЕ                           МИР                                ЭКРАНЫ                          │
+    │          Q    ↑    9                      E         действие                 H         личное дело           │
+    │                                           X         осмотреться              K         перки                 │
+    │          ←    @    →                      T         поговорить               Shift+K   статистика            │
+    │                                           O         дверь                    W         травмы                │
+    │          Z    ↓    C                      A         удар                     I         опись груза           │
+    │        и цифровой блок                    P         Пси                      F3        дневник               │
+    │        Пробел    ждать                    J         передохнуть              L         журнал                │
+    │        Shift+↑↓  камера                   Shift+J   отдых и сон              M         мини-карта            │
+    │                                           Shift+L   фонарь                   F7        места                 │
+    │        ГРУЗ                                                                                                  │
+    │        ,         поднять                  ВЕЗДЕ                              СТРЕЛЬБА                        │
+    │        D         выбросить                Enter     да, выбрать              F         прицел                │
+    │        S         часть стопки             Esc       назад                    Shift+T   другая цель           │
+    │        V         лечиться                 Tab       раздел                   Y         зона тела             │
+    │        N         поесть                   PgUp PgDn листать                  B         прицел, замах         │
+    │        G         пояс: бросок             + −       шрифт                    R         зарядить              │
+    │        Shift+G   пояс: запал              F5        сохранить                U         разрядить             │
+    │                                           F9        загрузить                                                │
+    │                                                                                                              │
+    │                                                                                                              │
+    │                                                                                                              │
+    │                                                                                                              │
+    │                                                                                                              │
+    │                                                                                                              │
+    │                                                                                                              │
+    │                                                                                                              │
+    │  Мышь: наведите — осмотр, Shift+щелчок — дойти                                           F1 / Esc — закрыть  │
+    └──────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 
 "
 `;
@@ -158,42 +158,42 @@ exports[`shows keys, signs and the memo in a 120 × 40 grid > keys 1`] = `
 exports[`shows keys, signs and the memo in a 120 × 40 grid > memo 1`] = `
 "
 
-
-
-
-
-
-                    ┌─ ПАМЯТКА КУРЬЕРА ──────────────────────────── форма П–2 · Курьерская служба ─┐
-                    │   КЛАВИШИ   ЗНАКИ   ПАМЯТКА •                                  Tab — раздел  │
-                    ├──────────────────────────┬───────────────────────────────────────────────────┤
-                    │                          │  КАРТА                                            │
-                    │ ОСНОВЫ                   │  Где здесь вы                                     │
-                    │ › Карта                • │  ───────────────────────────────────────────────  │
-                    │   Ход и время          • │  ╔═══════════╗                                    │
-                    │   Руки и ноги          • │  ║...........║                                    │
-                    │   Записи               • │  ║..@.....s..+                                    │
-                    │                          │  ║...........║                                    │
-                    │                          │  ║......b....║                                    │
-                    │                          │  ╚═══════════╝                                    │
-                    │                          │                                                   │
-                    │                          │  Вы — знак @. Остальное вокруг — стены, двери,    │
-                    │                          │  вещи и те, кто здесь ещё остался. Буква такого   │
-                    │                          │  цвета, как b, нападёт. Такого, как s, — нет,     │
-                    │                          │  если не трогать. Все знаки собраны в соседнем    │
-                    │                          │  разделе, а X включает осмотр любой видимой       │
-                    │                          │  клетки.                                          │
-                    │                          │                                                   │
-                    │                          │  ● ○                                      1 из 2  │
-                    │                          │                                                   │
-                    ├──────────────────────────┴───────────────────────────────────────────────────┤
-                    │  ↑ ↓ раздел   ← → страница   • не прочитано              F1 / Esc — закрыть  │
-                    └──────────────────────────────────────────────────────────────────────────────┘
-
-
-
-
-
-
+    ┌─ ПАМЯТКА КУРЬЕРА ──────────────────────────────────────────────────────────── форма П–2 · Курьерская служба ─┐
+    │   КЛАВИШИ   ЗНАКИ   ПАМЯТКА •                                                                  Tab — раздел  │
+    ├──────────────────────────┬───────────────────────────────────────────────────────────────────────────────────┤
+    │                          │  КАРТА                                                                            │
+    │ ОСНОВЫ                   │  Где здесь вы                                                                     │
+    │ › Карта                • │  ────────────────────────────────────────────────────────────────────────         │
+    │   Ход и время          • │  ╔═══════════╗                                                                    │
+    │   Руки и ноги          • │  ║...........║                                                                    │
+    │   Записи               • │  ║..@.....s..+                                                                    │
+    │                          │  ║...........║                                                                    │
+    │                          │  ║......b....║                                                                    │
+    │                          │  ╚═══════════╝                                                                    │
+    │                          │                                                                                   │
+    │                          │  Вы — знак @. Остальное вокруг — стены, двери, вещи и те, кто здесь ещё           │
+    │                          │  остался. Буква такого цвета, как b, нападёт. Такого, как s, — нет, если          │
+    │                          │  не трогать. Все знаки собраны в соседнем разделе, а X включает осмотр            │
+    │                          │  любой видимой клетки.                                                            │
+    │                          │                                                                                   │
+    │                          │  То, что помнится                                                                 │
+    │                          │  ────────────────────────────────────────────────────────────────────────         │
+    │                          │  ▒▒▒▒▒▒▒═════╗                                                                    │
+    │                          │  ▒.....▒.....║                                                                    │
+    │                          │  ▒...../..@..║                                                                    │
+    │                          │  ▒.....▒.....║                                                                    │
+    │                          │  ▒▒▒▒▒▒▒═════╝                                                                    │
+    │                          │                                                                                   │
+    │                          │  Место, из которого вы вышли, остаётся на карте потускневшим. Это память,         │
+    │                          │  а не зрение. Кто ходит там без вас, на карте не видно.                           │
+    │                          │                                                                                   │
+    │                          │                                                                                   │
+    │                          │                                                                                   │
+    │                          │                                                                                   │
+    │                          │                                                                                   │
+    ├──────────────────────────┴───────────────────────────────────────────────────────────────────────────────────┤
+    │  ↑ ↓ раздел   ← → страница   • не прочитано                                              F1 / Esc — закрыть  │
+    └──────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 
 "
 `;
@@ -201,42 +201,42 @@ exports[`shows keys, signs and the memo in a 120 × 40 grid > memo 1`] = `
 exports[`shows keys, signs and the memo in a 120 × 40 grid > memo colors 1`] = `
 "120*.
 120*.
-120*.
-120*.
-120*.
-120*.
-120*.
-20*. 2*faint/background 17*text/background 61*faint/background 20*.
-20*. faint/background 2*. 9*dim/background . 7*dim/background . 9*background/text item/background 34*. 12*dim/background 2*. faint/background 20*.
-20*. 80*faint/background 20*.
-20*. faint/background 26*. faint/background 2*. 5*hero/background 44*. faint/background 20*.
-20*. faint/background . 6*dim/background 19*. faint/background 2*. 12*text/background 37*. faint/background 20*.
-20*. faint/background . hero/selection text/selection 5*hero/selection 16*text/selection item/selection . faint/background 2*. 47*faint/background 2*. faint/background 20*.
-20*. faint/background 3*. 11*text/background 10*. item/background . faint/background 2*. 13*wall/background 36*. faint/background 20*.
-20*. faint/background 3*. 11*text/background 10*. item/background . faint/background 2*. wall/background 11*floor/background wall/background 36*. faint/background 20*.
-20*. faint/background 3*. 6*text/background 15*. item/background . faint/background 2*. wall/background 2*floor/background hero/background 5*floor/background neutral/background 2*floor/background door/background 36*. faint/background 20*.
-20*. faint/background 26*. faint/background 2*. wall/background 11*floor/background wall/background 36*. faint/background 20*.
-20*. faint/background 26*. faint/background 2*. wall/background 6*floor/background hostile/background 4*floor/background wall/background 36*. faint/background 20*.
-20*. faint/background 26*. faint/background 2*. 13*wall/background 36*. faint/background 20*.
-20*. faint/background 26*. faint/background 51*. faint/background 20*.
-20*. faint/background 26*. faint/background 2*. 45*text/background 4*. faint/background 20*.
-20*. faint/background 26*. faint/background 2*. 46*text/background 3*. faint/background 20*.
-20*. faint/background 26*. faint/background 2*. 11*text/background hostile/background 23*text/background neutral/background 8*text/background 5*. faint/background 20*.
-20*. faint/background 26*. faint/background 2*. 45*text/background 4*. faint/background 20*.
-20*. faint/background 26*. faint/background 2*. 11*text/background item/background 30*text/background 7*. faint/background 20*.
-20*. faint/background 26*. faint/background 2*. 7*text/background 42*. faint/background 20*.
-20*. faint/background 26*. faint/background 51*. faint/background 20*.
-20*. faint/background 26*. faint/background 2*. item/background . dim/background 38*. 6*dim/background 2*. faint/background 20*.
-20*. faint/background 26*. faint/background 51*. faint/background 20*.
-20*. 80*faint/background 20*.
-20*. faint/background 2*. 42*dim/background 14*. 18*faint/background 2*. faint/background 20*.
-20*. 80*faint/background 20*.
-120*.
-120*.
-120*.
-120*.
-120*.
-120*.
+4*. 2*faint/background 17*text/background 93*faint/background 4*.
+4*. faint/background 2*. 9*dim/background . 7*dim/background . 9*background/text item/background 66*. 12*dim/background 2*. faint/background 4*.
+4*. 112*faint/background 4*.
+4*. faint/background 26*. faint/background 2*. 5*hero/background 76*. faint/background 4*.
+4*. faint/background . 6*dim/background 19*. faint/background 2*. 12*text/background 69*. faint/background 4*.
+4*. faint/background . hero/selection text/selection 5*hero/selection 16*text/selection item/selection . faint/background 2*. 72*faint/background 9*. faint/background 4*.
+4*. faint/background 3*. 11*text/background 10*. item/background . faint/background 2*. 13*wall/background 68*. faint/background 4*.
+4*. faint/background 3*. 11*text/background 10*. item/background . faint/background 2*. wall/background 11*floor/background wall/background 68*. faint/background 4*.
+4*. faint/background 3*. 6*text/background 15*. item/background . faint/background 2*. wall/background 2*floor/background hero/background 5*floor/background neutral/background 2*floor/background door/background 68*. faint/background 4*.
+4*. faint/background 26*. faint/background 2*. wall/background 11*floor/background wall/background 68*. faint/background 4*.
+4*. faint/background 26*. faint/background 2*. wall/background 6*floor/background hostile/background 4*floor/background wall/background 68*. faint/background 4*.
+4*. faint/background 26*. faint/background 2*. 13*wall/background 68*. faint/background 4*.
+4*. faint/background 26*. faint/background 83*. faint/background 4*.
+4*. faint/background 26*. faint/background 2*. 70*text/background 11*. faint/background 4*.
+4*. faint/background 26*. faint/background 2*. 33*text/background hostile/background 23*text/background neutral/background 13*text/background 10*. faint/background 4*.
+4*. faint/background 26*. faint/background 2*. 52*text/background item/background 16*text/background 12*. faint/background 4*.
+4*. faint/background 26*. faint/background 2*. 21*text/background 60*. faint/background 4*.
+4*. faint/background 26*. faint/background 83*. faint/background 4*.
+4*. faint/background 26*. faint/background 2*. 16*text/background 65*. faint/background 4*.
+4*. faint/background 26*. faint/background 2*. 72*faint/background 9*. faint/background 4*.
+4*. faint/background 26*. faint/background 2*. 7*memory/background 6*wall/background 68*. faint/background 4*.
+4*. faint/background 26*. faint/background 2*. 7*memory/background 5*floor/background wall/background 68*. faint/background 4*.
+4*. faint/background 26*. faint/background 2*. 6*memory/background door/background 2*floor/background hero/background 2*floor/background wall/background 68*. faint/background 4*.
+4*. faint/background 26*. faint/background 2*. 7*memory/background 5*floor/background wall/background 68*. faint/background 4*.
+4*. faint/background 26*. faint/background 2*. 7*memory/background 6*wall/background 68*. faint/background 4*.
+4*. faint/background 26*. faint/background 83*. faint/background 4*.
+4*. faint/background 26*. faint/background 2*. 72*text/background 9*. faint/background 4*.
+4*. faint/background 26*. faint/background 2*. 54*text/background 27*. faint/background 4*.
+4*. faint/background 26*. faint/background 83*. faint/background 4*.
+4*. faint/background 26*. faint/background 83*. faint/background 4*.
+4*. faint/background 26*. faint/background 83*. faint/background 4*.
+4*. faint/background 26*. faint/background 83*. faint/background 4*.
+4*. faint/background 26*. faint/background 83*. faint/background 4*.
+4*. 112*faint/background 4*.
+4*. faint/background 2*. 42*dim/background 46*. 18*faint/background 2*. faint/background 4*.
+4*. 112*faint/background 4*.
 120*.
 120*."
 `;
@@ -244,42 +244,42 @@ exports[`shows keys, signs and the memo in a 120 × 40 grid > memo colors 1`] = 
 exports[`shows keys, signs and the memo in a 120 × 40 grid > signs 1`] = `
 "
 
-
-
-
-
-
-                    ┌─ СПРАВКА ────────────────────────────────────────────────────────────────────┐
-                    │   КЛАВИШИ   ЗНАКИ   ПАМЯТКА •                                  Tab — раздел  │
-                    ├──────────────────────────────────────────────────────────────────────────────┤
-                    │                                                                              │
-                    │  КТО                      МЕСТО                    ОБСТАНОВКА                │
-                    │  @  вы                    ═  стена                 ¤  терминал               │
-                    │  b  нападёт               ═  тонкая перегородка    ╤  рубильник, замок       │
-                    │  s  первым не тронет      +  закрытая дверь        ▤  серверы, приборы       │
-                    │  В  ваш спутник           +  заперта               ▥  шкафчик                │
-                    │  b  кто-то в темноте      +  нужен пропуск         ▥  заперт                 │
-                    │  b  спит                  +  нет питания           ▣  сейф или ящик          │
-                    │  ?  шум, не видно чей     /  открытая дверь        ≡  кровать, куча вещей    │
-                    │  ?  чей-то рёв            >  спуск, < — подъём                               │
-                    │  !  сюда сейчас ударят    ↗  на большую карту      ВЕЩИ                      │
-                    │                           ~  завал                 )  стрелковое оружие      │
-                    │  ОСТАНКИ                  :  обломки, идти дольше  /  нож, инструменты       │
-                    │  †  есть что взять        ╳  баррикада, ломается   [  броня                  │
-                    │  †  уже обыскано          ~  вода, шаги громче     =  патроны, свёрток       │
-                    │  †  обгорели              ^  костёр                !  лекарства              │
-                    │  †  давно лежат           ▄  схема этажа, щит      %  еда                    │
-                    │  &  обломки машины        ▄  кушетка, можно спать  $  жетоны                 │
-                    │                           ◈  камера                ?  записка или КПК        │
-                    │                           O  может взорваться      :  пропуск                │
-                    │  X — осмотр: курсор на любом знаке скажет, что это       F1 / Esc — закрыть  │
-                    └──────────────────────────────────────────────────────────────────────────────┘
-
-
-
-
-
-
+    ┌─ СПРАВКА ────────────────────────────────────────────────────────────────────────────────────────────────────┐
+    │   КЛАВИШИ   ЗНАКИ   ПАМЯТКА •                                                                  Tab — раздел  │
+    ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+    │                                                                                                              │
+    │                                                                                                              │
+    │                                                                                                              │
+    │                                                                                                              │
+    │        КТО                                МЕСТО                              ОБСТАНОВКА                      │
+    │        @  вы                              ═  стена                           ¤  терминал                     │
+    │        b  нападёт                         ═  тонкая перегородка              ╤  рубильник, замок             │
+    │        s  первым не тронет                +  закрытая дверь                  ▤  серверы, приборы             │
+    │        В  ваш спутник                     +  заперта                         ▥  шкафчик                      │
+    │        b  кто-то в темноте                +  нужен пропуск                   ▥  заперт                       │
+    │        b  спит                            +  нет питания                     ▣  сейф или ящик                │
+    │        ?  шум, не видно чей               /  открытая дверь                  ≡  кровать, куча вещей          │
+    │        ?  чей-то рёв                      >  спуск, < — подъём                                               │
+    │        !  сюда сейчас ударят              ↗  на большую карту                ВЕЩИ                            │
+    │                                           ~  завал                           )  стрелковое оружие            │
+    │        ОСТАНКИ                            :  обломки, идти дольше            /  нож, инструменты             │
+    │        †  есть что взять                  ╳  баррикада, ломается             [  броня                        │
+    │        †  уже обыскано                    .  вода, шаги громче               =  патроны, свёрток             │
+    │        †  обгорели                        ^  костёр                          !  лекарства                    │
+    │        †  давно лежат                     ▄  схема этажа, щит                %  еда                          │
+    │        &  обломки машины                  ▄  кушетка, можно спать            $  жетоны                       │
+    │                                           ◈  камера                          ?  записка или КПК              │
+    │                                           O  может взорваться                :  пропуск                      │
+    │                                                                                                              │
+    │                                                                                                              │
+    │                                                                                                              │
+    │                                                                                                              │
+    │                                                                                                              │
+    │                                                                                                              │
+    │                                                                                                              │
+    │                                                                                                              │
+    │  X — осмотр: курсор на любом знаке скажет, что это                                       F1 / Esc — закрыть  │
+    └──────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 
 "
 `;

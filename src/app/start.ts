@@ -1,5 +1,7 @@
 import { upgradeDepotSave } from "./upgrade-depot-save";
 import { dialogSources } from "../content/characters";
+import { walkieSources } from "../content/walkie";
+import { chatterSources } from "../content/chatter";
 import { depotContent } from "../content/depot";
 import { memoSections } from "../content/memo";
 import { roomPaletteAt } from "../content/rooms/palettes";
@@ -53,7 +55,11 @@ export async function start(
 ): Promise<void> {
   const text = createTranslator("ru", ruMessages, ruLexicon);
   if (import.meta.env.DEV) {
-    validateDialogSource(depotContent, { sources: dialogSources }, (key) => text.has(key));
+    validateDialogSource(
+      depotContent,
+      { sources: [...dialogSources, ...chatterSources, ...walkieSources] },
+      (key) => text.has(key),
+    );
   }
   const title = text.t("ui.title");
   document.title = title;
@@ -399,6 +405,7 @@ export async function start(
       keypadBlinks: () => !reducedMotion.matches,
       scheduleSoundCue: schedule,
       scheduleWalk: schedule,
+      scheduleTalk: schedule,
       scheduleBadge: schedule,
       scheduleWeather: schedule,
       weatherAnimation: () => weatherSetting.enabled && !reducedMotion.matches,

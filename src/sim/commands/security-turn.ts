@@ -7,15 +7,22 @@ import { runEffects } from "../script/effects";
 import type { ScriptContext } from "../script/effects";
 import {
   hackAccessFlag,
-  hackAttempts,
   hackGranted,
   hackLockedUntil,
   hackLockFlag,
   hackPrograms,
-  scoreGuess,
-  terminalPassword,
 } from "../security/rules";
-import type { HackInteraction } from "../security/types";
+import type { HackBlock, HackInteraction, HackMove } from "../security/types";
+import {
+  alarmLimit,
+  choosePassword,
+  createDump,
+  DIAL_STEPS,
+  freshSnapshot,
+  isDumpWord,
+  seededPassword,
+  washBlock,
+} from "../security/dump";
 import { lockPlace, spendLock } from "../security/codes";
 import type { Actor } from "../state/state";
 import { terminalAt } from "../terminal/terminal";
@@ -142,8 +149,10 @@ function openHack(
   const device = location.entities[interaction.entityId];
   const settings = terminalAt(content, device)?.protection;
   const profile = settings && content.hackLevels?.[settings.level];
+  const words = content.hackWords;
   if (
     !profile ||
+    !words ||
     !device?.position ||
     !actor.position ||
     hackGranted(interaction.terminalId, context)
@@ -154,19 +163,17 @@ function openHack(
   if (hackLockedUntil(interaction.terminalId, core) > at) {
     return { ok: false, reason: "command.hackLocked" };
   }
-  const secret = settings.password
-    ? terminalPassword(profile, core.meta.worldSeed, interaction.terminalId)
-    : Array.from(
-        { length: profile.length },
-        () => profile.alphabet[rng.int(0, profile.alphabet.length - 1)],
-      ).join("");
+  const { secret, hintKey } = settings.password
+    ? seededPassword(words, core.meta.worldSeed, interaction.terminalId)
+    : choosePassword(words, rng);
   core.interaction = {
     ...interaction,
     kind: "hack",
     secret,
-    entered: "",
-    attempts: [],
-    attemptsLeft: hackAttempts(profile, effectiveStats(content, actor).intelligence),
+    hintKey,
+    blocks: createDump(words, secret, hintKey, rng),
+    alarm: 0,
+    limit: alarmLimit(profile, effectiveStats(content, actor).technique),
     ...(chebyshevDistance(actor.position, device.position) > 1 ? { remote: true } : {}),
   };
   trace?.("hack", () => ({
@@ -179,54 +186,46 @@ function openHack(
 function useProgram(
   actor: Actor,
   session: HackInteraction,
-  id: string,
-  alphabet: string,
+  command: Extract<HackCommand, { type: "hackUseProgram" }>,
   context: ScriptContext,
 ): SecurityResult {
+  const { program: id, block: index } = command;
   const program = hackPrograms(context).find((entry) => entry.id === id);
   const used = session.used?.[id] ?? 0;
-  if (!program || used >= program.uses) {
+  const block = session.blocks[index];
+  if (!program || used >= program.uses || !block) {
     return { ok: false, reason: "command.hackProgram" };
   }
-  let next: HackInteraction = { ...session, used: { ...session.used, [id]: used + 1 } };
-  switch (program.effect.type) {
-    case "reveal": {
-      const available = Array.from({ length: session.secret.length }, (_, index) => index).filter(
-        (index) => session.revealed?.[index] === undefined,
-      );
-      if (!available.length) {
-        return { ok: false, reason: "command.hackProgram" };
+  let change: Partial<HackInteraction>;
+  switch (program.effect) {
+    case "align": {
+      if (block.dial === block.real) {
+        return { ok: false, reason: "command.hackAligned" };
       }
-      const index = context.rng.pick(available);
-      next = { ...next, revealed: { ...next.revealed, [index]: session.secret[index]! } };
+      change = { blocks: replaceBlock(session, index, { ...block, dial: block.real }) };
       break;
     }
-    case "attempts": {
-      next = { ...next, attemptsLeft: next.attemptsLeft + program.effect.amount };
+    case "wash": {
+      change = { blocks: replaceBlock(session, index, washBlock(block, context.rng)) };
       break;
     }
-    case "exclude": {
-      const previous = session.excluded ?? "";
-      const choices = [...alphabet].filter(
-        (symbol) => !session.secret.includes(symbol) && !previous.includes(symbol),
-      );
-      if (choices.length === 0) {
-        return { ok: false, reason: "command.hackProgram" };
-      }
-      const excluded =
-        previous + context.rng.shuffle(choices).slice(0, program.effect.count).join("");
-      next = {
-        ...next,
-        excluded,
-        entered: [...next.entered].filter((symbol) => !excluded.includes(symbol)).join(""),
+    case "warm": {
+      change = {
+        warm: session.blocks.findIndex(({ words }) =>
+          words.some(({ word }) => word === session.secret),
+        ),
       };
       break;
     }
   }
   const { core } = context.state;
-  core.interaction = next;
+  core.interaction = { ...session, ...change, used: { ...session.used, [id]: used + 1 } };
   context.trace?.("hack", () => ({ key: "dev.trace.hack.program", params: { program: id } }));
   return { ok: true, events: [{ type: "hackProgramUsed", actor: actor.id, at: core.time }] };
+}
+
+function replaceBlock(session: HackInteraction, index: number, block: HackBlock) {
+  return session.blocks.map((entry, at) => (at === index ? block : entry));
 }
 
 function hack(
@@ -247,7 +246,7 @@ function hack(
     return { ok: false, reason: "command.noHack" };
   }
   if (command.type === "endInteraction") {
-    if (!session.outcome && (session.attempts.length || Object.keys(session.used ?? {}).length)) {
+    if (!session.outcome && (session.alarm > 0 || Object.keys(session.used ?? {}).length)) {
       const level = terminalAt(content, location.entities[session.entityId])?.protection?.level;
       const timeout = level === undefined ? undefined : content.hackLevels?.[level]?.lockoutTicks;
       if (timeout) {
@@ -269,52 +268,49 @@ function hack(
   if (!profile || session.outcome || command.type === "hackStart") {
     return { ok: false, reason: "command.noHack" };
   }
-  const allowed = (symbol: string) =>
-    profile.alphabet.includes(symbol) && !session.excluded?.includes(symbol);
-  if (command.type === "hackEdit") {
-    if (
-      command.symbol !== undefined &&
-      (command.symbol.length !== 1 ||
-        !allowed(command.symbol) ||
-        session.entered.length >= profile.length)
-    ) {
+  if (command.type === "hackUseProgram") {
+    return useProgram(actor, session, command, context);
+  }
+  let next: HackInteraction;
+  let move: HackMove;
+  let noisy = true;
+  if (command.type === "hackTurn") {
+    const block = session.blocks[command.block];
+    if (!block || (command.delta !== 1 && command.delta !== -1)) {
+      return { ok: false, reason: "command.noHack" };
+    }
+    const dial = (block.dial + command.delta + DIAL_STEPS) % DIAL_STEPS;
+    next = { ...session, blocks: replaceBlock(session, command.block, { ...block, dial }) };
+    move = "turn";
+  } else if (command.type === "hackShot") {
+    next = { ...session, blocks: session.blocks.map((block) => freshSnapshot(block, context.rng)) };
+    move = "shot";
+  } else {
+    const guess = command.type === "dev.hackWin" ? session.secret : command.guess;
+    if (guess.length !== session.secret.length || !isDumpWord(guess)) {
       return { ok: false, reason: "command.hackGuess" };
     }
-    const entered =
-      command.symbol === undefined
-        ? session.entered.slice(0, -1)
-        : session.entered + command.symbol;
-    core.interaction = { ...session, entered };
-    return { ok: true, events: [] };
+    move = "guess";
+    noisy = guess !== session.secret;
+    next = noisy
+      ? { ...session, tried: [...(session.tried ?? []), guess] }
+      : { ...session, outcome: "success" };
   }
-  if (command.type === "hackUseProgram") {
-    return useProgram(actor, session, command.program, profile.alphabet, context);
-  }
-  const guess = command.type === "dev.hackWin" ? session.secret : command.guess;
-  const finish = Math.max(core.time, actor.actor.nextActAt) + profile.attemptTicks;
+  const finish = Math.max(core.time, actor.actor.nextActAt) + profile.ticks[move];
   if (!Number.isSafeInteger(finish)) {
     return { ok: false, reason: "command.invalidTime" };
   }
-  if (guess.length !== profile.length || ![...guess].every(allowed)) {
-    return { ok: false, reason: "command.hackGuess" };
-  }
   const at = core.time;
-  const attempt = scoreGuess(session.secret, guess);
-  const attemptsLeft = session.attemptsLeft - 1;
-  const outcome =
-    attempt.exact === profile.length ? "success" : attemptsLeft === 0 ? "failed" : undefined;
+  const alarm = Math.min(session.limit, session.alarm + (noisy ? profile.noise[move] : 0));
+  if (alarm >= session.limit) {
+    next = { ...next, outcome: "failed" };
+  }
   actor.actor.nextActAt = finish;
-  core.interaction = {
-    ...session,
-    entered: "",
-    attemptsLeft,
-    attempts: [...session.attempts, attempt],
-    outcome,
-  };
+  core.interaction = { ...next, alarm };
   const events: GameEvent[] = [{ type: "hackAttempted", actor: actor.id, at }];
-  if (outcome === "success") {
+  if (next.outcome === "success") {
     (core.flags ??= {})[hackAccessFlag(session.terminalId)] = true;
-  } else if (outcome === "failed") {
+  } else if (next.outcome === "failed") {
     (core.flags ??= {})[hackLockFlag(session.terminalId)] = Math.min(
       Number.MAX_SAFE_INTEGER,
       finish + profile.lockoutTicks,
@@ -327,8 +323,8 @@ function hack(
     );
   }
   trace?.("hack", () => ({
-    key: "dev.trace.hack.guess",
-    params: { exact: attempt.exact, misplaced: attempt.misplaced, left: attemptsLeft },
+    key: "dev.trace.hack.noise",
+    params: { move, alarm, limit: session.limit },
   }));
   return { ok: true, events };
 }
@@ -350,7 +346,8 @@ export function executeSecurity(
         ? keypad(actor, command, context)
         : hack(actor, command, context);
     case "hackStart":
-    case "hackEdit":
+    case "hackTurn":
+    case "hackShot":
     case "hackGuess":
     case "hackUseProgram":
     case "dev.hackWin":

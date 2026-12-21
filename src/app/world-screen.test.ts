@@ -615,8 +615,8 @@ it("reads a PDA, announces a pile and opens it with the universal action", () =>
   expect(itemsOnFloor(game.state.location, position)).toHaveLength(1);
   stack.handle({ type: "cancel" });
   stack.handle({ type: "move", direction: "east" });
-  expect(term.toText()).toContain("Вы видите кучу вещей.");
-  expect(term.toText()).not.toContain("Вы видите:");
+  // Two kinds of things are named, a heap is only for more.
+  expect(term.toText()).toContain("Вы видите: обломок трубы и патрон.");
   stack.handle({ type: "interact" });
   expect(game.state.core.interaction).toEqual({ kind: "transfer", npcId: 5, pile: true });
   expect(term.toText()).toContain("› Обломок трубы");
@@ -670,7 +670,7 @@ it("frames the world with empty side margins, timestamps journal entries, and hi
   expect(term.cellAt(title.x, title.y)?.fg).toBe("hero");
   expect(game.execute({ type: "dev.advanceTime", actor: 1, ticks: 366_100 }).ok).toBe(true);
   stack.handle({ type: "move", direction: "east" });
-  expect(term.toText()).toContain("Вы видите: Стимулятор.");
+  expect(term.toText()).toContain("Вы видите: стимулятор.");
   const clock = findText(term, "20 июля, 04:29");
   expect(clock.y).toBe(term.rows - 2);
   expect(term.cellAt(clock.x, clock.y)?.fg).toBe("dim");
@@ -681,7 +681,7 @@ it("frames the world with empty side margins, timestamps journal entries, and hi
   expect(term.cellAt(2, 1)?.bg).toBe("hudGlass");
   expect(term.cellAt(2, term.rows - 2)?.bg).toBe("hudGlass");
   stack.handle({ type: "openLog" });
-  expect(term.toText()).toContain("04:29  ◆ Вы видите: Стимулятор.");
+  expect(term.toText()).toContain("04:29  ◆ Вы видите: стимулятор.");
   stack.handle({ type: "cancel" });
   stack.handle({ type: "openInventory" });
   expect(term.toText()).toContain("ОПИСЬ ГРУЗА");
@@ -1189,7 +1189,7 @@ it("renders groups, columns and a fixed-width inventory list next to an expandin
     expect(game.execute({ type: "dev.give", actor: 1, templateId, count: 1 }).ok).toBe(true);
   }
   stack.handle({ type: "openInventory" });
-  for (const label of ["ОРУЖИЕ", "БРОНЯ", "ПРОЧЕЕ"]) {
+  for (const label of ["ОРУЖИЕ", "БРОНЯ", "ПАТРОНЫ"]) {
     expect(term.toText()).toContain(label);
   }
   expect(findText(term, "НОЖ").x).toBe(49);
@@ -1601,9 +1601,16 @@ it("validates the authored map, reachable floor, palette and localized names", (
   // Behind the weak wall, and the storeroom behind its code lock.
   const storeroom = [20, 21, 22].flatMap((y) => [4, 5, 6, 7, 8].map((x) => ({ x, y })));
   const pocket = [20, 21, 22, 23, 24, 25, 26].flatMap((y) => [22, 23, 24].map((x) => ({ x, y })));
+  // The cover range is behind a closed door.
+  const range = Array.from({ length: 13 * 20 }, (_, i) => ({
+    x: 34 + (i % 20),
+    y: 23 + Math.floor(i / 20),
+  })).filter(
+    (point) => depotContent.tiles[location.tiles[cellIndex(point, location.width)]!]?.passable,
+  );
   const order = (a: { x: number; y: number }, b: { x: number; y: number }) =>
     a.y - b.y || a.x - b.x;
-  expect(unreachable.sort(order)).toEqual([...storeroom, ...pocket].sort(order));
+  expect(unreachable.sort(order)).toEqual([...storeroom, ...pocket, ...range].sort(order));
 });
 
 it("shows visible creatures, current health and an explicit attack direction prompt", () => {

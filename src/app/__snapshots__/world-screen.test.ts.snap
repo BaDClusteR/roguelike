@@ -7,7 +7,7 @@ exports[`chooses among ground items, equips the knife and updates the HUD > grou
      ОРУЖИЕ                                  Пусто
    › Нож
      ПАТРОНЫ
-     Патрон                       ×8
+     Патрон                      ×8
 
 
 
@@ -20,10 +20,10 @@ exports[`chooses among ground items, equips the knife and updates the HUD > grou
                                             Груз 0/15 кг
 
                              Нож  ближнее оружие
-                             Урон 1к10   Вес 0,3 кг
-   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀     Влезает в карман. На складе за такой попросят
-   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀        половину аванса.
-
+                             Урон 1к10   К попаданию +8 п. п.   Вес 0,3 кг
+   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀     Чистый
+   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀        Влезает в карман. На складе за такой попросят
+                             половину аванса.
 
   Enter — перенести стопку                                          Esc — уйти"
 `;
@@ -35,7 +35,7 @@ exports[`chooses among ground items, equips the knife and updates the HUD > grou
 . 4*text/slabBody dim/slabSeam 4*dim/slabBody dim/slabSeam 4*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 3*text/slabBody 2*. 2*text/packCloth 2*text/packInside 5*dim/packInside 27*text/packInside 2*text/packCloth .
 . 2*text/slabBody hero/selection 33*text/selection 2*text/slabBody 2*. 2*text/packCloth 34*text/packInside 2*text/packCloth .
 . 4*text/slabBody dim/slabSeam 3*dim/slabBody dim/slabSeam 2*dim/slabBody 3*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 3*text/slabBody text/slabSeam 5*text/slabBody text/slabSeam 3*text/slabBody 2*. 2*text/packCloth 34*text/packInside 2*text/packCloth .
-. text/slabSeam 3*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 8*text/slabBody 2*text/slabSeam 8*text/slabBody dim/slabBody dim/slabSeam 3*text/slabBody 2*. 2*text/packCloth 34*text/packInside 2*text/packCloth .
+. text/slabSeam 3*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 8*text/slabBody 2*text/slabSeam 7*text/slabBody 2*dim/slabBody text/slabSeam 3*text/slabBody 2*. 2*text/packCloth 34*text/packInside 2*text/packCloth .
 . 4*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam text/slabBody text/slabSeam 6*text/slabBody 2*text/slabSeam 3*text/slabBody 2*. 2*text/packCloth 34*text/packInside 2*text/packCloth .
 . text/slabSeam 3*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 2*text/slabBody text/slabSeam 6*text/slabBody text/slabSeam text/slabBody 5*text/slabSeam 3*text/slabBody text/slabSeam 3*text/slabBody 2*. 2*text/packCloth 34*text/packInside 2*text/packCloth .
 . 4*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 3*text/slabBody 2*. 2*text/packCloth 34*text/packInside 2*text/packCloth .
@@ -48,10 +48,10 @@ exports[`chooses among ground items, equips the knife and updates the HUD > grou
 . 4*text/slabBody text/slabSeam 3*text/slabBody text/slabSeam 5*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 9*text/slabBody text/slabSeam 3*text/slabBody 3*. text/background 34*text/packCloth text/background 2*.
 80*.
 29*. 3*hero/background 2*. 14*dim/background 32*.
-29*. 5*dim/background 4*text/background 3*. 4*dim/background 6*text/background 29*.
-3*. 7*background/metal background/faint 12*text/dim text/background 5*. 45*dim/background 6*.
-3*. 7*metal/background faint/background dim/faint 9*dim/background 8*. 16*dim/background 35*.
-80*.
+29*. 5*dim/background 4*text/background 3*. 12*dim/background 8*text/background 3*. 4*dim/background 6*text/background 6*.
+3*. 7*background/metal background/faint 12*text/dim text/background 5*. 6*ok/background 45*.
+3*. 7*metal/background faint/background dim/faint 9*dim/background 8*. 45*dim/background 6*.
+29*. 16*dim/background 35*.
 80*.
 2*. 24*text/background 42*. 10*text/background 2*."
 `;
@@ -67,13 +67,13 @@ exports[`chooses among ground items, equips the knife and updates the HUD > sele
 │                                              │ Атака            быстрое      │
 │                                              │ Прицел           быстрое      │
 │                                              │ Мин. Сила        4            │
+│                                              │ Состояние        Чистый       │
 │                                              │ Вес единицы      0,3 кг       │
 │                                              │ ───────────────────────────── │
 │                                              │                               │
 │                                              │ Влезает в карман. На складе   │
 │                                              │ за такой попросят половину    │
 │                                              │ аванса.                       │
-│                                              │                               │
 │                                              │                               │
 │                                              │    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀      │
 │                                              │    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀         │
@@ -163,16 +163,16 @@ exports[`renders groups, columns and a fixed-width inventory list next to an exp
 │›01 Нож                              1    0,3 │ Громкость        тихое        │
 │ БРОНЯ                                        │ Урон             1к10         │
 │ 02 Куртка                           1    1,1 │ К попаданию      +8 п. п.     │
-│ ПРОЧЕЕ                                       │ Атака            быстрое      │
+│ ПАТРОНЫ                                      │ Атака            быстрое      │
 │ 03 Патрон                           1   0,02 │ Прицел           быстрое      │
 │                                              │ Мин. Сила        4            │
+│                                              │ Состояние        Чистый       │
 │                                              │ Вес единицы      0,3 кг       │
 │                                              │ ───────────────────────────── │
 │                                              │                               │
 │                                              │ Влезает в карман. На складе   │
 │                                              │ за такой попросят половину    │
 │                                              │ аванса.                       │
-│                                              │                               │
 │                                              │                               │
 │                                              │    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀      │
 │                                              │    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀         │
@@ -191,16 +191,16 @@ faint/background . 6*dim/background 39*. faint/background . 29*faint/background 
 faint/background hero/selection 2*dim/selection text/selection 3*hero/selection 39*text/selection faint/background . 9*dim/background 8*. 5*text/background 8*. faint/background
 faint/background . 5*dim/background 40*. faint/background . 4*dim/background 13*. 4*text/background 9*. faint/background
 faint/background . 2*dim/background . 6*text/background 27*. text/background 4*. 3*text/background . faint/background . 11*dim/background 6*. 8*text/background 5*. faint/background
-faint/background . 6*dim/background 39*. faint/background . 5*dim/background 12*. 7*text/background 6*. faint/background
+faint/background . 7*dim/background 38*. faint/background . 5*dim/background 12*. 7*text/background 6*. faint/background
 faint/background . 2*dim/background . 6*text/background 27*. text/background 3*. 4*text/background . faint/background . 6*dim/background 11*. 7*text/background 6*. faint/background
 faint/background 46*. faint/background . 9*dim/background 8*. ok/background 12*. faint/background
+faint/background 46*. faint/background . 9*dim/background 8*. 6*ok/background 7*. faint/background
 faint/background 46*. faint/background . 11*dim/background 6*. 6*text/background 7*. faint/background
 faint/background 46*. faint/background . 29*faint/background . faint/background
 faint/background 46*. faint/background 31*. faint/background
 faint/background 46*. faint/background . 27*text/background 3*. faint/background
 faint/background 46*. faint/background . 26*text/background 4*. faint/background
 faint/background 46*. faint/background . 7*text/background 23*. faint/background
-faint/background 46*. faint/background 31*. faint/background
 faint/background 46*. faint/background 31*. faint/background
 faint/background 46*. faint/background 4*. 7*background/metal background/faint 12*text/dim text/background 6*. faint/background
 faint/background 46*. faint/background 4*. 7*metal/background faint/background dim/faint 9*dim/background 9*. faint/background
@@ -219,14 +219,14 @@ exports[`renders groups, columns and a fixed-width inventory list next to an exp
 │›01 Нож                              1    0,3 │ Громкость        тихое                        ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀      │
 │ БРОНЯ                                        │ Урон             1к10                                                 │
 │ 02 Куртка                           1    1,1 │ К попаданию      +8 п. п.                                             │
-│ ПРОЧЕЕ                                       │ Атака            быстрое                                              │
+│ ПАТРОНЫ                                      │ Атака            быстрое                                              │
 │ 03 Патрон                           1   0,02 │ Прицел           быстрое                                              │
 │                                              │ Мин. Сила        4                                                    │
+│                                              │ Состояние        Чистый                                               │
 │                                              │ Вес единицы      0,3 кг                                               │
 │                                              │ ───────────────────────────────────────────────────────────────────── │
 │                                              │                                                                       │
 │                                              │ Влезает в карман. На складе за такой попросят половину аванса.        │
-│                                              │                                                                       │
 │                                              │                                                                       │
 │                                              │                                                                       │
 │                                              │                                                                       │
@@ -262,14 +262,14 @@ faint/background . 6*dim/background 39*. faint/background . 43*faint/background 
 faint/background hero/selection 2*dim/selection text/selection 3*hero/selection 39*text/selection faint/background . 9*dim/background 8*. 5*text/background 24*. 7*metal/background faint/background dim/faint 9*dim/background 6*. faint/background
 faint/background . 5*dim/background 40*. faint/background . 4*dim/background 13*. 4*text/background 49*. faint/background
 faint/background . 2*dim/background . 6*text/background 27*. text/background 4*. 3*text/background . faint/background . 11*dim/background 6*. 8*text/background 45*. faint/background
-faint/background . 6*dim/background 39*. faint/background . 5*dim/background 12*. 7*text/background 46*. faint/background
+faint/background . 7*dim/background 38*. faint/background . 5*dim/background 12*. 7*text/background 46*. faint/background
 faint/background . 2*dim/background . 6*text/background 27*. text/background 3*. 4*text/background . faint/background . 6*dim/background 11*. 7*text/background 46*. faint/background
 faint/background 46*. faint/background . 9*dim/background 8*. ok/background 52*. faint/background
+faint/background 46*. faint/background . 9*dim/background 8*. 6*ok/background 47*. faint/background
 faint/background 46*. faint/background . 11*dim/background 6*. 6*text/background 47*. faint/background
 faint/background 46*. faint/background . 69*faint/background . faint/background
 faint/background 46*. faint/background 71*. faint/background
 faint/background 46*. faint/background . 62*text/background 8*. faint/background
-faint/background 46*. faint/background 71*. faint/background
 faint/background 46*. faint/background 71*. faint/background
 faint/background 46*. faint/background 71*. faint/background
 faint/background 46*. faint/background 71*. faint/background
@@ -316,10 +316,10 @@ faint/background 2*. 4*dim/background 72*. faint/background
 faint/background 2*. item/background 9*. 7*text/background 8*. 5*dim/background 20*. 8*dim/background 18*. faint/background
 faint/background 2*. item/background 9*. 9*text/background 6*. 5*item/background 5*. 11*text/background 4*. item/background 9*. 6*text/background 10*. faint/background
 faint/background 2*. item/background 9*. 12*text/background 3*. 3*item/background 7*. 5*text/background 10*. 7*item/background 3*. 11*text/background 5*. faint/background
-faint/background 2*. 7*item/background 3*. 7*text/background 8*. 3*item/background 7*. 6*text/background 9*. item/background 9*. 9*text/background 7*. faint/background
-faint/background 27*. 9*item/background . 7*text/background 8*. item/background 9*. 13*text/background 3*. faint/background
-faint/background 27*. 3*item/background 7*. 5*text/background 10*. item/background 9*. 8*text/background 8*. faint/background
-faint/background 27*. 2*item/background 8*. 9*text/background 6*. item/background 9*. 9*text/background 7*. faint/background
+faint/background 2*. item/background 9*. 8*text/background 7*. 3*item/background 7*. 6*text/background 9*. item/background 9*. 9*text/background 7*. faint/background
+faint/background 2*. item/background 9*. 6*text/background 9*. 9*item/background . 7*text/background 8*. item/background 9*. 13*text/background 3*. faint/background
+faint/background 2*. item/background 9*. 12*text/background 3*. 3*item/background 7*. 5*text/background 10*. item/background 9*. 8*text/background 8*. faint/background
+faint/background 2*. 7*item/background 3*. 11*text/background 4*. 2*item/background 8*. 9*text/background 6*. item/background 9*. 9*text/background 7*. faint/background
 faint/background 27*. 2*item/background 8*. 9*text/background 32*. faint/background
 faint/background 2*. 45*dim/background 11*. 18*faint/background 2*. faint/background
 80*faint/background"
@@ -341,13 +341,13 @@ exports[`renders help from the binding table and closes it without taking a turn
 │  Shift+↑↓  камера         Shift+J   отдых и сон    M         мини-карта      │
 │                           Shift+L   фонарь         F7        места           │
 │  ГРУЗ                                                                        │
-│  G         поднять        ВЕЗДЕ                    СТРЕЛЬБА                  │
+│  ,         поднять        ВЕЗДЕ                    СТРЕЛЬБА                  │
 │  D         выбросить      Enter     да, выбрать    F         прицел          │
 │  S         часть стопки   Esc       назад          Shift+T   другая цель     │
-│  Shift+G   бросить        Tab       раздел         Y         зона тела       │
-│                           PgUp PgDn листать        B         прицел, замах   │
-│                           + −       шрифт          R         зарядить        │
-│                           F5        сохранить      U         разрядить       │
+│  V         лечиться       Tab       раздел         Y         зона тела       │
+│  N         поесть         PgUp PgDn листать        B         прицел, замах   │
+│  G         пояс: бросок   + −       шрифт          R         зарядить        │
+│  Shift+G   пояс: запал    F5        сохранить      U         разрядить       │
 │                           F9        загрузить                                │
 │  Мышь: наведите — осмотр, Shift+щелчок — дойти           F1 / Esc — закрыть  │
 └──────────────────────────────────────────────────────────────────────────────┘"
@@ -355,13 +355,13 @@ exports[`renders help from the binding table and closes it without taking a turn
 
 exports[`renders the start and the next room at 80×25 > next room 1`] = `
 "   СТАРЫЙ СКЛАД
- ▌◆ Вы видите: Дробовой патрон.
- ▌◆ Вы видите: Обрез.
+ ▌◆ Вы видите: четыре дробовых патрона.
+ ▌◆ Вы видите: обрез.
  ▌◆ Вы видите: Открытая дверь.
 
       ══════════════════════╗         ╔══════════════
      .......................║         ║...............
-    ║.......................║         ║................
+    ║.......................║         ║..¤.............
     ║.......................║         ║................
     ║.......................║         ║.................
     ║........■....■.........║         ║...............
@@ -371,9 +371,9 @@ exports[`renders the start and the next room at 80×25 > next room 1`] = `
     ║......~................║...........................
     ║......~~...............╠═════════╗......■......■  .
     ║.......................║         ║...............
-    ║........■....■.........║         ║.))).............
+    ║........■....■.........║         ║.))).oo.o........
     ║.......................║         ║................
-    ║.......................║         ║................
+    ║.......................║         ║.....øø.........
      .......................║         ║...............
 
    ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках кулаки           Груз 0/15 кг
@@ -383,25 +383,25 @@ exports[`renders the start and the next room at 80×25 > next room 1`] = `
 
 exports[`renders the start and the next room at 80×25 > next room colors 1`] = `
 "2*text/hudBody 14*hero/hudBody 64*text/hudBody
-text/hudBody 2*action/hudGlass text/hudGlass 11*faint/hudGlass 15*item/hudGlass faint/hudGlass 48*text/hudGlass text/hudBody
+text/hudBody 2*action/hudGlass text/hudGlass 11*faint/hudGlass 23*item/hudGlass faint/hudGlass 40*text/hudGlass text/hudBody
 text/hudBody 2*action/hudGlass text/hudGlass 11*faint/hudGlass 5*item/hudGlass faint/hudGlass 58*text/hudGlass text/hudBody
 text/hudBody 2*action/hudGlass text/hudGlass 11*faint/hudGlass 14*warn/hudGlass faint/hudGlass 49*text/hudGlass text/hudBody
 80*text/hudBody
 text/hudBody 5*. 23*memory/background 9*. 9*wall/background 3*memory/background 3*wall/background 26*. text/hudBody
-text/hudBody 4*. 24*memory/background 9*. wall/background 7*floor/background 4*memory/background 4*floor/background 25*. text/hudBody
-text/hudBody 3*. 25*memory/background 9*. wall/background 7*floor/background 3*memory/background 6*floor/background 24*. text/hudBody
-text/hudBody 3*. 25*memory/background 9*. wall/background 7*floor/background 2*memory/background 7*floor/background 24*. text/hudBody
-text/hudBody 3*. 25*memory/background 9*. wall/background 7*floor/background memory/background 9*floor/background 23*. text/hudBody
-text/hudBody 3*. 25*memory/background 9*. wall/background 6*floor/background 2*memory/background 7*floor/background 25*. text/hudBody
+text/hudBody 4*. 24*memory/background 9*. wall/background 6*lit/background floor/background 4*memory/background 4*floor/background 25*. text/hudBody
+text/hudBody 3*. 25*memory/background 9*. wall/background 2*lit/background terminalLight/techBg 3*lit/background floor/background 3*memory/background 6*floor/background 24*. text/hudBody
+text/hudBody 3*. 25*memory/background 9*. wall/background 6*lit/background floor/background 2*memory/background 7*floor/background 24*. text/hudBody
+text/hudBody 3*. 25*memory/background 9*. wall/background 5*lit/background 2*floor/background memory/background 9*floor/background 23*. text/hudBody
+text/hudBody 3*. 25*memory/background 9*. wall/background floor/background 3*lit/background 2*floor/background 2*memory/background 7*floor/background 25*. text/hudBody
 text/hudBody 3*. 29*memory/background 6*wall/background 6*floor/background wall/background 6*floor/background wall/background 2*. floor/background 23*. text/hudBody
 text/hudBody 3*. 29*memory/background 23*floor/background 23*. text/hudBody
 text/hudBody 3*. 28*memory/background 12*floor/background hero/background 12*floor/background 22*. text/hudBody
 text/hudBody 3*. 29*memory/background 23*floor/background 23*. text/hudBody
 text/hudBody 3*. 29*memory/background 6*wall/background 6*floor/background wall/background 6*floor/background wall/background 2*. floor/background 23*. text/hudBody
 text/hudBody 3*. 25*memory/background 9*. wall/background 6*floor/background 2*memory/background 7*floor/background 25*. text/hudBody
-text/hudBody 3*. 25*memory/background 9*. wall/background floor/background item/background 2*metal/background 3*floor/background memory/background 9*floor/background 23*. text/hudBody
+text/hudBody 3*. 25*memory/background 9*. wall/background floor/background item/background 2*metal/background floor/background 2*metal/background memory/background metal/background 8*floor/background 23*. text/hudBody
 text/hudBody 3*. 25*memory/background 9*. wall/background 7*floor/background 2*memory/background 7*floor/background 24*. text/hudBody
-text/hudBody 3*. 25*memory/background 9*. wall/background 7*floor/background 3*memory/background 6*floor/background 24*. text/hudBody
+text/hudBody 3*. 25*memory/background 9*. wall/background 5*floor/background 2*metal/background 3*memory/background 6*floor/background 24*. text/hudBody
 text/hudBody 4*. 24*memory/background 9*. wall/background 7*floor/background 4*memory/background 4*floor/background 25*. text/hudBody
 80*text/hudBody
 text/hudBody 2*text/hudGlass 3*dim/hudGlass text/hudGlass 7*ok/hudGlass 8*text/hudGlass 3*dim/hudGlass text/hudGlass 7*psi/hudGlass 7*text/hudGlass 7*dim/hudGlass 18*text/hudGlass 4*dim/hudGlass 10*text/hudGlass text/hudBody
@@ -419,9 +419,9 @@ exports[`renders the start and the next room at 80×25 > start 1`] = `
      ......  ..........
     ║....... ........   .
     ║...!!!.  ......  ...
-    ║........ )....  .....
+    ║........ )!)).  .....
     ║........■....■.......
-    ║.........)...........
+    ║.........)♪..♪.......
     ║........~![%.........
     ║.........@!.|=).......
     ║......~..o...........
@@ -447,9 +447,9 @@ text/hudBody 5*. 5*wall/background 2*. 10*wall/background 56*. text/hudBody
 text/hudBody 4*. 6*floor/background 2*. 10*floor/background 56*. text/hudBody
 text/hudBody 3*. wall/background 7*floor/background . 8*floor/background 3*. floor/background 54*. text/hudBody
 text/hudBody 3*. wall/background 3*floor/background 3*item/background floor/background 2*. 6*floor/background 2*. 3*floor/background 54*. text/hudBody
-text/hudBody 3*. wall/background 8*floor/background . metal/background 4*floor/background 2*. 5*floor/background 53*. text/hudBody
+text/hudBody 3*. wall/background 8*floor/background . 2*metal/background item/background metal/background floor/background 2*. 5*floor/background 53*. text/hudBody
 text/hudBody 3*. wall/background 8*floor/background wall/background 4*floor/background wall/background 7*floor/background 53*. text/hudBody
-text/hudBody 3*. wall/background 9*floor/background item/background 11*floor/background 53*. text/hudBody
+text/hudBody 3*. wall/background 9*floor/background 2*item/background 2*floor/background tech/background 7*floor/background 53*. text/hudBody
 text/hudBody 3*. wall/background 8*floor/background tech/background 3*item/background 9*floor/background 53*. text/hudBody
 text/hudBody 3*. wall/background floor/background 5*whiteLight/background 3*floor/background hero/background item/background floor/background metal/background item/background metal/background 7*floor/background 52*. text/hudBody
 text/hudBody 3*. wall/background 6*whiteLight/background dim/background 2*floor/background item/background 11*floor/background 53*. text/hudBody
@@ -467,15 +467,15 @@ text/hudBody 2*text/hudGlass 21*dim/hudGlass 43*text/hudGlass 10*dim/hudGlass 2*
 
 exports[`renders the start and the next room at 120×40 > next room 1`] = `
 "   СТАРЫЙ СКЛАД
- ▌◆ Вы видите: Дробовой патрон.
- ▌◆ Вы видите: Обрез.
+ ▌◆ Вы видите: четыре дробовых патрона.
+ ▌◆ Вы видите: обрез.
  ▌◆ Вы видите: Открытая дверь.
 
 
 
       ══════════════════════╗         ╔══════════════
      .......................║         ║...............
-    ║.......................║         ║................
+    ║.......................║         ║..¤.............
     ║.......................║         ║................
     ║.......................║         ║.................
     ║........■....■.........║         ║...............
@@ -485,11 +485,11 @@ exports[`renders the start and the next room at 120×40 > next room 1`] = `
     ║......~................║...........................
     ║......~~...............╠═════════╗......■......■  .
     ║.......................║         ║...............
-    ║........■....■.........║         ║.))).............
+    ║........■....■.........║         ║.))).oo.o........
     ║.......................║         ║................
-    ║.......................║         ║................
+    ║.......................║         ║.....øø.........
      .......................║         ║...............
-      ......................║         ║..............
+      ......................║         ║.-▮▮.)))......
        ═+═══════════+═══════╝         ║........... .
                    ...                ╚═══════════
                    ...
@@ -510,29 +510,29 @@ exports[`renders the start and the next room at 120×40 > next room 1`] = `
 
 exports[`renders the start and the next room at 120×40 > next room colors 1`] = `
 "2*text/hudBody 14*hero/hudBody 104*text/hudBody
-text/hudBody 2*action/hudGlass text/hudGlass 11*faint/hudGlass 15*item/hudGlass faint/hudGlass 88*text/hudGlass text/hudBody
+text/hudBody 2*action/hudGlass text/hudGlass 11*faint/hudGlass 23*item/hudGlass faint/hudGlass 80*text/hudGlass text/hudBody
 text/hudBody 2*action/hudGlass text/hudGlass 11*faint/hudGlass 5*item/hudGlass faint/hudGlass 98*text/hudGlass text/hudBody
 text/hudBody 2*action/hudGlass text/hudGlass 11*faint/hudGlass 14*warn/hudGlass faint/hudGlass 89*text/hudGlass text/hudBody
 120*text/hudBody
 text/hudBody 118*. text/hudBody
 text/hudBody 118*. text/hudBody
 text/hudBody 5*. 23*memory/background 9*. 9*wall/background 3*memory/background 3*wall/background 66*. text/hudBody
-text/hudBody 4*. 24*memory/background 9*. wall/background 7*floor/background 4*memory/background 4*floor/background 65*. text/hudBody
-text/hudBody 3*. 25*memory/background 9*. wall/background 7*floor/background 3*memory/background 6*floor/background 64*. text/hudBody
-text/hudBody 3*. 25*memory/background 9*. wall/background 7*floor/background 2*memory/background 7*floor/background 64*. text/hudBody
-text/hudBody 3*. 25*memory/background 9*. wall/background 7*floor/background memory/background 9*floor/background 63*. text/hudBody
-text/hudBody 3*. 25*memory/background 9*. wall/background 6*floor/background 2*memory/background 7*floor/background 65*. text/hudBody
+text/hudBody 4*. 24*memory/background 9*. wall/background 6*lit/background floor/background 4*memory/background 4*floor/background 65*. text/hudBody
+text/hudBody 3*. 25*memory/background 9*. wall/background 2*lit/background terminalLight/techBg 3*lit/background floor/background 3*memory/background 6*floor/background 64*. text/hudBody
+text/hudBody 3*. 25*memory/background 9*. wall/background 6*lit/background floor/background 2*memory/background 7*floor/background 64*. text/hudBody
+text/hudBody 3*. 25*memory/background 9*. wall/background 5*lit/background 2*floor/background memory/background 9*floor/background 63*. text/hudBody
+text/hudBody 3*. 25*memory/background 9*. wall/background floor/background 3*lit/background 2*floor/background 2*memory/background 7*floor/background 65*. text/hudBody
 text/hudBody 3*. 29*memory/background 6*wall/background 6*floor/background wall/background 6*floor/background wall/background 2*. floor/background 63*. text/hudBody
 text/hudBody 3*. 29*memory/background 23*floor/background 63*. text/hudBody
 text/hudBody 3*. 28*memory/background 12*floor/background hero/background 12*floor/background 62*. text/hudBody
 text/hudBody 3*. 29*memory/background 23*floor/background 63*. text/hudBody
 text/hudBody 3*. 29*memory/background 6*wall/background 6*floor/background wall/background 6*floor/background wall/background 2*. floor/background 63*. text/hudBody
 text/hudBody 3*. 25*memory/background 9*. wall/background 6*floor/background 2*memory/background 7*floor/background 65*. text/hudBody
-text/hudBody 3*. 25*memory/background 9*. wall/background floor/background item/background 2*metal/background 3*floor/background memory/background 9*floor/background 63*. text/hudBody
+text/hudBody 3*. 25*memory/background 9*. wall/background floor/background item/background 2*metal/background floor/background 2*metal/background memory/background metal/background 8*floor/background 63*. text/hudBody
 text/hudBody 3*. 25*memory/background 9*. wall/background 7*floor/background 2*memory/background 7*floor/background 64*. text/hudBody
-text/hudBody 3*. 25*memory/background 9*. wall/background 7*floor/background 3*memory/background 6*floor/background 64*. text/hudBody
+text/hudBody 3*. 25*memory/background 9*. wall/background 5*floor/background 2*metal/background 3*memory/background 6*floor/background 64*. text/hudBody
 text/hudBody 4*. 24*memory/background 9*. wall/background 7*floor/background 4*memory/background 4*floor/background 65*. text/hudBody
-text/hudBody 5*. 23*memory/background 9*. wall/background 8*floor/background 3*memory/background 3*floor/background 66*. text/hudBody
+text/hudBody 5*. 23*memory/background 9*. wall/background floor/background 3*metal/background floor/background 3*item/background 3*memory/background 3*floor/background 66*. text/hudBody
 text/hudBody 6*. 22*memory/background 9*. wall/background 8*floor/background 3*memory/background . floor/background 67*. text/hudBody
 text/hudBody 18*. 3*memory/background 16*. 9*wall/background 3*memory/background 69*. text/hudBody
 text/hudBody 18*. 3*memory/background 97*. text/hudBody
@@ -563,9 +563,9 @@ exports[`renders the start and the next room at 120×40 > start 1`] = `
      ......  ..........
     ║....... ........   .
     ║...!!!.  ......  ...
-    ║........ )....  .....
+    ║........ )!)).  .....
     ║........■....■.......
-    ║.........)...........
+    ║.........)♪..♪.......
     ║........~![%.........
     ║.........@!.|=).......
     ║......~..o...........
@@ -606,9 +606,9 @@ text/hudBody 5*. 5*wall/background 2*. 10*wall/background 96*. text/hudBody
 text/hudBody 4*. 6*floor/background 2*. 10*floor/background 96*. text/hudBody
 text/hudBody 3*. wall/background 7*floor/background . 8*floor/background 3*. floor/background 94*. text/hudBody
 text/hudBody 3*. wall/background 3*floor/background 3*item/background floor/background 2*. 6*floor/background 2*. 3*floor/background 94*. text/hudBody
-text/hudBody 3*. wall/background 8*floor/background . metal/background 4*floor/background 2*. 5*floor/background 93*. text/hudBody
+text/hudBody 3*. wall/background 8*floor/background . 2*metal/background item/background metal/background floor/background 2*. 5*floor/background 93*. text/hudBody
 text/hudBody 3*. wall/background 8*floor/background wall/background 4*floor/background wall/background 7*floor/background 93*. text/hudBody
-text/hudBody 3*. wall/background 9*floor/background item/background 11*floor/background 93*. text/hudBody
+text/hudBody 3*. wall/background 9*floor/background 2*item/background 2*floor/background tech/background 7*floor/background 93*. text/hudBody
 text/hudBody 3*. wall/background 8*floor/background tech/background 3*item/background 9*floor/background 93*. text/hudBody
 text/hudBody 3*. wall/background floor/background 5*whiteLight/background 3*floor/background hero/background item/background floor/background metal/background item/background metal/background 7*floor/background 92*. text/hudBody
 text/hudBody 3*. wall/background 6*whiteLight/background dim/background 2*floor/background item/background 11*floor/background 93*. text/hudBody

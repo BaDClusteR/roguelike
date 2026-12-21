@@ -68,7 +68,13 @@ it("answers a shot with a roar in the dark, once, and the hero does not know who
   stack.push(createWorldScreen(stack, game, content, text));
   const [voice] = voices(shoot(game));
   expect(voice).toMatchObject({ actor: 2, cry: "roar", known: false });
-  expect(voice?.marker).toBeDefined();
+  expect(voice?.marker).toEqual({ x: 8, y: 1 });
+  // The sign stands where the beast is now, not a cell nearer to the hero.
+  const beast = game.state.location.entities[2]!.position!;
+  const rows = term.toText().split("\n");
+  const y = rows.findIndex((row) => row.includes("@"));
+  const cell = { x: rows[y]!.indexOf("@") + beast.x, y: y + beast.y };
+  expect(term.cellAt(cell.x, cell.y)).toMatchObject({ ch: "?", fg: "alarmLight" });
   expect(game.state.core.log.at(-1)).toMatchObject({ key: "log.cry.roar" });
   expect(game.state.location.entities[2]?.brain?.memory.noise?.reaction).toBe("investigate");
   expect(voices(shoot(game))).toEqual([]);

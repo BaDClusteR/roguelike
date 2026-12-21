@@ -1,4 +1,6 @@
 import type { Translator } from "../../i18n";
+import { fittedTemplate } from "../../sim/rules/fittings";
+import { itemPictureRows } from "../item-picture";
 import type { Command } from "../../sim/commands/command";
 import type { Game } from "../../sim/game";
 import {
@@ -10,7 +12,7 @@ import {
 import { localBadge } from "../../sim/rules/badge";
 import { MenuList } from "../widgets/menu-list";
 import { floorPile } from "../../sim/rules/items";
-import type { ItemId, ItemInstance, ItemTemplateId } from "../../sim/state/items";
+import type { ItemId, ItemInstance } from "../../sim/state/items";
 import type { ContentRegistry } from "../../sim/templates";
 import { creatureTemplate } from "../../sim/templates";
 import type { Baskets } from "../../sim/trade/types";
@@ -19,15 +21,21 @@ import { bloodTones } from "../theme";
 import { carriedLoad } from "../../sim/rules/carrying";
 import { corpseAt } from "../../sim/rules/corpses";
 import { badgeOwner, badgeLabel, lockerOwner } from "../script-text";
+import { compareWithWorn, itemMeasures } from "../item-comparison";
+import { itemGroups, itemSorter } from "../item-groups";
+import { conditionOf, paintOf, rustedPicture, rustOf, rustWords } from "../rusted-picture";
+import type { ItemGroup } from "../item-groups";
 import type { Rect } from "../widgets/box";
 import { centered, contains, highlightRow, titledFrame } from "../widgets/box";
 import { createMarquee } from "../widgets/marquee";
 import type { MarqueeAnimation } from "../widgets/marquee";
 import { drawPicture, pictureSize } from "../widgets/picture";
+import { drawScrollbar } from "../widgets/scrollbar";
 import { engrave, print, printRight, wrapText } from "../widgets/text";
 import { drawSearchCase, insideOf, printOnRim } from "./search-cases";
 import type { SearchCase } from "./search-cases";
-import { badgeCard, badgeCopying, createBadgeScreen } from "./badge-screen";
+import { BADGE_SIZE, badgeCard, badgeCopying, createBadgeScreen, drawBadge } from "./badge-screen";
+import type { BadgeCopying } from "./badge-screen";
 import type { Screen, ScreenStack } from "./screen-stack";
 
 type Side = keyof Baskets;
@@ -35,15 +43,25 @@ type Side = keyof Baskets;
 /** The lists stop growing here, longer lines are harder to follow. */
 const MAX_WIDTH = 124;
 const DETAIL = { full: 6, short: 3, picture: 24 } as const;
+/** The bar of a long list, in the colors its arrows have on every case. */
+const BAR = { thumb: "dim", track: "faint" } as const;
 
-/** Two cases side by side, the chosen thing under them and the keys at the very bottom. */
-function layOut(term: Terminal) {
+/**
+ * Two cases side by side, the chosen thing under them and the keys at the very bottom. A badge is
+ * shown as it is, so while there are any, the room for it stays and the lists do not jump.
+ */
+function layOut(term: Terminal, badges: boolean) {
   const airy = term.rows >= 30;
   const width = Math.min(MAX_WIDTH, term.cols - 2);
   const x = Math.floor((term.cols - width) / 2);
   const title = airy ? 1 : 0;
   const keys = term.rows - (airy ? 2 : 1);
-  const height = term.rows >= 22 ? DETAIL.full : DETAIL.short;
+  const height =
+    badges && term.rows >= 24 && width >= BADGE_SIZE.width + 34
+      ? BADGE_SIZE.height
+      : term.rows >= 22
+        ? DETAIL.full
+        : DETAIL.short;
   const detail = { x: x + 1, y: keys - height - (airy ? 1 : 0), width: width - 2, height };
   const gap = width >= 100 ? 2 : 1;
   const half = Math.floor((width - gap) / 2);
@@ -63,6 +81,12 @@ export function createTradeScreen(
   const baskets = { sell: new Map<ItemId, number>(), buy: new Map<ItemId, number>() };
   const cursor = { sell: 0, buy: 0 };
   const offset = { sell: 0, buy: 0 };
+  /** Lists moved by their bar: the chosen thing may be out of sight there. */
+  const loose = { sell: false, buy: false };
+  let bars: Partial<Record<Side, ReturnType<typeof drawScrollbar>>> = {};
+  /** The badge itself lies under the lists, so there is nothing more to look at. */
+  let badgeShown = false;
+  let copying: { readonly item: ItemId; readonly job: BadgeCopying } | undefined;
   let side: Side = "buy";
   let inspectingBox = false;
   let panels: Record<Side, Rect> | undefined;
@@ -75,13 +99,7 @@ export function createTradeScreen(
     animateName,
   );
 
-  const ammo = new Set<ItemTemplateId>(
-    Object.values(content.items ?? {}).flatMap((item) =>
-      item?.kind === "ranged" ? [item.weapon.ammo] : [],
-    ),
-  );
-  type Group = "equipped" | "melee" | "ammo" | "misc";
-  const groups: readonly Group[] = ["equipped", "melee", "ammo", "misc"];
+  const groupOf = itemSorter(content);
 
   function data() {
     const { core, location } = game.state;
@@ -108,7 +126,7 @@ export function createTradeScreen(
       if (box) {
         items.sell = items.sell.filter((item) => localBadge(game.state, content, item));
       }
-      const rows = { sell: [] as (number | Group)[], buy: [] as (number | Group)[] };
+      const rows = { sell: [] as (number | ItemGroup)[], buy: [] as (number | ItemGroup)[] };
       const starts = { sell: [] as number[], buy: [] as number[] };
       for (const lane of ["sell", "buy"] as const) {
         const owner = lane === "sell" ? player : merchant;
@@ -116,17 +134,9 @@ export function createTradeScreen(
           Object.values("equipment" in owner ? (owner.equipment ?? {}) : {}),
         );
         const ordered = items[lane];
-        const type = (item: (typeof ordered)[number]): Group => {
-          const template = content.items?.[item.templateId];
-          return equipped.has(item.id)
-            ? "equipped"
-            : ammo.has(item.templateId)
-              ? "ammo"
-              : template?.kind === "melee" || template?.kind === "ranged"
-                ? "melee"
-                : "misc";
-        };
-        const grouped = groups.flatMap((group) => {
+        const type = (item: (typeof ordered)[number]): ItemGroup =>
+          equipped.has(item.id) ? "equipped" : groupOf(content.items?.[item.templateId]);
+        const grouped = itemGroups.flatMap((group) => {
           const list = ordered.filter((item) => type(item) === group);
           return list.length ? [{ group, list }] : [];
         });
@@ -187,6 +197,12 @@ export function createTradeScreen(
     return { kind: object && steel ? metal : "crate", seed };
   }
 
+  /** Where the words about the chosen thing begin, to the right of its picture. */
+  const wordsAt = ({ x, height }: Rect, badge: boolean) =>
+    height < DETAIL.full
+      ? x
+      : x + (badge && height >= BADGE_SIZE.height ? BADGE_SIZE.width : DETAIL.picture) + 3;
+
   /** The thing under the cursor: its picture, what it is and a couple of lines about it. */
   function drawDetail(term: Terminal, area: Rect, item: ItemInstance, trade: Trade): void {
     const template = content.items?.[item.templateId];
@@ -194,22 +210,35 @@ export function createTradeScreen(
       return;
     }
     const full = area.height >= DETAIL.full;
-    const x = full ? area.x + DETAIL.picture + 3 : area.x;
+    const shown = area.height >= BADGE_SIZE.height && badgeCard(game, content, text, item);
+    badgeShown = !!shown;
+    const x = wordsAt(area, badgeShown);
     const width = area.x + area.width - x;
-    const art = full && term.supportsHalfBlocks && content.pictures?.items[template.id];
-    if (art) {
+    const art = full && !shown && term.supportsHalfBlocks && itemPictureRows(content, item);
+    if (shown) {
+      drawBadge(term, area.x, area.y, shown);
+    } else if (art) {
       const size = pictureSize(art);
+      const rusted = rustedPicture(
+        { rows: art, tones: content.pictures!.tones },
+        String(item.id),
+        rustOf(item.age),
+        paintOf(template),
+      );
       drawPicture(
         term,
         area.x + Math.floor((DETAIL.picture - size.width) / 2),
-        area.y + Math.floor((DETAIL.full - size.height) / 2),
-        art,
-        content.pictures!.tones,
+        area.y + Math.floor((area.height - size.height) / 2),
+        rusted.rows,
+        rusted.tones,
       );
     }
     const badge = badgeLabel(text, content, game.state, item);
+    const job = badge ? copyingOf(item) : undefined;
     const look = badge
-      ? text.t("ui.badge.view")
+      ? job?.state === "fresh"
+        ? text.t("ui.copier.take")
+        : !shown && text.t("ui.badge.view")
       : legible(item, trade)
         ? text.t("ui.readable.read")
         : undefined;
@@ -225,29 +254,60 @@ export function createTradeScreen(
     if (!full) {
       return;
     }
-    const facts: [string, string][] = [];
-    if (template.kind === "melee" || template.kind === "ranged") {
-      const [dice, sides] = template.weapon.dice;
-      facts.push(["ui.inventory.damage", text.t("ui.inventory.dice", { count: dice, sides })]);
-    } else if (template.kind === "armor") {
-      facts.push(["ui.inventory.protection", String(template.protection)]);
-    }
-    const weight = text.t("ui.inventory.kilograms", { value: template.weight / 1000 });
-    facts.push(["ui.trade.weight", weight]);
+    const measures = itemMeasures(content, text, fittedTemplate(content, template, item));
+    const facts = (["damage", "hit", "protection", "weight"] as const).flatMap((id) => {
+      const measured = measures[id];
+      const label = id === "weight" ? "ui.trade.weight" : `ui.inventory.${id}`;
+      return measured ? [{ id, label: text.t(label), value: measured.shown }] : [];
+    });
+    const comparison = compareWithWorn(content, text, trade.player, item);
     let at = x;
-    for (const [label, value] of facts) {
-      const words = `${text.t(label)} `;
-      print(term, at, area.y + 1, words, "dim");
-      at += words.length;
-      print(term, at, area.y + 1, value, "text");
-      at += value.length + 3;
+    const put = (words: string, tone: ColorId) => {
+      print(term, at, area.y + 1, words, tone, undefined, Math.max(0, x + width - at));
+      at += [...words].length;
+    };
+    for (const { id, label, value } of facts) {
+      put(`${label} `, "dim");
+      put(value, "text");
+      const mark = comparison?.mark(id);
+      if (mark && mark.sign !== "=") {
+        put(` ${mark.sign}`, mark.tone);
+      }
+      at += 3;
     }
-    const room = trade.exchange ? 3 : 2;
-    const lines = wrapText(badge ?? text.t(template.descriptionKey), width);
+    const condition = conditionOf(text, template, item);
+    if (comparison) {
+      const { slot, name } = comparison;
+      const against = text.t("ui.inventory.compared", { slot, name });
+      print(term, x, area.y + 2, against, "dim", undefined, width);
+      const values = facts.flatMap(({ id }) => comparison.mark(id)?.other ?? []);
+      const after = x + [...against].length + 2;
+      print(term, after, area.y + 2, values.join(" · "), "dim", undefined, x + width - after);
+    }
+    const note = job?.note();
+    if (shown) {
+      if (note) {
+        print(term, x, area.y + 3, note.text, note.tone, undefined, width);
+      }
+      return;
+    }
+    let start = comparison ? 3 : 2;
+    let room = (trade.exchange ? 5 : 4) - start;
+    if (condition && room > 1) {
+      print(term, x, area.y + start, condition.text, condition.tone, undefined, width);
+      start += 1;
+      room -= 1;
+    }
+    const rust = rustWords(text, template, item);
+    const lines = [
+      ...(note ? [note.text] : []),
+      ...(rust ? wrapText(rust, width) : []),
+      ...wrapText(badge ?? text.t(template.descriptionKey), width),
+    ];
     if (lines.length > room) {
       lines[room - 1] = `${lines[room - 1]!.slice(0, width - 1).replace(/[\s.,;:]+$/u, "")}…`;
     }
-    lines.slice(0, room).forEach((line, row) => print(term, x, area.y + 2 + row, line, "dim"));
+    lines.slice(0, room).forEach((line, row) => print(term, x, area.y + start + row, line, "dim"));
   }
 
   /** A paper or a PDA can be read here: what the merchant keeps is not shown before it is bought. */
@@ -268,15 +328,23 @@ export function createTradeScreen(
   function select(side: Side, index: number, trade: Trade, height: number): void {
     const count = trade.items[side].length;
     cursor[side] = Math.max(0, Math.min(count - 1, index));
-    const row = trade.rows[side].indexOf(cursor[side]);
-    offset[side] = Math.max(
-      0,
-      Math.min(
-        Math.max(0, trade.rows[side].length - height),
-        row,
-        Math.max(offset[side], row - height + 1),
-      ),
-    );
+    const rows = trade.rows[side];
+    const row = rows.indexOf(cursor[side]);
+    // The name of a group stays above its first thing.
+    const top = height > 1 && typeof rows[row - 1] === "string" ? row - 1 : row;
+    loose[side] = false;
+    scrollTo(side, Math.min(top, Math.max(offset[side], row - height + 1)), trade, height);
+  }
+
+  function scrollTo(side: Side, row: number, trade: Trade, height: number): void {
+    offset[side] = Math.max(0, Math.min(trade.rows[side].length - height, row));
+  }
+
+  function copyingOf(item: ItemInstance): BadgeCopying {
+    if (copying?.item !== item.id) {
+      copying = { item: item.id, job: badgeCopying(game, content, text, item, execute) };
+    }
+    return copying.job;
   }
 
   const boxMenu = new MenuList(() => {
@@ -377,12 +445,27 @@ export function createTradeScreen(
         }
         return;
       }
+      if (action.type === "aimShot") {
+        const item = trade.items[side][cursor[side]];
+        if (item && badgeLabel(text, content, game.state, item)) {
+          copyingOf(item).copy();
+        }
+        return;
+      }
       if (action.type === "inspect") {
         const item = trade.items[side][cursor[side]];
         const card = item && badgeCard(game, content, text, item);
         if (card) {
-          const copying = badgeCopying(game, content, text, item, execute);
-          stack.push(createBadgeScreen(stack, card, text, copying));
+          const job = copyingOf(item);
+          if (job.state === "fresh") {
+            job.copy();
+            status = undefined;
+            return;
+          }
+          if (badgeShown) {
+            return;
+          }
+          stack.push(createBadgeScreen(stack, card, text, job));
         } else if (item && legible(item, trade)) {
           const result = execute({ type: "read", actor: trade.player.id, target: item.id });
           status = result.ok ? undefined : result.reason;
@@ -412,6 +495,19 @@ export function createTradeScreen(
           }
         }
       } else if (action.type === "pointer" && action.kind !== "leave" && panels) {
+        for (const lane of ["sell", "buy"] as const) {
+          const delta =
+            action.kind === "click"
+              ? bars[lane]?.(action.cell)
+              : action.kind === "move" && action.dragFrom
+                ? bars[lane]?.(action.cell, action.dragFrom)
+                : undefined;
+          if (delta !== undefined) {
+            loose[lane] = true;
+            scrollTo(lane, offset[lane] + delta, trade, panels[lane].height);
+            return;
+          }
+        }
         const target = (["sell", "buy"] as const).find((lane) =>
           contains(panels![lane], action.cell),
         );
@@ -473,6 +569,7 @@ export function createTradeScreen(
       const trade = data();
       if (!trade || term.cols < 32 || term.rows < 12) {
         close = commit = panels = undefined;
+        bars = {};
         return;
       }
       const { core, player, merchant, items, exchange } = trade;
@@ -505,7 +602,8 @@ export function createTradeScreen(
       if (items[side].length === 0) {
         marquee.stop();
       }
-      const layout = layOut(term);
+      const badge = (item: ItemInstance) => !!badgeLabel(text, content, game.state, item);
+      const layout = layOut(term, [...items.buy, ...items.sell].some(badge));
       const { detail, keys } = layout;
       const left = layout.buy.x;
       const right = layout.sell.x + layout.sell.width;
@@ -549,14 +647,18 @@ export function createTradeScreen(
         const heads = (exchange ? 0 : 1) + (inside.height > 16 ? 1 : 0);
         const panel = { ...inside, y: inside.y + heads, height: inside.height - heads };
         lists[lane] = panel;
-        select(lane, cursor[lane], trade, panel.height);
-        // The last column is for the arrows that say the list goes on.
-        const priceRight = panel.x + panel.width - 2;
+        if (loose[lane]) {
+          cursor[lane] = Math.max(0, Math.min(visible.length - 1, cursor[lane]));
+          scrollTo(lane, offset[lane], trade, panel.height);
+        } else {
+          select(lane, cursor[lane], trade, panel.height);
+        }
+        // The last column is for the bar of a list that goes on.
+        const priceRight = panel.x + panel.width - 3;
         const priceWidth = Math.max(
           4,
           ...visible.map(
-            (item) =>
-              String(merchantPrices(content, core, merchant, item.templateId)?.[lane] ?? "").length,
+            (item) => String(merchantPrices(content, core, merchant, item)?.[lane] ?? "").length,
           ),
         );
         const countRight = exchange ? priceRight : priceRight - priceWidth - 2;
@@ -577,7 +679,7 @@ export function createTradeScreen(
             return;
           }
           const item = visible[index]!;
-          const price = merchantPrices(content, core, merchant, item.templateId)?.[lane];
+          const price = merchantPrices(content, core, merchant, item)?.[lane];
           const selected = lane === side && index === cursor[lane];
           const quantity = baskets[lane].get(item.id);
           const count = exchange
@@ -598,13 +700,15 @@ export function createTradeScreen(
             ending(priceRight, y, String(price), quantity ? "item" : "dim");
           }
         });
-        const last = panel.x + panel.width - 1;
-        if (offset[lane] > 0) {
-          term.letter(last, panel.y, "↑", "dim");
-        }
-        if (offset[lane] + panel.height < trade.rows[lane].length) {
-          term.letter(last, panel.y + panel.height - 1, "↓", "dim");
-        }
+        bars[lane] = drawScrollbar(
+          term,
+          { x: panel.x + panel.width - 1, y: panel.y },
+          panel.height,
+          trade.rows[lane].length,
+          offset[lane],
+          BAR.thumb,
+          BAR.track,
+        );
       }
       panels = lists;
 
@@ -635,11 +739,12 @@ export function createTradeScreen(
       rim("buy", merchantMoney, exchange && !merchant.container ? trade.target : undefined);
 
       const selected = items[side][cursor[side]];
+      badgeShown = false;
       if (selected) {
         drawDetail(term, detail, selected, trade);
       }
       const bottom = detail.y + detail.height;
-      const wordsX = detail.height >= DETAIL.full ? detail.x + DETAIL.picture + 3 : detail.x;
+      const wordsX = wordsAt(detail, !!selected && badge(selected));
       const wordsWidth = detail.x + detail.width - wordsX;
       if (!exchange) {
         const total = text.t("ui.trade.total", { cost, income });

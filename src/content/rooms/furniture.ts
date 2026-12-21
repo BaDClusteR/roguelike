@@ -60,6 +60,7 @@ export const furnitureTiles = [
     nameKey: "facility.object.locker",
     passable: false,
     transparent: true,
+    cover: true,
     glyph: { ch: "▥", fg: "lockedMetal" },
     destructible: { hp: 8, becomes: "tile.floor" },
   },
@@ -68,8 +69,10 @@ export const furnitureTiles = [
     nameKey: "facility.object.table",
     passable: false,
     transparent: true,
+    cover: true,
     glyph: { ch: "═", fg: "metal" },
-    destructible: { hp: 6, becomes: "tile.floor" },
+    destructible: { hp: 6, becomes: "tile.tableWreck" },
+    decay: { metal: "tile.metalTable", wreck: "tile.tableWreck", dust: "tile.woodDust" },
   },
   {
     id: "tile.facilityWater",
@@ -77,6 +80,7 @@ export const furnitureTiles = [
     passable: true,
     transparent: true,
     glyph: { ch: "~", fg: "regionWater" },
+    pool: "waterPool",
     rattle: 9,
   },
   {

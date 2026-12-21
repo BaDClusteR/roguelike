@@ -31,6 +31,7 @@ function map(rows: readonly string[], overrides: Partial<TacticsContext> = {}): 
     exposed: (point) => hasLineOfSight(enemy, point, (cell) => !canEnter(cell)),
     spotted: (point) => chebyshevDistance(point, enemy) <= 3,
     canShoot: () => false,
+    covered: () => false,
     chokepoint: (point) => isChokepoint(grid, point, canEnter),
     nearWall: () => true,
     ...overrides,

@@ -85,5 +85,7 @@ export interface Terminal {
   fade(x: number, y: number, amount: number): void;
   clear(): void;
   flush(): void;
+  /** Keeps the picture that is on the screen now. The returned function puts it back as drawn. */
+  capture(): () => void;
   onResize(callback: () => void): () => void;
 }

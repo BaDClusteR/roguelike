@@ -12,9 +12,61 @@ function itemNoun(
   return { kind: "noun", gender, animate: false, forms: { nom, gen, dat, acc, ins, prep } };
 }
 
+/** How things that lie in heaps are counted: «три патрона», «пять аптечек». */
+const heaps: Readonly<Record<string, readonly [nom: string, gen: string, few?: string]>> = {
+  "item.noisemaker.name": ["пустые банки", "пустых банок", "пустых банки"],
+  "item.smokeGrenade.name": ["дымовые гранаты", "дымовых гранат", "дымовых гранаты"],
+  "item.fragGrenade.name": ["осколочные гранаты", "осколочных гранат", "осколочных гранаты"],
+  "item.flare.name": ["фальшфейеры", "фальшфейеров"],
+  "item.spentFlare.name": ["корпуса фальшфейеров", "корпусов фальшфейеров", "корпуса фальшфейеров"],
+  "item.metalScrap.name": ["обломки металла", "обломков металла", "обломка металла"],
+  "item.warpedMetal.name": [
+    "куски покорёженного железа",
+    "кусков покорёженного железа",
+    "куска покорёженного железа",
+  ],
+  "item.token.name": ["жетоны", "жетонов"],
+  "item.cannedFood.name": ["банки консервов", "банок консервов", "банки консервов"],
+  "item.medkit.name": ["аптечки", "аптечек"],
+  "item.bandage.name": ["бинты", "бинтов"],
+  "item.splint.name": ["шины", "шин"],
+  "item.analgesic.name": [
+    "упаковки обезболивающего",
+    "упаковок обезболивающего",
+    "упаковки обезболивающего",
+  ],
+  "item.stimulant.name": ["стимуляторы", "стимуляторов"],
+  "item.ammo.name": ["патроны", "патронов"],
+  "item.shell.name": ["дробовые патроны", "дробовых патронов", "дробовых патрона"],
+  "item.rocket.name": ["ракеты", "ракет"],
+  "item.cleaningKit.name": ["наборы для чистки", "наборов для чистки", "набора для чистки"],
+  "item.mine.name": ["противопехотные мины", "противопехотных мин", "противопехотных мины"],
+  "item.silencer.name": ["глушители", "глушителей"],
+  "item.pistolMagazine.name": [
+    "длинные магазины к пистолету",
+    "длинных магазинов к пистолету",
+    "длинных магазина к пистолету",
+  ],
+  "item.machinePistolMagazine.name": [
+    "длинные магазины к автопистолету",
+    "длинных магазинов к автопистолету",
+    "длинных магазина к автопистолету",
+  ],
+};
+
+function withHeaps(nouns: Readonly<Record<string, Noun>>): Readonly<Record<string, Noun>> {
+  return Object.fromEntries(
+    Object.entries(nouns).map(([key, noun]) => {
+      const heap = heaps[key];
+      const plural = heap && { nom: heap[0], gen: heap[1], ...(heap[2] ? { few: heap[2] } : {}) };
+      return [key, plural ? { ...noun, plural } : noun];
+    }),
+  );
+}
+
 export const ruLexicon = {
   countedNoun: countedRussianNoun,
-  nouns: {
+  nouns: withHeaps({
     ...nameNouns,
     ...characterNames,
     "incident.item.tools": itemNoun(
@@ -88,6 +140,15 @@ export const ruLexicon = {
       "ключ от подвала",
       "ключом от подвала",
       "ключе от подвала",
+    ),
+    "item.securityPass.name": itemNoun(
+      "masculine",
+      "Пропуск охраны",
+      "пропуска охраны",
+      "пропуску охраны",
+      "пропуск охраны",
+      "пропуском охраны",
+      "пропуске охраны",
     ),
     "item.parcel.name": itemNoun(
       "feminine",
@@ -178,6 +239,24 @@ export const ruLexicon = {
       "покорёженным железом",
       "покорёженном железе",
     ),
+    "item.mine.name": itemNoun(
+      "feminine",
+      "Противопехотная мина",
+      "противопехотной мины",
+      "противопехотной мине",
+      "противопехотную мину",
+      "противопехотной миной",
+      "противопехотной мине",
+    ),
+    "item.cleaningKit.name": itemNoun(
+      "masculine",
+      "Набор для чистки",
+      "набора для чистки",
+      "набору для чистки",
+      "набор для чистки",
+      "набором для чистки",
+      "наборе для чистки",
+    ),
     "item.medkit.name": itemNoun(
       "feminine",
       "Аптечка",
@@ -224,6 +303,16 @@ export const ruLexicon = {
       "дымовую гранату",
       "дымовой гранатой",
       "дымовой гранате",
+    ),
+    "item.walkie.name": itemNoun("feminine", "Рация", "рации", "рации", "рацию", "рацией", "рации"),
+    "item.radio.name": itemNoun(
+      "masculine",
+      "Радиоприёмник",
+      "радиоприёмника",
+      "радиоприёмнику",
+      "радиоприёмник",
+      "радиоприёмником",
+      "радиоприёмнике",
     ),
     "item.flashlight.name": itemNoun(
       "masculine",
@@ -355,6 +444,33 @@ export const ruLexicon = {
       "пистолет",
       "пистолетом",
       "пистолете",
+    ),
+    "item.silencer.name": itemNoun(
+      "masculine",
+      "Глушитель",
+      "глушителя",
+      "глушителю",
+      "глушитель",
+      "глушителем",
+      "глушителе",
+    ),
+    "item.pistolMagazine.name": itemNoun(
+      "masculine",
+      "Длинный магазин к пистолету",
+      "длинного магазина к пистолету",
+      "длинному магазину к пистолету",
+      "длинный магазин к пистолету",
+      "длинным магазином к пистолету",
+      "длинном магазине к пистолету",
+    ),
+    "item.machinePistolMagazine.name": itemNoun(
+      "masculine",
+      "Длинный магазин к автопистолету",
+      "длинного магазина к автопистолету",
+      "длинному магазину к автопистолету",
+      "длинный магазин к автопистолету",
+      "длинным магазином к автопистолету",
+      "длинном магазине к автопистолету",
     ),
     "item.machinePistol.name": itemNoun(
       "masculine",
@@ -546,7 +662,7 @@ export const ruLexicon = {
         prep: "мутанте",
       },
     },
-  },
+  }),
   verbs: {
     "verb.shoot": {
       masculine: "подстрелил",

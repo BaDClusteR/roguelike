@@ -16,9 +16,9 @@ exports[`lists unlocked perks and the nearest locked perk for each attribute 1`]
 │  Ловкость                             │  в руках     свободно                │
 │    ✓ Быстрые руки                     │  на теле     свободно                │
 │    ○ Навскидку · нужно 9              │  свет        свободно                │
-│  Интеллект                            │  ЭФФЕКТЫ                             │
-│    ○ Намётанный глаз · нужно 7        │  Нет активных эффектов               │
-│                                       │                                      │
+│  Интеллект                            │  на поясе    свободно                │
+│    ○ Намётанный глаз · нужно 7        │  ЭФФЕКТЫ                             │
+│                                       │  Нет активных эффектов               │
 │                                       │                                      │
 │                                       │                                      │
 ├───────────────────────────────────────┴──────────────────────────────────────┤
@@ -41,12 +41,12 @@ faint/background 4*. 4*text/background 14*. hero/background 4*. 6*text/backgroun
 faint/background 4*. 8*text/background 10*. hero/background 4*. 7*text/background 3*faint/background 2*. faint/background 2*. 3*dim/background 9*. 11*psi/background 2*. 5*text/background 6*. faint/background
 faint/background 4*. 9*text/background 9*. hero/background 4*. 5*text/background 5*faint/background 2*. faint/background 38*. faint/background
 faint/background 4*. 8*text/background 10*. hero/background 4*. 5*text/background 5*faint/background 2*. faint/background 2*. 10*dim/background 26*. faint/background
-faint/background 39*. faint/background 2*. 7*dim/background 5*. 8*text/background 16*. faint/background
+faint/background 4*. 7*text/background 11*. hero/background 4*. 5*text/background 5*faint/background 2*. faint/background 2*. 7*dim/background 5*. 8*text/background 16*. faint/background
 faint/background 2*. 5*dim/background 32*. faint/background 2*. 7*dim/background 5*. 8*text/background 16*. faint/background
 faint/background 2*. 16*dim/background 4*. 3*text/background 14*. faint/background 2*. 4*dim/background 8*. 8*text/background 16*. faint/background
-faint/background 2*. 14*dim/background 6*. 3*text/background 14*. faint/background 2*. 7*dim/background 29*. faint/background
-faint/background 2*. 6*dim/background 14*. text/background 16*. faint/background 2*. 21*dim/background 15*. faint/background
-faint/background 2*. 8*dim/background 12*. 3*text/background 14*. faint/background 38*. faint/background
+faint/background 2*. 14*dim/background 6*. 3*text/background 14*. faint/background 2*. 8*dim/background 4*. 8*text/background 16*. faint/background
+faint/background 2*. 6*dim/background 14*. text/background 16*. faint/background 2*. 7*dim/background 29*. faint/background
+faint/background 2*. 8*dim/background 12*. 3*text/background 14*. faint/background 2*. 21*dim/background 15*. faint/background
 faint/background 2*. 5*dim/background 15*. 2*text/background 15*. faint/background 38*. faint/background
 faint/background 2*. 4*dim/background . 12*faint/background 3*. 7*text/background 10*. faint/background 38*. faint/background
 80*faint/background
@@ -69,12 +69,12 @@ exports[`opens the document with and without points and lets the player confirm 
 │    Ловкость          7    ━━━━━━━━━━  │  Пси         ━━━━━━━━━━━  20/20      │
 │    Интеллект         5    ━━━━━━━━━━  │                                      │
 │    Внимание          5    ━━━━━━━━━━  │  ЭКИПИРОВКА                          │
-│                                       │  в руках     свободно                │
+│    Техника           5    ━━━━━━━━━━  │  в руках     свободно                │
 │  В БОЮ                                │  на теле     свободно                │
 │  Попадание вблизи    88%              │  свет        свободно                │
-│  Урон без брони      3–6              │  ЭФФЕКТЫ                             │
-│  Защита              0                │  Нет активных эффектов               │
-│  Скорость            100              │                                      │
+│  Урон без брони      3–6              │  на поясе    свободно                │
+│  Защита              0                │  ЭФФЕКТЫ                             │
+│  Скорость            100              │  Нет активных эффектов               │
 │  Обзор               12               │                                      │
 │  Груз ━━━━━━━━━━━━   0/15 кг          │                                      │
 ├───────────────────────────────────────┴──────────────────────────────────────┤
@@ -97,12 +97,12 @@ exports[`opens the document with and without points and lets the player confirm 
 │    Ловкость          7    ━━━━━━━━━━  │  Пси         ━━━━━━━━━━━  20/20      │
 │    Интеллект         5    ━━━━━━━━━━  │                                      │
 │    Внимание          5    ━━━━━━━━━━  │  ЭКИПИРОВКА                          │
-│                                       │  в руках     свободно                │
+│    Техника           5    ━━━━━━━━━━  │  в руках     свободно                │
 │  В БОЮ                                │  на теле     свободно                │
 │  Попадание вблизи    88%              │  свет        свободно                │
-│  Урон без брони      3–6              │  ЭФФЕКТЫ                             │
-│  Защита              0                │  Нет активных эффектов               │
-│  Скорость            100              │                                      │
+│  Урон без брони      3–6              │  на поясе    свободно                │
+│  Защита              0                │  ЭФФЕКТЫ                             │
+│  Скорость            100              │  Нет активных эффектов               │
 │  Обзор               12               │                                      │
 │  Груз ━━━━━━━━━━━━   0/15 кг          │                                      │
 ├───────────────────────────────────────┴──────────────────────────────────────┤
@@ -125,11 +125,11 @@ exports[`shows equipped items and scrolls through effects with their duration an
 │    Ловкость          7    ━━━━━━━━━━  │  Пси         ━━━━━━━━━━━  20/20      │
 │    Интеллект         5    ━━━━━━━━━━  │                                      │
 │    Внимание          5    ━━━━━━━━━━  │  ЭКИПИРОВКА                          │
-│                                       │  в руках     свободно                │
+│    Техника           5    ━━━━━━━━━━  │  в руках     свободно                │
 │  В БОЮ                                │  на теле     Куртка                  │
 │  Попадание вблизи    95%              │  свет        свободно                │
-│  Урон без брони      3–6              │  ЭФФЕКТЫ                     6–9 / 9 │
-│  Защита              2                │  Усталость 4 с                       │
+│  Урон без брони      3–6              │  на поясе    свободно                │
+│  Защита              2                │  ЭФФЕКТЫ                     7–9 / 9 │
 │  Скорость            190              │    Замедляет действия.               │
 │  Обзор               12               │  Сосредоточение 6 с                  │
 │  Груз ━━━━━━━━━━━━   1,1/15 кг        │    Повышает шанс попадания.          │
@@ -153,14 +153,14 @@ exports[`shows equipped items and scrolls through effects with their duration an
 │    Ловкость          7    ━━━━━━━━━━  │  Пси         ━━━━━━━━━━━  20/20      │
 │    Интеллект         5    ━━━━━━━━━━  │                                      │
 │    Внимание          5    ━━━━━━━━━━  │  ЭКИПИРОВКА                          │
-│                                       │  в руках     свободно                │
+│    Техника           5    ━━━━━━━━━━  │  в руках     свободно                │
 │  В БОЮ                                │  на теле     Куртка                  │
 │  Попадание вблизи    95%              │  свет        свободно                │
-│  Урон без брони      3–6              │  ЭФФЕКТЫ                     1–4 / 9 │
-│  Защита              2                │  Отравление 4 с                      │
-│  Скорость            190              │    Отнимает здоровье раз в секунду.  │
-│  Обзор               12               │  Спешка 8 с                          │
-│  Груз ━━━━━━━━━━━━   1,1/15 кг        │    Ускоряет действия. Затем          │
+│  Урон без брони      3–6              │  на поясе    свободно                │
+│  Защита              2                │  ЭФФЕКТЫ                     1–3 / 9 │
+│  Скорость            190              │  Отравление 4 с                      │
+│  Обзор               12               │    Отнимает здоровье раз в секунду.  │
+│  Груз ━━━━━━━━━━━━   1,1/15 кг        │  Спешка 8 с                          │
 ├───────────────────────────────────────┴──────────────────────────────────────┤
 │  Поселенцы · нейтрально                  Бандиты · враждебно                 │
 │                                          K — перки  W — травмы               │

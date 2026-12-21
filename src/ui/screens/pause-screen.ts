@@ -1,5 +1,6 @@
 import type { Translator } from "../../i18n";
 import type { FontSettings } from "../font-settings";
+import { stopColors } from "../still-world";
 import type { CellPosition, Terminal } from "../terminal";
 import { BLOCK_LETTER_ROWS, drawBlockLetters } from "../widgets/block-letters";
 import type { MenuItem } from "../widgets/menu-list";
@@ -49,28 +50,14 @@ const LEFT = 4;
 const WIDTH = 32;
 // The menu is dark up to here and then lets the map through.
 const SHADE = { solid: 34, fade: 12 };
-// Around the hero the colors stay, this many cells far.
-const WARM_REACH = 13;
 
 // The world stands still behind the menu and loses its color, starting from the far cells.
 function stopWorld(term: Terminal, hero: CellPosition | undefined, part: number): void {
-  const center = hero ?? { x: Math.floor(term.cols / 2), y: Math.floor(term.rows / 2) };
   // The controls take the bottom line, so its left part must not shine through them.
   for (let x = 1; x < Math.min(term.cols - 1, SHADE.solid + SHADE.fade); x += 1) {
     term.put(x, term.rows - 2, " ", "text", "panel");
   }
-  const far = Math.sqrt(term.cols ** 2 + (2 * term.rows) ** 2);
-  for (let y = 0; y < term.rows; y += 1) {
-    for (let x = 0; x < term.cols; x += 1) {
-      if (hero && x === hero.x && y === hero.y) {
-        continue;
-      }
-      const away = Math.sqrt((x - center.x) ** 2 + (2 * (y - center.y)) ** 2);
-      const wave = Math.max(0, Math.min(1, (part * (far + 12) - away) / 12));
-      const warmth = Math.max(0, 1 - Math.max(0, away - 2) / WARM_REACH);
-      term.fade(x, y, wave * (1 - 0.75 * warmth));
-    }
-  }
+  stopColors(term, { x: 0, y: 0, width: term.cols, height: term.rows }, hero, part);
   for (let x = 1; x < Math.min(term.cols - 1, SHADE.solid + SHADE.fade); x += 1) {
     const dark = Math.min(1, (SHADE.solid + SHADE.fade - x) / SHADE.fade);
     term.tint({ x, y: 1, width: 1, height: term.rows - 2 }, [

@@ -113,8 +113,12 @@ it("shows the actual throw radius and the armed grenade on the world map", () =>
   expect(term.toText()).toContain("Запал");
   expect(term.toText()).toContain("4 с");
   stack.handle({ type: "throwItem" });
+  // The aim starts just past the blast, so Enter pressed at once never hits the thrower.
+  expect(term.toText()).not.toContain("заденет вас");
+  stack.handle({ type: "move", direction: "west" });
+  stack.handle({ type: "move", direction: "west" });
   expect(term.toText()).toContain("заденет вас");
-  for (let step = 0; step < 5; step += 1) {
+  for (let step = 0; step < 3; step += 1) {
     stack.handle({ type: "move", direction: "east" });
   }
   expect(term.toText()).toContain("запал 4 с");

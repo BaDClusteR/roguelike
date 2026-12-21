@@ -1,3 +1,5 @@
+import { COVER_PENALTY, partialCover } from "../rules/cover";
+import { ageOf, isSeized, misfireChance } from "../rules/rust";
 import type { Trace } from "../core/diagnostics";
 import type { Point } from "../core/geometry";
 import { chebyshevDistance, step } from "../core/geometry";
@@ -69,6 +71,8 @@ import { sameParty } from "../rules/party";
 import type { Weather } from "../world/weather";
 import { localWeather, weatherModifier } from "../world/weather";
 import { companionSpeech } from "./party-turn";
+import { prepareDisarm, stepOnMine } from "./mines";
+import { mineAt } from "../rules/ordnance";
 import type { PartySituation } from "../state/state";
 
 interface PreparedAttack {
@@ -222,6 +226,9 @@ function validate(
       if (!canStandAt(content, location, to)) {
         return { ok: false, reason: "command.blockedTile" };
       }
+      if (mineAt(location, to)?.mine.owner === actor.id) {
+        return { ok: false, reason: "command.ownMine" };
+      }
       const object = Object.values(location.entities).find(
         (entity) =>
           entity.object &&
@@ -309,6 +316,9 @@ function validate(
           return { ok: false, reason: "command.notVisible" };
         }
         const gun = heldGun(content, actor);
+        if (gun && isSeized(gun.item)) {
+          return { ok: false, reason: "command.seized" };
+        }
         if (gun && !gun.item.loaded) {
           return { ok: false, reason: "command.emptyMagazine" };
         }
@@ -412,6 +422,9 @@ function validate(
           ? { ok: true, action: { type: "reload", from, gun, weapon, amount, finishing } }
           : { ok: false, reason: "command.noAmmo" };
       }
+      if (isSeized(gun)) {
+        return { ok: false, reason: "command.seized" };
+      }
       if (loaded === 0) {
         return { ok: false, reason: "command.emptyMagazine" };
       }
@@ -443,6 +456,9 @@ function validate(
         ) {
           return { ok: false, reason: "command.invalidZone" };
         }
+        if (actor.combat?.aim?.target !== entity?.id) {
+          return { ok: false, reason: "command.notAimed" };
+        }
       }
       return { ok: true, action: { type: "fire", gun, weapon, line, target, zone } };
     }
@@ -461,6 +477,8 @@ function applyAttack(
 ): GameEvent[] {
   const at = state.core.time;
   const { from, to, defender, weapon, health } = action;
+  const cover =
+    "range" in weapon && partialCover(content, state.location, from.position, to.position);
   const profile = attackProfile(
     content,
     actor,
@@ -484,6 +502,7 @@ function applyAttack(
         to.position,
         actor.id === state.core.playerId && state.core.fullbright === true,
       ),
+    !!cover,
   );
   let zone = action.zone;
   const chooseArmor = () => {
@@ -541,7 +560,16 @@ function applyAttack(
     },
   }));
   if (quality === "miss") {
-    return [{ type: "attackMissed", ...participants }];
+    const nameKey = cover && tileAt(content, state.location, cover)?.nameKey;
+    return nameKey && rolled.roll <= profile.clean + profile.graze + COVER_PENALTY
+      ? [
+          { type: "attackMissed", ...participants, cover: { position: cover, nameKey } },
+          // The furniture does not hold forever.
+          ...strikeFixture(state, content, spatial, actor, cover, rng.roll(...weapon.dice)).filter(
+            (event) => event.type !== "fixtureStruck" || event.broken,
+          ),
+        ]
+      : [{ type: "attackMissed", ...participants }];
   }
 
   damage = defender.invulnerable ? 0 : damage;
@@ -876,6 +904,7 @@ function apply(
       if (action.flee && actor.combat?.morale !== "flee") {
         events.push({ type: "actorFled", actor: actor.id, at, runner: combatant(actor, to) });
       }
+      events.push(...stepOnMine({ state, content, spatial, rng, present, impact }, actor));
       return events;
     }
     case "swap": {
@@ -896,6 +925,7 @@ function apply(
         { type: "actorMoved", actor: actor.id, at, from, to, walked: true },
         { type: "actorMoved", actor: follower.id, at, from: to, to: from },
         ...enterFacilityRoom(state, actor),
+        ...stepOnMine({ state, content, spatial, rng, present, impact }, actor),
       ];
     }
     case "strikePartition": {
@@ -1073,6 +1103,19 @@ function apply(
           break;
         }
         const zone = hit?.id === calledTarget ? action.zone : undefined;
+        const misfire = misfireChance(ageOf(gun));
+        if (misfire > 0 && rng.chance(misfire)) {
+          // The dud is thrown out of the chamber, and a burst breaks off.
+          gun.loaded = (gun.loaded ?? 0) - 1;
+          events.push({
+            type: "weaponMisfired",
+            actor: actor.id,
+            at,
+            owner: combatant(actor, from),
+            item: gun.templateId,
+          });
+          break;
+        }
         events.push(
           ...applyShot(
             { gun, weapon, line, zone },
@@ -1209,7 +1252,16 @@ export function executeTurn(
         return result;
       }
       nextActAt = scheduledAt(result.cost);
-      events = result.apply();
+      events = result.apply({ state, content, spatial, rng: new Rng(random), present, impact });
+      break;
+    }
+    case "disarm": {
+      const result = prepareDisarm(state, content, actor, command);
+      if (!result.ok) {
+        return result;
+      }
+      nextActAt = scheduledAt();
+      events = result.apply({ state, content, spatial, rng: new Rng(random), present, impact });
       break;
     }
     case "use":
@@ -1309,7 +1361,9 @@ export function executeTurn(
     case "equip":
     case "copyBadges":
     case "unequip":
-    case "unload": {
+    case "unload":
+    case "fit":
+    case "unfit": {
       nextActAt = scheduledAt();
       const result = executeInventory(state, content, actor, command);
       if (!result.ok) {

@@ -491,19 +491,19 @@ export function showBadgeLock(
         const clipped = clip(term, tester.area);
         const active = current?.copy !== undefined && !display;
         const glass = drawCopierCase(clipped, device, text.t("ui.copier.list"), active);
-        const head = active ? "hero" : "techMuted";
-        print(clipped, glass.x + 1, glass.y, text.t("ui.copier.floor"), head, "techBg");
+        const head = active ? "plasmaHot" : "plasmaMid";
+        print(clipped, glass.x + 1, glass.y, text.t("ui.copier.floor"), head, "plasmaBack");
         const pos = current?.copy !== undefined ? `${selected + 1} / ` : "";
         printRight(
           clipped,
           glass.x + glass.width - 2,
           glass.y,
           pos + digital.length,
-          "techMuted",
-          "techBg",
+          "plasmaMid",
+          "plasmaBack",
         );
         const line = "─".repeat(glass.width - 2);
-        print(clipped, glass.x + 1, glass.y + 1, line, "techDim", "techBg");
+        print(clipped, glass.x + 1, glass.y + 1, line, "plasmaDim", "plasmaBack");
         const viewport = {
           x: glass.x,
           y: glass.y + 2,
@@ -513,7 +513,7 @@ export function showBadgeLock(
         const first = tester.layout(viewport.height, 1, selected);
         if (!digital.length) {
           const none = text.t("ui.copier.noLocal");
-          print(clipped, glass.x + 1, viewport.y, none, "techMuted", "techBg", glass.width - 2);
+          print(clipped, glass.x + 1, viewport.y, none, "plasmaMid", "plasmaBack", glass.width - 2);
         }
         digital.slice(first, first + viewport.height).forEach(({ name, card }, i) => {
           const index = first + i;
@@ -521,23 +521,23 @@ export function showBadgeLock(
           const focused = index === selected;
           const denied = tried.has(card.badge.number);
           const rect = { x: glass.x, y: row, width: glass.width - 1, height: 1 };
-          const bg = focused ? "techDim" : "techBg";
+          const bg = focused ? "plasmaMark" : "plasmaBack";
           fill(clipped, rect, bg);
           if (focused) {
-            clipped.put(glass.x, row, "►", "hero", bg);
+            clipped.put(glass.x, row, "►", "plasmaHot", bg);
           }
-          const ink = denied ? "techMuted" : focused ? "hero" : "tech";
+          const ink = denied ? "plasmaMid" : focused ? "plasmaHot" : "plasmaText";
           print(clipped, glass.x + 2, row, name, ink, bg, glass.width - 10);
           printRight(
             clipped,
             glass.x + glass.width - 4,
             row,
             String(card.badge.number).padStart(4, "0"),
-            focused ? "hero" : "techMuted",
+            focused ? "plasmaHot" : "plasmaMid",
             bg,
           );
           if (denied) {
-            clipped.put(glass.x + glass.width - 2, row, "×", "hostile", bg);
+            clipped.put(glass.x + glass.width - 2, row, "×", "padAlarm", bg);
           }
           tabs.push({ rect, index });
         });
@@ -547,9 +547,9 @@ export function showBadgeLock(
           viewport.height,
           digital.length,
           first,
-          "tech",
-          "techDim",
-          "techBg",
+          "plasmaText",
+          "plasmaDim",
+          "plasmaBack",
         );
         // The names of the two keys are on the screen, right above them.
         const keyY = testerTop + testerHeight - 2;
@@ -565,8 +565,8 @@ export function showBadgeLock(
           }
           const label = text.t(`ui.copier.${to}`);
           const start = middle - Math.floor(label.length / 2);
-          const ink = active ? "tech" : "techMuted";
-          print(clipped, start, glass.y + glass.height - 1, label, "techBg", ink);
+          const ink = active ? "plasmaText" : "plasmaMid";
+          print(clipped, start, glass.y + glass.height - 1, label, "plasmaBack", ink);
           return [{ to, rect }];
         });
       }
