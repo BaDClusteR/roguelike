@@ -198,10 +198,14 @@ export function createTradeScreen(
   }
 
   /** Where the words about the chosen thing begin, to the right of its picture. */
-  const wordsAt = ({ x, height }: Rect, badge: boolean) =>
+  const wordsAt = ({ x, height }: Rect, badge: boolean, item?: ItemInstance) =>
     height < DETAIL.full
       ? x
-      : x + (badge && height >= BADGE_SIZE.height ? BADGE_SIZE.width : DETAIL.picture) + 3;
+      : x + (badge && height >= BADGE_SIZE.height ? BADGE_SIZE.width : pictureRoom(item)) + 3;
+
+  /** A gun with a long part on takes more room than the other pictures. */
+  const pictureRoom = (item?: ItemInstance) =>
+    Math.max(DETAIL.picture, pictureSize((item && itemPictureRows(content, item)) ?? []).width);
 
   /** The thing under the cursor: its picture, what it is and a couple of lines about it. */
   function drawDetail(term: Terminal, area: Rect, item: ItemInstance, trade: Trade): void {
@@ -212,7 +216,7 @@ export function createTradeScreen(
     const full = area.height >= DETAIL.full;
     const shown = area.height >= BADGE_SIZE.height && badgeCard(game, content, text, item);
     badgeShown = !!shown;
-    const x = wordsAt(area, badgeShown);
+    const x = wordsAt(area, badgeShown, item);
     const width = area.x + area.width - x;
     const art = full && !shown && term.supportsHalfBlocks && itemPictureRows(content, item);
     if (shown) {
@@ -227,7 +231,7 @@ export function createTradeScreen(
       );
       drawPicture(
         term,
-        area.x + Math.floor((DETAIL.picture - size.width) / 2),
+        area.x + Math.floor((pictureRoom(item) - size.width) / 2),
         area.y + Math.floor((area.height - size.height) / 2),
         rusted.rows,
         rusted.tones,
@@ -744,7 +748,7 @@ export function createTradeScreen(
         drawDetail(term, detail, selected, trade);
       }
       const bottom = detail.y + detail.height;
-      const wordsX = wordsAt(detail, !!selected && badge(selected));
+      const wordsX = wordsAt(detail, !!selected && badge(selected), selected);
       const wordsWidth = detail.x + detail.width - wordsX;
       if (!exchange) {
         const total = text.t("ui.trade.total", { cost, income });

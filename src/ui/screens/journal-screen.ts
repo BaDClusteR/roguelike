@@ -531,12 +531,14 @@ export function createJournalScreen(
         (beside ? leafX - 2 : x + width - 4) - x - 4,
       );
     }
+    // The words keep a blank line under who the person is, as under a heading.
+    const top = TOP + (topic.under && leaf ? 1 : 0);
     const pages = paginate(
       topic.notes,
       width - 9,
-      height - TOP - BOTTOM,
-      beside && leaf ? { width: besideWidth, rows: leaf.height + 1 } : undefined,
-      above && leaf ? leaf.height + 2 : 0,
+      height - top - BOTTOM,
+      beside && leaf ? { width: besideWidth, rows: leaf.height + TOP + 1 - top } : undefined,
+      above && leaf ? leaf.height + TOP + 2 - top : 0,
     );
     pageCount = pages.length;
     const shown = Math.min(page ?? pageCount - 1, pageCount - 1);
@@ -557,7 +559,7 @@ export function createJournalScreen(
       });
     }
     for (const note of pages[shown] ?? []) {
-      let row = y + TOP + note.at;
+      let row = y + top + note.at;
       if (note.date) {
         writeByHand(term, x + 4, row, note.date, "bookFaded", width - 6);
         row += 1;
@@ -613,7 +615,8 @@ export function createJournalScreen(
         open(tab.section);
       } else if (action.type === "switchPanel" || (cell && next && contains(next, cell))) {
         const all = sections();
-        open(all[(all.indexOf(section) + 1) % all.length]!);
+        const step = action.type === "switchPanel" && action.back ? all.length - 1 : 1;
+        open(all[(all.indexOf(section) + step) % all.length]!);
       } else if (section === "codes") {
         notebook.onAction(action);
       } else if (action.type === "move") {

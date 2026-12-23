@@ -92,7 +92,12 @@ it("keeps the parts on a gun in a save and replays fitting alike", () => {
 
 it("puts a part on the gun the player picks and takes it off from the gun's card", () => {
   const text = createTranslator("ru", ruMessages, ruLexicon);
-  const game = setup([pistol, { id: 11, templateId: "item.pistol", count: 1 }, parts[0]!]);
+  const game = setup([
+    pistol,
+    { id: 11, templateId: "item.pistol", count: 1 },
+    { id: 12, templateId: "item.revolver", count: 1 },
+    ...parts.slice(0, 2),
+  ]);
   const term = new MemoryTerminal(120, 40);
   const stack = new ScreenStack(term, (draw) => draw());
   stack.push(createWorldScreen(stack, game, depotContent, text));
@@ -108,16 +113,24 @@ it("puts a part on the gun the player picks and takes it off from the gun's card
   stack.handle({ type: "confirm" });
   expect(term.toText()).toContain("Куда поставить глушитель?");
   expect(term.toText()).toMatchSnapshot("choice");
+  expect(term.toText()).toMatch(/3 +Револьвер +не подходит: ствол без резьбы/u);
+  // The revolver is passed over by the cursor and not taken by its number.
+  stack.handle({ type: "move", direction: "north" });
+  expect(term.toText()).toContain("›2  Пистолет");
+  stack.handle({ type: "selectNumber", number: 3 });
+  expect(term.toText()).toContain("Куда поставить глушитель?");
+  stack.handle({ type: "move", direction: "north" });
   stack.handle({ type: "move", direction: "south" });
   stack.handle({ type: "confirm" });
   const spare = hero(game).inventory!.items.find(({ id }) => id === 11)!;
   expect(spare.fittings).toEqual(["item.silencer"]);
   expect(slotItem(hero(game), "hand")!.fittings).toBeUndefined();
-  expect(term.toText()).toMatch(/Навесы +глушитель/u);
+  expect(term.toText()).toContain("Навесы: глушитель");
+  expect(term.toText()).toMatch(/Пистолет с глушителем +1/u);
   expect(term.toText()).toContain("Глушитель гасит звук");
   expect(term.toText()).toContain("Tab — навесы");
   stack.handle({ type: "switchPanel" });
-  expect(term.toText()).toContain("›глушитель");
+  expect(term.toText()).toMatch(/› Глушитель +Enter — снять/u);
   expect(term.toText()).toMatchSnapshot("card");
   stack.handle({ type: "confirm" });
   expect(hero(game).inventory!.items.find(({ id }) => id === 11)!.fittings).toBeUndefined();
@@ -136,4 +149,24 @@ it("shows the longer magazine in the status line under the map", () => {
   expect(game.execute({ type: "fit", actor, item: 21, weapon: 10 }).ok).toBe(true);
   stack.requestRender();
   expect(term.toText()).toContain("6/12");
+});
+
+it("puts a part on by the number of the gun and counts the parts in the list", () => {
+  const text = createTranslator("ru", ruMessages, ruLexicon);
+  const game = setup([{ ...pistol, fittings: ["item.pistolMagazine"] }, parts[0]!]);
+  const term = new MemoryTerminal(80, 25);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(createWorldScreen(stack, game, depotContent, text));
+  stack.handle({ type: "openInventory" });
+  stack.handle({ type: "move", direction: "south" });
+  stack.handle({ type: "confirm" });
+  expect(term.toText()).toMatch(/›1 +Пистолет +в руках, с длинным магазином/u);
+  stack.handle({ type: "selectNumber", number: 1 });
+  expect(slotItem(hero(game), "hand")!.fittings).toHaveLength(2);
+  expect(term.toText()).toMatch(/Пистолет 2 навеса +в руках/u);
+  // On a small card the parts take the room of what they do not change.
+  stack.handle({ type: "switchPanel" });
+  expect(term.toText()).toMatch(/› Длинный магазин/u);
+  expect(term.toText()).not.toContain("Перезарядка");
+  expect(term.toText()).toMatchSnapshot("small card");
 });

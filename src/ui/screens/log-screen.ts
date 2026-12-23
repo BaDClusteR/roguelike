@@ -120,7 +120,7 @@ export function createLogScreen(
       } else if (action.type === "scrollText") {
         scroll(-action.delta * page);
       } else if (action.type === "switchPanel" || action.type === "cycleTarget") {
-        const delta = action.type === "cycleTarget" ? action.delta : 1;
+        const delta = action.type === "cycleTarget" ? action.delta : action.back ? -1 : 1;
         choose((filter + delta + filters.length) % filters.length);
       } else if (action.type === "selectNumber") {
         choose(action.number - 1);

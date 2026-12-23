@@ -379,6 +379,7 @@ export async function start(
       animateBlast: (paint, clips) => animate(Math.min(2400, 900 + 420 * (clips - 1)), paint),
       animateSpecial: (paint, clips) => animate(Math.min(1500, 315 * clips), paint),
       animateThrow: (milliseconds, paint) => animate(milliseconds, paint),
+      animateSeat: (milliseconds, paint) => animate(milliseconds, paint),
       animateTerminalText: (milliseconds, paint) =>
         animate(milliseconds, (progress) => {
           paint(progress);

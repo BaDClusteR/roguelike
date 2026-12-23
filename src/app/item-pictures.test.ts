@@ -34,7 +34,7 @@ it("has a well-formed picture for every item", () => {
     expect(slots, key).toEqual(parts.length === 2 ? ["muzzle", "magazine"] : [expect.any(String)]);
     const { width, height } = pictureSize(rows);
     expect(rows.length % 2, key).toBe(0);
-    expect([width <= 24, height <= 6], key).toEqual([true, true]);
+    expect([width <= 34, height <= 6], key).toEqual([true, true]);
   }
 });
 

@@ -118,11 +118,13 @@ export const bindings: readonly Binding[] = [
     label: "confirm",
     action: { type: "confirm" },
   },
+  { codes: ["Tab"], section: "interface", label: "terminalPanel", action: { type: "switchPanel" } },
+  // Back through the same tabs.
   {
-    codes: ["Tab", "Shift+Tab"],
+    codes: ["Shift+Tab"],
     section: "interface",
-    label: "terminalPanel",
-    action: { type: "switchPanel" },
+    label: "panelBack",
+    action: { type: "switchPanel", back: true },
   },
   { codes: ["KeyD"], section: "inventory", label: "drop", action: { type: "dropItem" } },
   {

@@ -22,7 +22,7 @@ export type InputAction =
   | { readonly type: "eat" }
   | { readonly type: "heal" }
   | { readonly type: "openLog" }
-  | { readonly type: "switchPanel" }
+  | { readonly type: "switchPanel"; readonly back?: true }
   | { readonly type: "openHelp" }
   | { readonly type: "aimAttack" }
   | { readonly type: "aimDoor" }

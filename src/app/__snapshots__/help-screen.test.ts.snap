@@ -15,15 +15,15 @@ exports[`shows keys, signs and the memo in a 80 × 25 grid > keys 1`] = `
 │  Пробел    ждать          J         передохнуть    L         журнал          │
 │  Shift+↑↓  камера         Shift+J   отдых и сон    M         мини-карта      │
 │                           Shift+L   фонарь         F7        места           │
-│  ГРУЗ                                                                        │
-│  ,         поднять        ВЕЗДЕ                    СТРЕЛЬБА                  │
-│  D         выбросить      Enter     да, выбрать    F         прицел          │
-│  S         часть стопки   Esc       назад          Shift+T   другая цель     │
-│  V         лечиться       Tab       раздел         Y         зона тела       │
-│  N         поесть         PgUp PgDn листать        B         прицел, замах   │
-│  G         пояс: бросок   + −       шрифт          R         зарядить        │
-│  Shift+G   пояс: запал    F5        сохранить      U         разрядить       │
-│  Shift+H/W радио/рация    F9        загрузить                                │
+│  ГРУЗ                                              PgUp PgDn листать         │
+│  ,         поднять        ВЕЗДЕ                                              │
+│  D         выбросить      Enter     да, выбрать    СТРЕЛЬБА                  │
+│  S         часть стопки   Esc       назад          F         прицел          │
+│  V         лечиться       Tab       раздел         Shift+T   другая цель     │
+│  N         поесть         Shift+Tab раздел назад   Y         зона тела       │
+│  G         пояс: бросок   + −       шрифт          B         прицел, замах   │
+│  Shift+G   пояс: запал    F5        сохранить      R         зарядить        │
+│  Shift+H/W радио/рация    F9        загрузить      U         разрядить       │
 │  Мышь: наведите — осмотр, Shift+щелчок — дойти           F1 / Esc — закрыть  │
 └──────────────────────────────────────────────────────────────────────────────┘"
 `;
@@ -33,11 +33,12 @@ exports[`shows keys, signs and the memo in a 80 × 25 grid > memo 1`] = `
 │   КЛАВИШИ   ЗНАКИ   ПАМЯТКА •                                  Tab — раздел  │
 ├──────────────────────────┬───────────────────────────────────────────────────┤
 │                          │  КАРТА                                            │
-│ ОСНОВЫ                   │  Где здесь вы                                     │
-│ › Карта                • │  ───────────────────────────────────────────────  │
-│   Ход и время          • │  ╔═══════════╗                                    │
-│   Руки и ноги          • │  ║...........║                                    │
-│   Записи               • │  ║..@.....s..+                                    │
+│ ОСНОВЫ                   │                                                   │
+│ › Карта                • │  Где здесь вы                                     │
+│   Ход и время          • │  ───────────────────────────────────────────────  │
+│   Руки и ноги          • │  ╔═══════════╗                                    │
+│   Записи               • │  ║...........║                                    │
+│                          │  ║..@.....s..+                                    │
 │                          │  ║...........║                                    │
 │                          │  ║......b....║                                    │
 │                          │  ╚═══════════╝                                    │
@@ -50,7 +51,6 @@ exports[`shows keys, signs and the memo in a 80 × 25 grid > memo 1`] = `
 │                          │  клетки.                                          │
 │                          │                                                   │
 │                          │  ● ○                                      1 из 2  │
-│                          │                                                   │
 ├──────────────────────────┴───────────────────────────────────────────────────┤
 │  ↑ ↓ раздел   ← → страница   • не прочитано              F1 / Esc — закрыть  │
 └──────────────────────────────────────────────────────────────────────────────┘"
@@ -61,11 +61,12 @@ exports[`shows keys, signs and the memo in a 80 × 25 grid > memo colors 1`] = `
 faint/background 2*. 9*dim/background . 7*dim/background . 9*background/text item/background 34*. 12*dim/background 2*. faint/background
 80*faint/background
 faint/background 26*. faint/background 2*. 5*hero/background 44*. faint/background
-faint/background . 6*dim/background 19*. faint/background 2*. 12*text/background 37*. faint/background
-faint/background . hero/selection text/selection 5*hero/selection 16*text/selection item/selection . faint/background 2*. 47*faint/background 2*. faint/background
+faint/background . 6*dim/background 19*. faint/background 51*. faint/background
+faint/background . hero/selection text/selection 5*hero/selection 16*text/selection item/selection . faint/background 2*. 12*text/background 37*. faint/background
+faint/background 3*. 11*text/background 10*. item/background . faint/background 2*. 47*faint/background 2*. faint/background
 faint/background 3*. 11*text/background 10*. item/background . faint/background 2*. 13*wall/background 36*. faint/background
-faint/background 3*. 11*text/background 10*. item/background . faint/background 2*. wall/background 11*floor/background wall/background 36*. faint/background
-faint/background 3*. 6*text/background 15*. item/background . faint/background 2*. wall/background 2*floor/background hero/background 5*floor/background neutral/background 2*floor/background door/background 36*. faint/background
+faint/background 3*. 6*text/background 15*. item/background . faint/background 2*. wall/background 11*floor/background wall/background 36*. faint/background
+faint/background 26*. faint/background 2*. wall/background 2*floor/background hero/background 5*floor/background neutral/background 2*floor/background door/background 36*. faint/background
 faint/background 26*. faint/background 2*. wall/background 11*floor/background wall/background 36*. faint/background
 faint/background 26*. faint/background 2*. wall/background 6*floor/background hostile/background 4*floor/background wall/background 36*. faint/background
 faint/background 26*. faint/background 2*. 13*wall/background 36*. faint/background
@@ -78,7 +79,6 @@ faint/background 26*. faint/background 2*. 11*text/background item/background 30
 faint/background 26*. faint/background 2*. 7*text/background 42*. faint/background
 faint/background 26*. faint/background 51*. faint/background
 faint/background 26*. faint/background 2*. item/background . dim/background 38*. 6*dim/background 2*. faint/background
-faint/background 26*. faint/background 51*. faint/background
 80*faint/background
 faint/background 2*. 42*dim/background 14*. 18*faint/background 2*. faint/background
 80*faint/background"
@@ -132,15 +132,15 @@ exports[`shows keys, signs and the memo in a 120 × 40 grid > keys 1`] = `
     │        Пробел    ждать                    J         передохнуть              L         журнал                │
     │        Shift+↑↓  камера                   Shift+J   отдых и сон              M         мини-карта            │
     │                                           Shift+L   фонарь                   F7        места                 │
-    │        ГРУЗ                                                                                                  │
-    │        ,         поднять                  ВЕЗДЕ                              СТРЕЛЬБА                        │
-    │        D         выбросить                Enter     да, выбрать              F         прицел                │
-    │        S         часть стопки             Esc       назад                    Shift+T   другая цель           │
-    │        V         лечиться                 Tab       раздел                   Y         зона тела             │
-    │        N         поесть                   PgUp PgDn листать                  B         прицел, замах         │
-    │        G         пояс: бросок             + −       шрифт                    R         зарядить              │
-    │        Shift+G   пояс: запал              F5        сохранить                U         разрядить             │
-    │        Shift+H/W радио/рация              F9        загрузить                                                │
+    │        ГРУЗ                                                                  PgUp PgDn листать               │
+    │        ,         поднять                  ВЕЗДЕ                                                              │
+    │        D         выбросить                Enter     да, выбрать              СТРЕЛЬБА                        │
+    │        S         часть стопки             Esc       назад                    F         прицел                │
+    │        V         лечиться                 Tab       раздел                   Shift+T   другая цель           │
+    │        N         поесть                   Shift+Tab раздел назад             Y         зона тела             │
+    │        G         пояс: бросок             + −       шрифт                    B         прицел, замах         │
+    │        Shift+G   пояс: запал              F5        сохранить                R         зарядить              │
+    │        Shift+H/W радио/рация              F9        загрузить                U         разрядить             │
     │                                                                                                              │
     │                                                                                                              │
     │                                                                                                              │
@@ -162,11 +162,12 @@ exports[`shows keys, signs and the memo in a 120 × 40 grid > memo 1`] = `
     │   КЛАВИШИ   ЗНАКИ   ПАМЯТКА •                                                                  Tab — раздел  │
     ├──────────────────────────┬───────────────────────────────────────────────────────────────────────────────────┤
     │                          │  КАРТА                                                                            │
-    │ ОСНОВЫ                   │  Где здесь вы                                                                     │
-    │ › Карта                • │  ────────────────────────────────────────────────────────────────────────         │
-    │   Ход и время          • │  ╔═══════════╗                                                                    │
-    │   Руки и ноги          • │  ║...........║                                                                    │
-    │   Записи               • │  ║..@.....s..+                                                                    │
+    │ ОСНОВЫ                   │                                                                                   │
+    │ › Карта                • │  Где здесь вы                                                                     │
+    │   Ход и время          • │  ────────────────────────────────────────────────────────────────────────         │
+    │   Руки и ноги          • │  ╔═══════════╗                                                                    │
+    │   Записи               • │  ║...........║                                                                    │
+    │                          │  ║..@.....s..+                                                                    │
     │                          │  ║...........║                                                                    │
     │                          │  ║......b....║                                                                    │
     │                          │  ╚═══════════╝                                                                    │
@@ -175,6 +176,7 @@ exports[`shows keys, signs and the memo in a 120 × 40 grid > memo 1`] = `
     │                          │  остался. Буква такого цвета, как b, нападёт. Такого, как s, — нет, если          │
     │                          │  не трогать. Все знаки собраны в соседнем разделе, а X включает осмотр            │
     │                          │  любой видимой клетки.                                                            │
+    │                          │                                                                                   │
     │                          │                                                                                   │
     │                          │  То, что помнится                                                                 │
     │                          │  ────────────────────────────────────────────────────────────────────────         │
@@ -186,8 +188,6 @@ exports[`shows keys, signs and the memo in a 120 × 40 grid > memo 1`] = `
     │                          │                                                                                   │
     │                          │  Место, из которого вы вышли, остаётся на карте потускневшим. Это память,         │
     │                          │  а не зрение. Кто ходит там без вас, на карте не видно.                           │
-    │                          │                                                                                   │
-    │                          │                                                                                   │
     │                          │                                                                                   │
     │                          │                                                                                   │
     │                          │                                                                                   │
@@ -205,11 +205,12 @@ exports[`shows keys, signs and the memo in a 120 × 40 grid > memo colors 1`] = 
 4*. faint/background 2*. 9*dim/background . 7*dim/background . 9*background/text item/background 66*. 12*dim/background 2*. faint/background 4*.
 4*. 112*faint/background 4*.
 4*. faint/background 26*. faint/background 2*. 5*hero/background 76*. faint/background 4*.
-4*. faint/background . 6*dim/background 19*. faint/background 2*. 12*text/background 69*. faint/background 4*.
-4*. faint/background . hero/selection text/selection 5*hero/selection 16*text/selection item/selection . faint/background 2*. 72*faint/background 9*. faint/background 4*.
+4*. faint/background . 6*dim/background 19*. faint/background 83*. faint/background 4*.
+4*. faint/background . hero/selection text/selection 5*hero/selection 16*text/selection item/selection . faint/background 2*. 12*text/background 69*. faint/background 4*.
+4*. faint/background 3*. 11*text/background 10*. item/background . faint/background 2*. 72*faint/background 9*. faint/background 4*.
 4*. faint/background 3*. 11*text/background 10*. item/background . faint/background 2*. 13*wall/background 68*. faint/background 4*.
-4*. faint/background 3*. 11*text/background 10*. item/background . faint/background 2*. wall/background 11*floor/background wall/background 68*. faint/background 4*.
-4*. faint/background 3*. 6*text/background 15*. item/background . faint/background 2*. wall/background 2*floor/background hero/background 5*floor/background neutral/background 2*floor/background door/background 68*. faint/background 4*.
+4*. faint/background 3*. 6*text/background 15*. item/background . faint/background 2*. wall/background 11*floor/background wall/background 68*. faint/background 4*.
+4*. faint/background 26*. faint/background 2*. wall/background 2*floor/background hero/background 5*floor/background neutral/background 2*floor/background door/background 68*. faint/background 4*.
 4*. faint/background 26*. faint/background 2*. wall/background 11*floor/background wall/background 68*. faint/background 4*.
 4*. faint/background 26*. faint/background 2*. wall/background 6*floor/background hostile/background 4*floor/background wall/background 68*. faint/background 4*.
 4*. faint/background 26*. faint/background 2*. 13*wall/background 68*. faint/background 4*.
@@ -218,6 +219,7 @@ exports[`shows keys, signs and the memo in a 120 × 40 grid > memo colors 1`] = 
 4*. faint/background 26*. faint/background 2*. 33*text/background hostile/background 23*text/background neutral/background 13*text/background 10*. faint/background 4*.
 4*. faint/background 26*. faint/background 2*. 52*text/background item/background 16*text/background 12*. faint/background 4*.
 4*. faint/background 26*. faint/background 2*. 21*text/background 60*. faint/background 4*.
+4*. faint/background 26*. faint/background 83*. faint/background 4*.
 4*. faint/background 26*. faint/background 83*. faint/background 4*.
 4*. faint/background 26*. faint/background 2*. 16*text/background 65*. faint/background 4*.
 4*. faint/background 26*. faint/background 2*. 72*faint/background 9*. faint/background 4*.
@@ -229,8 +231,6 @@ exports[`shows keys, signs and the memo in a 120 × 40 grid > memo colors 1`] = 
 4*. faint/background 26*. faint/background 83*. faint/background 4*.
 4*. faint/background 26*. faint/background 2*. 72*text/background 9*. faint/background 4*.
 4*. faint/background 26*. faint/background 2*. 54*text/background 27*. faint/background 4*.
-4*. faint/background 26*. faint/background 83*. faint/background 4*.
-4*. faint/background 26*. faint/background 83*. faint/background 4*.
 4*. faint/background 26*. faint/background 83*. faint/background 4*.
 4*. faint/background 26*. faint/background 83*. faint/background 4*.
 4*. faint/background 26*. faint/background 83*. faint/background 4*.

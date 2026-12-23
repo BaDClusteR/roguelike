@@ -12,7 +12,11 @@ import { drawTextParts, print, printRight } from "../widgets/text";
 
 /** The column of the line between the list and the page. */
 export const MEMO_SEAM = 27;
-const PAGE = { x: MEMO_SEAM + 3, width: 47, top: 3, picture: 6, bottom: 20 };
+// The heading of the topic, a blank line, then the pages.
+const PAGE = { x: MEMO_SEAM + 3, width: 47, top: 3, picture: 7, bottom: 21 };
+/** Two blank lines between the pages of one sheet, then the title of the next one and its rule. */
+const PAGE_GAP = 2;
+const PAGE_HEAD = 2;
 const LIST_TOP = 4;
 /** Longer lines are hard to follow. */
 const WIDEST = 72;
@@ -39,7 +43,7 @@ export function createMemoPanel(memo: Memo, text: Translator, requested?: string
     reachable()[0];
   let page = 0;
   let offset = 0;
-  let size = { width: PAGE.width, bottom: PAGE.bottom, list: PAGE.bottom + 1 };
+  let size = { width: PAGE.width, bottom: PAGE.bottom, list: PAGE.bottom };
   let clicks: { area: Rect; act: () => void }[] = [];
 
   /** On a tall sheet the next pages go under the first one, as many as fit whole. */
@@ -50,9 +54,10 @@ export function createMemoPanel(memo: Memo, text: Translator, requested?: string
     for (const entry of topic.pages) {
       const height = memoPageHeight(text, entry, size.width);
       const sheet = sheets.at(-1);
-      if (sheet && used + height + 3 <= room) {
+      const taken = PAGE_GAP + PAGE_HEAD + height;
+      if (sheet && used + taken <= room) {
         sheet.push(entry);
-        used += height + 3;
+        used += taken;
       } else {
         sheets.push([entry]);
         used = height;
@@ -150,11 +155,11 @@ export function createMemoPanel(memo: Memo, text: Translator, requested?: string
     const { width } = size;
     const right = left + width - 1;
     print(term, left, y + PAGE.top, text.t(topic.titleKey).toUpperCase(), "hero");
-    let row = y + PAGE.top + 1;
+    let row = y + PAGE.picture - PAGE_HEAD;
     for (const { titleKey, picture, textKey } of sheets[page] ?? []) {
       print(term, left, row, text.t(titleKey), "text");
       print(term, left, row + 1, "─".repeat(width), "faint");
-      row += 2;
+      row += PAGE_HEAD;
       if (picture) {
         row += drawMemoPicture(term, left, row, picture) + 1;
       }
@@ -162,7 +167,7 @@ export function createMemoPanel(memo: Memo, text: Translator, requested?: string
         drawTextParts(term, left, row, width, line, "text");
         row += 1;
       }
-      row += 1;
+      row += PAGE_GAP;
     }
     const count = sheets.length;
     if (count > 1) {
@@ -203,7 +208,7 @@ export function createMemoPanel(memo: Memo, text: Translator, requested?: string
       clicks = [];
       size = {
         width: Math.min(WIDEST, box.width - PAGE.x - 3),
-        bottom: box.height - 5,
+        bottom: box.height - 4,
         list: box.height - 4,
       };
       drawList(term, box);

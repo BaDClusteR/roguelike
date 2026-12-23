@@ -40,7 +40,7 @@ import { createBadgeBundle } from "./badge-bundle";
 import { createTesterScreen } from "./tester-screen";
 import type { AnimateTerminalText } from "./terminal-screen";
 import { badgeStaff, badgeLabel } from "../script-text";
-import { compareWithWorn, diceText } from "../item-comparison";
+import { compareWithWorn, diceText, itemMeasures } from "../item-comparison";
 import type { ItemMeasure } from "../item-comparison";
 import { itemGroups, itemSorter } from "../item-groups";
 import {
@@ -84,6 +84,10 @@ const WELL = { width: 20, height: 6, tallest: 8 } as const;
 const COLUMN_SIZE = { width: 112, height: WELL.height * EQUIP_SLOTS.length + 9 } as const;
 // The box a wide card keeps free for the item picture in its top right corner.
 const PICTURE = { width: 24, height: 6 } as const;
+/** A card this wide is a dark plate in a steel rim; a tall one has the picture in a well on top. */
+const PLATE = { width: 44, height: 31, well: 8 } as const;
+/** How much of a list row the name takes, with what is told right after it. */
+const NAME = { room: 28, worn: 19, single: 32 } as const;
 
 interface ItemRow {
   readonly item: Readonly<ItemInstance>;
@@ -94,6 +98,7 @@ interface ItemRow {
 }
 
 const playsRadio = ({ template }: ItemRow) => template.kind === "misc" && template.radio === true;
+const capital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
 const isWalkie = ({ template }: ItemRow) => template.kind === "misc" && !!template.frequency;
 
 type Row = ItemRow | { readonly group: ItemGroup };
@@ -211,12 +216,11 @@ export function createInventoryScreen({
     message = result.ok ? "" : text.t(result.reason);
   }
 
-  /** The guns in the bag or in the hands that a part goes on. */
-  function gunsFor(part: ItemTemplateId): readonly Readonly<ItemInstance>[] {
-    const fitting = fittingOf(content.items?.[part]);
-    return (hero()?.inventory?.items ?? []).filter(
-      (item) => !!fitting?.fits.includes(item.templateId),
-    );
+  /** Every gun in the bag or in the hands, with the reason a part does not go on it. */
+  function gunsFor(part: ItemTemplateId) {
+    return (hero()?.inventory?.items ?? [])
+      .filter((item) => content.items?.[item.templateId]?.kind === "ranged")
+      .map((gun) => ({ gun, refusal: fittingRefusal(content, gun, part) }));
   }
 
   function chooseGun(action: InputAction): void {
@@ -229,10 +233,25 @@ export function createInventoryScreen({
     }
     if (action.type === "move" && (action.direction === "north" || action.direction === "south")) {
       const delta = action.direction === "north" ? -1 : 1;
-      choice.index = (choice.index + delta + guns.length) % guns.length;
-    } else if (action.type === "confirm") {
+      // The guns the part does not go on are passed over.
+      do {
+        choice.index = (choice.index + delta + guns.length) % guns.length;
+      } while (guns[choice.index]!.refusal && guns.some(({ refusal }) => !refusal));
+      return;
+    }
+    const chosen =
+      action.type === "confirm"
+        ? guns[choice.index]
+        : action.type === "selectNumber"
+          ? guns[action.number - 1]
+          : undefined;
+    if (chosen && !chosen.refusal) {
       fitChoice = undefined;
-      execute({ type: "fit", actor, item: part.id, weapon: guns[choice.index]!.id });
+      execute({ type: "fit", actor, item: part.id, weapon: chosen.gun.id });
+      // The gun with the part on it is what one wants to look at next.
+      if (!message) {
+        selection = chosen.gun.id;
+      }
     }
   }
 
@@ -355,6 +374,17 @@ export function createInventoryScreen({
     bagScroll = Math.max(0, Math.min(bagScroll, Math.max(0, length - area.height)));
   }
 
+  /** What is told of the parts on a gun: in full and, where that does not fit, by their number. */
+  function fittingWords(gun: Readonly<ItemInstance>): string[] {
+    const on = fittingsOn(content, gun);
+    const count = text.t("ui.inventory.fittingsCount", { count: on.length });
+    return on.length === 1
+      ? [text.t(`${on[0]!.templateId}.with`), count]
+      : on.length
+        ? [count]
+        : [];
+  }
+
   function drawList(term: Terminal, panel: Rect, current: readonly Row[]): void {
     const { y } = panel;
     const x = area.x - 1;
@@ -378,18 +408,24 @@ export function createInventoryScreen({
       print(term, x + 2, line, String(row.number).padStart(2, "0"), "dim", bg, 3);
       // Rust is told right in the row, in the color of the card.
       const state = shortConditionOf(text, row.template, row.item);
-      const room = row.equipped ? 19 : 28;
+      const room = row.equipped ? NAME.worn : NAME.room;
       const stateWidth = state ? [...state.text].length + 1 : 0;
       const nameWidth = Math.max(8, room - stateWidth);
+      const name = text.t(row.template.nameKey);
+      const free = (row.equipped || state ? nameWidth : NAME.single) - [...name].length - 1;
+      const parts = fittingWords(row.item).find((words) => [...words].length <= free);
       print(
         term,
         x + 5,
         line,
-        marquee.read(text.t(row.template.nameKey), nameWidth, selected),
+        marquee.read(name, nameWidth, selected),
         row.template.tone ?? (selected ? "hero" : "text"),
         bg,
         nameWidth,
       );
+      if (parts) {
+        print(term, x + 6 + [...name].length, line, parts, "fitted", bg);
+      }
       if (state && nameWidth + stateWidth <= room) {
         printRight(term, x + 5 + room - 1, line, state.text, state.tone, bg);
       }
@@ -499,9 +535,18 @@ export function createInventoryScreen({
   function drawCard(term: Terminal, panel: Rect, selected: ItemRow): void {
     // A gun is described as it shoots, with its parts on.
     const template = fittedTemplate(content, selected.template, selected.item);
-    const x = area.x - 1 + LIST_DIVIDER + 2;
-    const y = panel.y;
-    const width = panel.x + panel.width - x - 2;
+    const whole = {
+      x: area.x + LIST_DIVIDER,
+      y: panel.y + 1,
+      width: panel.x + panel.width - area.x - LIST_DIVIDER - 1,
+      height: panel.height - 5,
+    };
+    const plate = whole.width >= PLATE.width;
+    const topped = plate && whole.height >= PLATE.height;
+    const bg: ColorId = plate ? "cardBody" : "background";
+    const x = whole.x + (plate ? 3 : 1);
+    const width = whole.width - (plate ? 6 : 2);
+    const bottom = whole.y + whole.height - 1;
     const art = term.supportsHalfBlocks ? itemPictureRows(content, selected.item) : undefined;
     const rusted =
       art &&
@@ -511,20 +556,48 @@ export function createInventoryScreen({
         rustOf(selected.item.age),
         paintOf(template),
       );
-    const picture = rusted?.rows;
+    // On a small card a long gun is shown at half its size.
+    const picture =
+      rusted && pictureSize(rusted.rows).width > width ? shrinkPicture(rusted.rows) : rusted?.rows;
     const tones = rusted?.tones;
     const size = picture && pictureSize(picture);
+    if (plate) {
+      drawPlate(term, whole);
+    }
+    if (topped) {
+      const well = { x, y: whole.y + 1, width, height: PLATE.well };
+      fill(term, well, "cardWell");
+      if (picture && tones && size) {
+        drawPicture(
+          term,
+          x + Math.floor((width - size.width) / 2),
+          well.y + Math.floor((well.height - size.height) / 2),
+          picture,
+          tones,
+          "cardWell",
+        );
+      }
+    }
+    const y = topped ? whole.y + PLATE.well + 1 : plate ? whole.y : panel.y;
     // A wide card shows the picture next to the properties; a narrow one below the description.
-    const beside = size !== undefined && width >= 2 * PICTURE.width + 12;
+    const beside = !topped && size !== undefined && width >= 2 * PICTURE.width + 12;
+    const pictureWidth = Math.max(PICTURE.width, size?.width ?? 0);
     const rowWidth = (row: number) =>
-      beside && row <= y + PICTURE.height ? width - PICTURE.width - 2 : width;
+      beside && row <= y + PICTURE.height ? width - pictureWidth - 2 : width;
     if (beside && picture && tones) {
+      const well = plate ? "cardWell" : bg;
+      fill(
+        term,
+        { x: x + width - pictureWidth, y: y + 1, width: pictureWidth, height: PICTURE.height },
+        well,
+      );
       drawPicture(
         term,
-        x + width - PICTURE.width + Math.floor((PICTURE.width - size.width) / 2),
+        x + width - pictureWidth + Math.floor((pictureWidth - size.width) / 2),
         y + 1 + Math.ceil((PICTURE.height - size.height) / 2),
         picture,
         tones,
+        well,
       );
     }
     print(
@@ -533,23 +606,55 @@ export function createInventoryScreen({
       y + 1,
       text.t(template.nameKey).toUpperCase(),
       template.tone ?? "hero",
-      undefined,
+      bg,
       rowWidth(y + 1),
     );
-    print(term, x, y + 2, text.t(`ui.inventory.kind.${template.kind}`), "dim");
-    print(term, x, y + 3, "─".repeat(rowWidth(y + 3)), "faint");
+    const kind = text.t(`ui.inventory.kind.${fittingOf(template) ? "fitting" : template.kind}`);
+    print(term, x, y + 2, kind, "dim", bg);
+    // How worn the thing is stands next to what it is, if there is room for both.
+    const worn = conditionOf(text, template, selected.item);
+    const condition = worn && {
+      ...worn,
+      text: plate ? worn.text.charAt(0).toLowerCase() + worn.text.slice(1) : worn.text,
+    };
+    const conditionX = x + [...kind].length + 3;
+    const conditionBeside =
+      plate && !!condition && conditionX + [...condition.text].length <= x + rowWidth(y + 2);
+    if (condition && conditionBeside) {
+      print(term, conditionX - 3, y + 2, " · ", "dim", bg);
+      print(term, conditionX, y + 2, condition.text, condition.tone, bg);
+    }
+    let line = y + 3;
+    const parts = fittingsOn(content, selected.item);
+    if (parts.length) {
+      const names = parts.map(({ templateId }) => text.t(`${templateId}.name.short`)).join(", ");
+      const words = text.t("ui.inventory.fittingsLine", { names });
+      for (const row of wrapText(words, rowWidth(line))) {
+        print(term, x, line, row, "fitted", bg);
+        line += 1;
+      }
+    }
+    print(term, x, line, plate ? "" : "─".repeat(rowWidth(line)), "faint", bg);
+    line += 1;
     const valueX = x + 17;
-    let line = y + 4;
+    const measures = itemMeasures(content, text, template);
+    const bare = itemMeasures(content, text, selected.template);
+    // On a small card the parts under the cursor need the room of what they do not change.
+    const brief = fittingCursor !== undefined && parts.length > 0 && !topped;
     const comparison = compareWithWorn(content, text, hero(), selected.item);
     const property = (name: string, value: string, tone?: ColorId, measure?: ItemMeasure) => {
-      field(term, x, line, valueX, text.t(name), value, tone);
+      if (brief && !measure) {
+        return;
+      }
+      const changed = measure && measures[measure]?.shown !== bare[measure]?.shown;
+      field(term, x, line, valueX, text.t(name), value, tone ?? (changed ? "fitted" : "text"), bg);
       const mark = measure && comparison?.mark(measure);
       if (mark) {
         const at = valueX + [...value].length + 2;
         const room = x + rowWidth(line) - at;
-        print(term, at, line, mark.sign, mark.tone, undefined, room);
+        print(term, at, line, mark.sign, mark.tone, bg, room);
         if (mark.sign !== "=") {
-          print(term, at + 2, line, mark.other, "dim", undefined, Math.max(0, room - 2));
+          print(term, at + 2, line, mark.other, "dim", bg, Math.max(0, room - 2));
         }
       }
       line += 1;
@@ -686,43 +791,38 @@ export function createInventoryScreen({
         "protection",
       );
     }
-    const condition = conditionOf(text, template, selected.item);
-    if (condition) {
+    if (condition && !conditionBeside) {
       property("ui.inventory.condition", condition.text, condition.tone);
     }
-    // The parts on a gun, one per row; Tab walks them to take one off.
-    fittingsOn(content, selected.item).forEach(({ templateId }, index) => {
-      const focused = fittingCursor === index;
-      const name = `${focused ? "›" : ""}${text.t(`${templateId}.name.short`)}`;
-      field(
-        term,
-        x,
-        line,
-        valueX,
-        index ? "" : text.t("ui.inventory.fittings"),
-        name,
-        focused ? "hero" : "text",
-      );
-      line += 1;
-    });
     // Weight is not weighed against: moving a thing to the belt changes nothing carried.
+    const partsWeight = parts.reduce(
+      (sum, { templateId }) => sum + (content.items?.[templateId]?.weight ?? 0),
+      0,
+    );
     property(
       "ui.inventory.unitWeight",
-      text.t("ui.inventory.kilograms", { value: template.weight / 1000 }),
+      text.t("ui.inventory.kilograms", { value: (template.weight + partsWeight) / 1000 }),
+      partsWeight ? "fitted" : undefined,
     );
     if (comparison) {
       const { slot, name } = comparison;
       const against = text.t("ui.inventory.compared", { slot, name });
-      print(term, x, line, against, "dim", undefined, rowWidth(line));
+      print(term, x, line, against, "dim", bg, rowWidth(line));
       line += 1;
     }
-    print(term, x, line, "─".repeat(rowWidth(line)), "faint");
-    line += 1;
+    if (!plate) {
+      print(term, x, line, "─".repeat(rowWidth(line)), "faint");
+      line += 1;
+    }
+    if (fittingCursor !== undefined && parts.length) {
+      drawFittings(term, { x, y: line + 1, width, height: bottom - line - 1 }, parts, bg);
+      return;
+    }
     if (descriptionItem !== selected.item.id) {
       descriptionItem = selected.item.id;
       descriptionOffset = 0;
     }
-    const height = Math.max(0, panel.y + panel.height - 6 - line);
+    const height = Math.max(0, bottom - line - 1);
     if (width >= BADGE_SIZE.width && height >= BADGE_SIZE.height) {
       const badge = badgeCard(game, content, text, selected.item);
       if (badge) {
@@ -734,7 +834,6 @@ export function createInventoryScreen({
     const paragraphs: { text: string; tone: ColorId }[] = [];
     const say = (words: string, tone: ColorId = "text") =>
       paragraphs.push(...wrapText(words, width - 1).map((row) => ({ text: row, tone })));
-    const parts = fittingsOn(content, selected.item);
     const useless = uselessWords(text, template, selected.item);
     if (useless) {
       say(useless, "danger");
@@ -772,15 +871,23 @@ export function createInventoryScreen({
     paragraphs
       .slice(descriptionOffset, descriptionOffset + height)
       .forEach((paragraph, index) =>
-        print(term, x, line + 1 + index, paragraph.text, paragraph.tone),
+        print(term, x, line + 1 + index, paragraph.text, paragraph.tone, bg),
       );
-    if (picture && tones && size && !beside && paragraphs.length + size.height < height) {
+    if (
+      picture &&
+      tones &&
+      size &&
+      !beside &&
+      !topped &&
+      paragraphs.length + size.height < height
+    ) {
       drawPicture(
         term,
         x + Math.floor((width - size.width) / 2),
         line + 1 + height - size.height,
         picture,
         tones,
+        bg,
       );
     }
     scrollClick = drawScrollbar(
@@ -791,8 +898,57 @@ export function createInventoryScreen({
       descriptionOffset,
       "text",
       "faint",
-      "background",
+      bg,
     );
+  }
+
+  /** The plate of the card in its steel rim, lighter on top. */
+  function drawPlate(term: Terminal, { x, y, width, height }: Rect): void {
+    fill(term, { x, y, width, height }, "cardBody");
+    for (let row = y; row < y + height; row += 1) {
+      term.put(x + 1, row, " ", "text", "cardRim");
+      term.put(x + width - 2, row, " ", "text", "cardRim");
+      // The plate stands a little away from the lines of the form.
+      term.put(x, row, " ", "text", "background");
+      term.put(x + width - 1, row, " ", "text", "background");
+    }
+    if (!term.supportsHalfBlocks) {
+      return;
+    }
+    for (let col = x + 1; col < x + width - 1; col += 1) {
+      const side = col === x + 1 || col === x + width - 2;
+      term.put(col, y, "▀", "cardLight", side ? "cardRim" : "cardBody");
+      term.put(col, y + height - 1, "▄", "cardRim", side ? "cardRim" : "cardBody");
+    }
+  }
+
+  /** The parts on the gun one can walk through, and what the chosen one does. */
+  function drawFittings(
+    term: Terminal,
+    { x, y, width, height }: Rect,
+    parts: ReturnType<typeof fittingsOn>,
+    bg: ColorId,
+  ): void {
+    print(term, x, y, text.t("ui.inventory.fittings"), "dim", bg);
+    parts.forEach(({ templateId }, index) => {
+      const row = y + 1 + index;
+      const here = index === fittingCursor;
+      const name = `${here ? "›" : " "} ${capital(text.t(`${templateId}.name.short`))}`;
+      if (here) {
+        const hint = text.t("ui.inventory.unfitHere");
+        fill(term, { x, y: row, width, height: 1 }, "selection");
+        if ([...name].length + [...hint].length < width) {
+          printRight(term, x + width - 1, row, hint, "dim", "selection");
+        }
+      }
+      print(term, x, row, name, here ? "hero" : "text", here ? "selection" : bg);
+    });
+    const chosen = parts[fittingCursor ?? 0];
+    if (chosen) {
+      wrapText(text.t(chosen.fitting.effectKey), width)
+        .slice(0, Math.max(0, height - parts.length - 2))
+        .forEach((row, index) => print(term, x, y + parts.length + 2 + index, row, "dim", bg));
+    }
   }
 
   function drawControls(
@@ -829,7 +985,12 @@ export function createInventoryScreen({
       next += [...label].length + 3;
       controls.push(["← →", "ui.inventory.quantity"], ["Enter", "ui.inventory.drop"]);
     } else if (fitChoice) {
+      const part = player?.inventory?.items.find(({ id }) => id === fitChoice?.part);
+      const guns = part ? gunsFor(part.templateId).length : 0;
       controls.push(["↑ ↓", "ui.inventory.navigate"], ["Enter", "ui.inventory.fitHere"]);
+      if (guns > 1) {
+        controls.push([`1–${Math.min(9, guns)}`, "ui.inventory.fitNumber"]);
+      }
     } else if (selected && fittingCursor !== undefined) {
       controls.push(
         ["↑ ↓", "ui.inventory.fitting"],
@@ -1066,8 +1227,9 @@ export function createInventoryScreen({
           } else if (ordnanceOf(selected.template) === "mine" && position) {
             execute({ type: "throw", actor, item: item.id, target: position, mode: "lay" });
           } else if (fittingOf(selected.template)) {
-            if (gunsFor(item.templateId).length) {
-              fitChoice = { part: item.id, index: 0 };
+            const index = gunsFor(item.templateId).findIndex(({ refusal }) => !refusal);
+            if (index >= 0) {
+              fitChoice = { part: item.id, index };
               message = "";
             } else {
               message = text.t("ui.inventory.noGunFor");
@@ -1155,7 +1317,18 @@ export function createInventoryScreen({
         print(term, x + 2, y + 4, text.t(ground ? "ui.pickup.empty" : "ui.inventory.empty"), "dim");
       }
       if (message) {
-        print(term, seam + 2, y + height - 5, message, "text", undefined, width - LIST_DIVIDER - 4);
+        const room = panel.x + width - seam - 2;
+        const plate = room >= PLATE.width;
+        const place = { x: seam + (plate ? 4 : 2), y: y + height - (plate ? 6 : 5) };
+        print(
+          term,
+          place.x,
+          place.y,
+          message.padEnd(plate ? room - 6 : 0),
+          "text",
+          plate ? "cardBody" : undefined,
+          room - (plate ? 6 : 2),
+        );
       }
       drawControls(term, panel, selected, current.filter((row) => !("group" in row)).length > 1);
       drawFitChoice(term);
@@ -1171,12 +1344,11 @@ export function createInventoryScreen({
     if (!choice || !part || !template || !guns.length) {
       return;
     }
-    const box = {
-      x: area.x + 2,
-      y: area.y + 1,
-      width: Math.min(area.width - 4, 44),
-      height: guns.length + 4,
-    };
+    // With a few guns the rows stand apart; many are shown around the chosen one.
+    const step = guns.length * 2 + 3 <= area.height - 2 ? 2 : 1;
+    const shown = Math.min(guns.length, Math.floor((area.height - 5) / step) + 1);
+    const first = Math.max(0, Math.min(guns.length - shown, choice.index - shown + 1));
+    const box = { x: area.x + 1, y: area.y + 1, width: 54, height: (shown - 1) * step + 5 };
     fill(term, box, "panel");
     frame(term, box, "dim", "panel");
     print(
@@ -1188,30 +1360,25 @@ export function createInventoryScreen({
       "panel",
       box.width - 4,
     );
-    guns.forEach((gun, index) => {
-      const row = box.y + 2 + index;
+    guns.slice(first, first + shown).forEach(({ gun, refusal }, offset) => {
+      const index = first + offset;
+      const row = box.y + 2 + offset * step;
       const selected = index === choice.index;
       if (selected) {
         highlightRow(term, box.x + 1, row, box.width - 2);
       }
       const bg = selected ? "selection" : "panel";
       const name = content.items?.[gun.templateId]?.nameKey;
-      print(term, box.x + 2, row, name ? text.t(name) : "", selected ? "hero" : "text", bg, 13);
-      const refusal = fittingRefusal(content, gun, part.templateId);
-      const on = fittingsOn(content, gun).map(({ templateId }) => templateId);
-      const note = refusal
-        ? text.t(refusal)
-        : on.length
-          ? text.t("ui.inventory.fittedWith", {
-              parts: {
-                kind: "nounList",
-                keys: on.flatMap((id) => content.items?.[id]?.nameKey ?? []),
-              },
-            })
-          : text.t("ui.inventory.bare");
+      print(term, box.x + 2, row, String(index + 1), refusal ? "faint" : "dim", bg);
+      const tone = refusal ? "faint" : selected ? "hero" : "text";
+      print(term, box.x + 5, row, name ? text.t(name) : "", tone, bg, 15);
+      const slot = fittingOf(template)?.slot;
+      const note = !refusal
+        ? (fittingWords(gun)[0] ?? text.t("ui.inventory.bare"))
+        : text.t(`ui.inventory.misfit.${refusal === "command.slotTaken" ? "taken" : slot}`);
       const held = hero()?.equipment?.hand === gun.id;
-      const where = held ? `${text.t("ui.inventory.equipped.hand")}, ${note}` : note;
-      print(term, box.x + 16, row, where, refusal ? "dim" : "text", bg, box.width - 18);
+      const where = held && !refusal ? `${text.t("ui.inventory.equipped.hand")}, ${note}` : note;
+      print(term, box.x + 21, row, where, refusal ? "faint" : "dim", bg, box.width - 22);
     });
   }
   // With nothing else in the bag the passes are what it was opened for.

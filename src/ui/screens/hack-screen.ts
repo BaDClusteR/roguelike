@@ -197,7 +197,7 @@ export function createHackScreen(
           cursor = (cursor + (action.direction === "north" ? count - 1 : 1)) % count;
         }
       } else if (action.type === "switchPanel") {
-        cursor = (cursor + 1) % count;
+        cursor = (cursor + (action.back ? count - 1 : 1)) % count;
       } else if (action.type === "confirm") {
         guess();
       } else if (action.type === "pointer" && action.kind === "click") {

@@ -243,7 +243,7 @@ it("repeats in a replay the single talk that was heard and the words of the pass
   expect(replayScenario(factory, recording.replay()).hash).toBe(stateHash(game.state));
 });
 
-it("lets the fire ask the Courier about dreams, one talk at a time, with quiet between", () => {
+it("lets the fire ask the Courier about dreams, one talk at a time, with quiet between that grows", () => {
   const game = village(7, 12);
   const time = clock();
   const chatter = createChatter({ game, content: depotContent, text, schedule: time.schedule });
@@ -251,7 +251,7 @@ it("lets the fire ask the Courier about dreams, one talk at a time, with quiet b
   const talks: { id: string; from: number; to?: number }[] = [];
   let now = 0;
   const enough = () =>
-    !!game.state.core.flags?.["chat.fire.dreams"] && talks.filter(({ to }) => to).length >= 4;
+    !!game.state.core.flags?.["chat.fire.dreams"] && talks.filter(({ to }) => to).length >= 6;
   for (let step = 0; step < 4 * 60 * 30 && !enough(); step += 1) {
     if (step % 4 === 0) {
       game.execute({ type: "wait", actor });
@@ -275,12 +275,77 @@ it("lets the fire ask the Courier about dreams, one talk at a time, with quiet b
     speaker: actor,
     words: "[смотрит в огонь] Мне снятся сны о жизни, которой у меня никогда не было.",
   });
-  expect(talks.filter(({ to }) => to !== undefined).length).toBeGreaterThanOrEqual(4);
-  // Talks follow one another, never two at once, and with five seconds of quiet at least.
+  expect(talks.filter(({ to }) => to !== undefined).length).toBeGreaterThanOrEqual(6);
+  // A few seconds of quiet after sitting down, then the talks follow one another, never two at
+  // once, with five seconds of quiet at least; from the fourth one on the quiet doubles each time.
+  expect(talks[0]!.from).toBeGreaterThanOrEqual(5_000);
   for (const [index, talk] of talks.entries()) {
     const before = talks[index - 1];
     if (before?.to !== undefined) {
-      expect(talk.from - before.to).toBeGreaterThanOrEqual(5_000);
+      expect(talk.from - before.to).toBeGreaterThanOrEqual(5_000 * 2 ** Math.max(0, index - 3));
     }
   }
 });
+
+it("lets the night close in round the fire slowly, the keys come out in their places, and go as slowly", () => {
+  const game = village(7, 13);
+  const time = clock();
+  const term = new MemoryTerminal(100, 34);
+  const stack = new ScreenStack(term, (draw) => draw());
+  const runs: { length: number; paint: (progress: number | undefined) => void }[] = [];
+  stack.push(
+    createWorldScreen(stack, game, depotContent, text, {
+      scheduleTalk: time.schedule,
+      animateSeat: (length, paint) => {
+        runs.push({ length, paint });
+        return () => undefined;
+      },
+    }),
+  );
+  stack.handle({ type: "move", direction: "north" });
+  stack.handle({ type: "move", direction: "north" });
+  const shade = (x: number, y: number) =>
+    (term.cellAt(x, y)?.layers ?? [])
+      .filter(({ color, backgroundOnly }) => color === "background" && !backgroundOnly)
+      .reduce((most, { opacity }) => Math.max(most, opacity), 0);
+  const caption = () => findText(term, "Вы сидите у костра");
+  const esc = () => findText(term, "Esc");
+  // A wall far up from the fire.
+  const corner = findText(term, "═════");
+  const sitting = runs.at(-1)!;
+  sitting.paint(0);
+  expect(shade(corner.x, corner.y)).toBe(0);
+  expect(shade(caption().x, caption().y)).toBe(1);
+  sitting.paint(1_000 / sitting.length);
+  const halfway = shade(corner.x, corner.y);
+  expect(halfway).toBeGreaterThan(0);
+  expect(halfway).toBeLessThan(0.9);
+  // The caption shows first, the keys later, and each of them stands where it will stay.
+  sitting.paint(2_200 / sitting.length);
+  expect(shade(caption().x, caption().y)).toBeLessThan(shade(esc().x, esc().y));
+  const place = esc();
+  sitting.paint(undefined);
+  expect(esc()).toEqual(place);
+  expect(shade(esc().x, esc().y)).toBe(0);
+  expect(shade(corner.x, corner.y)).toBeCloseTo(0.9);
+  // Getting up takes as long as sitting down.
+  stack.handle({ type: "cancel" });
+  const rising = runs.at(-1)!;
+  expect(rising).not.toBe(sitting);
+  expect(rising.length).toBe(2_000);
+  rising.paint(0.5);
+  expect(term.toText()).not.toContain("Вы сидите у костра");
+  expect(shade(corner.x, corner.y)).toBeGreaterThan(0);
+  rising.paint(undefined);
+  expect(shade(corner.x, corner.y)).toBe(0);
+});
+
+function findText(term: MemoryTerminal, label: string): { x: number; y: number } {
+  for (const [y, line] of term.toText().split("\n").entries()) {
+    const x = line.lastIndexOf(label);
+    if (x >= 0) {
+      return { x, y };
+    }
+  }
+  throw new Error(`Missing terminal text ${label}.`);
+}

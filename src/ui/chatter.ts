@@ -23,8 +23,14 @@ const PAUSE_MS = 450;
 const REST_MS = 60_000;
 /** From one call of a walkie-talkie to the next one. */
 const CALL_MS = 9_000;
-/** Between two talks, or two tries of luck, people keep quiet this long. */
-const BREATHER_MS = { least: 5_000, most: 10_000 } as const;
+/**
+ * Quiet before the first talk by the fire and after each one. Luck is tried every turn after it,
+ * that is every second for a hero who sits. After a few talks in one sitting the quiet grows
+ * twice with each next one: an hour by the fire must not tell every story there is.
+ */
+const QUIET_MS = { least: 5_000, most: 7_000, talks: 3, longest: 120_000 } as const;
+/** Away from the fire turns go by the hero's steps: after bad luck people wait a little. */
+const IDLE_MS = { least: 5_000, most: 10_000 } as const;
 
 export interface Said {
   readonly speaker: EntityId;
@@ -65,13 +71,19 @@ export function createChatter({ game, content, text, schedule }: ChatterOptions)
   let breather: (() => void) | undefined;
   const tired = new Map<string, () => void>();
 
+  /** Whether the hero sits now, and how many talks this sitting has heard. */
+  let sitting: { talks: number } | undefined;
+
   /** A few seconds of quiet; the dice belong to the screen, as everything overheard. */
-  function breathe(): void {
+  function breathe(range: { readonly least: number; readonly most: number } = QUIET_MS): void {
     breather?.();
     const { core } = game.state;
-    const spread = BREATHER_MS.most - BREATHER_MS.least + 1;
-    const ms =
-      BREATHER_MS.least + (hashString(`${core.rng.join(":")}/${core.time}/quiet`) % spread);
+    const spread = range.most - range.least + 1;
+    const over = sitting ? Math.max(0, sitting.talks - QUIET_MS.talks) : 0;
+    const ms = Math.min(
+      QUIET_MS.longest,
+      (range.least + (hashString(`${core.rng.join(":")}/${core.time}/quiet`) % spread)) * 2 ** over,
+    );
     breather = schedule?.(ms, () => {
       breather = undefined;
     });
@@ -203,10 +215,16 @@ export function createChatter({ game, content, text, schedule }: ChatterOptions)
     const start =
       lucky[hashString(`${core.rng.join(":")}/${core.time}/pick`) % (lucky.length || 1)];
     if (!start) {
-      breathe();
+      // By the fire luck is tried again in a second; elsewhere people wait a little.
+      if (!sitting) {
+        breathe(IDLE_MS);
+      }
       return;
     }
     const [id, template] = start;
+    if (sitting) {
+      sitting.talks += 1;
+    }
     const subject = state.location.entities[core.playerId];
     const lines = linesNow(content, template.dialog, { state, subject });
     chat = { id, lines, at: 0 };
@@ -224,6 +242,13 @@ export function createChatter({ game, content, text, schedule }: ChatterOptions)
       if (location !== game.state.location.id) {
         silence();
         location = game.state.location.id;
+      }
+      // The hero has just sat down: first a few seconds of quiet.
+      if (seated && !sitting) {
+        sitting = { talks: 0 };
+        breathe();
+      } else if (!seated && sitting) {
+        sitting = undefined;
       }
       const bark = events.find((event) => event.type === "barkSpoken");
       if (bark) {
@@ -258,7 +283,7 @@ export function createChatter({ game, content, text, schedule }: ChatterOptions)
       quiet?.();
       quiet = undefined;
       breather?.();
-      breather = undefined;
+      breather = sitting = undefined;
       for (const forget of tired.values()) {
         forget();
       }

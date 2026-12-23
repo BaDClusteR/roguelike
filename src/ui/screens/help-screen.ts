@@ -90,7 +90,7 @@ export function createHelpScreen(
         return;
       }
       if (action.type === "switchPanel") {
-        open(tabs[(tabs.indexOf(tab) + 1) % tabs.length]!);
+        open(tabs[(tabs.indexOf(tab) + (action.back ? tabs.length - 1 : 1)) % tabs.length]!);
         return;
       }
       if (action.type === "pointer" && action.kind === "click") {

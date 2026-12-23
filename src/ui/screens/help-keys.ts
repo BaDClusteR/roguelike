@@ -74,7 +74,7 @@ export const keySheet: readonly KeyColumn[] = [
           "confirm",
           "cancel",
           "terminalPanel",
-          "characterScroll",
+          "panelBack",
           "font",
           "quickSave",
           "quickLoad",
@@ -97,6 +97,7 @@ export const keySheet: readonly KeyColumn[] = [
           "log",
           "minimap",
           "sites",
+          "characterScroll",
         ],
       },
       {

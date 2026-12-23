@@ -1200,7 +1200,7 @@ it("renders groups, columns and a fixed-width inventory list next to an expandin
   expect(term.toColorMap()).toMatchSnapshot("narrow colors");
   term.resize(120, 40);
   // A tall window has a column of the places on the hero on the left: the card moves over.
-  expect(findText(term, "НОЖ").x).toBe(70);
+  expect(findText(term, "НОЖ").x).toBe(72);
   expect(term.toText()).toMatchSnapshot("wide");
   expect(term.toColorMap()).toMatchSnapshot("wide colors");
 });

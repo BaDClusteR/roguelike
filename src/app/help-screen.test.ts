@@ -70,12 +70,21 @@ it.each([
   const { term, send } = openHelp({ memo: createMemo(memoSections, memory()) }, cols, rows);
   expect(term.toText()).toMatchSnapshot("keys");
   send(tab);
-  expect(term.toText()).toMatchSnapshot("signs");
+  const signs = term.toText();
+  expect(signs).toMatchSnapshot("signs");
   send(tab);
-  expect(term.toText()).toMatchSnapshot("memo");
+  const memoPage = term.toText();
+  expect(memoPage).toMatchSnapshot("memo");
   expect(term.toColorMap()).toMatchSnapshot("memo colors");
   send(tab);
   expect(term.toText()).toContain("ДВИЖЕНИЕ");
+  // Shift+Tab goes the other way round.
+  send({ type: "switchPanel", back: true });
+  // The same page, only the topic is no longer new.
+  const plain = (page: string) => page.replaceAll("•", " ");
+  expect(plain(term.toText())).toBe(plain(memoPage));
+  send({ type: "switchPanel", back: true });
+  expect(term.toText()).toBe(signs);
   send({ type: "cancel" });
   expect(term.toText()).not.toContain("ДВИЖЕНИЕ");
 });

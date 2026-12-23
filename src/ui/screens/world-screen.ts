@@ -294,6 +294,8 @@ interface WorldScreenOptions {
   readonly animateBlast?: (paint: Parameters<Animate>[0], clips: number) => void;
   readonly animateSpecial?: (paint: Parameters<Animate>[0], clips: number) => void;
   readonly animateThrow?: (milliseconds: number, paint: Parameters<Animate>[0]) => void;
+  /** The night closing in round a fire and leaving again. */
+  readonly animateSeat?: (milliseconds: number, paint: Parameters<Animate>[0]) => () => void;
   readonly animateBreak?: Animate;
   readonly animateFire?: (paint: (progress: number | undefined) => void) => () => void;
   readonly animateTerminalText?: AnimateTerminalText;
@@ -345,6 +347,13 @@ const hangs = (object: ObjectTemplate | undefined) => !!object?.flat || !!object
 /** The fire clock goes round in this many milliseconds, see animateFire in app/start.ts. */
 const FIRE_CYCLE_MS = 24_000;
 const MINE_BLINK_MS = 1_750;
+/** The night closes in round the fire for this long, and leaves as slowly. */
+const DUSK_MS = 2_000;
+/** After it, the words and the keys at the bottom come out of the dark one by one. */
+const SEAT_CAPTION = { from: 900, length: 1_400 } as const;
+const SEAT_HINTS = { from: 1_600, step: 450, length: 1_100 } as const;
+const SEAT_SETTLED_MS = 3_400;
+const smoothstep = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const MINE_FLASH_MS = 160;
 
 export function createWorldScreen(
@@ -358,6 +367,7 @@ export function createWorldScreen(
     animateBlast,
     animateSpecial,
     animateThrow,
+    animateSeat,
     animateBreak,
     animateFire,
     scheduleKeypad,
@@ -484,6 +494,9 @@ export function createWorldScreen(
   /** The hero sits by this fire: the world goes on second by second. */
   let seat: { readonly fire: Point; readonly hp: number } | undefined;
   let cancelSeat: (() => void) | undefined;
+  /** How dark the world is past the firelight, and how long the hero has been sitting. */
+  let dusk: { readonly fire: Point; readonly level: number; readonly time: number } | undefined;
+  let stopDusk: (() => void) | undefined;
   let lightPhase: number | undefined;
   let cardMoves = false;
   const lampStarts = new Map<string, { cancel?: () => void; scale: number }>();
@@ -1293,7 +1306,36 @@ export function createWorldScreen(
     }
     const hero = game.state.location.entities[game.state.core.playerId];
     seat = { fire, hp: hero?.health?.hp ?? 0 };
+    settle(fire, false);
     tickSeat();
+  }
+
+  /** The night comes in slowly round the fire, and as slowly it goes when the hero gets up. */
+  function settle(fire: Point, rising: boolean): void {
+    stopDusk?.();
+    stopDusk = undefined;
+    const start = dusk?.level ?? 0;
+    const end = rising ? 0 : 1;
+    const done = () => {
+      dusk = rising ? undefined : { fire, level: 1, time: SEAT_SETTLED_MS };
+    };
+    if (!animateSeat || start === end) {
+      done();
+      return;
+    }
+    const length = rising ? DUSK_MS * start : SEAT_SETTLED_MS;
+    dusk = { fire, level: start, time: 0 };
+    stopDusk = animateSeat(length, (progress) => {
+      if (progress === undefined) {
+        stopDusk = undefined;
+        done();
+      } else {
+        const time = progress * length;
+        const share = smoothstep(time / (rising ? length : DUSK_MS));
+        dusk = { fire, level: start + (end - start) * share, time };
+      }
+      stack.requestRender();
+    });
   }
 
   function tickSeat(): void {
@@ -1317,6 +1359,9 @@ export function createWorldScreen(
 
   function standUp(): void {
     cancelSeat?.();
+    if (seat) {
+      settle(seat.fire, true);
+    }
     cancelSeat = seat = undefined;
   }
 
@@ -3376,13 +3421,14 @@ export function createWorldScreen(
     }
     const cellOf = ({ x, y }: Point) => ({ x: area.x + x - origin.x, y: area.y + y - origin.y });
     const hero = location.entities[core.playerId]?.position;
-    if (seat && hero) {
+    if (dusk && hero) {
+      const from = cellOf(dusk.fire);
       for (let y = area.y; y < area.y + area.height; y += 1) {
         for (let x = area.x; x < area.x + area.width; x += 1) {
-          const from = cellOf(seat.fire);
-          // A cell is twice as high as it is wide.
+          // A cell is twice as high as it is wide. Past the firelight the world sinks into the night:
+          // the houses and the trees barely show, as if nothing were there.
           const away = Math.hypot((x - from.x) * 0.62, y - from.y);
-          const opacity = Math.min(0.62, Math.max(0, away - 4) * 0.09);
+          const opacity = Math.min(0.9, Math.max(0, away - 3.5) * 0.16) * dusk.level;
           if (opacity > 0) {
             term.tint({ x, y, width: 1, height: 1 }, [{ color: "background", opacity }]);
           }
@@ -3425,12 +3471,29 @@ export function createWorldScreen(
         1;
       const x = area.x + Math.max(0, Math.floor((area.width - width) / 2));
       const y = area.y + area.height - 1;
+      // The words and the keys come out of the dark in their places, one after another.
+      const time = dusk?.time ?? SEAT_SETTLED_MS;
+      const fadeIn = (from: number, length: number) => smoothstep((time - from) / length);
+      const hide = (left: number, right: number, shown: number) => {
+        if (shown < 1) {
+          term.tint({ x: left, y, width: right - left, height: 1 }, [
+            { color: "background", opacity: 1 - shown },
+          ]);
+        }
+      };
       fill(term, { x, y, width, height: 1 }, "panel");
       print(term, x + 1, y, caption, "dim", "panel");
       let left = x + [...caption].length + 3;
-      for (const [keys, hint] of hints) {
-        left = shortcut(term, left, y, keys, hint, "panel") + 3;
-      }
+      hide(x, left, fadeIn(SEAT_CAPTION.from, SEAT_CAPTION.length));
+      hints.forEach(([keys, hint], index) => {
+        const end = shortcut(term, left, y, keys, hint, "panel") + 3;
+        hide(
+          left,
+          Math.min(end, x + width),
+          fadeIn(SEAT_HINTS.from + index * SEAT_HINTS.step, SEAT_HINTS.length),
+        );
+        left = end;
+      });
     }
   }
 
@@ -3773,6 +3836,8 @@ export function createWorldScreen(
       stopWalking();
       chatter.stop();
       standUp();
+      stopDusk?.();
+      stopDusk = dusk = undefined;
       cancelWeaponHint?.();
       unsubscribeSounds?.();
       clearCue?.();
