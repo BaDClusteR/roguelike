@@ -475,6 +475,7 @@ export type RejectReason =
   | "command.notRangedItem"
   | "command.invalidShotTarget"
   | "command.outOfRange"
+  | "command.tooFarToAim"
   | "command.emptyMagazine"
   | "command.magazineFull"
   | "command.noAmmo"

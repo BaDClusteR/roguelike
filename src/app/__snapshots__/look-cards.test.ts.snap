@@ -6,7 +6,7 @@ exports[`compares a weapon on the floor with the one in the hands > brief 1`] = 
 │ Дубинка                          ▼ │
 │ урон 1к8                           │
 │ у вас в руках: нож                 │
-└──────────────────────── , — взять ─┘"
+└─Чистая───────────────── , — взять ─┘"
 `;
 
 exports[`compares a weapon on the floor with the one in the hands > full 1`] = `
@@ -21,6 +21,7 @@ exports[`compares a weapon on the floor with the one in the hands > full 1`] = `
 │ Дубинка                          ▼ │
 │ урон 1к8                           │
 │ у вас в руках: нож                 │
+│ Чистая                             │
 └──────────────────────── , — взять ─┘
 
 ┌────────────────────────────────────┐
@@ -33,7 +34,8 @@ exports[`compares a weapon on the floor with the one in the hands > full 1`] = `
 │                                    │
 │ Банка консервов ×3                 │
 │ Банка целая, хотя этикетка давно   │
-│ слезла. Утоляет голод и немного…   │
+│ слезла. Утоляет голод и немного    │
+│ восстанавливает здоровье.          │
 └────────────────────────────────────┘
 
 ┌────────────────────────────────────┐

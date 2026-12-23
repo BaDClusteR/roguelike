@@ -192,6 +192,70 @@ it("takes time to aim at one target, caps the bonus and drops aim after movement
   expect(doorway.state.location.entities[1]?.combat?.aim).toBeUndefined();
 });
 
+it("drops the aim when the target steps aside and after every shot", () => {
+  const gameStart = start(["@...S...."]);
+  equip(gameStart);
+  const game = createGame({
+    content: stationary,
+    start: gameStart,
+    seed: "aim-reset",
+    allowDevCommands: true,
+  });
+  const aim = () => game.state.location.entities[1]?.combat?.aim;
+  // In the open a called shot needs the aim taken a turn before.
+  expect(game.execute({ type: "fire", actor: 1, target: 2, zone: "torso" })).toMatchObject({
+    ok: false,
+    reason: "command.notAimed",
+  });
+  run(game, { type: "aim", actor: 1, target: 2 });
+  expect(aim()).toMatchObject({ target: 2, stacks: 1, position: { x: 4, y: 0 } });
+  // A push of the mind sends the target a few cells back: the aim was at the old place.
+  run(game, { type: "dev.setPsi", actor: 1, points: 20 });
+  run(game, { type: "usePsi", actor: 1, ability: "psi.push", target: { x: 4, y: 0 } });
+  expect(game.state.location.entities[2]?.position?.x).toBeGreaterThan(4);
+  expect(aim()).toBeUndefined();
+  run(game, { type: "aim", actor: 1, target: 2 });
+  run(game, { type: "fire", actor: 1, target: 2, zone: "torso" });
+  expect(aim()).toBeUndefined();
+});
+
+it("refuses a called shot past the aimed range and lets a plain one go", () => {
+  const gameStart = start(["@........S..."]);
+  equip(gameStart);
+  const game = createGame({ content: stationary, start: gameStart, seed: "far-aim" });
+  run(game, { type: "aim", actor: 1, target: 2 });
+  expect(game.execute({ type: "fire", actor: 1, target: 2, zone: "head" })).toMatchObject({
+    ok: false,
+    reason: "command.tooFarToAim",
+  });
+  expect(game.execute({ type: "fire", actor: 1, target: 2 }).ok).toBe(true);
+});
+
+it("shoots past a corner by the shoulder and calls a shot from there in one turn", () => {
+  const gameStart = start(["........S", ".....#...", "....@....", "........."]);
+  equip(gameStart);
+  const game = createGame({ content: stationary, start: gameStart, seed: "corner" });
+  const shot = run(game, { type: "fire", actor: 1, target: 2, zone: "torso" });
+  expect(shot.find(({ type }) => type === "shotFired")).toMatchObject({
+    impact: { kind: "actor", target: 2 },
+  });
+  // The cost of a plain shot: the corner holds the hand steady.
+  const plain = start(["........S", ".....#...", "....@....", "........."]);
+  equip(plain);
+  const other = createGame({ content: stationary, start: plain, seed: "corner" });
+  run(other, { type: "fire", actor: 1, target: 2 });
+  expect(game.state.core.time).toBe(other.state.core.time);
+
+  // A wall with no free cell beside the shooter stops the bullet.
+  const shut = start(["........S", ".....#...", "....@#...", "........."]);
+  equip(shut);
+  const walled = createGame({ content: stationary, start: shut, seed: "corner" });
+  const stopped = run(walled, { type: "fire", actor: 1, target: 2 });
+  expect(stopped.find(({ type }) => type === "shotFired")).toMatchObject({
+    impact: { kind: "terrain", position: { x: 5, y: 1 } },
+  });
+});
+
 it("lets a distant shooter take aim when the hero stays put", () => {
   const gameStart = start(["@......G.."]);
   equip(gameStart, 2);

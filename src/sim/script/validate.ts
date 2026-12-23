@@ -250,6 +250,10 @@ export function scriptValidator(content: ContentRegistry, source: string, keyExi
           requireValid(content.trade, source, "trade settings are missing");
           break;
         }
+        case "hangUp": {
+          requireValid(content.walkie, source, "walkie settings are missing");
+          break;
+        }
         case "stepAside":
         case "joinParty":
         case "leaveParty":

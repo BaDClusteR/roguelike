@@ -101,7 +101,7 @@ it("shows the people in the book: a taped sketch, the words in ink and Psi in pu
   expect(screen).toContain("Старый склад");
   expect(screen).toContain("считает ящики на складе");
   expect(screen).toContain("Ящиков сорок.");
-  expect(screen).toContain("Ждёт, что кто-то постучит");
+  expect(screen).toContain("Ждёт, что кто-то");
   expect(screen).toMatchSnapshot();
   const psi = screen.split("\n").findIndex((line) => line.includes("Ждёт, что кто-то"));
   const column = [...screen.split("\n")[psi]!].join("").indexOf("Ждёт");

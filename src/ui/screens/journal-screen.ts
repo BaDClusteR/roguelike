@@ -12,7 +12,7 @@ import { faceTones } from "../portraits";
 import { drawBookTabs, drawCover, drawFolio, drawLeaf, layBook } from "../book";
 import { gameDateLabel } from "../game-time";
 import { stationFrequency } from "../radio-words";
-import { writeByHand } from "../notebook-paper";
+import { penLine, writeByHand } from "../notebook-paper";
 import type { ColorId, Terminal } from "../terminal";
 import type { Rect } from "../widgets/box";
 import { contains, fill, titledFrame } from "../widgets/box";
@@ -50,21 +50,23 @@ const headings = {
 /** Rows of a page before its first line and after the last one. */
 const TOP = 3;
 const BOTTOM = 2;
-const SKETCH_HEIGHT = 24;
 /** The leaf with a person's head: cells wide and rows high. */
 const LEAF_COLUMNS = 16;
 const LEAF_ROWS = 9;
+/** The narrowest column of words that still runs beside a picture. */
+const MIN_BESIDE = 14;
 /** Empty rows under a station: room to write more about it later. */
 const RADIO_GAP = 4;
 /** Something the Courier has written down. */
 interface Note {
   readonly words: string;
   readonly date?: string;
-  /** What has to be done gets a frame, and is crossed out later. */
-  readonly goal?: boolean;
+  /** A goal that is done or failed is crossed out. */
   readonly mark?: EntryMark | undefined;
   readonly ink?: ColorId;
   readonly bullet?: boolean;
+  /** A figure written after the words in red: how many of them the Courier has killed. */
+  readonly figure?: string;
 }
 
 /** A line of the left page. Its notes are on the right one. */
@@ -119,10 +121,6 @@ export function createJournalScreen(
         continue;
       }
       const { status } = quest;
-      const goals = new Set(Object.values(template.stages).map(({ textKey }) => textKey));
-      const outcomes = new Set(
-        Object.values(template.outcomes ?? {}).map((outcome) => outcome?.textKey),
-      );
       const at = status === "active" ? quest.startedAt : (quest.entries.at(-1)?.at ?? 0);
       open.push({
         id,
@@ -137,7 +135,6 @@ export function createJournalScreen(
         notes: quest.entries.map(({ textKey, at, mark }) => ({
           words: text.t(textKey),
           date: gameDateLabel(text, at, content.calendar),
-          goal: (goals.has(textKey) && !outcomes.has(textKey)) || !!mark,
           mark,
         })),
       });
@@ -169,6 +166,10 @@ export function createJournalScreen(
         }
       }
       const picture = content.looks?.creatures[id]?.picture;
+      const killed = game.state.core.statistics.kills[id] ?? 0;
+      if (notes.length && killed) {
+        notes.unshift({ words: text.t("ui.journal.killed"), figure: String(killed) });
+      }
       return notes.length
         ? [
             {
@@ -354,29 +355,64 @@ export function createJournalScreen(
     page = Math.max(0, Math.min(pageCount - 1, (page ?? pageCount - 1) + delta));
   }
 
-  /** Notes cut into pages. One that is longer than a page goes on over the leaf. */
-  function paginate(notes: readonly Note[], width: number, height: number): Placed[][] {
+  /**
+   * Notes cut into pages. One that is longer than a page goes on over the leaf. While a picture
+   * stands beside them on the first page, the lines are shorter and run round it.
+   */
+  function paginate(
+    notes: readonly Note[],
+    width: number,
+    height: number,
+    beside?: { readonly width: number; readonly rows: number },
+    skip = 0,
+  ): Placed[][] {
     const pages: Placed[][] = [[]];
-    let at = 0;
-    for (const { words, ...note } of notes) {
-      const room = Math.max(1, height - (note.date ? 1 : 0));
-      const lines = wrapText(words, width - (note.bullet ? 2 : 0));
-      for (let from = 0; from < lines.length; from += room) {
-        const part = lines.slice(from, from + room);
-        const { date, ...rest } = note;
-        const size = part.length + (date && !from ? 1 : 0);
-        if (at > 0 && at + size > height) {
+    let at = skip;
+    const widthAt = (row: number) =>
+      beside && pages.length === 1 && row < beside.rows ? beside.width : width;
+    // Lays the words line by line from a row on, as far as the page lets them.
+    const flow = (words: string, row: number, indent: number) => {
+      const lines: string[] = [];
+      let rest = words;
+      while (rest && row + lines.length < height) {
+        const room = Math.max(4, widthAt(row + lines.length) - indent);
+        const line = wrapText(rest, room)[0] ?? rest;
+        lines.push(line);
+        rest = rest.slice(line.length).trimStart();
+      }
+      return { lines, rest };
+    };
+    for (const { words, date, ...note } of notes) {
+      const indent = (note.bullet ? 2 : 0) + (note.figure ? note.figure.length + 1 : 0);
+      let left = words;
+      let first = true;
+      while (left) {
+        const dated = date && first ? 1 : 0;
+        let laid = flow(left, at + dated, indent);
+        // A note that does not fit what is left of a page starts on the next one.
+        if (at > 0 && laid.rest) {
+          pages.push([]);
+          at = 0;
+          laid = flow(left, dated, indent);
+        }
+        if (!laid.lines.length) {
+          break;
+        }
+        pages.at(-1)!.push({
+          ...note,
+          ...(dated && { date }),
+          ...(note.bullet && { bullet: first }),
+          ...(note.figure && first && { figure: note.figure }),
+          lines: laid.lines,
+          at,
+        });
+        at += dated + laid.lines.length + 1;
+        left = laid.rest;
+        first = false;
+        if (left) {
           pages.push([]);
           at = 0;
         }
-        pages.at(-1)!.push({
-          ...rest,
-          ...(date && !from && { date }),
-          ...(note.bullet && { bullet: !from }),
-          lines: part,
-          at,
-        });
-        at += size + 1;
       }
     }
     return pages;
@@ -468,34 +504,60 @@ export function createJournalScreen(
   function drawNotes(term: Terminal, area: Rect, topic: Topic): void {
     const { x, y, width, height } = area;
     underline(term, x + 4, y + 1, topic.title, width - 8);
-    const sketch =
-      term.supportsHalfBlocks && height >= SKETCH_HEIGHT && topic.sketch?.length
-        ? topic.sketch
+    // A person's head or a creature's sketch on a leaf taped to the right; the words run round it.
+    const sketch = term.supportsHalfBlocks && topic.sketch?.length ? topic.sketch : undefined;
+    const drawn = sketch ? pictureSize(sketch) : undefined;
+    const leafSize = topic.face
+      ? { width: LEAF_COLUMNS, height: LEAF_ROWS }
+      : drawn
+        ? { width: drawn.width + 2, height: drawn.height + 1 }
         : undefined;
-    const leaf = topic.face && height >= SKETCH_HEIGHT - 6 ? topic.face : undefined;
-    const top = TOP + (sketch ? pictureSize(sketch).height + 1 : 0) + (leaf ? LEAF_ROWS + 2 : 0);
-    if (leaf) {
-      if (topic.under) {
-        writeByHand(term, x + 4, y + 2, topic.under, "bookFaded", width - 8);
-      }
-      drawTapedFace(term, x + Math.floor((width - LEAF_COLUMNS) / 2), y + TOP + 1, leaf);
-    }
-    const pages = paginate(topic.notes, width - 9, height - top - BOTTOM);
-    pageCount = pages.length;
-    const shown = Math.min(page ?? pageCount - 1, pageCount - 1);
-    if (sketch) {
-      const size = pictureSize(sketch);
-      drawPicture(
+    const leafX = leafSize ? x + width - leafSize.width - 4 : x + width;
+    const besideWidth = leafX - x - 7;
+    const room = height - TOP - BOTTOM;
+    // On a narrow page the leaf goes above the words instead, if the page is tall enough.
+    const beside = !!leafSize && besideWidth >= MIN_BESIDE && room >= leafSize.height + 1;
+    const above = !!leafSize && !beside && room >= leafSize.height + 6;
+    const leaf = beside || above ? leafSize : undefined;
+    const leafLeft = above && leafSize ? x + Math.floor((width - leafSize.width) / 2) : leafX;
+    // Under the name of a person stands who they are; a quest has its dates on the left page.
+    if (topic.under && leaf) {
+      writeByHand(
         term,
-        x + Math.floor((width - size.width) / 2),
-        y + TOP,
-        sketch,
-        inked(sketch),
-        "bookPaper",
+        x + 4,
+        y + 2,
+        topic.under,
+        "bookFaded",
+        (beside ? leafX - 2 : x + width - 4) - x - 4,
       );
     }
+    const pages = paginate(
+      topic.notes,
+      width - 9,
+      height - TOP - BOTTOM,
+      beside && leaf ? { width: besideWidth, rows: leaf.height + 1 } : undefined,
+      above && leaf ? leaf.height + 2 : 0,
+    );
+    pageCount = pages.length;
+    const shown = Math.min(page ?? pageCount - 1, pageCount - 1);
+    if (leaf && shown === 0) {
+      drawTapedLeaf(term, leafLeft, y + TOP, leaf, (inside) => {
+        if (topic.face) {
+          drawFace(term, inside, topic.face);
+        } else if (sketch && drawn) {
+          drawPicture(
+            term,
+            inside.x + Math.floor((inside.width - drawn.width) / 2),
+            inside.y + inside.height - drawn.height,
+            sketch,
+            inked(sketch),
+            "sketchLeaf",
+          );
+        }
+      });
+    }
     for (const note of pages[shown] ?? []) {
-      let row = y + top + note.at;
+      let row = y + TOP + note.at;
       if (note.date) {
         writeByHand(term, x + 4, row, note.date, "bookFaded", width - 6);
         row += 1;
@@ -504,12 +566,11 @@ export function createJournalScreen(
       if (note.bullet) {
         term.letter(x + 4, row, "•", note.ink ?? "bookInk");
       }
-      if (note.goal) {
-        const longest = Math.max(...note.lines.map((line) => [...line].length));
-        drawPenFrame(term, { x: left - 1, y: row, width: longest + 2, height: note.lines.length });
-      }
       note.lines.forEach((line, index) => {
-        writeByHand(term, left, row + index, line, note.ink ?? "bookInk");
+        const end = writeByHand(term, left, row + index, line, note.ink ?? "bookInk");
+        if (note.figure && index === 0) {
+          writeByHand(term, end + 1, row, note.figure, "bookRed");
+        }
         if (note.mark) {
           term.strike(left, row + index, [...line].length, pen(note.mark));
         }
@@ -648,28 +709,9 @@ function pen(mark: EntryMark): ColorId {
   return mark === "failed" ? "bookRed" : "bookInk";
 }
 
-function penLine(term: Terminal, x: number, y: number, width: number, color: ColorId): void {
-  term.tint({ x, y, width, height: 1 }, [
-    { color, opacity: 0.8, backgroundOnly: true, band: [0.9, 0.97] },
-  ]);
-}
-
 function underline(term: Terminal, x: number, y: number, words: string, width: number): void {
   const end = writeByHand(term, x, y, words, "bookInk", width);
   penLine(term, x - 1, y, end - x + 2, "bookInk");
-}
-
-/** A frame drawn by hand around a few lines: it takes no rows of its own. */
-function drawPenFrame(term: Terminal, { x, y, width, height }: Rect): void {
-  const line = { color: "bookMargin", opacity: 0.85, backgroundOnly: true } as const;
-  // The strokes run a little past the corners.
-  for (const row of [y - 1, y + height - 1]) {
-    term.tint({ x: x - 1, y: row, width: width + 2, height: 1 }, [{ ...line, band: [0.93, 1] }]);
-  }
-  for (let row = y; row < y + height; row += 1) {
-    term.letter(x - 1, row, "│", "bookMargin");
-    term.letter(x + width, row, "│", "bookMargin");
-  }
 }
 
 /** A picture as a sketch: its main color is a light hatching, everything else is drawn in ink. */
@@ -684,13 +726,34 @@ function inked(sketch: readonly string[]): Record<string, ColorId> {
   );
 }
 
-/** A head in colored pencil on a leaf of its own, held in the book by a strip of tape. */
-function drawTapedFace(term: Terminal, x: number, y: number, face: Face): void {
-  fill(term, { x, y, width: LEAF_COLUMNS, height: LEAF_ROWS }, "sketchLeaf");
+/** A leaf of its own, held in the book by a strip of tape, with a pencil drawing on it. */
+function drawTapedLeaf(
+  term: Terminal,
+  x: number,
+  y: number,
+  size: { readonly width: number; readonly height: number },
+  draw: (inside: Rect) => void,
+): void {
+  const { width, height } = size;
+  fill(term, { x, y, width, height }, "sketchLeaf");
   // The leaf is a little askew: its lower right corner peeks out.
-  term.tint({ x: x + LEAF_COLUMNS, y: y + 1, width: 1, height: LEAF_ROWS - 1 }, [
+  term.tint({ x: x + width, y: y + 1, width: 1, height: height - 1 }, [
     { color: "bookCoverDark", opacity: 0.25, backgroundOnly: true },
   ]);
+  draw({ x, y, width, height });
+  // Pencil, not paint: the colors fade into the paper.
+  term.tint({ x, y: y + 1, width, height: height - 1 }, [{ color: "sketchLeaf", opacity: 0.25 }]);
+  const tape = Math.floor((width - 6) / 2);
+  term.tint({ x: x + tape, y: y - 1, width: 6, height: 2 }, [
+    { color: "sketchTape", opacity: 0.75, backgroundOnly: true, quarters: 12 },
+  ]);
+  term.tint({ x: x + tape, y, width: 6, height: 1 }, [
+    { color: "sketchTape", opacity: 0.6, backgroundOnly: true },
+  ]);
+}
+
+/** A head in colored pencil. */
+function drawFace(term: Terminal, inside: Rect, face: Face): void {
   const head = sketchHeads[face.head === "long" ? "long" : "short"];
   const pale = face.skin === "pale" || face.skin === "fair";
   const tones = {
@@ -701,20 +764,10 @@ function drawTapedFace(term: Terminal, x: number, y: number, face: Face): void {
   const size = pictureSize(head);
   drawPicture(
     term,
-    x + Math.floor((LEAF_COLUMNS - size.width) / 2),
-    y + LEAF_ROWS - size.height,
+    inside.x + Math.floor((inside.width - size.width) / 2),
+    inside.y + inside.height - size.height,
     head,
     tones,
     "sketchLeaf",
   );
-  // Pencil, not paint: the colors fade into the paper.
-  term.tint({ x, y: y + 1, width: LEAF_COLUMNS, height: LEAF_ROWS - 1 }, [
-    { color: "sketchLeaf", opacity: 0.25 },
-  ]);
-  term.tint({ x: x + 5, y: y - 1, width: 6, height: 2 }, [
-    { color: "sketchTape", opacity: 0.75, backgroundOnly: true, quarters: 12 },
-  ]);
-  term.tint({ x: x + 5, y, width: 6, height: 1 }, [
-    { color: "sketchTape", opacity: 0.6, backgroundOnly: true },
-  ]);
 }

@@ -17,6 +17,8 @@ export interface WalkieCall {
   readonly dialog: DialogId;
   /** What the thing says by itself while it lies on the floor. */
   readonly barks?: DialogId;
+  /** A flag that silences the call for good: only noise is left on the frequency. */
+  readonly unless?: string;
 }
 
 export interface WalkieRules {
@@ -44,6 +46,7 @@ export function walkieCall(
     (call) =>
       call.frequency === frequency &&
       call.location === location.id &&
+      (!call.unless || !core.flags?.[call.unless]) &&
       (!call.hours || inDailyInterval(minute, call.hours)),
   );
 }

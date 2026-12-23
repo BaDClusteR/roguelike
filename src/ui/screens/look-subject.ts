@@ -18,7 +18,14 @@ import { bedAt } from "../../sim/rules/rest";
 import { doorAt, exitAt, tileAt } from "../../sim/rules/terrain";
 import { woundsOf } from "../../sim/rules/wounds";
 import { yearsAbandoned } from "../../sim/world/aging";
-import { conditionOf, paintOf, rustedPicture, rustOf, rustWords } from "../rusted-picture";
+import {
+  conditionOf,
+  paintOf,
+  rustedPicture,
+  rustOf,
+  rustWords,
+  uselessWords,
+} from "../rusted-picture";
 import type { ItemInstance } from "../../sim/state/items";
 import type { StaffRef } from "../../sim/world/traces";
 import type { Attribute } from "../../sim/state/progression";
@@ -604,11 +611,17 @@ function itemCard(
       (sum, own) => sum + (own.templateId === item.templateId ? own.count : 0),
       0,
     );
+    // A grenade or a mine says how it is first; a dead one says nothing else.
+    const condition = conditionOf(text, template, item);
+    const useless = uselessWords(text, template, item);
     lines.push(
       count
         ? { ...name, aside: { text: text.t("look.item.owned", { count }), tone: "dim" } }
         : name,
-      { text: text.t(template.descriptionKey), tone: "dim" },
+      ...(condition ? [{ text: condition.text, tone: condition.tone }] : []),
+      useless
+        ? { text: useless, tone: "danger" }
+        : { text: text.t(template.descriptionKey), tone: "dim" },
     );
   } else {
     const slot = itemSlot(template);
@@ -637,9 +650,10 @@ function itemCard(
     if (condition) {
       lines.push({ text: condition.text, tone: condition.tone });
     }
-    const rust = rustWords(text, template, item);
+    const useless = uselessWords(text, template, item);
+    const rust = useless ?? rustWords(text, template, item);
     if (rust) {
-      lines.push({ text: rust, tone: "warn" });
+      lines.push({ text: rust, tone: useless ? "danger" : "warn" });
     }
   }
   const rows = itemPictureRows(content, item);

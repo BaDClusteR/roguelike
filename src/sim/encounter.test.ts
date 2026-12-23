@@ -289,3 +289,15 @@ it(
     expect(structuredClone(game.state)).toEqual(game.state);
   },
 );
+
+it("bites back once cornered in its flight instead of cowering in front of the hero", () => {
+  const game = encounter(["#R@......"], {
+    edit(start) {
+      const actor = start.location.entities[2];
+      if (actor) {
+        actor.combat = { morale: "flee" };
+      }
+    },
+  });
+  expect(attacks(events(game), 2)).toBe(true);
+});

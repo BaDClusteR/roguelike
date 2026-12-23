@@ -3,7 +3,7 @@ import { hashString } from "../sim/core/hash";
 import type { EntityId } from "../sim/core/ids";
 import type { GameEvent } from "../sim/events/event";
 import type { Game } from "../sim/game";
-import { atEase, chatCast, chatReady, linesNow } from "../sim/dialog/chatter";
+import { atEase, chatCast, chatMember, chatReady, linesNow } from "../sim/dialog/chatter";
 import type { DialogLine, DialogSpeech } from "../sim/dialog/types";
 import { walkieCall } from "../sim/rules/walkie";
 import type { ContentRegistry } from "../sim/templates";
@@ -23,6 +23,8 @@ const PAUSE_MS = 450;
 const REST_MS = 60_000;
 /** From one call of a walkie-talkie to the next one. */
 const CALL_MS = 9_000;
+/** Between two talks, or two tries of luck, people keep quiet this long. */
+const BREATHER_MS = { least: 5_000, most: 10_000 } as const;
 
 export interface Said {
   readonly speaker: EntityId;
@@ -59,7 +61,21 @@ export function createChatter({ game, content, text, schedule }: ChatterOptions)
   let held = false;
   let called: string | undefined;
   let quiet: (() => void) | undefined;
+  /** Running while people keep quiet after a talk or after luck said no. */
+  let breather: (() => void) | undefined;
   const tired = new Map<string, () => void>();
+
+  /** A few seconds of quiet; the dice belong to the screen, as everything overheard. */
+  function breathe(): void {
+    breather?.();
+    const { core } = game.state;
+    const spread = BREATHER_MS.most - BREATHER_MS.least + 1;
+    const ms =
+      BREATHER_MS.least + (hashString(`${core.rng.join(":")}/${core.time}/quiet`) % spread);
+    breather = schedule?.(ms, () => {
+      breather = undefined;
+    });
+  }
 
   function later(ms: number, run: () => void): void {
     cancel?.();
@@ -92,11 +108,10 @@ export function createChatter({ game, content, text, schedule }: ChatterOptions)
     }
     // Once started, the talk goes on even if they have drifted a little apart.
     const people = new Map(
-      Object.values(game.state.location.entities).flatMap((entity) =>
-        entity.tag && Object.values(template.cast).includes(entity.tag)
-          ? [[entity.tag, entity] as const]
-          : [],
-      ),
+      Object.values(template.cast).flatMap((tag) => {
+        const person = chatMember(game.state, tag);
+        return person ? [[tag, person] as const] : [];
+      }),
     );
     return Object.values(template.cast).every((tag) => {
       const person = people.get(tag);
@@ -118,6 +133,7 @@ export function createChatter({ game, content, text, schedule }: ChatterOptions)
     if (!line) {
       const { id } = current;
       silence();
+      breathe();
       game.execute({ type: "finishChat", actor: game.state.core.playerId, chat: id });
       const forget = schedule?.(REST_MS, () => tired.delete(id));
       if (forget) {
@@ -164,7 +180,7 @@ export function createChatter({ game, content, text, schedule }: ChatterOptions)
 
   function begin(seated: boolean): void {
     const { state } = game;
-    if (callFromFloor()) {
+    if (callFromFloor() || breather) {
       return;
     }
     const { core } = state;
@@ -183,8 +199,11 @@ export function createChatter({ game, content, text, schedule }: ChatterOptions)
     const lucky = ready.filter(
       ([id, { chance }]) => hashString(`${core.rng.join(":")}/${core.time}/${id}`) % 100 < chance,
     );
-    const start = lucky.find(([, { once }]) => once) ?? lucky[0];
+    // One talk at a time, any of those luck allowed.
+    const start =
+      lucky[hashString(`${core.rng.join(":")}/${core.time}/pick`) % (lucky.length || 1)];
     if (!start) {
+      breathe();
       return;
     }
     const [id, template] = start;
@@ -238,6 +257,8 @@ export function createChatter({ game, content, text, schedule }: ChatterOptions)
       silence();
       quiet?.();
       quiet = undefined;
+      breather?.();
+      breather = undefined;
       for (const forget of tired.values()) {
         forget();
       }
@@ -291,9 +312,16 @@ export function drawSaid(
   if (box.y + box.height > area.y + area.height) {
     return;
   }
-  // Over the hero and around them the bubble thins out, so that it never hides where they stand.
+  // Over the hero and around them the bubble thins out, so that it never hides where they stand;
+  // a bubble that does not cover the hero stays solid all over.
+  const covers =
+    !!hero &&
+    hero.x >= box.x &&
+    hero.x < box.x + box.width &&
+    hero.y >= box.y &&
+    hero.y < box.y + box.height;
   const clearness = (x: number, y: number) => {
-    const distance = hero ? Math.max(Math.abs(x - hero.x), Math.abs(y - hero.y)) : 3;
+    const distance = hero && covers ? Math.max(Math.abs(x - hero.x), Math.abs(y - hero.y)) : 3;
     return SEE_THROUGH[distance] ?? 0;
   };
   for (let y = box.y; y < box.y + box.height; y += 1) {

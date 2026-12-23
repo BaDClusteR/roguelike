@@ -18,6 +18,27 @@ interface KeyColumn {
 
 const KEY_WIDTH = 10;
 
+/** Rows that stand for two actions at once, to fit the smallest sheet. */
+const SHARED: Readonly<Record<string, readonly [string, string]>> = {
+  devices: ["radio", "walkie"],
+};
+
+/** Every action the sheet tells about, the shared rows opened up. */
+export function sheetLabels(): string[] {
+  return keySheet.flatMap(({ groups }) =>
+    groups.flatMap(({ labels }) => labels.flatMap((label) => SHARED[label] ?? [label])),
+  );
+}
+
+/** "Shift+H" and "Shift+W" become "Shift+H/W". */
+function sharedKeys(text: Translator, pair: readonly [string, string], source: typeof bindings) {
+  const [first, second] = pair.map((label) => keysFor(text, label, source));
+  const prefix = first!.slice(0, first!.lastIndexOf("+") + 1);
+  return prefix && second!.startsWith(prefix)
+    ? `${first}/${second!.slice(prefix.length)}`
+    : `${first} ${second}`;
+}
+
 /** Where every action of the binding table stands on the sheet. */
 export const keySheet: readonly KeyColumn[] = [
   {
@@ -26,7 +47,7 @@ export const keySheet: readonly KeyColumn[] = [
       { title: "move", pad: true, labels: ["wait", "panCamera"] },
       {
         title: "inventory",
-        labels: ["pickUp", "drop", "split", "heal", "eat", "belt", "beltAlt"],
+        labels: ["pickUp", "drop", "split", "heal", "eat", "belt", "beltAlt", "devices"],
       },
     ],
   },
@@ -126,8 +147,13 @@ export function drawKeySheet(
         print(term, left, row - 1, text.t("ui.help.numpad"), "faint");
       }
       for (const label of labels) {
+        const pair = SHARED[label];
         const keys =
-          label === "panCamera" ? text.t("ui.help.arrows") : keysFor(text, label, source);
+          label === "panCamera"
+            ? text.t("ui.help.arrows")
+            : pair
+              ? sharedKeys(text, pair, source)
+              : keysFor(text, label, source);
         print(term, left, row, keys, "item");
         print(term, left + KEY_WIDTH, row, text.t(`ui.help.${label}`), "text");
         row += 1;

@@ -29,6 +29,20 @@ export interface ChatTemplate {
 /** People farther apart than this do not talk. */
 const EARSHOT = 4;
 
+/** The tag that stands for the Courier in a talk: the hero answers when asked. */
+export const HERO_IN_CHAT = "hero";
+
+/** The one behind a tag of a talk: a person of the place, or the Courier. */
+export function chatMember(
+  state: DeepReadonly<GameView>,
+  tag: string,
+): DeepReadonly<Entity> | undefined {
+  const { core, location } = state;
+  return tag === HERO_IN_CHAT
+    ? location.entities[core.playerId]
+    : Object.values(location.entities).find((entity) => entity.tag === tag);
+}
+
 export const chatFlag = (id: string): string => `chat.${id}`;
 
 /** Everything that could be said now: the lines whose conditions hold. */
@@ -108,9 +122,8 @@ export function chatCast(
   chat: ChatTemplate,
 ): ReadonlyMap<string, DeepReadonly<Entity>> | undefined {
   const people = new Map<string, DeepReadonly<Entity>>();
-  const entities = Object.values(state.location.entities);
   for (const tag of Object.values(chat.cast)) {
-    const person = entities.find((entity) => entity.tag === tag);
+    const person = chatMember(state, tag);
     if (!person || !atEase(content, state, person)) {
       return;
     }

@@ -12,7 +12,7 @@ exports[`cycles only hostiles and predicts the actual hit chance without advanci
 
 
                                  .............
-                                 ..·⌖....
+                                 ..·r....
                                  .@..■
                                  ....s...
                                  .............
@@ -42,7 +42,7 @@ exports[`cycles only hostiles and predicts the actual hit chance without advanci
                                  .............
                                  ...r....
                                  .@·.■
-                                 ...·⌖...
+                                 ...·s...
                                  .............
 
 
@@ -67,7 +67,7 @@ text/hudBody 78*. text/hudBody
 text/hudBody 78*. text/hudBody
 text/hudBody 78*. text/hudBody
 text/hudBody 78*. text/hudBody
-text/hudBody 32*. 7*floor/background dim/selection hero/selection 4*floor/background 33*. text/hudBody
+text/hudBody 32*. 7*floor/background 2*dim/selection 4*floor/background 33*. text/hudBody
 text/hudBody 32*. 3*floor/background 2*dim/selection warn/selection dim/selection floor/background 38*. text/hudBody
 text/hudBody 32*. floor/background hero/background dim/selection floor/background wall/background 41*. text/hudBody
 text/hudBody 32*. 8*floor/background 38*. text/hudBody
@@ -87,7 +87,7 @@ text/hudBody 3*text/hudGlass 21*dim/hudGlass 2*text/hudGlass 7*dim/hudGlass 45*t
 exports[`marks the effective range on a long, open trajectory 1`] = `
 "   СТАРЫЙ СКЛАД
  ▌ Прицел · клетка (8, 0) · Y — зоны · одиночный · расход 1
-   Расстояние 7/8
+   Расстояние 7/12
    ↑ ↓ ← → — курсор T — цель Enter — выстрел R — зарядить B — прицел Esc — отмен
 
 
@@ -153,7 +153,7 @@ text/hudBody 78*. text/hudBody
 text/hudBody 78*. text/hudBody
 text/hudBody 32*. 13*floor/background 33*. text/hudBody
 text/hudBody 32*. 8*floor/background 38*. text/hudBody
-text/hudBody 32*. floor/background hero/background 2*dim/selection hero/selection 3*. hero/selection 37*. text/hudBody
+text/hudBody 32*. floor/background hero/background 3*dim/selection 3*. dim/selection 37*. text/hudBody
 text/hudBody 32*. 8*floor/background 38*. text/hudBody
 text/hudBody 32*. 13*floor/background 33*. text/hudBody
 text/hudBody 78*. text/hudBody

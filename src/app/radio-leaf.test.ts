@@ -64,3 +64,22 @@ it("shows only a corner of the leaf on a small screen and lays it on top by Tab"
   expect(game.state.core.radio).toMatchObject({ band: "long", step: 42 });
   expect(see()).not.toContain("Станции");
 });
+
+it("points at the station under the mouse with a red arrow, in a book bent back on its spine", () => {
+  const { stack, see } = receiver(120, 34);
+  const rows = see().split("\n");
+  const y = rows.findIndex((row) => row.includes("ДВ 234 кГц"));
+  const x = rows[y]!.indexOf("ДВ 234 кГц");
+  expect(rows[y]!.slice(x - 2, x)).not.toContain("→");
+  stack.handle({ type: "pointer", kind: "move", cell: { x: x + 3, y } });
+  const pointed = see().split("\n")[y]!;
+  expect(pointed.slice(x - 2, x)).toContain("→");
+  // The spine with its headbands runs along the leaf.
+  expect(see()).toContain("▪");
+  stack.handle({ type: "pointer", kind: "leave" });
+  expect(
+    see()
+      .split("\n")
+      [y]!.slice(x - 2, x),
+  ).not.toContain("→");
+});

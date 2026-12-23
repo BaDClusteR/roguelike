@@ -149,3 +149,15 @@ wait:
   expect([...allSteps(dialog.nodes["hello"]!)]).toContainEqual({ type: "wait" });
   expect(() => parse(":hello\nwait: now\n")).toThrow(/nothing is expected/u);
 });
+
+it("hangs up the walkie from a place of the talk", () => {
+  const { dialog } = parse(`
+:hello
+Вижу тебя.
+hangup:
+`);
+  expect([...allSteps(dialog.nodes["hello"]!)]).toContainEqual({
+    type: "do",
+    effect: { type: "hangUp" },
+  });
+});

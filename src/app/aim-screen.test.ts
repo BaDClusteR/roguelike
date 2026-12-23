@@ -204,3 +204,43 @@ it("leaves nothing of the longer line under the odds of a zone", () => {
     .find((row) => row.includes("промах"))!;
   expect(line).toMatch(/промах \d+%\s*$/u);
 });
+
+it("tells by the reticle what kind of shot there is and draws no line where a hit is luck", () => {
+  const term = new MemoryTerminal(80, 25);
+  const stack = new ScreenStack(term, (draw) => draw());
+  const start = asciiStart(
+    ["...s.........", ".@.......s...", "............."],
+    {
+      ".": { tile: 0 },
+      "@": { tile: 0, creature: "creature.courier", player: true },
+      s: { tile: 0, creature: "creature.settler" },
+    },
+    "location.depot",
+  );
+  const player = start.location.entities[1]!;
+  player.inventory = { items: [{ id: 20, templateId: "item.sawnOff", count: 1, loaded: 2 }] };
+  player.equipment = { hand: 20 };
+  const game = createGame({ content: depotContent, start, seed: "aim-reticle" });
+  stack.push(createWorldScreen(stack, game, depotContent, text));
+  const hero = find(term, "@");
+  stack.handle({ type: "aimShot" });
+  const reticle = (dx: number) => {
+    stack.handle({ type: "pointer", kind: "click", cell: { x: hero.x + dx, y: hero.y } });
+    term.flush();
+    const cell = term.cellAt(hero.x + dx, hero.y);
+    return cell?.overlay?.fg ?? cell?.fg;
+  };
+  // A sawn-off: called shots up to 3 cells, plain ones up to 6, luck past them.
+  const near = (dx: number, dy: number) => {
+    stack.handle({ type: "pointer", kind: "click", cell: { x: hero.x + dx, y: hero.y + dy } });
+    term.flush();
+    return term.cellAt(hero.x + dx, hero.y + dy)?.overlay?.fg;
+  };
+  expect(near(2, -1)).toBe("hero");
+  expect(reticle(5)).toBe("dim");
+  expect(reticle(8)).toBe("faint");
+  expect(term.toText()).toContain("Поселенец слишком далеко: попасть почти невозможно · чисто 2%");
+  expect(term.cellAt(hero.x + 3, hero.y)?.ch).not.toBe("·");
+  // The settler under the reticle is not lost from sight.
+  expect(term.cellAt(hero.x + 8, hero.y)).toMatchObject({ ch: "s", overlay: { ch: "⌖" } });
+});

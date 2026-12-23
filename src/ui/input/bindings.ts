@@ -109,6 +109,9 @@ export const bindings: readonly Binding[] = [
   },
   { codes: ["Comma"], section: "inventory", label: "pickUp", action: { type: "pickUp" } },
   { codes: ["KeyG"], section: "world", label: "belt", action: { type: "useBelt" } },
+  // Р for радио in the Russian layout; W for the walkie.
+  { codes: ["Shift+KeyH"], section: "world", label: "radio", action: { type: "takeRadio" } },
+  { codes: ["Shift+KeyW"], section: "world", label: "walkie", action: { type: "takeWalkie" } },
   {
     codes: ["Enter", "NumpadEnter"],
     section: "inventory",

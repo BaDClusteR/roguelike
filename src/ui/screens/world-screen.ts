@@ -1,3 +1,4 @@
+import { fittedWeapon } from "../../sim/rules/fittings";
 import type { ItemId } from "../../sim/state/items";
 import { createSkyChange, dimmestLayer } from "../sky-change";
 import { createChatter, drawSaid } from "../chatter";
@@ -131,6 +132,8 @@ import { createCharacterScreen } from "./character-screen";
 import { createInventoryScreen } from "./inventory-screen";
 import { createLogScreen } from "./log-screen";
 import { createRadioScreen } from "./radio-screen";
+import { keysFor } from "../key-names";
+import { markPath, somethingAt } from "../path-mark";
 import { createWalkieStrip, WALKIE_ROWS } from "../walkie-strip";
 import { walkieCall } from "../../sim/rules/walkie";
 import { createPsiScreen } from "./psi-screen";
@@ -245,6 +248,7 @@ const SEATED: ReadonlySet<InputAction["type"]> = new Set<InputAction["type"]>([
   "showStatistics",
   "eat",
   "heal",
+  "takeRadio",
   "pointer",
   "shift",
   "changeFontSize",
@@ -787,7 +791,7 @@ export function createWorldScreen(
     function paint(point: Point, ch: string, color: ColorId): void {
       const cell = { x: area.x + point.x - origin.x, y: area.y + point.y - origin.y };
       if (contains(area, cell)) {
-        term.put(cell.x, cell.y, ch, color, "selection");
+        markPath(term, cell.x, cell.y, ch, color, somethingAt(game, point));
       }
     }
   }
@@ -993,6 +997,15 @@ export function createWorldScreen(
   function submit(command: Command, overlay?: "ground" | "inventory" | "aim" | "psi" | "rest") {
     const lastBlockedMove = blockedMove;
     blockedMove = undefined;
+    // With the walkie in the hand there is nobody else to talk to; put away, it waits.
+    if (command.type === "talk" && walkie.shown()) {
+      reject("ui.walkie.inHand");
+      return {
+        ok: false,
+        reason: "command.interactionActive",
+        messageKey: "ui.walkie.inHand",
+      } as const;
+    }
     if (command.type === "cameraTurn") {
       const result = game.execute(command);
       syncLog();
@@ -1472,6 +1485,36 @@ export function createWorldScreen(
         submit: (command) => submit(command, ground ? "ground" : "inventory"),
       }),
     );
+  }
+
+  /** The radio or the walkie out of the bag by a key, when there is one in it. */
+  function takeOut(device: "radio" | "walkie"): void {
+    const item = carriedDevice(device);
+    if (!item) {
+      reject(device === "radio" ? "ui.radio.none" : "ui.walkie.none");
+      return;
+    }
+    if (device === "walkie") {
+      openWalkie(item);
+      return;
+    }
+    stack.push(
+      createRadioScreen(stack, game, content, text, {
+        item,
+        submit: (command) => submit(command),
+        ...(runClock && { run: moveScene }),
+      }),
+    );
+  }
+
+  function carriedDevice(device: "radio" | "walkie"): ItemId | undefined {
+    const { core, location } = game.state;
+    return location.entities[core.playerId]?.inventory?.items.find(({ templateId }) => {
+      const template = content.items?.[templateId];
+      return (
+        template?.kind === "misc" && (device === "radio" ? template.radio : !!template.frequency)
+      );
+    })?.id;
   }
 
   /** The walkie comes out over the map; a bag it was taken from closes. */
@@ -2992,7 +3035,7 @@ export function createWorldScreen(
         held?.kind === "ranged"
           ? text.t("ui.world.magazine", {
               loaded: item?.loaded ?? 0,
-              capacity: held.weapon.capacity,
+              capacity: fittedWeapon(content, held.weapon, item ?? {}).capacity,
             })
           : "";
       const label = text.t("ui.world.held");
@@ -3370,13 +3413,24 @@ export function createWorldScreen(
     }
     if (seat) {
       const caption = text.t("ui.world.seated");
-      const hint = text.t("ui.world.standUp");
-      const width = [...caption].length + [...hint].length + 10;
+      // The radio is offered only when there is one in the bag.
+      const hints: [string, string][] = [["Esc", text.t("ui.world.standUp")]];
+      if (carriedDevice("radio")) {
+        hints.push([keysFor(text, "radio"), text.t("ui.world.seatRadio")]);
+      }
+      const length = (keys: string, hint: string) => [...keys].length + [...hint].length + 3;
+      const width =
+        [...caption].length +
+        hints.reduce((sum, [keys, hint]) => sum + length(keys, hint) + 3, 0) +
+        1;
       const x = area.x + Math.max(0, Math.floor((area.width - width) / 2));
       const y = area.y + area.height - 1;
       fill(term, { x, y, width, height: 1 }, "panel");
       print(term, x + 1, y, caption, "dim", "panel");
-      shortcut(term, x + [...caption].length + 3, y, "Esc", hint, "panel");
+      let left = x + [...caption].length + 3;
+      for (const [keys, hint] of hints) {
+        left = shortcut(term, left, y, keys, hint, "panel") + 3;
+      }
     }
   }
 
@@ -4095,6 +4149,8 @@ export function createWorldScreen(
         pickUp();
       } else if (action.type === "useBelt" || action.type === "throwItem") {
         useBelt(action.type === "throwItem");
+      } else if (action.type === "takeRadio" || action.type === "takeWalkie") {
+        takeOut(action.type === "takeRadio" ? "radio" : "walkie");
       } else if (action.type === "pointer") {
         movePointer(action.kind === "leave" ? undefined : action.cell, action.kind === "move");
         if (action.kind === "move") {

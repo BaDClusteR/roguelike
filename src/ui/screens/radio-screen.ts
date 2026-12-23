@@ -13,10 +13,10 @@ import type { RadioBand, RadioStation, Reception } from "../../sim/rules/radio";
 import type { ItemId } from "../../sim/state/items";
 import type { ContentRegistry } from "../../sim/templates";
 import type { RunClock } from "../clock";
-import { drawFolio, drawLeaf } from "../book";
+import { drawBentBook, drawFolio, drawLeaf } from "../book";
 import { grain } from "../grain";
 import type { InputAction } from "../input/input";
-import { writeByHand } from "../notebook-paper";
+import { penLine, writeByHand } from "../notebook-paper";
 import { stationFrequency, stationWords } from "../radio-words";
 import { clamp01, HalfCells, smoothNoise } from "../half-cells";
 import { drawRust, drawSheetEdges } from "../hardware";
@@ -101,6 +101,8 @@ export function createRadioScreen(
   let leafArea: Rect | undefined;
   let corner: Rect | undefined;
   let leafRows: { readonly rect: Rect; readonly index: number }[] = [];
+  /** The station under the mouse. */
+  let pointedRow: number | undefined;
   let wide = true;
 
   const scale = (): RadioBand | undefined => bands[band];
@@ -350,6 +352,8 @@ export function createRadioScreen(
           } else if (hold === "knob") {
             turnTo(grip.step + action.cell.x - grip.x);
           }
+        } else if (action.kind === "move" || action.kind === "leave") {
+          leafPointer(action);
         } else if (action.kind === "click") {
           const { cell } = action;
           const next = bandKeys.findIndex((rect) => contains(rect, cell));
@@ -367,8 +371,8 @@ export function createRadioScreen(
       term.tint({ x: 0, y: 0, width: term.cols, height: term.rows }, [
         { color: "restDark", opacity: 0.8 },
       ]);
-      wide = term.cols >= WIDTH + LEAF_WIDTH + 4;
-      const x = Math.floor((term.cols - WIDTH - (wide ? LEAF_WIDTH + 2 : 0)) / 2);
+      wide = term.cols >= WIDTH + LEAF_WIDTH + 6;
+      const x = Math.floor((term.cols - WIDTH - (wide ? LEAF_WIDTH + 4 : 0)) / 2);
       const spare = term.rows - HEIGHT - AIR_ROWS;
       const y = Math.floor(spare / 2) + (spare >= 6 ? 1 : 0);
       const caught = reception();
@@ -385,13 +389,18 @@ export function createRadioScreen(
       leafArea = corner = undefined;
       leafRows = [];
       if (wide) {
-        drawStationLeaf(term, { x: x + WIDTH + 2, y, width: LEAF_WIDTH, height: HEIGHT });
-      } else if (leafOpen) {
         drawStationLeaf(term, {
-          x: x + WIDTH - LEAF_WIDTH,
+          x: x + WIDTH + 3,
           y: y + 1,
           width: LEAF_WIDTH,
-          height: HEIGHT - 1,
+          height: HEIGHT - 2,
+        });
+      } else if (leafOpen) {
+        drawStationLeaf(term, {
+          x: x + WIDTH - LEAF_WIDTH - 1,
+          y: y + 2,
+          width: LEAF_WIDTH,
+          height: HEIGHT - 3,
         });
       } else {
         drawCorner(term, x + WIDTH - 1, y);
@@ -406,9 +415,11 @@ export function createRadioScreen(
       return true;
     }
     if (action.type !== "pointer" || action.kind === "leave") {
+      pointedRow = undefined;
       return false;
     }
     const { cell } = action;
+    pointedRow = leafRows.find(({ rect }) => contains(rect, cell))?.index;
     if (corner && action.kind === "click" && contains(corner, cell)) {
       leafOpen = leafKeys = true;
       return true;
@@ -441,6 +452,7 @@ export function createRadioScreen(
   function drawStationLeaf(term: Terminal, area: Rect): void {
     leafArea = area;
     const list = written();
+    drawBentBook(term, area);
     drawLeaf(term, area, false);
     writeByHand(term, area.x + 3, area.y + 1, text.t("ui.radio.leaf"), "bookInk", area.width - 5);
     const page = perLeaf();
@@ -464,10 +476,12 @@ export function createRadioScreen(
       const band = bands.find(({ id }) => id === station.band);
       const known = heard(station);
       const head = `${text.t(`ui.radio.${station.band}`)} ${stationFrequency(text, band, station)}`;
-      if (index === line && leafKeys) {
+      // The keys and the mouse point at a station alike: a red arrow and a red line under it.
+      const pointed = (index === line && leafKeys) || index === pointedRow;
+      if (pointed) {
         writeByHand(term, area.x + 1, row, "→", "bookRed");
       }
-      writeByHand(
+      const end = writeByHand(
         term,
         area.x + 3,
         row,
@@ -475,6 +489,9 @@ export function createRadioScreen(
         tuned(station) ? "bookRed" : "bookInk",
         area.width - 5,
       );
+      if (pointed) {
+        penLine(term, area.x + 3, row, end - area.x - 3, "bookRed");
+      }
       writeByHand(
         term,
         area.x + 4,

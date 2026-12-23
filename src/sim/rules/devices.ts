@@ -1,4 +1,4 @@
-import { chebyshevDistance } from "../core/geometry";
+import { bresenhamLine, chebyshevDistance } from "../core/geometry";
 import type { Point } from "../core/geometry";
 import type { DeepReadonly } from "../state/readonly";
 import type { ItemInstance, ItemTemplateId } from "../state/items";
@@ -7,6 +7,8 @@ import type { ContentRegistry } from "../templates";
 import { effectiveStats } from "./combat";
 import { itemWeight } from "./items";
 import { impulsePath, impulseResistance } from "./impulse";
+import { leanPast } from "./line-of-fire";
+import { tileAt } from "./terrain";
 
 export type DeviceEffect =
   | { readonly kind: "noise"; readonly loudness: number }
@@ -57,17 +59,28 @@ export function throwPath(
   target: Point,
   item: Readonly<ItemInstance>,
 ): Point[] {
-  const direction = { x: target.x - from.x, y: target.y - from.y };
   const resistance = impulseResistance(itemWeight(content, { ...item, count: 1 }));
-  return impulsePath(
-    content,
-    location,
-    from,
-    direction,
-    chebyshevDistance(from, target) * resistance,
-    resistance,
-    { bounce: true },
-  );
+  const flight = (start: Point) =>
+    impulsePath(
+      content,
+      location,
+      start,
+      { x: target.x - start.x, y: target.y - start.y },
+      chebyshevDistance(start, target) * resistance,
+      resistance,
+      { bounce: true },
+    );
+  // Thrown from behind a corner, the hand goes out past it.
+  const [, corner, next] = bresenhamLine(from, target);
+  const open = (point: Point) => {
+    const tile = tileAt(content, location, point);
+    return !!tile?.passable && !!tile.transparent;
+  };
+  const lean =
+    corner && next && !tileAt(content, location, corner)?.passable
+      ? leanPast(from, corner, next, open)
+      : undefined;
+  return lean ? [from, ...flight(lean)] : flight(from);
 }
 
 export function activeDevices(

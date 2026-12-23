@@ -21,6 +21,7 @@ import {
 import { actionCost, TICKS_PER_SECOND } from "../../sim/core/time";
 import { ammoAvailable, itemsOnFloor, itemSlot, itemWeight } from "../../sim/rules/items";
 import type { EquipSlot, ItemId, ItemInstance, ItemTemplateId } from "../../sim/state/items";
+import { EQUIP_SLOTS } from "../../sim/state/items";
 import type { InputAction } from "../input/input";
 import type { ContentRegistry, ItemTemplate } from "../../sim/templates";
 import type { CellPosition, ColorId, Terminal } from "../terminal";
@@ -32,7 +33,7 @@ import type { MarqueeAnimation } from "../widgets/marquee";
 import { createMarquee } from "../widgets/marquee";
 import { SelectionList } from "../widgets/selection-list";
 import { field, print, printRight, shortcut, wrapText } from "../widgets/text";
-import { drawPicture, pictureSize } from "../widgets/picture";
+import { drawPicture, pictureSize, shrinkPicture } from "../widgets/picture";
 import { drawScrollbar } from "../widgets/scrollbar";
 import { BADGE_SIZE, badgeCard, badgeCopying, createBadgeScreen, drawBadge } from "./badge-screen";
 import { createBadgeBundle } from "./badge-bundle";
@@ -42,7 +43,15 @@ import { badgeStaff, badgeLabel } from "../script-text";
 import { compareWithWorn, diceText } from "../item-comparison";
 import type { ItemMeasure } from "../item-comparison";
 import { itemGroups, itemSorter } from "../item-groups";
-import { conditionOf, paintOf, rustedPicture, rustOf, rustWords } from "../rusted-picture";
+import {
+  conditionOf,
+  paintOf,
+  rustedPicture,
+  rustOf,
+  rustWords,
+  shortConditionOf,
+  uselessWords,
+} from "../rusted-picture";
 import { ordnanceOf } from "../../sim/rules/ordnance";
 import type { ItemGroup } from "../item-groups";
 import { createHelpScreen } from "./help-screen";
@@ -69,6 +78,10 @@ interface ItemScreenOptions {
 }
 
 const LIST_DIVIDER = 47;
+/** A place on the hero in the column on the left: a well with its picture, the name under it. */
+const WELL = { width: 20, height: 6, tallest: 8 } as const;
+/** The column needs a tall window; on a small one worn things stay at the top of the list. */
+const COLUMN_SIZE = { width: 112, height: WELL.height * EQUIP_SLOTS.length + 9 } as const;
 // The box a wide card keeps free for the item picture in its top right corner.
 const PICTURE = { width: 24, height: 6 } as const;
 
@@ -106,6 +119,11 @@ export function createInventoryScreen({
   const list = new SelectionList([]);
   const groupOf = itemSorter(content);
   let area: Rect = { x: 0, y: 0, width: 0, height: 1 };
+  /** Whether worn things stand in a column of their own, and the list starts past them. */
+  let column = false;
+  let bagStart = 0;
+  let bagScroll = 0;
+  let wells: { readonly rect: Rect; readonly index: number }[] = [];
   let selection: ItemId | undefined;
   let tester: Screen | undefined;
   // The passes have a page of their own, which is there while at least one is carried.
@@ -161,7 +179,12 @@ export function createInventoryScreen({
     let number = 0;
     return itemGroups.flatMap((group): Row[] => {
       const section = sections[group];
-      return section ? [{ group }, ...section.map((row) => ({ ...row, number: ++number }))] : [];
+      // Worn things in their own column have no number in the list.
+      const numbered = (row: ItemRow) => ({
+        ...row,
+        number: column && group === "equipped" ? 0 : ++number,
+      });
+      return section ? [{ group }, ...section.map(numbered)] : [];
     });
   }
 
@@ -289,35 +312,87 @@ export function createInventoryScreen({
     }
   }
 
+  /** The rows of the list that are shown, with their places in the whole list. */
+  function shownRows(current: readonly Row[]): { row: Row; index: number }[] {
+    const first = column ? bagStart + bagScroll : list.firstVisible;
+    return current
+      .slice(first, first + area.height)
+      .map((row, offset) => ({ row, index: first + offset }));
+  }
+
+  /** The place in the whole list of what is under the mouse: a well or a line of the list. */
+  function rowAt(cell: CellPosition): number | undefined {
+    const well = wells.find(({ rect }) => contains(rect, cell));
+    if (well) {
+      return well.index;
+    }
+    if (!contains(area, cell)) {
+      return;
+    }
+    return shownRows(rows())[cell.y - area.y]?.index;
+  }
+
+  /** In the column layout the list keeps the chosen line in sight by itself. */
+  function followSelection(current: readonly Row[]): void {
+    if (!column) {
+      return;
+    }
+    bagStart = current.findIndex((row, index) => index > 0 && "group" in row);
+    if (!current.length || !("group" in current[0]!) || current[0].group !== "equipped") {
+      bagStart = 0;
+    } else if (bagStart < 0) {
+      bagStart = current.length;
+    }
+    const at = list.selected - bagStart;
+    const length = current.length - bagStart;
+    if (at >= 0) {
+      // The name of the part goes along with its first line.
+      const top =
+        current[list.selected - 1] && "group" in current[list.selected - 1]! ? at - 1 : at;
+      bagScroll = Math.min(bagScroll, Math.max(0, top));
+      bagScroll = Math.max(bagScroll, at - area.height + 1);
+    }
+    bagScroll = Math.max(0, Math.min(bagScroll, Math.max(0, length - area.height)));
+  }
+
   function drawList(term: Terminal, panel: Rect, current: readonly Row[]): void {
-    const { x, y } = panel;
+    const { y } = panel;
+    const x = area.x - 1;
     print(term, x + 2, y + 1, text.t("ui.inventory.numberHeading"), "dim");
     print(term, x + 5, y + 1, text.t("ui.inventory.nameHeading"), "dim");
     printRight(term, x + 38, y + 1, text.t("ui.inventory.countHeading"), "dim");
     printRight(term, x + 45, y + 1, text.t("ui.inventory.weightHeading"), "dim");
     print(term, x, y + 2, `├${"─".repeat(LIST_DIVIDER - 1)}┤`, "faint");
 
-    current.slice(list.firstVisible, list.firstVisible + area.height).forEach((row, index) => {
+    shownRows(current).forEach(({ row, index: place }, index) => {
       const line = area.y + index;
       if ("group" in row) {
         print(term, x + 2, line, text.t(`ui.inventory.group.${row.group}`), "dim");
         return;
       }
-      const selected = list.firstVisible + index === list.selected;
+      const selected = place === list.selected;
       const bg = selected ? "selection" : "background";
       if (selected) {
         highlightRow(term, area.x, line, area.width);
       }
       print(term, x + 2, line, String(row.number).padStart(2, "0"), "dim", bg, 3);
+      // Rust is told right in the row, in the color of the card.
+      const state = shortConditionOf(text, row.template, row.item);
+      const room = row.equipped ? 19 : 28;
+      const stateWidth = state ? [...state.text].length + 1 : 0;
+      const nameWidth = Math.max(8, room - stateWidth);
       print(
         term,
         x + 5,
         line,
-        marquee.read(text.t(row.template.nameKey), row.equipped ? 19 : 28, selected),
+        marquee.read(text.t(row.template.nameKey), nameWidth, selected),
         row.template.tone ?? (selected ? "hero" : "text"),
         bg,
-        row.equipped ? 19 : 28,
+        nameWidth,
       );
+      if (state && nameWidth + stateWidth <= room) {
+        printRight(term, x + 5 + room - 1, line, state.text, state.tone, bg);
+      }
       if (row.equipped) {
         print(term, x + 25, line, text.t(`ui.inventory.equipped.${row.slot}`), "dim", bg);
       }
@@ -338,18 +413,93 @@ export function createInventoryScreen({
         bg,
       );
     });
-    if (list.firstVisible > 0) {
+    const first = column ? bagStart + bagScroll : list.firstVisible;
+    if (first > (column ? bagStart : 0)) {
       term.put(x + 46, area.y, "↑", "dim");
     }
-    if (list.firstVisible + area.height < current.length) {
+    if (first + area.height < current.length) {
       term.put(x + 46, area.y + area.height - 1, "↓", "dim");
     }
+  }
+
+  /** The places on the hero, one under another, each with the picture of what is there. */
+  function drawWells(term: Terminal, panel: Rect, current: readonly Row[]): void {
+    wells = [];
+    // The wells share the height of the column, with some air if there is room.
+    const height = Math.min(WELL.tallest, Math.floor((panel.height - 5) / EQUIP_SLOTS.length));
+    EQUIP_SLOTS.forEach((slot, place) => {
+      const rect = {
+        x: panel.x + 1,
+        y: panel.y + 1 + place * height,
+        width: WELL.width,
+        height,
+      };
+      const index = current.findIndex(
+        (row) => !("group" in row) && row.equipped && row.slot === slot,
+      );
+      const row = current[index];
+      const worn = row && !("group" in row) ? row : undefined;
+      const here = worn !== undefined && index === list.selected;
+      frame(term, rect, here ? "hero" : "faint");
+      const title = ` ${text.t(`ui.inventory.place.${slot}`)} `;
+      print(
+        term,
+        rect.x + 1,
+        rect.y,
+        title,
+        here ? "background" : "dim",
+        here ? "hero" : undefined,
+      );
+      if (!worn) {
+        const empty = text.t("ui.inventory.emptyPlace");
+        print(
+          term,
+          rect.x + Math.floor((rect.width - [...empty].length) / 2),
+          rect.y + Math.floor(rect.height / 2),
+          empty,
+          "faint",
+        );
+        return;
+      }
+      wells.push({ rect, index });
+      if (worn.item.count > 1) {
+        printRight(term, rect.x + rect.width - 2, rect.y + 1, `×${worn.item.count}`, "item");
+      }
+      const art = term.supportsHalfBlocks ? itemPictureRows(content, worn.item) : undefined;
+      if (art) {
+        const template = fittedTemplate(content, worn.template, worn.item);
+        const rusted = rustedPicture(
+          { rows: shrinkPicture(art), tones: content.pictures!.tones },
+          String(worn.item.id),
+          rustOf(worn.item.age),
+          paintOf(template),
+        );
+        const size = pictureSize(rusted.rows);
+        const room = rect.height - 3;
+        drawPicture(
+          term,
+          rect.x + 1 + Math.max(0, Math.floor((rect.width - 2 - size.width) / 2)),
+          rect.y + 1 + Math.max(0, Math.floor((room - size.height) / 2)),
+          rusted.rows,
+          rusted.tones,
+        );
+      }
+      print(
+        term,
+        rect.x + 1,
+        rect.y + rect.height - 2,
+        marquee.read(text.t(worn.template.nameKey), rect.width - 2, here),
+        worn.template.tone ?? (here ? "hero" : "text"),
+        undefined,
+        rect.width - 2,
+      );
+    });
   }
 
   function drawCard(term: Terminal, panel: Rect, selected: ItemRow): void {
     // A gun is described as it shoots, with its parts on.
     const template = fittedTemplate(content, selected.template, selected.item);
-    const x = panel.x + LIST_DIVIDER + 2;
+    const x = area.x - 1 + LIST_DIVIDER + 2;
     const y = panel.y;
     const width = panel.x + panel.width - x - 2;
     const art = term.supportsHalfBlocks ? itemPictureRows(content, selected.item) : undefined;
@@ -555,11 +705,10 @@ export function createInventoryScreen({
       );
       line += 1;
     });
+    // Weight is not weighed against: moving a thing to the belt changes nothing carried.
     property(
       "ui.inventory.unitWeight",
       text.t("ui.inventory.kilograms", { value: template.weight / 1000 }),
-      undefined,
-      "weight",
     );
     if (comparison) {
       const { slot, name } = comparison;
@@ -586,6 +735,11 @@ export function createInventoryScreen({
     const say = (words: string, tone: ColorId = "text") =>
       paragraphs.push(...wrapText(words, width - 1).map((row) => ({ text: row, tone })));
     const parts = fittingsOn(content, selected.item);
+    const useless = uselessWords(text, template, selected.item);
+    if (useless) {
+      say(useless, "danger");
+      paragraphs.push({ text: "", tone: "text" });
+    }
     say(identity ?? text.t(template.descriptionKey));
     const rust = rustWords(text, template, selected.item);
     if (rust) {
@@ -809,21 +963,22 @@ export function createInventoryScreen({
         return;
       }
       const current = refreshList();
-      if (
-        action.type === "pointer" &&
-        action.kind === "click" &&
-        action.doubleClick &&
-        contains(area, action.cell)
-      ) {
-        const row = action.cell.y - area.y;
-        if (
-          (count !== undefined && list.firstVisible + row !== list.selected) ||
-          !list.selectRow(row)
-        ) {
-          return;
+      const pointed =
+        action.type === "pointer" && action.kind !== "leave" ? rowAt(action.cell) : undefined;
+      if (action.type === "pointer" && action.kind === "click" && action.doubleClick) {
+        const row = pointed === undefined ? undefined : current[pointed];
+        if (pointed === undefined || !row || "group" in row) {
+          if (pointed !== undefined || contains(area, action.cell)) {
+            return;
+          }
+        } else {
+          if (count !== undefined && pointed !== list.selected) {
+            return;
+          }
+          list.select(pointed, area.height);
+          selection = selectedRow(current)?.item.id;
+          action = { type: "confirm" };
         }
-        selection = selectedRow(current)?.item.id;
-        action = { type: "confirm" };
       }
       const selected = selectedRow(current);
       if (count !== undefined && selected) {
@@ -874,10 +1029,13 @@ export function createInventoryScreen({
       } else if (
         action.type === "pointer" &&
         action.kind !== "leave" &&
-        contains(area, action.cell)
+        (contains(area, action.cell) || pointed !== undefined)
       ) {
-        if (action.kind === "click" || action.kind === "move") {
-          list.selectRow(action.cell.y - area.y);
+        if ((action.kind === "click" || action.kind === "move") && pointed !== undefined) {
+          const row = current[pointed];
+          if (row && !("group" in row)) {
+            list.select(pointed, area.height);
+          }
         } else if (action.kind === "wheel") {
           list.move(action.delta, area.height);
         }
@@ -959,7 +1117,10 @@ export function createInventoryScreen({
       }
       const panel = centered(term, Math.min(120, term.cols), Math.min(40, term.rows));
       const { x, y, width, height } = panel;
-      const seam = x + LIST_DIVIDER;
+      column = !ground && width >= COLUMN_SIZE.width && height >= COLUMN_SIZE.height;
+      // Worn things stand in a column on the left; the list and the card move to the right.
+      const shift = column ? WELL.width + 1 : 0;
+      const seam = x + shift + LIST_DIVIDER;
       titledFrame(
         term,
         panel,
@@ -967,20 +1128,25 @@ export function createInventoryScreen({
         ground ? "" : text.t("ui.inventory.form"),
       );
       drawTabs(term, panel);
-      term.put(seam, y, "┬", "faint");
-      for (let row = 1; row < height - 4; row += 1) {
-        term.put(seam, y + row, "│", "faint");
+      for (const at of column ? [x + shift, seam] : [seam]) {
+        term.put(at, y, "┬", "faint");
+        for (let row = 1; row < height - 4; row += 1) {
+          term.put(at, y + row, "│", "faint");
+        }
       }
-      print(
-        term,
-        x,
-        y + height - 4,
-        `├${"─".repeat(LIST_DIVIDER - 1)}┴${"─".repeat(width - LIST_DIVIDER - 2)}┤`,
-        "faint",
-      );
-      area = { x: x + 1, y: y + 3, width: LIST_DIVIDER - 1, height: height - 7 };
+      const rule = [...`├${"─".repeat(width - 2)}┤`];
+      for (const at of column ? [shift, shift + LIST_DIVIDER] : [LIST_DIVIDER]) {
+        rule[at] = "┴";
+      }
+      print(term, x, y + height - 4, rule.join(""), "faint");
+      area = { x: x + shift + 1, y: y + 3, width: LIST_DIVIDER - 1, height: height - 7 };
       const current = refreshList();
+      followSelection(current);
       const selected = selectedRow(current);
+      wells = [];
+      if (column) {
+        drawWells(term, panel, current);
+      }
       drawList(term, panel, current);
       if (selected) {
         drawCard(term, panel, selected);

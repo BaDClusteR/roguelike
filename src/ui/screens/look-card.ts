@@ -56,7 +56,17 @@ export interface LookCard {
 }
 
 const WIDTH = BADGE_SIZE.width;
-const ROWS = { small: 7, strip: 9, showcase: 12, showcaseBrief: 6, clipped: 8, clippedBrief: 4 };
+const ROWS = { small: 7, strip: 9, clipped: 8, clippedBrief: 4 };
+/** A thing on the floor: its picture, the name and up to four grey rows about it. */
+const SHOWCASE = { window: 6, chrome: 3, fewest: 3, most: 5 };
+
+function showcaseRows(lines: readonly LookLine[]): number {
+  const rows = lines.reduce((sum, { text, aside }) => {
+    const margin = aside ? [...aside.text].length + 1 : 0;
+    return sum + wrapText(text, WIDTH - 4 - margin).length;
+  }, 0);
+  return Math.max(SHOWCASE.fewest, Math.min(SHOWCASE.most, rows));
+}
 
 /** The heights a card can take, the best one first. */
 export function lookCardHeights({ lines, badge, showcase, strip }: LookCard): readonly number[] {
@@ -68,7 +78,8 @@ export function lookCardHeights({ lines, badge, showcase, strip }: LookCard): re
       : [height];
   }
   if (showcase) {
-    return [ROWS.showcase, ROWS.showcaseBrief];
+    const rows = showcaseRows(lines);
+    return [SHOWCASE.chrome + SHOWCASE.window + rows, SHOWCASE.chrome + rows];
   }
   return [strip ? ROWS.strip : ROWS.small];
 }
@@ -191,8 +202,9 @@ function drawShowcase(
   height: number,
 ): void {
   let top = y + 2;
-  if (height === ROWS.showcase) {
-    const window = { x: x + 1, y: top, width: WIDTH - 2, height: 6 };
+  const rows = showcaseRows(lines);
+  if (height === SHOWCASE.chrome + SHOWCASE.window + rows) {
+    const window = { x: x + 1, y: top, width: WIDTH - 2, height: SHOWCASE.window };
     fill(term, window, "background");
     if (picture && term.supportsHalfBlocks) {
       const size = pictureSize(picture.rows);
@@ -206,7 +218,7 @@ function drawShowcase(
     }
     top += window.height;
   }
-  drawLines(term, x + 2, top, WIDTH - 4, 3, lines);
+  drawLines(term, x + 2, top, WIDTH - 4, rows, lines);
 }
 
 // The card of a fight squeezed into two rows: the name with the condition, then whatever fits.

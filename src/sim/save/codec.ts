@@ -1,6 +1,6 @@
 import { PDA_FUNCTION_KEYS } from "../rules/pda";
 import { numberPdas } from "../world/pda";
-import { floorPile } from "../rules/items";
+import { floorPile, heapAt, itemsOnFloor } from "../rules/items";
 import { merchantTemplate } from "../rules/trade";
 import { talkerFor } from "../dialog/dialog";
 import type { DialogId } from "../dialog/types";
@@ -8,7 +8,7 @@ import { isLogKind } from "../events/log-kind";
 import { isFoundCode, isSpentLock } from "../security/codes";
 import { isAttribute } from "../state/progression";
 import { chebyshevDistance } from "../core/geometry";
-import { cellPoint } from "../core/grid";
+import { cellPoint, isInBounds } from "../core/grid";
 import type { Lockout } from "../security/types";
 import { DUMP_BLOCKS, isDumpWord, validBlock } from "../security/dump";
 import { isKnownFaction, MIN_REPUTATION, MAX_REPUTATION } from "../rules/reputation";
@@ -1672,7 +1672,8 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
               !integer(combat.aim.target, 1) ||
               combat.aim.target >= nextId ||
               combat.aim.target === entity.id ||
-              (combat.aim.stacks !== 1 && combat.aim.stacks !== 2))) ||
+              (combat.aim.stacks !== 1 && combat.aim.stacks !== 2) ||
+              (combat.aim.position !== undefined && !point(combat.aim.position, width, height)))) ||
           (combat.preparation !== undefined &&
             (!record(combat.preparation) ||
               !Array.isArray(combat.preparation.cells) ||
@@ -2242,7 +2243,7 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
       !record(talk) ||
       talk.kind !== "dialog" ||
       !record(core.interaction) ||
-      core.interaction.kind === "dialog" ||
+      (core.interaction.kind === "dialog" && core.interaction.device !== undefined) ||
       talk.npcId !== playerId ||
       !integer(talk.device) ||
       !active?.entities[playerId]?.inventory?.items.some(({ id }) => id === talk.device) ||
@@ -2350,42 +2351,57 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
       const id = interaction.kind === "trade" ? interaction.merchantId : interaction.npcId;
       const npc = integer(id, 1) ? active?.entities[id] : undefined;
       const pile = interaction.kind === "transfer" && interaction.pile === true;
-      if (
-        interaction.kind === "transfer" &&
-        interaction.pile !== undefined &&
-        (!pile || !active || !npc?.position || floorPile(active, npc.position)?.id !== id)
-      ) {
-        return false;
-      }
-      if (
-        !hero?.position ||
-        !npc ||
-        (!npc.actor && !pile && !(interaction.kind === "transfer" && npc.container)) ||
-        !npc.position ||
-        npc.id === playerId ||
-        chebyshevDistance(hero.position, npc.position) > 1 ||
-        (!pile && !npc.container && chebyshevDistance(hero.position, npc.position) === 0)
-      ) {
-        return false;
-      }
-      if (interaction.kind === "dialog") {
+      if (interaction.kind === "transfer" && interaction.pile !== undefined) {
+        // A pile searched on a cell: the cell is all it needs, even if nothing is left on it.
+        const at = interaction.at;
         if (
-          typeof interaction.dialogId !== "string" ||
-          // Someone who has just joined still finishes the sentence of their own talk.
-          (talkerFor(content, npc) !== interaction.dialogId &&
-            (npc.talker ?? creatureTemplate(content, npc.templateId)?.talker) !==
-              interaction.dialogId) ||
-          !Object.hasOwn(content.dialogs ?? {}, interaction.dialogId) ||
-          !validConversation(content, interaction)
+          !pile ||
+          !active ||
+          !hero?.position ||
+          !integer(id, 1) ||
+          (at === undefined
+            ? !npc?.position || floorPile(active, npc.position)?.id !== id
+            : !point(at) ||
+              !isInBounds(active, at) ||
+              chebyshevDistance(hero.position, at) > 1 ||
+              (itemsOnFloor(active, at).length > 0 && heapAt(active, at, id).id !== id))
         ) {
           return false;
         }
-      } else if (
-        interaction.kind === "transfer"
-          ? !pile && !npc.container && npc.companion?.leaderId !== playerId
-          : !merchantTemplate(content, npc)
-      ) {
-        return false;
+      } else {
+        if (interaction.kind === "transfer" && interaction.at !== undefined) {
+          return false;
+        }
+        if (
+          !hero?.position ||
+          !npc ||
+          (!npc.actor && !pile && !(interaction.kind === "transfer" && npc.container)) ||
+          !npc.position ||
+          npc.id === playerId ||
+          chebyshevDistance(hero.position, npc.position) > 1 ||
+          (!pile && !npc.container && chebyshevDistance(hero.position, npc.position) === 0)
+        ) {
+          return false;
+        }
+        if (interaction.kind === "dialog") {
+          if (
+            typeof interaction.dialogId !== "string" ||
+            // Someone who has just joined still finishes the sentence of their own talk.
+            (talkerFor(content, npc) !== interaction.dialogId &&
+              (npc.talker ?? creatureTemplate(content, npc.templateId)?.talker) !==
+                interaction.dialogId) ||
+            !Object.hasOwn(content.dialogs ?? {}, interaction.dialogId) ||
+            !validConversation(content, interaction)
+          ) {
+            return false;
+          }
+        } else if (
+          interaction.kind === "transfer"
+            ? !pile && !npc.container && npc.companion?.leaderId !== playerId
+            : !merchantTemplate(content, npc)
+        ) {
+          return false;
+        }
       }
     }
   }

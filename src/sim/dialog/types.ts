@@ -34,6 +34,8 @@ export interface TransferInteraction {
   readonly kind: "transfer";
   readonly npcId: EntityId;
   readonly pile?: true;
+  /** The cell of a pile being searched: it stays open, even emptied, till the courier leaves it. */
+  readonly at?: { readonly x: number; readonly y: number };
 }
 
 export type Interaction =

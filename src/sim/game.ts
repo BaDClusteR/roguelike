@@ -646,8 +646,11 @@ function bindGame(
       }
       if (combat.aim) {
         const target = location.entities[combat.aim.target]?.position;
+        const aimedAt = combat.aim.position;
         if (
           !target ||
+          // The target stepped aside: the aim is to be taken anew.
+          (aimedAt !== undefined && (aimedAt.x !== target.x || aimedAt.y !== target.y)) ||
           !(actor.id === core.playerId
             ? isVisible(target)
             : seesCombatTarget(content, location, actor, target, core.time, false, weather))

@@ -125,6 +125,7 @@ const commands: Readonly<Record<string, Command>> = {
   join: bare({ type: "joinParty" }),
   leave: bare({ type: "leaveParty" }),
   aside: bare({ type: "stepAside" }),
+  hangup: bare({ type: "hangUp" }),
 };
 const SPEECH = { action: "action", note: "note" } as const;
 const KNOWN = [

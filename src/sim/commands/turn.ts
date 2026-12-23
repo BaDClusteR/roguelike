@@ -11,7 +11,9 @@ import type { Combatant, GameEvent } from "../events/event";
 import {
   effectiveStats,
   attackProfile,
+  aimedRange,
   effectiveRange,
+  farShotLimit,
   hasPerk,
   meleeWeapon,
   partitionWeapon,
@@ -25,7 +27,7 @@ import {
 import { ammoAvailable, heldGun, slotItem } from "../rules/items";
 import { isLitFor, lightField } from "../rules/light";
 import type { LineOfFire } from "../rules/line-of-fire";
-import { lineOfFire } from "../rules/line-of-fire";
+import { lineOfFire, shootsFromCover } from "../rules/line-of-fire";
 import { canStandAt, tileAt } from "../rules/terrain";
 import { seesCombatTarget } from "../rules/vision";
 import { specialArea } from "../rules/special-attack";
@@ -440,7 +442,7 @@ function validate(
       if (!isInBounds(location, target)) {
         return { ok: false, reason: "command.outsideMap" };
       }
-      if (chebyshevDistance(from, target) > weapon.range) {
+      if (chebyshevDistance(from, target) > farShotLimit(weapon)) {
         return { ok: false, reason: "command.outOfRange" };
       }
       const line = lineOfFire(content, location, (point) => spatial.actorAt(point), from, target);
@@ -456,7 +458,14 @@ function validate(
         ) {
           return { ok: false, reason: "command.invalidZone" };
         }
-        if (actor.combat?.aim?.target !== entity?.id) {
+        if (chebyshevDistance(from, target) > aimedRange(weapon)) {
+          return { ok: false, reason: "command.tooFarToAim" };
+        }
+        // The aim taken a turn before makes the shot longer; from cover the hand is steady at once.
+        if (
+          actor.combat?.aim?.target !== entity?.id &&
+          !shootsFromCover(content, location, from, target)
+        ) {
           return { ok: false, reason: "command.notAimed" };
         }
       }
@@ -990,7 +999,11 @@ function apply(
       return applyAttack(action, actor, state, content, spatial, rng, trace);
     }
     case "aim": {
-      (actor.combat ??= {}).aim = { target: action.to.id, stacks: action.stacks };
+      (actor.combat ??= {}).aim = {
+        target: action.to.id,
+        stacks: action.stacks,
+        position: { ...action.to.position },
+      };
       return [
         {
           type: "attackAimed",
@@ -1314,7 +1327,8 @@ export function executeTurn(
             ? weaponCost(content, actor, action.weapon, "attack")
             : action.type === "fire" || action.type === "attack"
               ? weaponCost(content, actor, action.weapon, "attack") +
-                (action.zone ? CALLED_ATTACK_COST : 0)
+                // A shot at a part of the body is paid for by the aim before it.
+                (action.zone && action.type === "attack" ? CALLED_ATTACK_COST : 0)
               : action.type === "reload"
                 ? reloadStepCost(content, actor, action.weapon, action.finishing)
                 : action.type === "aim"
@@ -1376,6 +1390,10 @@ export function executeTurn(
   actor.actor.nextActAt = nextActAt;
   if (command.type !== "reload" && actor.combat) {
     delete actor.combat.reloadItem;
+  }
+  // After a shot the aim is taken anew.
+  if (command.type === "fire" && actor.combat) {
+    delete actor.combat.aim;
   }
   if (
     command.type === "attack" ||

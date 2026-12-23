@@ -172,6 +172,16 @@ it("sits by the fire second by second, hears the talk there and gets up", () => 
   stack.handle({ type: "move", direction: "north" });
   stack.requestRender();
   expect(term.toText()).toContain("Вы сидите у костра");
+  // The radio is offered only to a Courier who has one.
+  expect(term.toText()).not.toContain("Shift+H — радио");
+  game.execute({ type: "dev.give", actor, templateId: "item.radio", count: 1 });
+  stack.requestRender();
+  expect(term.toText()).toContain("Shift+H — радио");
+  stack.handle({ type: "takeRadio" });
+  expect(term.toText()).toContain("ПИТАНИЕ");
+  stack.handle({ type: "cancel" });
+  stack.requestRender();
+  expect(term.toText()).toContain("Вы сидите у костра");
   const before = game.state.core.time;
   time.pass(3_000);
   expect(game.state.core.time).toBeGreaterThan(before);
@@ -231,4 +241,46 @@ it("repeats in a replay the single talk that was heard and the words of the pass
   expect(byTag(game, chatTags.stoveKeeper).lastBark).toBeDefined();
   const factory = () => createDepotGame("chatter", { allowDevCommands: true });
   expect(replayScenario(factory, recording.replay()).hash).toBe(stateHash(game.state));
+});
+
+it("lets the fire ask the Courier about dreams, one talk at a time, with quiet between", () => {
+  const game = village(7, 12);
+  const time = clock();
+  const chatter = createChatter({ game, content: depotContent, text, schedule: time.schedule });
+  const heard: { speaker: number; words: string }[] = [];
+  const talks: { id: string; from: number; to?: number }[] = [];
+  let now = 0;
+  const enough = () =>
+    !!game.state.core.flags?.["chat.fire.dreams"] && talks.filter(({ to }) => to).length >= 4;
+  for (let step = 0; step < 4 * 60 * 30 && !enough(); step += 1) {
+    if (step % 4 === 0) {
+      game.execute({ type: "wait", actor });
+      chatter.turn([], true);
+    }
+    const said = chatter.said;
+    if (said && heard.at(-1)?.words !== said.words) {
+      heard.push(said);
+    }
+    const last = talks.at(-1);
+    if (chatter.chat && (!last || last.to !== undefined)) {
+      talks.push({ id: chatter.chat, from: now });
+    } else if (!chatter.chat && last && last.to === undefined) {
+      last.to = now;
+    }
+    time.pass(250);
+    now += 250;
+  }
+  expect(game.state.core.flags?.["chat.fire.dreams"]).toBe(true);
+  expect(heard).toContainEqual({
+    speaker: actor,
+    words: "[смотрит в огонь] Мне снятся сны о жизни, которой у меня никогда не было.",
+  });
+  expect(talks.filter(({ to }) => to !== undefined).length).toBeGreaterThanOrEqual(4);
+  // Talks follow one another, never two at once, and with five seconds of quiet at least.
+  for (const [index, talk] of talks.entries()) {
+    const before = talks[index - 1];
+    if (before?.to !== undefined) {
+      expect(talk.from - before.to).toBeGreaterThanOrEqual(5_000);
+    }
+  }
 });

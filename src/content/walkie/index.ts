@@ -47,6 +47,7 @@ export const walkie = {
       frequency: walkieFrequency,
       location: "location.securityWing",
       dialog: "dialog.walkie.guide",
+      unless: "guide.seen",
       barks: "dialog.walkie.guideFloor",
     },
   ],

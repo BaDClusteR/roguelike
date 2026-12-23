@@ -6,7 +6,7 @@ import { itemsOnFloor } from "../sim/rules/items";
 import { decodeSave, encodeSave } from "../sim/save/codec";
 import fixture from "../sim/save/examples/v37.json?raw";
 
-it("round-trips a pair of floor stacks and closes the pile when one stack remains", () => {
+it("round-trips a pair of floor stacks and keeps the search open when one stack remains", () => {
   const decoded = decodeSave(fixture, depotContent);
   if (!decoded.ok) {
     throw new Error(decoded.reason);
@@ -27,10 +27,31 @@ it("round-trips a pair of floor stacks and closes the pile when one stack remain
     }),
   ).toMatchObject({ ok: true });
   expect(itemsOnFloor(game.state.location, point)).toMatchObject([{ id: 2 }]);
-  expect(game.state.core.interaction).toBeUndefined();
+  // The search stays open on the cell until the courier closes it.
+  expect(game.state.core.interaction).toMatchObject({ kind: "transfer", pile: true, at: point });
   expect(game.state.location.entities[1]?.inventory?.items).toMatchObject([
     { id: 3, templateId: "item.bandage", count: 2 },
   ]);
+  const last = itemsOnFloor(game.state.location, point)[0]!;
+  expect(
+    game.execute({
+      type: "transferItems",
+      actor: 1,
+      target: last.id,
+      buy: [{ item: last.id, count: last.count }],
+      sell: [],
+    }),
+  ).toMatchObject({ ok: true });
+  expect(itemsOnFloor(game.state.location, point)).toHaveLength(0);
+  expect(game.state.core.interaction).toMatchObject({ kind: "transfer", pile: true });
+  // An emptied search is a valid save too; a stray cell is not.
+  const open = game.snapshot();
+  expect(decodeSave(encodeSave("open", open), depotContent).ok).toBe(true);
+  const far = structuredClone(open);
+  far.core.interaction = { kind: "transfer", npcId: 3, pile: true, at: { x: 9, y: 9 } };
+  expect(decodeSave(encodeSave("far", far), depotContent).ok).toBe(false);
+  expect(game.execute({ type: "endInteraction", actor: 1 }).ok).toBe(true);
+  expect(game.state.core.interaction).toBeUndefined();
 });
 
 it("maps only unseen architectural features when an area schematic is read", () => {

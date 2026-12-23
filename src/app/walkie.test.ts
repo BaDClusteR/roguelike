@@ -98,6 +98,28 @@ it("talks on while the hero walks, and trembles when put away with something new
   expect(game.state.core.interaction).toBeUndefined();
 });
 
+it("keeps a talk on the walkie put away while the Courier speaks face to face", () => {
+  const game = factory();
+  game.execute({ type: "dev.teleport", actor, to: { x: 16, y: 8 } });
+  const { stack, see } = screenOf(game);
+  stack.handle({ type: "pickUp" });
+  const radio = game.state.core.interaction;
+  expect(radio).toMatchObject({ kind: "dialog", dialogId: "dialog.walkie.depot" });
+  // The keeper stands by the benches; walking into him starts a talk.
+  game.execute({ type: "dev.teleport", actor, to: { x: 49, y: 16 } });
+  stack.handle({ type: "move", direction: "east" });
+  expect(see()).toContain("Рация в руках. Сначала уберите её (Esc).");
+  expect(game.state.core.interaction).toEqual(radio);
+  stack.handle({ type: "cancel" });
+  stack.handle({ type: "move", direction: "east" });
+  expect(game.state.core.interaction).toMatchObject({ dialogId: "dialog.depotKeeper" });
+  expect(game.state.core.parkedTalk).toEqual(radio);
+  expect(decodeSave(encodeSave("aside", game.snapshot()), depotContent).ok).toBe(true);
+  game.execute({ type: "endInteraction", actor });
+  expect(game.state.core.interaction).toEqual(radio);
+  expect(game.state.core.parkedTalk).toBeUndefined();
+});
+
 it("gives only noise in another place and at another hour", () => {
   const game = factory();
   game.execute({ type: "dev.give", actor, templateId: "item.walkie", count: 1 });

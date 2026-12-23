@@ -33,7 +33,7 @@ it("counts heaps of one kind together and names a few kinds in one line", () => 
       { templateId: "item.ammo", count: 20 },
       { templateId: "item.ammo", count: 4 },
     ]),
-  ).toBe("Вы видите: двадцать четыре патрона.");
+  ).toBe("Вы видите: 24 патрона.");
   expect(
     seen([
       { templateId: "item.shell", count: 3 },

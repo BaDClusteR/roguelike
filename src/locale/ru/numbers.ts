@@ -71,6 +71,8 @@ export function russianNumber(count: number, gender: Gender, accusativeAnimate =
     .join(" ");
 }
 
+const COUNT_IN_FIGURES = 5;
+
 export function countedRussianNoun(noun: Noun, count: number, form: GramCase): string | undefined {
   if (!noun.plural || (form !== "nom" && form !== "acc")) {
     return;
@@ -89,5 +91,8 @@ export function countedRussianNoun(noun: Noun, count: number, form: GramCase): s
         : unit === 1
           ? noun.forms[form].toLowerCase()
           : (noun.plural.few ?? noun.forms.gen);
-  return `${russianNumber(count, noun.gender, animate)} ${name}`;
+  // A few are counted in words; a pile is easier to weigh up in figures.
+  return count >= COUNT_IN_FIGURES
+    ? `${count} ${name}`
+    : `${russianNumber(count, noun.gender, animate)} ${name}`;
 }

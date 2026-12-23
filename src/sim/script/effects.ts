@@ -11,6 +11,7 @@ import { reputation, setReputation } from "../rules/reputation";
 import { applyEffect } from "../commands/effects";
 import { giveXp } from "../commands/progression";
 import { spawnActor } from "../commands/spawn";
+import { bresenhamLine, chebyshevDistance } from "../core/geometry";
 import { cellPoint, isInBounds } from "../core/grid";
 import type { Rng } from "../core/rng";
 import type { Trace } from "../core/diagnostics";
@@ -143,6 +144,14 @@ export const effectHandlers = {
   },
   startQuest: changeQuest,
   joinParty: partyEffect,
+  hangUp(_effect, context) {
+    const { core } = context.state;
+    if (core.interaction?.kind === "dialog" && core.interaction.device !== undefined) {
+      delete core.interaction;
+    }
+    delete core.parkedTalk;
+    return [];
+  },
   stepAside(_effect, context) {
     const {
       state: { core, location },
@@ -378,28 +387,71 @@ export const effectHandlers = {
   },
   settle({ tag, zone: name, sit }, context) {
     const { state, content, spatial } = context;
-    const zone = state.location.zones?.[name];
-    const entity = Object.values(state.location.entities).find((entry) => entry.tag === tag);
+    const { location, core } = state;
+    const zone = location.zones?.[name];
+    const entity = Object.values(location.entities).find((entry) => entry.tag === tag);
     if (!zone || !entity?.brain) {
       return failure(context, "settle");
     }
-    let place: { x: number; y: number } | undefined;
-    for (let y = zone.y; y < zone.y + zone.height && !place; y += 1) {
-      for (let x = zone.x; x < zone.x + zone.width && !place; x += 1) {
+    // The middle of the zone is what everyone gathers round: a fire, a table.
+    const focus = {
+      x: zone.x + Math.floor(zone.width / 2),
+      y: zone.y + Math.floor(zone.height / 2),
+    };
+    const exits = core.world?.locations[location.id]?.exits ?? [];
+    const busy = new Set<number>();
+    for (const other of Object.values(location.entities)) {
+      if (other.position && other.id !== entity.id && (!other.actor || other.activity !== "sit")) {
+        busy.add(other.position.x + other.position.y * location.width);
+      }
+    }
+    // Something the courier could use there: a way out, a door, a thing, a terminal.
+    const usable = (point: { x: number; y: number }) =>
+      exits.some(({ position }) => position.x === point.x && position.y === point.y) ||
+      !!location.doors?.[point.x + point.y * location.width] ||
+      busy.has(point.x + point.y * location.width);
+    const sitters = Object.values(location.entities).filter(
+      (other) => other.id !== entity.id && other.activity === "sit" && other.position,
+    );
+    // Sitting down between somebody and the fire is rude, but better than standing.
+    const blocks = (point: { x: number; y: number }) =>
+      sitters.some(({ position }) =>
+        bresenhamLine(position!, focus)
+          .slice(1, -1)
+          .some(({ x, y }) => x === point.x && y === point.y),
+      );
+    const seats: { x: number; y: number }[] = [];
+    for (let y = zone.y; y < zone.y + zone.height; y += 1) {
+      for (let x = zone.x; x < zone.x + zone.width; x += 1) {
         const point = { x, y };
         const standing = spatial.actorAt(point);
         if (
-          tileAt(content, state.location, point)?.passable &&
-          (standing === undefined || standing === entity.id)
+          isInBounds(location, point) &&
+          tileAt(content, location, point)?.passable &&
+          (standing === undefined || standing === entity.id) &&
+          !usable(point)
         ) {
-          place = point;
+          seats.push(point);
         }
       }
     }
+    const place = seats.sort(
+      (a, b) =>
+        Number(blocks(a)) - Number(blocks(b)) ||
+        chebyshevDistance(a, focus) - chebyshevDistance(b, focus) ||
+        a.y - b.y ||
+        a.x - b.x,
+    )[0];
     if (!place) {
       return failure(context, "settle");
     }
     entity.brain.memory = { ...entity.brain.memory, post: place };
+    // From now on this place is home: the named NPC no longer heads back where it came from.
+    const named = entity.tag ? core.world?.npcs?.[entity.tag] : undefined;
+    if (named) {
+      named.home = location.id;
+      named.homePosition = { ...place };
+    }
     if (sit) {
       entity.activity = "sit";
     } else {

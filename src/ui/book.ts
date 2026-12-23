@@ -53,6 +53,23 @@ export function drawCover(term: Terminal, { cover }: Book): void {
   ]);
 }
 
+/**
+ * A book bent back on its spine so that only one page shows: the cover still sticks out around it,
+ * and the spine runs along the left edge.
+ */
+export function drawBentBook(term: Terminal, page: Rect): void {
+  const cover = { x: page.x - 2, y: page.y - 1, width: page.width + 3, height: page.height + 2 };
+  drawCover(term, { cover, pages: [page, page] });
+  term.tint({ x: cover.x, y: cover.y, width: 2, height: cover.height }, [
+    { color: "bookCoverDark", opacity: 0.7, backgroundOnly: true },
+  ]);
+  // The headbands at both ends of the spine and the stitches between them.
+  for (let row = cover.y; row < cover.y + cover.height; row += 1) {
+    const end = row === cover.y || row === cover.y + cover.height - 1;
+    term.letter(cover.x + 1, row, end ? "▪" : row % 3 === 0 ? "┊" : " ", "bookCoverLight");
+  }
+}
+
 /** A clean ruled page with the shadow of the fold. */
 export function drawLeaf(term: Terminal, { x, y, width, height }: Rect, left: boolean): void {
   drawSheet(term, { x, y, width, height }, left ? 41 : 43, { ruledFrom: 2, ruledTo: height - 1 });

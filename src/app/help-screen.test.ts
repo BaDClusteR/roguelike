@@ -21,7 +21,7 @@ import type { GameEvent } from "../sim/events/event";
 import { memoParts } from "../ui/memo-text";
 import { MemoryTerminal } from "../ui/memory-terminal";
 import { remainsGlyph } from "../ui/remains";
-import { keySheet } from "../ui/screens/help-keys";
+import { keySheet, sheetLabels } from "../ui/screens/help-keys";
 import { MEMO_PAGE, MEMO_SEAM, memoPageHeight } from "../ui/screens/help-memo";
 import { createHelpScreen } from "../ui/screens/help-screen";
 import type { HelpOptions } from "../ui/screens/help-screen";
@@ -81,15 +81,15 @@ it.each([
 });
 
 it("gives every bound action a place on the key sheet", () => {
-  const shown = new Set(
-    keySheet.flatMap(({ groups }) => groups.flatMap(({ labels }) => [...labels])),
-  );
+  const shown = new Set(sheetLabels());
   // The directions are drawn as a block and the help key closes the sheet itself.
   const elsewhere = new Set(["move", "help"]);
   const missing = bindings.filter(({ label }) => !shown.has(label) && !elsewhere.has(label));
   expect(missing.map(({ label }) => label)).toEqual([]);
   for (const label of shown) {
     expect(bindings.some((binding) => binding.label === label)).toBe(true);
+  }
+  for (const label of keySheet.flatMap(({ groups }) => groups.flatMap(({ labels }) => labels))) {
     expect([...text.t(`ui.help.${label}`)].length).toBeLessThanOrEqual(14);
   }
 });
@@ -230,6 +230,8 @@ it("announces a new topic in the journal and opens it with the help key", () => 
 
   stack.handle({ type: "pickUp" });
   stack.handle({ type: "confirm" });
+  // The search of the pile stays open after taking; the Courier closes it.
+  stack.handle({ type: "cancel" });
   expect(game.state.core.memo).toEqual({ load: "opened" });
   expect(term.toText()).toMatch(/Памятка, «Груз»/u);
   expect(term.toText()).toContain("F1 — памятка");

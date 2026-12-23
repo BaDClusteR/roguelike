@@ -334,7 +334,8 @@ const behaviors: Readonly<Record<Behavior, (context: BehaviorContext) => TurnCom
           previous &&
           distance >= chebyshevDistance(position, previous) &&
           stacks < 2 &&
-          (stacks === 0 || distance > reach)
+          // Every shot takes the aim off: it is worth taking only to reach farther.
+          distance > reach
         ) {
           return { type: "aim", actor: actor.id, target: target.id };
         }
@@ -526,7 +527,10 @@ export function decide(context: DecisionContext): TurnCommand {
       return escapeLight;
     }
     if (actor.combat?.morale === "flee") {
-      return behaviors.flee(battle) ?? { type: "wait", actor: actor.id };
+      // Nowhere left to run and the enemy right here: a cornered animal bites.
+      return (
+        behaviors.flee(battle) ?? behaviors.meleeAttack(battle) ?? { type: "wait", actor: actor.id }
+      );
     }
     const noise = context.observation.memory.noise;
     if (noise?.reaction === "flee" || (noise?.reaction === "alarm" && !noise.alarmed)) {

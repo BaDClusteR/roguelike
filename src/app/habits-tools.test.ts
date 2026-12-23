@@ -226,12 +226,19 @@ it("records a witnessed habit once and shows it on the journal's habits tab", ()
   run(game, wait);
   const note = habitFlag("creature.cat", "fearLight");
   expect(game.state.core.flags?.[note]).toBe(true);
+  (game.state.core.statistics.kills as Record<string, number>)["creature.cat"] = 3;
   const { stack, term } = world(game);
   stack.handle({ type: "openJournal" });
   expect(stack.wantsTab).toBe(true);
   stack.handle({ type: "switchPanel" });
   expect(term.toText()).toContain("ПОВАДКИ");
   expect(term.toText().match(/Кошки отходят/gu)).toHaveLength(1);
+  // The kills go first, the figure in red, and the facts run beside the sketch on its leaf.
+  const rows = term.toText().split("\n");
+  const killed = rows.findIndex((row) => row.includes("Убито: 3"));
+  expect(killed).toBeGreaterThan(-1);
+  const figure = rows[killed]!.indexOf("Убито: 3") + "Убито: ".length;
+  expect(term.cellAt(figure, killed)?.fg).toBe("bookRed");
   expect(term.toText()).toMatchSnapshot();
 });
 

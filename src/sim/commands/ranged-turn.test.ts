@@ -106,13 +106,20 @@ it("checks the first actor instead of the selected target across transparent rub
   expect(game.state.location.entities[3]?.health?.hp).toBe(40);
 });
 
-it("reduces accuracy by distance and rejects beyond the weapon range atomically", () => {
-  const { game, run } = rangedScenario(["@......N"], { player: { loaded: 3 } });
+it("reduces accuracy by distance, hardly ever hits past the range and rejects beyond twice it", () => {
+  const { game, run } = rangedScenario(["@..........N"], { player: { loaded: 3 } });
   const shooter = game.state.location.entities[actor]!;
   const { weapon } = rangedContent.items["item.gun"];
   expect(attackProfile(rangedContent, shooter, shooter, weapon, 1).clean).toBe(90);
   expect(attackProfile(rangedContent, shooter, shooter, weapon, 2).clean).toBe(90);
   expect(attackProfile(rangedContent, shooter, shooter, weapon, 5).clean).toBe(66);
+  // Past the range a shot still goes, with a chance near nothing.
+  expect(attackProfile(rangedContent, shooter, shooter, weapon, 7)).toMatchObject({
+    clean: 2,
+    critical: 0,
+    graze: 1,
+    miss: 97,
+  });
   const before = stateHash(game.state);
   expect(game.execute({ type: "fire", actor, target: 2 })).toEqual({
     ok: false,

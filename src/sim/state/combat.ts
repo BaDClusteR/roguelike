@@ -19,7 +19,8 @@ export type PerkRule =
 export interface CombatState {
   busyUntil?: number;
   reloadItem?: ItemId;
-  aim?: { readonly target: EntityId; readonly stacks: 1 | 2 };
+  /** Where the target stood when it was taken aim at: a step aside and the aim is gone. */
+  aim?: { readonly target: EntityId; readonly stacks: 1 | 2; readonly position?: Point };
   preparation?: { readonly cells: readonly Point[] };
   exposed?: true;
   evaded?: true;

@@ -301,7 +301,7 @@ it("renders the empty journal, active quests ordered by start time and the archi
   }
 });
 
-it("keeps quest notes in one ink, frames goals and crosses out what is over", () => {
+it("keeps quest notes in one ink, with no frame, and crosses out what is over", () => {
   const game = factory();
   const apply = (effect: QuestEffect) =>
     expect(game.execute({ type: "dev.quest", actor, effect } as Command).ok).toBe(true);
@@ -325,7 +325,8 @@ it("keeps quest notes in one ink, frames goals and crosses out what is over", ()
   };
   expect(note("Я взял у").cell).toMatchObject({ fg: "bookInk", struck: "bookInk" });
   expect(note("Я вышел").cell).toMatchObject({ fg: "bookInk", struck: "bookRed" });
-  expect(note("Я вышел").line).toContain("│ Я вышел");
+  // A goal is written like any other note: no red frame around it.
+  expect(note("Я вышел").line).not.toContain("│ Я вышел");
   expect(note("Связной погиб").cell?.fg).toBe("bookInk");
   expect(note("Связной погиб").cell?.struck).toBeUndefined();
   expect(note("Связной погиб").line).not.toContain("│ Связной");

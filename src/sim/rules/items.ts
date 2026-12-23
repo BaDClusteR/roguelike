@@ -92,6 +92,12 @@ export function itemsOnFloor(
     .sort((a, b) => b.id - a.id);
 }
 
+/** Whatever lies on a cell as one heap, however little is left of it, for a search left open. */
+export function heapAt(location: DeepReadonly<LocationState>, position: Point, id: number) {
+  const items = itemsOnFloor(location, position);
+  return { id: items[0]?.id ?? id, position, container: true as const, inventory: { items } };
+}
+
 export function floorPile(location: DeepReadonly<LocationState>, position: Point) {
   const items = itemsOnFloor(location, position);
   return items.length > 1

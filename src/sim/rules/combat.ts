@@ -268,6 +268,21 @@ export function effectiveRange(attacker: Stats, weapon: RangedWeapon, stacks = 0
   );
 }
 
+/**
+ * Past the range of the weapon a shot still flies, but hits only by chance. Farther than twice the
+ * range nobody shoots at all.
+ */
+export const FAR_SHOT = { clean: 2, graze: 1, limit: 2 } as const;
+
+export function farShotLimit(weapon: RangedWeapon): number {
+  return weapon.range * FAR_SHOT.limit;
+}
+
+/** The farthest shot at a part of the body. */
+export function aimedRange(weapon: RangedWeapon): number {
+  return weapon.aimedRange ?? weapon.effectiveRange ?? 2;
+}
+
 export function rangePenalty(distance: number, reach: number): number {
   return 8 * Math.max(0, distance - reach);
 }
@@ -336,6 +351,11 @@ export function attackProfile(
     (weapon.damageBonus ?? 0) -
     rust.damage -
     zoneArmor(content, defender, zone);
+  if ("range" in weapon && distance > weapon.range) {
+    const far = Math.min(clean, FAR_SHOT.clean);
+    const grazed = Math.min(100 - far, FAR_SHOT.graze);
+    return { clean: far, critical: 0, graze: grazed, miss: 100 - far - grazed, modifier, reach };
+  }
   return { clean, critical, graze, miss: 100 - clean - graze, modifier, reach };
 }
 

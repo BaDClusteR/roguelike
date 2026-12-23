@@ -27,12 +27,25 @@ export function itemSorter(content: ContentRegistry) {
     if (ammo.has(template.id)) {
       return "ammo";
     }
-    if (template.kind === "ranged" || template.kind === "melee") {
+    // Grenades and mines are weapons too, even thrown or set by hand.
+    const thrown = template.throwable?.effect.kind;
+    if (
+      template.kind === "ranged" ||
+      template.kind === "melee" ||
+      thrown === "blast" ||
+      thrown === "mine" ||
+      thrown === "smoke"
+    ) {
       return "melee";
     }
     if (template.kind === "armor") {
       return "armor";
     }
-    return !template.use ? "misc" : template.use.satiety ? "food" : "medicine";
+    // Tools that are used, like the cleaning kit, are no medicine.
+    return !template.use || template.use.cleans
+      ? "misc"
+      : template.use.satiety
+        ? "food"
+        : "medicine";
   };
 }

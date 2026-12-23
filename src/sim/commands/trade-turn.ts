@@ -6,7 +6,7 @@ import type { Actor, Entity, GameView } from "../state/state";
 import type { ContentRegistry } from "../templates";
 import type { RejectedCommand, TradeCommand } from "./command";
 import { chebyshevDistance } from "../core/geometry";
-import { floorPile, placeItem } from "../rules/items";
+import { heapAt, placeItem } from "../rules/items";
 import { EQUIP_SLOTS } from "../state/items";
 import { fillBelt } from "./throw";
 
@@ -21,16 +21,20 @@ export function executeTrade(
   const transferring = command.type === "transferItems";
   if (transferring) {
     const target = location.entities[command.target];
-    const pile =
-      interaction?.kind === "transfer" && interaction.pile && target?.position
-        ? floorPile(location, target.position)
+    const at =
+      interaction?.kind === "transfer" && interaction.pile
+        ? (interaction.at ?? target?.position)
         : undefined;
+    const pile =
+      interaction?.kind === "transfer" && at ? heapAt(location, at, interaction.npcId) : undefined;
     const companion: Entity | typeof pile = pile ?? target;
     if (interaction?.kind === "transfer" && interaction.pile && !pile) {
       return { ok: false, reason: "command.noCompanion" };
     }
     if (
-      (interaction && (interaction.kind !== "transfer" || interaction.npcId !== command.target)) ||
+      (interaction &&
+        (interaction.kind !== "transfer" ||
+          (interaction.npcId !== command.target && pile?.id !== command.target))) ||
       (!companion?.container &&
         (!companion?.actor || companion.companion?.leaderId !== player.id)) ||
       (companion?.container && interaction?.kind !== "transfer") ||
@@ -65,12 +69,14 @@ export function executeTrade(
       for (const item of deal.merchant) {
         placeItem(content, location, pile.position, item);
       }
-      const remaining = floorPile(location, pile.position);
-      if (remaining) {
-        core.interaction = { kind: "transfer", npcId: remaining.id, pile: true };
-      } else {
-        delete core.interaction;
-      }
+      // The search stays open on the cell, even with one thing or nothing left there.
+      const remaining = heapAt(location, pile.position, pile.id);
+      core.interaction = {
+        kind: "transfer",
+        npcId: remaining.id,
+        pile: true,
+        at: { ...pile.position },
+      };
     } else if (target) {
       target.inventory = { items: deal.merchant };
     }

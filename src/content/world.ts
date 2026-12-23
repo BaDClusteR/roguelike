@@ -172,7 +172,8 @@ const settlement: LocationMap = {
     settlerSquare: { x: 7, y: 7, width: 3, height: 2 },
     settlerHome: { x: 8, y: 5, width: 1, height: 1 },
     lodgerWork: { x: 29, y: 13, width: 1, height: 1 },
-    glebSeat: { x: 8, y: 11, width: 1, height: 1 },
+    // Round the fire: Gleb picks a free seat there.
+    glebSeat: { x: 5, y: 9, width: 5, height: 5 },
   },
   triggers: [
     {
@@ -406,6 +407,8 @@ const securityWing: LocationMap = {
     archive: { x: 22, y: 13, width: 8, height: 6 },
     cameraCorridor: { x: 33, y: 9, width: 3, height: 3 },
     securityDoor: { x: 37, y: 9, width: 6, height: 3 },
+    // The doorway of the guard room and just inside: Gleb is in sight.
+    glebSight: { x: 39, y: 7, width: 3, height: 2 },
     storeroom: { x: 39, y: 13, width: 6, height: 4 },
   },
   triggers: guideTriggers,

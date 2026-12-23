@@ -8,14 +8,17 @@ import { blastRings } from "../../sim/rules/blast";
 import { TICKS_PER_SECOND } from "../../sim/core/time";
 import { throwPath } from "../../sim/rules/devices";
 import {
+  aimedRange,
   attackProfile,
   effectiveRange,
   effectiveStats,
+  FAR_SHOT,
+  farShotLimit,
   meleeWeapon,
   shotsPerAction,
 } from "../../sim/rules/combat";
 import { heldGun } from "../../sim/rules/items";
-import { lineOfFire } from "../../sim/rules/line-of-fire";
+import { lineOfFire, shootsFromCover } from "../../sim/rules/line-of-fire";
 import { areHostile } from "../../sim/rules/relations";
 import { hasLineOfSight, tileAt } from "../../sim/rules/terrain";
 import { bodyZones } from "../../sim/rules/wounds";
@@ -26,7 +29,8 @@ import { creatureTemplate } from "../../sim/templates";
 import type { Rect } from "../widgets/box";
 import { contains, fill } from "../widgets/box";
 import { print, shortcut } from "../widgets/text";
-import type { Terminal } from "../terminal";
+import type { ColorId, Terminal } from "../terminal";
+import { markPath, somethingAt } from "../path-mark";
 import type { Screen, ScreenStack } from "./screen-stack";
 
 export interface ThrowChoice {
@@ -206,7 +210,7 @@ export function createAimScreen({
       return { hero, target, distance, weapon: meleeWeapon(content, hero) };
     }
     const gun = !melee && heldGun(content, hero);
-    if (!gun || distance > gun.template.weapon.range) {
+    if (!gun || distance > aimedRange(gun.template.weapon)) {
       return;
     }
     const weapon = gun.template.weapon;
@@ -223,7 +227,13 @@ export function createAimScreen({
   /** Whether Enter will aim and not shoot yet. */
   function steadies(): boolean {
     const selection = zonesOpen && !melee ? woundTarget() : undefined;
-    return !!selection && selection.hero.combat?.aim?.target !== selection.target.id;
+    const from = selection?.hero.position;
+    return (
+      !!selection &&
+      !!from &&
+      selection.hero.combat?.aim?.target !== selection.target.id &&
+      !shootsFromCover(content, game.state.location, from, selection.target.position!)
+    );
   }
 
   function fire(): void {
@@ -354,25 +364,30 @@ export function createAimScreen({
           ? psi.ability.aim.range
           : melee
             ? 1
-            : equipped?.template.weapon.range);
+            : equipped && farShotLimit(equipped.template.weapon));
       if (range === undefined) {
         return;
       }
       const distance = chebyshevDistance(from, cursor);
+      // The reticle tells what kind of shot there is: white for a called one, gray for a plain
+      // one, dark gray where a hit is a matter of luck.
+      let reticle: ColorId = "hero";
       const paint = (point: Point, ch: string, end: boolean, boundary = false) => {
         const cell = { x: area.x + point.x - origin.x, y: area.y + point.y - origin.y };
         if (contains(area, cell)) {
-          term.put(
+          markPath(
+            term,
             cell.x,
             cell.y,
             ch,
-            psi ? "psi" : boundary ? "warn" : end ? "hero" : "dim",
-            "selection",
+            psi ? "psi" : boundary ? "warn" : end ? reticle : "dim",
+            somethingAt(game, point),
           );
         }
       };
 
-      let caption = text.t("ui.aim.distance", { distance, range });
+      const plainRange = !psi && !thrown && !melee ? equipped?.template.weapon.range : undefined;
+      let caption = text.t("ui.aim.distance", { distance, range: plainRange ?? range });
       if (distance > range) {
         caption = text.t("command.outOfRange");
       } else if (thrown) {
@@ -434,7 +449,14 @@ export function createAimScreen({
           weapon,
           focus && focus.target === target ? focus.stacks : 0,
         );
-        for (const point of trace.trajectory) {
+        const far = distance > weapon.range;
+        const called =
+          target !== undefined &&
+          distance <= aimedRange(weapon) &&
+          !content.items?.[weapon.ammo]?.explosion;
+        reticle = far ? "faint" : called ? "hero" : "dim";
+        // Past the range there is no line: the bullet goes where it goes.
+        for (const point of far ? [] : trace.trajectory) {
           if (game.isVisible(point)) {
             const boundary = chebyshevDistance(from, point) === reach;
             paint(point, boundary ? "|" : "·", false, boundary);
@@ -444,6 +466,8 @@ export function createAimScreen({
         if (impact.kind === "actor" && game.silhouetteAt(impact.position)) {
           paint(impact.position, "×", true);
           caption = text.t("ui.aim.silhouette");
+        } else if (far && impact.kind === "cell") {
+          caption = text.t("ui.aim.tooFarCell");
         } else if (game.isVisible(impact.position)) {
           paint(impact.position, "×", true);
           const explosion = content.items?.[equipped.template.weapon.ammo]?.explosion;
@@ -473,6 +497,13 @@ export function createAimScreen({
                 hp: entity?.health?.hp ?? 0,
               });
             }
+          } else if (impact.kind === "actor" && far) {
+            const defender = location.entities[impact.target];
+            caption = text.t("ui.aim.tooFar", {
+              name:
+                creatureTemplate(content, defender?.templateId)?.nameKey ?? "creature.unknown.name",
+              clean: FAR_SHOT.clean,
+            });
           } else if (impact.kind === "actor") {
             const defender = location.entities[impact.target];
             if (defender?.health) {
@@ -574,11 +605,16 @@ export function createAimScreen({
         const selection = woundTarget();
         const zones = selection ? bodyZones(content, selection.target) : [];
         if (!selection || zones.length === 0) {
+          const gun = !melee && hero && heldGun(content, hero);
           print(
             term,
             left,
             log.y + 1,
-            text.t("command.invalidZone"),
+            text.t(
+              gun && distance > aimedRange(gun.template.weapon)
+                ? "command.tooFarToAim"
+                : "command.invalidZone",
+            ),
             "text",
             "panel",
             log.width - 2,

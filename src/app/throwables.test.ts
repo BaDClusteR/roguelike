@@ -8,6 +8,7 @@ import { cellIndex } from "../sim/core/grid";
 import { TICKS_PER_SECOND } from "../sim/core/time";
 import { createGame, loadGame } from "../sim/game";
 import type { Game } from "../sim/game";
+import { throwPath } from "../sim/rules/devices";
 import { activeFlares, flareLightAt } from "../sim/rules/flares";
 import { itemsOnFloor } from "../sim/rules/items";
 import { smokeField } from "../sim/rules/smoke";
@@ -183,7 +184,9 @@ it.each(["r", "c"])("makes %s flee the flare only while it is scary", (animal) =
       const from = restored.state.location.entities[2]!.position!;
       const aftermath = run(restored, { type: "wait", actor: 1 });
       if (animal === "r") {
-        expect(restored.state.location.entities[2]?.position).toEqual(from);
+        // A lone rat no longer freezes once the light is gone: it creeps back, out of reach.
+        expect(restored.state.location.entities[2]!.position!.x).toBeLessThan(from.x);
+        expect(restored.state.location.entities[2]!.position!.x).toBeGreaterThan(2);
       } else {
         expect(aftermath).toContainEqual(
           expect.objectContaining({ type: "actorMoved", actor: 2, to: { x: from.x - 1, y: 0 } }),
@@ -411,4 +414,26 @@ it("supplies the new items once in older warehouse saves", () => {
     expect(upgraded.locations[0]!.tiles[cellIndex(tool.position, location.width)]).toBe(0);
   }
   expect(upgradeDepotSave(upgraded)).toBe(upgraded);
+});
+
+it("throws past a corner by the shoulder, the hand going out beside it", () => {
+  const rows = ["........", ".....#..", "....@...", "........"];
+  const game = createGame({
+    content: depotContent,
+    start: asciiStart(rows, legend, "location.depot"),
+    seed: "corner-throw",
+  });
+  const item = { id: 90, templateId: "item.fragGrenade" as ItemTemplateId, count: 1 };
+  const path = throwPath(depotContent, game.state.location, { x: 4, y: 2 }, { x: 7, y: 0 }, item);
+  expect(path.at(-1)).toEqual({ x: 7, y: 0 });
+  expect(path).not.toContainEqual({ x: 5, y: 1 });
+  // With the side shut too, the throw hits the corner and falls back.
+  const shut = ["........", ".....#..", "....@#..", "........"];
+  const walled = createGame({
+    content: depotContent,
+    start: asciiStart(shut, legend, "location.depot"),
+    seed: "corner-throw",
+  });
+  const back = throwPath(depotContent, walled.state.location, { x: 4, y: 2 }, { x: 7, y: 0 }, item);
+  expect(back.at(-1)).not.toEqual({ x: 7, y: 0 });
 });

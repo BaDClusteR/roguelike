@@ -37,7 +37,12 @@ function setup(age: number, templateId: ItemTemplateId = "item.pistol", seed = "
       { id: 22, templateId: "item.cleaningKit", count: 2 },
     ],
   };
-  hero.equipment = { hand: 20 };
+  if (
+    (depotContent.items as Record<string, { kind: string } | undefined>)[templateId]?.kind !==
+    "misc"
+  ) {
+    hero.equipment = { hand: 20 };
+  }
   const game = createGame({ start, content: depotContent, seed, allowDevCommands: true });
   return { game, weapon: () => game.state.location.entities[actor]!.inventory!.items[0]! };
 }
@@ -199,6 +204,31 @@ it("tells of the rust on the card in the bag", () => {
   stack.push(createWorldScreen(stack, game, depotContent, text));
   stack.handle({ type: "openInventory" });
   expect(term.toText()).toContain("Ржавчина в каждом стыке.");
+});
+
+it("says in the card and in the row that a dead gun shoots no more", () => {
+  const { game } = setup(95);
+  const term = new MemoryTerminal(110, 34);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(createWorldScreen(stack, game, depotContent, text));
+  stack.handle({ type: "openInventory" });
+  const screen = term.toText();
+  expect(screen).toContain("Стрелять из него уже нельзя. Только на лом.");
+  expect(screen).toMatch(/Пистолет +хлам/u);
+  // The cleaning kit is no medicine: it lies among other things.
+  expect(screen.indexOf("ПРОЧЕЕ")).toBeGreaterThan(-1);
+  expect(screen).not.toContain("ЛЕКАРСТВА");
+});
+
+it("lists grenades and mines among weapons, with their rust in the row", () => {
+  const { game } = setup(60, "item.fragGrenade");
+  const term = new MemoryTerminal(110, 34);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(createWorldScreen(stack, game, depotContent, text));
+  stack.handle({ type: "openInventory" });
+  const screen = term.toText();
+  expect(screen.indexOf("ОРУЖИЕ")).toBeLessThan(screen.indexOf("ПАТРОНЫ"));
+  expect(screen).toMatch(/граната +ржавая/u);
 });
 
 it("misfires and cleans the same way in a replay", () => {

@@ -74,7 +74,8 @@ export const brains = {
     noise: fleeFromNoise,
     behaviors: ["fearLight", ...chase],
     fleeBelow: 0,
-    morale: { outcome: "flee", below: 0.45 },
+    // Runs, hides, and after a while comes back to look again.
+    morale: { outcome: "flee", below: 0.45, returnAfter: 1500 },
     tactics: { pack: { rally: 6, engage: 3, minimum: 2 } },
   },
   "brain.cat": {

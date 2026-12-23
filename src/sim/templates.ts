@@ -218,6 +218,8 @@ export interface RangedWeapon extends WeaponAccuracy {
   readonly burst?: number;
   readonly reloadMode?: "single" | "staged";
   readonly effectiveRange?: number;
+  /** The farthest shot at a part of the body; past it only plain shots. */
+  readonly aimedRange?: number;
   readonly recoilCost?: number;
 }
 

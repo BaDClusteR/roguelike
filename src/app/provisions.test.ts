@@ -138,5 +138,7 @@ it("sets a thing in the bag against the one in the hands", () => {
   expect(shown).toContain("Сейчас в руках: Нож");
   expect(shown).toMatch(/Урон +2к6 {2}▲ 1к10/u);
   expect(shown).toMatch(/К попаданию +-5 п. п. {2}▼ \+8 п. п./u);
-  expect(shown).toMatch(/Вес единицы +1,6 кг {2}▼ 0,3 кг/u);
+  // The weight is not set against: the load is the same wherever the thing hangs.
+  expect(shown).toMatch(/Вес единицы +1,6 кг\s/u);
+  expect(shown).not.toMatch(/Вес единицы +1,6 кг {2}[▲▼]/u);
 });

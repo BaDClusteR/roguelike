@@ -80,3 +80,10 @@ export function strikeLines(
     term.strike(from, y + index, Math.round((placeX + [...line].length - from) * part), pen);
   });
 }
+
+/** A pen line under words: low in the cell, as if drawn along the ruling. */
+export function penLine(term: Terminal, x: number, y: number, width: number, color: ColorId): void {
+  term.tint({ x, y, width, height: 1 }, [
+    { color, opacity: 0.8, backgroundOnly: true, band: [0.9, 0.97] },
+  ]);
+}

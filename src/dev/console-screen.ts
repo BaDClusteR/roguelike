@@ -138,6 +138,8 @@ export function createConsoleScreen(stack: ScreenStack, options: ConsoleOptions)
         case "dropItem":
         case "throwItem":
         case "useBelt":
+        case "takeRadio":
+        case "takeWalkie":
         case "splitStack":
         case "changeFontSize":
         case "devConsole":

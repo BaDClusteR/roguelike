@@ -29,7 +29,8 @@ export function executeDialog(
   }
 
   if (command.type === "talk" || command.type === "dev.dialog") {
-    if (interaction) {
+    // A talk on the walkie is set aside for a face-to-face one and comes back after it.
+    if (interaction && !(interaction.kind === "dialog" && interaction.device !== undefined)) {
       return { ok: false, reason: "command.interactionActive" };
     }
     const target = command.type === "talk" ? location.entities[command.target] : undefined;

@@ -45,6 +45,8 @@ export type InputAction =
   | { readonly type: "importSave" }
   | { readonly type: "pickUp" }
   | { readonly type: "useBelt" }
+  | { readonly type: "takeRadio" }
+  | { readonly type: "takeWalkie" }
   | { readonly type: "dropItem" }
   | { readonly type: "throwItem" }
   | { readonly type: "splitStack" }

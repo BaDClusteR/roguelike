@@ -148,8 +148,17 @@ it("walks the security wing with a voice in the walkie, frees Gleb and brings hi
   run(game, { type: "interact", actor, target: { x: 38, y: 8 } });
   expect(door(40, 8)?.locked).toBeFalsy();
   expect(talk(game)).toMatchObject({ node: "freed", choices: ["Вижу тебя. Конец связи."] });
-  answer(game, "Вижу тебя.");
+  // Not answered: the Courier walks into the doorway, sees Gleb, and the walkie falls silent.
+  go(game, { x: 40, y: 8 });
   expect(game.state.core.interaction).toBeUndefined();
+  expect(game.state.core.flags?.["guide.seen"]).toBe(true);
+  const set = game.state.location.entities[actor]!.inventory!.items.find(
+    ({ templateId }) => templateId === "item.walkie",
+  )!;
+  expect(game.execute({ type: "callWalkie", actor, item: set.id })).toMatchObject({
+    ok: false,
+    reason: "command.walkieSilent",
+  });
 
   // Face to face: Gleb goes along.
   const gleb = Object.values(game.state.location.entities).find(({ tag }) => tag === "guide.gleb")!;
@@ -173,8 +182,18 @@ it("walks the security wing with a voice in the walkie, frees Gleb and brings hi
   expect(settled).toBeDefined();
   expect(settled?.companion).toBeUndefined();
   expect(settled?.activity).toBe("sit");
-  expect(settled?.brain?.memory.post).toEqual({ x: 8, y: 11 });
   expect(game.state.core.flags?.[guideFlags.home]).toBe(true);
+  // He walks to his seat first: nobody sits down on the way in.
+  const path: string[] = [];
+  for (let turn = 0; turn < 20; turn += 1) {
+    run(game, { type: "wait", actor });
+    path.push(`${settled?.position?.x},${settled?.position?.y}`);
+  }
+  expect(path.at(-1)).toBe("7,10");
+  // His seat is by the fire, between Vera and Ilya, and not where anybody comes in.
+  expect(settled?.brain?.memory.post).toEqual({ x: 7, y: 10 });
+  expect(game.state.core.world?.npcs?.["guide.gleb"]?.home).toBe("location.settlement");
+  expect(decodeSave(encodeSave("home", game.snapshot()), depotContent).ok).toBe(true);
   expect(replayScenario(factory, recording.replay()).hash).toBe(stateHash(game.state));
 });
 

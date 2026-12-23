@@ -618,7 +618,7 @@ it("reads a PDA, announces a pile and opens it with the universal action", () =>
   // Two kinds of things are named, a heap is only for more.
   expect(term.toText()).toContain("Вы видите: обломок трубы и патрон.");
   stack.handle({ type: "interact" });
-  expect(game.state.core.interaction).toEqual({ kind: "transfer", npcId: 5, pile: true });
+  expect(game.state.core.interaction).toMatchObject({ kind: "transfer", npcId: 5, pile: true });
   expect(term.toText()).toContain("› Обломок трубы");
   stack.handle({ type: "panCamera", direction: "south" });
   expect(term.toText()).toContain("› Патрон");
@@ -1135,6 +1135,8 @@ it("chooses among ground items, equips the knife and updates the HUD", () => {
   expect(term.toColorMap()).toMatchSnapshot("ground colors");
   expect(game.state.core.time).toBe(0);
   stack.handle({ type: "confirm" });
+  // The search stays open after taking; with one thing left it closes for good.
+  stack.handle({ type: "cancel" });
   expect(term.toText()).toContain("Вы подняли нож ×1.");
   stack.handle({ type: "openInventory" });
   expect(term.toText()).toMatchSnapshot("selected");
@@ -1157,6 +1159,7 @@ it("draws the pile under the hero and drops a partial stack through the count co
   stack.handle({ type: "pickUp" });
   stack.handle({ type: "move", direction: "south" });
   stack.handle({ type: "confirm" });
+  stack.handle({ type: "cancel" });
   stack.handle({ type: "openInventory" });
   stack.handle({ type: "splitStack" });
   stack.handle({ type: "move", direction: "east" });
@@ -1196,9 +1199,48 @@ it("renders groups, columns and a fixed-width inventory list next to an expandin
   expect(term.toText()).toMatchSnapshot("narrow");
   expect(term.toColorMap()).toMatchSnapshot("narrow colors");
   term.resize(120, 40);
-  expect(findText(term, "НОЖ").x).toBe(49);
+  // A tall window has a column of the places on the hero on the left: the card moves over.
+  expect(findText(term, "НОЖ").x).toBe(70);
   expect(term.toText()).toMatchSnapshot("wide");
   expect(term.toColorMap()).toMatchSnapshot("wide colors");
+});
+
+it("stands worn things in a column of places with their pictures, the bag in one list", () => {
+  const { term, game, stack } = setupWorld(120, 40, true);
+  for (const templateId of ["item.knife", "item.jacket", "item.flashlight"] as const) {
+    expect(game.execute({ type: "dev.give", actor: 1, templateId, count: 1 }).ok).toBe(true);
+  }
+  const player = game.state.location.entities[1]!;
+  const jacket = player.inventory!.items.find(({ templateId }) => templateId === "item.jacket")!;
+  game.execute({ type: "equip", actor: 1, item: jacket.id, slot: "body" });
+  stack.handle({ type: "openInventory" });
+  const lines = term.toText().split("\n");
+  for (const place of ["в руках", "на теле", "свет", "пояс"]) {
+    expect(lines.some((line) => line.slice(0, 22).includes(place))).toBe(true);
+  }
+  // The jacket is in its place on the left and not in the bag; the empty places say so.
+  expect(lines.some((line) => line.slice(0, 22).includes("Куртка"))).toBe(true);
+  expect(lines.some((line) => line.slice(22, 70).includes("Куртка"))).toBe(false);
+  expect(lines.filter((line) => line.slice(0, 22).includes("пусто"))).toHaveLength(3);
+  expect(term.toText()).toContain("01 Нож");
+  // The mouse picks a place as it picks a line; Enter takes the thing off.
+  stack.handle({ type: "pointer", kind: "click", cell: findText(term, "Куртка") });
+  expect(term.toText()).toContain("КУРТКА");
+  stack.handle({ type: "confirm" });
+  expect(player.equipment?.body).toBeUndefined();
+  expect(
+    term
+      .toText()
+      .split("\n")
+      .some((line) => line.slice(22, 70).includes("Куртка")),
+  ).toBe(true);
+  // From the first line of the bag the cursor goes up into the places.
+  game.execute({ type: "equip", actor: 1, item: jacket.id, slot: "body" });
+  stack.requestRender();
+  stack.handle({ type: "pointer", kind: "click", cell: findText(term, "01 Нож") });
+  expect(term.toText()).toContain("НОЖ");
+  stack.handle({ type: "move", direction: "north" });
+  expect(term.toText()).toContain("КУРТКА");
 });
 
 it("selects an inventory item and updates its card on hover", () => {
@@ -1322,6 +1364,7 @@ it("ages ordinary entries with turns and colors the journal by kind", () => {
   const { term, stack } = setupWorld();
   stack.handle({ type: "pickUp" });
   stack.handle({ type: "confirm" });
+  stack.handle({ type: "cancel" });
   stack.handle({ type: "openInventory" });
   stack.handle({ type: "confirm" });
   stack.handle({ type: "dropItem" });

@@ -11,7 +11,7 @@ import {
 } from "../../sim/rules/trade";
 import { localBadge } from "../../sim/rules/badge";
 import { MenuList } from "../widgets/menu-list";
-import { floorPile } from "../../sim/rules/items";
+import { heapAt } from "../../sim/rules/items";
 import type { ItemId, ItemInstance } from "../../sim/state/items";
 import type { ContentRegistry } from "../../sim/templates";
 import { creatureTemplate } from "../../sim/templates";
@@ -107,8 +107,8 @@ export function createTradeScreen(
       core.interaction?.kind === "readable" ? core.interaction.from : core.interaction;
     const transfer = interaction?.kind === "transfer" ? interaction : undefined;
     const target = transfer && location.entities[transfer.npcId];
-    const pile =
-      transfer?.pile && target?.position ? floorPile(location, target.position) : undefined;
+    const at = transfer?.pile ? (transfer.at ?? target?.position) : undefined;
+    const pile = transfer && at ? heapAt(location, at, transfer.npcId) : undefined;
     const merchant =
       interaction?.kind === "trade"
         ? location.entities[interaction.merchantId]

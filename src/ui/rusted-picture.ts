@@ -1,7 +1,7 @@
 import type { Translator } from "../i18n";
 import { hashString } from "../sim/core/hash";
 import { ordnanceOf } from "../sim/rules/ordnance";
-import { ageOf, rustStage, wearStage } from "../sim/rules/rust";
+import { ageOf, rustStage, SEIZED_AGE, wearStage } from "../sim/rules/rust";
 import type { ItemInstance } from "../sim/state/items";
 import type { ItemTemplate } from "../sim/templates";
 import { grain } from "./grain";
@@ -102,6 +102,43 @@ export function conditionOf(
   const subject = { kind: "nounKey", key: template.nameKey } as const;
   return {
     text: text.t(`ui.condition.${family}.${stage}`, { item: subject }),
+    tone: CONDITION_TONES[stage],
+  };
+}
+
+/** Said plainly when the rust has made a gun or a charge useless for what it was made for. */
+export function uselessWords(
+  text: Translator,
+  template: ItemTemplate,
+  item: Readonly<ItemInstance>,
+): string | undefined {
+  if (ageOf(item) < SEIZED_AGE) {
+    return;
+  }
+  const charge = ordnanceOf(template);
+  if (charge) {
+    return text.t(`ui.useless.${charge}`);
+  }
+  return template.kind === "ranged" ? text.t("ui.useless.gun") : undefined;
+}
+
+/** The state of a thing in a word for a list row; nothing for a new one. */
+export function shortConditionOf(
+  text: Translator,
+  template: ItemTemplate,
+  item: Readonly<ItemInstance>,
+): { readonly text: string; readonly tone: ColorId } | undefined {
+  const charge = !!ordnanceOf(template);
+  if (!charge && !("weapon" in template)) {
+    return;
+  }
+  const stage = wearStage(ageOf(item));
+  if (!stage) {
+    return;
+  }
+  const subject = { kind: "nounKey", key: template.nameKey } as const;
+  return {
+    text: text.t(`ui.condition.short.${charge ? "charge" : "iron"}.${stage}`, { item: subject }),
     tone: CONDITION_TONES[stage],
   };
 }

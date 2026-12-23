@@ -19,6 +19,8 @@ export const guideFlags = {
   code: "guide.code",
   pass: "guide.pass",
   freed: "guide.freed",
+  /** Face to face: the walkie has nothing more to say. */
+  seen: "guide.seen",
   joined: "guide.joined",
   home: "guide.home",
 } as const;
@@ -128,6 +130,17 @@ export const guideTriggers = [
       { type: "spawn", creature: "creature.rat", at: "storeroom" },
       { type: "spawn", creature: "creature.rat", at: "storeroom" },
       jump("camera"),
+    ],
+  },
+  {
+    id: "guide.seen",
+    on: { type: "enterZone", zone: "glebSight", playerOnly: true },
+    if: flag(guideFlags.freed),
+    once: true,
+    do: [
+      { type: "setFlag", key: guideFlags.seen, value: true },
+      { type: "hangUp" },
+      { type: "message", textKey: "script.guide.seen" },
     ],
   },
   {

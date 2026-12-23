@@ -212,43 +212,43 @@ faint/background . 3*text/background 8*dim/background 3*. 5*text/background 14*d
 `;
 
 exports[`renders groups, columns and a fixed-width inventory list next to an expanding card > wide 1`] = `
-"┌─ ОПИСЬ ГРУЗА ────────────────────────────────┬─────────────────────────────────────────────────────────── форма К-2 ─┐
-│ №  наименование                  кол.     кг │ НОЖ                                                                   │
-├──────────────────────────────────────────────┤ ближнее оружие                                                        │
-│ ОРУЖИЕ                                       │ ───────────────────────────────────────────   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   │
-│›01 Нож                              1    0,3 │ Громкость        тихое                        ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀      │
-│ БРОНЯ                                        │ Урон             1к10                                                 │
-│ 02 Куртка                           1    1,1 │ К попаданию      +8 п. п.                                             │
-│ ПАТРОНЫ                                      │ Атака            быстрое                                              │
-│ 03 Патрон                           1   0,02 │ Прицел           быстрое                                              │
-│                                              │ Мин. Сила        4                                                    │
-│                                              │ Состояние        Чистый                                               │
-│                                              │ Вес единицы      0,3 кг                                               │
-│                                              │ ───────────────────────────────────────────────────────────────────── │
-│                                              │                                                                       │
-│                                              │ Влезает в карман. На складе за такой попросят половину аванса.        │
-│                                              │                                                                       │
-│                                              │                                                                       │
-│                                              │                                                                       │
-│                                              │                                                                       │
-│                                              │                                                                       │
-│                                              │                                                                       │
-│                                              │                                                                       │
-│                                              │                                                                       │
-│                                              │                                                                       │
-│                                              │                                                                       │
-│                                              │                                                                       │
-│                                              │                                                                       │
-│                                              │                                                                       │
-│                                              │                                                                       │
-│                                              │                                                                       │
-│                                              │                                                                       │
-│                                              │                                                                       │
-│                                              │                                                                       │
-│                                              │                                                                       │
-│                                              │                                                                       │
-│                                              │                                                                       │
-├──────────────────────────────────────────────┴───────────────────────────────────────────────────────────────────────┤
+"┌─ ОПИСЬ ГРУЗА ──────┬──────────────────────────────────────────────┬────────────────────────────────────── форма К-2 ─┐
+│┌ в руках ─────────┐│ №  наименование                  кол.     кг │ НОЖ                                              │
+││                  │├──────────────────────────────────────────────┤ ближнее оружие                                   │
+││                  ││ ОРУЖИЕ                                       │ ──────────────────────────────────────────────── │
+││                  ││›01 Нож                              1    0,3 │ Громкость        тихое                           │
+││      пусто       ││ БРОНЯ                                        │ Урон             1к10                            │
+││                  ││ 02 Куртка                           1    1,1 │ К попаданию      +8 п. п.                        │
+││                  ││ ПАТРОНЫ                                      │ Атака            быстрое                         │
+│└──────────────────┘│ 03 Патрон                           1   0,02 │ Прицел           быстрое                         │
+│┌ на теле ─────────┐│                                              │ Мин. Сила        4                               │
+││                  ││                                              │ Состояние        Чистый                          │
+││                  ││                                              │ Вес единицы      0,3 кг                          │
+││                  ││                                              │ ──────────────────────────────────────────────── │
+││      пусто       ││                                              │                                                  │
+││                  ││                                              │ Влезает в карман. На складе за такой попросят    │
+││                  ││                                              │ половину аванса.                                 │
+│└──────────────────┘│                                              │                                                  │
+│┌ свет ────────────┐│                                              │                                                  │
+││                  ││                                              │                                                  │
+││                  ││                                              │                                                  │
+││                  ││                                              │                                                  │
+││      пусто       ││                                              │                                                  │
+││                  ││                                              │                                                  │
+││                  ││                                              │                                                  │
+│└──────────────────┘│                                              │                                                  │
+│┌ пояс ────────────┐│                                              │                                                  │
+││                  ││                                              │                                                  │
+││                  ││                                              │                                                  │
+││                  ││                                              │                                                  │
+││      пусто       ││                                              │                                                  │
+││                  ││                                              │                                                  │
+││                  ││                                              │                                                  │
+│└──────────────────┘│                                              │                                                  │
+│                    │                                              │              ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀               │
+│                    │                                              │              ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                  │
+│                    │                                              │                                                  │
+├────────────────────┴──────────────────────────────────────────────┴──────────────────────────────────────────────────┤
 │ Груз ━━━━━━━━━━━━━━━━━━━━ 1,42/15 кг                                                                Shift+G — бросок │
 │ ↑ ↓ — выбор   Enter — экипировать   D — выбросить   Esc — закрыть                                                    │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘"
@@ -256,41 +256,41 @@ exports[`renders groups, columns and a fixed-width inventory list next to an exp
 
 exports[`renders groups, columns and a fixed-width inventory list next to an expanding card > wide colors 1`] = `
 "2*faint/background 13*text/background 105*faint/background
-faint/background . dim/background 2*. 12*dim/background 18*. 4*dim/background 5*. 2*dim/background . faint/background . 3*hero/background 67*. faint/background
-48*faint/background . 14*dim/background 56*. faint/background
-faint/background . 6*dim/background 39*. faint/background . 43*faint/background 3*. 7*background/metal background/faint 12*text/dim text/background 3*. faint/background
-faint/background hero/selection 2*dim/selection text/selection 3*hero/selection 39*text/selection faint/background . 9*dim/background 8*. 5*text/background 24*. 7*metal/background faint/background dim/faint 9*dim/background 6*. faint/background
-faint/background . 5*dim/background 40*. faint/background . 4*dim/background 13*. 4*text/background 49*. faint/background
-faint/background . 2*dim/background . 6*text/background 27*. text/background 4*. 3*text/background . faint/background . 11*dim/background 6*. 8*text/background 45*. faint/background
-faint/background . 7*dim/background 38*. faint/background . 5*dim/background 12*. 7*text/background 46*. faint/background
-faint/background . 2*dim/background . 6*text/background 27*. text/background 3*. 4*text/background . faint/background . 6*dim/background 11*. 7*text/background 46*. faint/background
-faint/background 46*. faint/background . 9*dim/background 8*. ok/background 52*. faint/background
-faint/background 46*. faint/background . 9*dim/background 8*. 6*ok/background 47*. faint/background
-faint/background 46*. faint/background . 11*dim/background 6*. 6*text/background 47*. faint/background
-faint/background 46*. faint/background . 69*faint/background . faint/background
-faint/background 46*. faint/background 71*. faint/background
-faint/background 46*. faint/background . 62*text/background 8*. faint/background
-faint/background 46*. faint/background 71*. faint/background
-faint/background 46*. faint/background 71*. faint/background
-faint/background 46*. faint/background 71*. faint/background
-faint/background 46*. faint/background 71*. faint/background
-faint/background 46*. faint/background 71*. faint/background
-faint/background 46*. faint/background 71*. faint/background
-faint/background 46*. faint/background 71*. faint/background
-faint/background 46*. faint/background 71*. faint/background
-faint/background 46*. faint/background 71*. faint/background
-faint/background 46*. faint/background 71*. faint/background
-faint/background 46*. faint/background 71*. faint/background
-faint/background 46*. faint/background 71*. faint/background
-faint/background 46*. faint/background 71*. faint/background
-faint/background 46*. faint/background 71*. faint/background
-faint/background 46*. faint/background 71*. faint/background
-faint/background 46*. faint/background 71*. faint/background
-faint/background 46*. faint/background 71*. faint/background
-faint/background 46*. faint/background 71*. faint/background
-faint/background 46*. faint/background 71*. faint/background
-faint/background 46*. faint/background 71*. faint/background
-faint/background 46*. faint/background 71*. faint/background
+2*faint/background 9*dim/background 11*faint/background . dim/background 2*. 12*dim/background 18*. 4*dim/background 5*. 2*dim/background . faint/background . 3*hero/background 46*. faint/background
+2*faint/background 18*. 49*faint/background . 14*dim/background 35*. faint/background
+2*faint/background 18*. 2*faint/background . 6*dim/background 39*. faint/background . 48*faint/background . faint/background
+2*faint/background 18*. 2*faint/background hero/selection 2*dim/selection text/selection 3*hero/selection 39*text/selection faint/background . 9*dim/background 8*. 5*text/background 27*. faint/background
+2*faint/background 6*. 5*faint/background 7*. 2*faint/background . 5*dim/background 40*. faint/background . 4*dim/background 13*. 4*text/background 28*. faint/background
+2*faint/background 18*. 2*faint/background . 2*dim/background . 6*text/background 27*. text/background 4*. 3*text/background . faint/background . 11*dim/background 6*. 8*text/background 24*. faint/background
+2*faint/background 18*. 2*faint/background . 7*dim/background 38*. faint/background . 5*dim/background 12*. 7*text/background 25*. faint/background
+22*faint/background . 2*dim/background . 6*text/background 27*. text/background 3*. 4*text/background . faint/background . 6*dim/background 11*. 7*text/background 25*. faint/background
+2*faint/background 9*dim/background 11*faint/background 46*. faint/background . 9*dim/background 8*. ok/background 31*. faint/background
+2*faint/background 18*. 2*faint/background 46*. faint/background . 9*dim/background 8*. 6*ok/background 26*. faint/background
+2*faint/background 18*. 2*faint/background 46*. faint/background . 11*dim/background 6*. 6*text/background 26*. faint/background
+2*faint/background 18*. 2*faint/background 46*. faint/background . 48*faint/background . faint/background
+2*faint/background 6*. 5*faint/background 7*. 2*faint/background 46*. faint/background 50*. faint/background
+2*faint/background 18*. 2*faint/background 46*. faint/background . 45*text/background 4*. faint/background
+2*faint/background 18*. 2*faint/background 46*. faint/background . 16*text/background 33*. faint/background
+22*faint/background 46*. faint/background 50*. faint/background
+2*faint/background 6*dim/background 14*faint/background 46*. faint/background 50*. faint/background
+2*faint/background 18*. 2*faint/background 46*. faint/background 50*. faint/background
+2*faint/background 18*. 2*faint/background 46*. faint/background 50*. faint/background
+2*faint/background 18*. 2*faint/background 46*. faint/background 50*. faint/background
+2*faint/background 6*. 5*faint/background 7*. 2*faint/background 46*. faint/background 50*. faint/background
+2*faint/background 18*. 2*faint/background 46*. faint/background 50*. faint/background
+2*faint/background 18*. 2*faint/background 46*. faint/background 50*. faint/background
+22*faint/background 46*. faint/background 50*. faint/background
+2*faint/background 6*dim/background 14*faint/background 46*. faint/background 50*. faint/background
+2*faint/background 18*. 2*faint/background 46*. faint/background 50*. faint/background
+2*faint/background 18*. 2*faint/background 46*. faint/background 50*. faint/background
+2*faint/background 18*. 2*faint/background 46*. faint/background 50*. faint/background
+2*faint/background 6*. 5*faint/background 7*. 2*faint/background 46*. faint/background 50*. faint/background
+2*faint/background 18*. 2*faint/background 46*. faint/background 50*. faint/background
+2*faint/background 18*. 2*faint/background 46*. faint/background 50*. faint/background
+22*faint/background 46*. faint/background 50*. faint/background
+faint/background 20*. faint/background 46*. faint/background 14*. 7*background/metal background/faint 12*text/dim text/background 15*. faint/background
+faint/background 20*. faint/background 46*. faint/background 14*. 7*metal/background faint/background dim/faint 9*dim/background 18*. faint/background
+faint/background 20*. faint/background 46*. faint/background 50*. faint/background
 120*faint/background
 faint/background . 4*dim/background . 2*ok/background 18*faint/background . 10*text/background 64*. 7*text/background 9*dim/background . faint/background
 faint/background . 3*text/background 8*dim/background 3*. 5*text/background 14*dim/background 3*. text/background 12*dim/background 3*. 3*text/background 10*dim/background 52*. faint/background
@@ -320,7 +320,7 @@ faint/background 2*. item/background 9*. 8*text/background 7*. 3*item/background
 faint/background 2*. item/background 9*. 6*text/background 9*. 9*item/background . 7*text/background 8*. item/background 9*. 13*text/background 3*. faint/background
 faint/background 2*. item/background 9*. 12*text/background 3*. 3*item/background 7*. 5*text/background 10*. item/background 9*. 8*text/background 8*. faint/background
 faint/background 2*. 7*item/background 3*. 11*text/background 4*. 2*item/background 8*. 9*text/background 6*. item/background 9*. 9*text/background 7*. faint/background
-faint/background 27*. 2*item/background 8*. 9*text/background 32*. faint/background
+faint/background 2*. 9*item/background . 11*text/background 4*. 2*item/background 8*. 9*text/background 32*. faint/background
 faint/background 2*. 45*dim/background 11*. 18*faint/background 2*. faint/background
 80*faint/background"
 `;
@@ -348,7 +348,7 @@ exports[`renders help from the binding table and closes it without taking a turn
 │  N         поесть         PgUp PgDn листать        B         прицел, замах   │
 │  G         пояс: бросок   + −       шрифт          R         зарядить        │
 │  Shift+G   пояс: запал    F5        сохранить      U         разрядить       │
-│                           F9        загрузить                                │
+│  Shift+H/W радио/рация    F9        загрузить                                │
 │  Мышь: наведите — осмотр, Shift+щелчок — дойти           F1 / Esc — закрыть  │
 └──────────────────────────────────────────────────────────────────────────────┘"
 `;

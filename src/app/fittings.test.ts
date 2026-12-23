@@ -125,3 +125,15 @@ it("puts a part on the gun the player picks and takes it off from the gun's card
     hero(game).inventory!.items.find(({ templateId }) => templateId === "item.silencer")?.count,
   ).toBe(1);
 });
+
+it("shows the longer magazine in the status line under the map", () => {
+  const text = createTranslator("ru", ruMessages, ruLexicon);
+  const game = setup([pistol, ...parts]);
+  const term = new MemoryTerminal(120, 40);
+  const stack = new ScreenStack(term, (draw) => draw());
+  stack.push(createWorldScreen(stack, game, depotContent, text));
+  expect(term.toText()).toContain("6/6");
+  expect(game.execute({ type: "fit", actor, item: 21, weapon: 10 }).ok).toBe(true);
+  stack.requestRender();
+  expect(term.toText()).toContain("6/12");
+});

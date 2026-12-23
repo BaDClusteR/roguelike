@@ -175,7 +175,8 @@ it("records the chosen zone and teaches a visible weakness, while rejecting call
   expect(game.state.core.time).toBe(70);
   expect(game.state.location.entities[1]!.combat?.aim?.stacks).toBe(1);
   stack.handle({ type: "confirm" });
-  expect(game.state.core.time).toBe(200);
+  // The aim paid for the called shot: it costs no more than a plain one.
+  expect(game.state.core.time).toBe(160);
   expect(game.state.core.knownZones?.["creature.mutant"]).toEqual(["head"]);
   expect(game.state.core.log.some(({ params }) => params.zone === "zone.head")).toBe(true);
   stack.handle({ type: "aimZone" });

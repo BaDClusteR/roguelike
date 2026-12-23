@@ -244,8 +244,9 @@ it("joins hostile names with uncolored Russian list punctuation", () => {
 it.each([
   [2, "двух крыс"],
   [3, "трёх крыс"],
-  [21, "двадцать одну крысу"],
-  [22, "двадцать две крысы"],
+  [21, "21 крысу"],
+  [22, "22 крысы"],
+  [5, "5 крыс"],
 ] as const)("counts %d identical threats in the accusative", (count, phrase) => {
   const gameText = createTranslator("ru", ruMessages, ruLexicon);
   expect(

@@ -26,10 +26,11 @@ export function attitude(
   if (a.combat?.morale === "surrender" || b.combat?.morale === "surrender") {
     return "neutral";
   }
+  // Mercy shown by the courier covers everyone who walks with the courier.
   if (
     core &&
-    ((a.id === core.playerId && b.combat?.parley?.spared) ||
-      (b.id === core.playerId && a.combat?.parley?.spared))
+    ((leaderOf(a) === core.playerId && b.combat?.parley?.spared) ||
+      (leaderOf(b) === core.playerId && a.combat?.parley?.spared))
   ) {
     return "neutral";
   }

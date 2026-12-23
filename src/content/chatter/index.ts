@@ -1,7 +1,10 @@
+import { HERO_IN_CHAT } from "../../sim/dialog/chatter";
 import { parseDialog } from "../../sim/dialog/parse";
 import type { ChatTemplate } from "../../sim/dialog/chatter";
 import type { DialogId } from "../../sim/dialog/types";
 import fireCourier from "./fire-courier.dlg?raw";
+import fireDreams from "./fire-dreams.dlg?raw";
+import fireRoad from "./fire-road.dlg?raw";
 import fireWinter from "./fire-winter.dlg?raw";
 import fireWood from "./fire-wood.dlg?raw";
 import lampCount from "./lamp-count.dlg?raw";
@@ -16,6 +19,9 @@ export const chatTags = {
   laundress: "settlement.laundress",
 } as const;
 const fireside = { Старик: chatTags.oldMan, Печница: chatTags.stoveKeeper };
+/** The fire and the Courier by it: somebody asks, the hero answers. */
+const askingCourier = { ...fireside, Курьер: HERO_IN_CHAT };
+const asksCourier = { Старик: chatTags.oldMan, Курьер: HERO_IN_CHAT };
 const lamp = { Ламповщик: chatTags.lamplighter, Прачка: chatTags.laundress };
 
 type Rules = Pick<ChatTemplate, "cast" | "chance" | "once" | "seated" | "if">;
@@ -34,6 +40,12 @@ const chatSources: Readonly<Record<string, readonly [string, string, Rules]>> = 
   "fire.wood": ["fire-wood", fireWood, { cast: fireside, chance: 5, seated: true }],
   "lamp.laundry": ["lamp-laundry", lampLaundry, { cast: lamp, chance: 25, once: true }],
   "lamp.count": ["lamp-count", lampCount, { cast: lamp, chance: 8 }],
+  "fire.dreams": [
+    "fire-dreams",
+    fireDreams,
+    { cast: askingCourier, chance: 15, once: true, seated: true },
+  ],
+  "fire.road": ["fire-road", fireRoad, { cast: asksCourier, chance: 8, seated: true }],
 };
 
 const groups = {

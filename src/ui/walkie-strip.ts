@@ -7,6 +7,7 @@ import { walkieCall, walkieFrequency } from "../sim/rules/walkie";
 import type { ItemId } from "../sim/state/items";
 import type { ContentRegistry } from "../sim/templates";
 import { grain } from "./grain";
+import { HalfCells, smoothNoise } from "./half-cells";
 import type { InputAction } from "./input/input";
 import { scriptText } from "./script-text";
 import type { ColorId, Terminal } from "./terminal";
@@ -16,8 +17,12 @@ import { print, wrapText } from "./widgets/text";
 import { speechParts } from "./screens/dialog-lines";
 
 /** Rows the strip takes from the bottom of the map. */
-export const WALKIE_ROWS = 8;
+export const WALKIE_ROWS = 12;
+/** The set itself, in cells; its antenna rises this many rows over the map. */
 const BODY = 14;
+const ANTENNA = 5;
+/** Where the words begin, right of the set. */
+const WORDS = 18;
 const SHAKE_MS = 900;
 
 export interface WalkieStrip {
@@ -48,11 +53,15 @@ export function createWalkieStrip(
   /** What the voice had said when the strip was last looked at. */
   let heard = "";
   let answers: { readonly area: Rect; readonly index: number }[] = [];
+  /** The answer under the mouse: it is lit like a chosen line. */
+  let pointed: number | undefined;
   let alarm: Rect | undefined;
 
   const actor = () => game.state.core.playerId;
   // A save opened in the middle of a talk shows the walkie at once.
   visible = !!talk();
+  /** Whether a talk went on at the last frame: cut off by the other side, the walkie goes away. */
+  let talking = visible;
   heard = said(talk());
 
   function talk() {
@@ -140,6 +149,10 @@ export function createWalkieStrip(
         answer(action.number - 1);
         return true;
       }
+      if (action.type === "pointer" && action.kind === "move") {
+        pointed = answers.find(({ area }) => contains(area, action.cell))?.index;
+        return false;
+      }
       if (action.type === "pointer" && action.kind === "click") {
         const cell = action.cell;
         const index = answers.find(({ area }) => contains(area, cell))?.index;
@@ -154,6 +167,10 @@ export function createWalkieStrip(
       answers = [];
       alarm = undefined;
       const open = talk();
+      if (talking && !open) {
+        visible = false;
+      }
+      talking = !!open;
       const item = held();
       if (!visible || item === undefined) {
         if (open && said(open) !== heard) {
@@ -171,12 +188,11 @@ export function createWalkieStrip(
       if (area.y < map.y) {
         return;
       }
-      fill(term, area, "background");
-      print(term, area.x, area.y, "─".repeat(area.width), "faint", "background");
-      drawBody(term, area.x + 1, area.y + 1, item, ms, !!open);
-      const words = { x: area.x + BODY + 3, y: area.y + 1, width: area.width - BODY - 4 };
+      fill(term, area, "walkieStrip");
+      drawBody(term, area, item, ms, !!open);
+      const words = { x: area.x + WORDS, y: area.y + 1, width: area.width - WORDS - 2 };
       if (open) {
-        drawTalk(term, { ...words, height: WALKIE_ROWS - 2 }, open);
+        drawTalk(term, { ...words, height: WALKIE_ROWS - 1 }, open);
       } else {
         for (let row = 0; row < WALKIE_ROWS - 2; row += 1) {
           print(
@@ -184,50 +200,101 @@ export function createWalkieStrip(
             words.x,
             words.y + row,
             hiss(words.width, row, ms),
-            "walkieDim",
-            "background",
+            "walkieAmberDark",
+            "walkieStrip",
           );
         }
       }
     },
   };
 
-  /** The set itself: an amber window with the frequency and a beating voice. */
-  function drawBody(term: Terminal, x: number, y: number, item: ItemId, ms: number, live: boolean) {
+  /**
+   * The set itself, drawn in dots: a worn olive body with rounded corners, its antenna rising over
+   * the map, an amber window with the frequency, the beating voice and the speaker grille.
+   */
+  function drawBody(term: Terminal, area: Rect, item: ItemId, ms: number, live: boolean) {
     const held = game.state.location.entities[actor()]?.inventory?.items.find(
       ({ id }) => id === item,
     );
     const kilohertz = walkieFrequency(content, held) ?? 0;
     const frequency = (kilohertz / 1000).toFixed(3).replace(".", ",");
-    fill(term, { x, y, width: BODY, height: WALKIE_ROWS - 2 }, "walkieBody");
-    print(term, x + 1, y, "┃", "dim", "walkieBody");
-    fill(term, { x: x + 2, y: y + 1, width: BODY - 4, height: 2 }, "walkieGlass");
-    print(term, x + 3, y + 1, frequency, "walkieLit", "walkieGlass");
+    const top = Math.max(0, area.y - ANTENNA);
+    const lift = area.y - top;
+    const dots = new HalfCells(BODY + 2, WALKIE_ROWS + lift);
+    const floor = lift * 2;
+    // The antenna: thicker at its foot, ribbed along.
+    for (let dy = 0; dy < floor + 2; dy += 1) {
+      const thick = dy > floor - 5 ? 4 : 2;
+      for (let dx = 0; dx < thick; dx += 1) {
+        const tone = dx ? "walkieGrime" : dy % 3 ? "walkieMesh" : "walkieOlive";
+        dots.dot(4 + dx - (thick === 4 ? 1 : 0), dy, tone);
+      }
+    }
+    const height = WALKIE_ROWS * 2;
+    for (let dy = 0; dy < height; dy += 1) {
+      for (let dx = 0; dx < BODY; dx += 1) {
+        const corner = Math.min(dx, BODY - 1 - dx) + Math.min(dy, height - 1 - dy);
+        if (corner < 2) {
+          continue;
+        }
+        const x = 1 + dx;
+        const y = floor + dy;
+        if (dx < 1 || dy < 1) {
+          dots.dot(x, y, "walkieRim");
+        } else if (dx > BODY - 2 || dy > height - 2) {
+          dots.dot(x, y, "walkieEdge");
+        } else {
+          const light = dx / BODY;
+          dots.mix(x, y, [
+            ["walkieOlive", 1 - light],
+            ["walkieBody", light],
+          ]);
+          const wear = smoothNoise(651, dx / 8, dy / 9) * 0.35 + grain(651, dx, dy) * 0.1;
+          dots.dot(x, y, "walkieGrime", wear);
+        }
+      }
+    }
+    // The voice beats in four steps of dots; a dead channel only flickers.
+    const tick = Math.floor(ms / 90);
+    for (let column = 0; column < 8; column += 1) {
+      const beat = live
+        ? Math.abs(Math.sin(ms / 170 + column * 0.55) * Math.sin(ms / 610 + column * 0.17))
+        : grain(601, column, tick) * 0.45;
+      const high = Math.round(beat * 4);
+      for (let dy = 0; dy < 4; dy += 1) {
+        const tone = dy < high ? "walkieLit" : dy === 0 ? "walkieDim" : "walkieGlass";
+        dots.dot(4 + column, floor + 10 + 3 - dy, tone);
+      }
+    }
+    for (let dy = 0; dy < 6; dy += 2) {
+      for (let dx = 0; dx < 8; dx += 1) {
+        dots.dot(4 + dx, floor + 16 + dy, (dx + dy / 2) % 2 ? "walkieHole" : "walkieMesh");
+      }
+    }
+    dots.draw(term, area.x, top);
+    fill(term, { x: area.x + 3, y: area.y + 1, width: 10, height: 3 }, "walkieGlass");
+    print(term, area.x + 4, area.y + 1, frequency, "walkieLit", "walkieGlass");
     print(
       term,
-      x + 3,
-      y + 2,
+      area.x + 4,
+      area.y + 2,
       text.t(live ? "ui.walkie.linked" : "ui.walkie.noise"),
       "walkieDim",
       "walkieGlass",
     );
-    const tick = Math.floor(ms / 140);
-    const bars = Array.from({ length: BODY - 4 }, (_, column) => {
-      const level = live ? grain(7, column, tick) : grain(9, column, tick) * 0.3;
-      return level > 0.75 ? "█" : level > 0.5 ? "▆" : level > 0.3 ? "▃" : "▁";
-    }).join("");
-    print(term, x + 2, y + 3, bars, live ? "walkieLit" : "walkieDim", "walkieBody");
-    print(term, x + 2, y + 5, "≡≡≡≡≡≡≡≡≡≡".slice(0, BODY - 4), "faint", "walkieBody");
   }
 
   function drawTalk(term: Terminal, area: Rect, open: NonNullable<ReturnType<typeof talk>>): void {
     const { x, width } = area;
-    const replies = open.choices.map((choice, index) =>
-      wrapText(`${index + 1}  ${say(choice)}`, width - 2).slice(0, 2),
-    );
-    const replyRows = replies.reduce((total, lines) => total + lines.length, 0);
+    const replies = open.choices.map((choice) => wrapText(say(choice), width - 7).slice(0, 2));
     const keys = text.t(open.choices.length ? "ui.walkie.keys" : "ui.walkie.keysListen");
-    const room = Math.max(1, area.height - replyRows - 1);
+    const bottom = area.y + area.height - 2;
+    // Answers stand a row apart when there is room, close together when there is not.
+    const tight = replies.reduce((total, lines) => total + lines.length, 0);
+    const spaced = tight + Math.max(0, replies.length - 1);
+    const gap = spaced <= 5 ? 1 : 0;
+    const replyRows = gap ? spaced : tight;
+    const room = Math.max(1, bottom - area.y - replyRows - (replyRows ? 1 : 0));
     const last = open.interaction.history?.at(-1);
     const mine =
       last && findChoice(content.dialogs?.[open.interaction.dialogId], last.node, last.choice);
@@ -240,18 +307,30 @@ export function createWalkieStrip(
       ),
     ].slice(-room);
     voice.forEach(([line, tone], row) =>
-      print(term, x, area.y + row, line, tone, "background", width),
+      print(term, x, area.y + row, line, tone, "walkieStrip", width),
     );
-    let at = area.y + area.height - replyRows - 1;
+    let at = bottom - replyRows;
     replies.forEach((lines, index) => {
+      const here = pointed === index;
       const row = { x, y: at, width, height: lines.length };
       answers.push({ area: row, index });
+      if (here) {
+        fill(term, row, "selection");
+      }
+      const paper = here ? "selection" : "walkieStrip";
+      print(term, x + 2, at, String(index + 1), here ? "hero" : "dim", paper);
       lines.forEach((line, offset) =>
-        print(term, x + (offset ? 3 : 0), at + offset, line, "text", "background", width),
+        print(term, x + 5, at + offset, line, here ? "hero" : "text", paper, width - 5),
       );
-      at += lines.length;
+      if (here) {
+        print(term, x, at, "›", "hero", "selection");
+      }
+      at += lines.length + gap;
     });
-    print(term, x, area.y + area.height - 1, keys, "dim", "background", width);
+    if (pointed !== undefined && pointed >= replies.length) {
+      pointed = undefined;
+    }
+    print(term, x, area.y + area.height - 1, keys, "dim", "walkieStrip", width);
   }
 
   /** The walkie put away has something new to say: it trembles above the status. */

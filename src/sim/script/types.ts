@@ -40,6 +40,8 @@ export type Effect =
   | { readonly type: "setPower"; readonly circuit: string; readonly on: boolean }
   | { readonly type: "revealSite"; readonly site: SiteId }
   | { readonly type: "stepAside" }
+  /** Ends a talk on the walkie, whether it is in the hand or put away. */
+  | { readonly type: "hangUp" }
   | { readonly type: "joinParty" | "leaveParty"; readonly tag?: string }
   | { readonly type: "openTransfer" }
   | QuestEffect

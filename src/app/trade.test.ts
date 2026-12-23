@@ -298,7 +298,7 @@ it("restores an open shop and snapshots both baskets, the balances and a rejecte
       .find((line) => line.includes("›"));
   expect(selected()).toContain("› Нож");
   stack.handle({ type: "panCamera", direction: "north" });
-  expect(selected()).toContain("› Банка консервов");
+  expect(selected()).toContain("› Набор для чистки");
   stack.handle({ type: "panCamera", direction: "south" });
   expect(selected()).toContain("› Нож");
   stack.handle({ type: "panCamera", direction: "south" });

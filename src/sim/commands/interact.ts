@@ -99,7 +99,7 @@ export function prepareInteraction(
       ok: true,
       cost: 0,
       apply() {
-        core.interaction = { kind: "transfer", npcId: pile.id, pile: true };
+        core.interaction = { kind: "transfer", npcId: pile.id, pile: true, at: { ...position } };
         return [];
       },
     };

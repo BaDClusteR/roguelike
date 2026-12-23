@@ -114,8 +114,8 @@ export interface WorldIndex {
 
 export interface NamedNpc {
   readonly id: EntityId;
-  readonly home: LocationId;
-  readonly homePosition: Point;
+  home: LocationId;
+  homePosition: Point;
   location: LocationId;
   dead?: true;
 }

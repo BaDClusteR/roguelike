@@ -41,6 +41,9 @@ export interface TacticalPlan {
   readonly goal?: Point;
 }
 
+const HOVER_NEAR = 2;
+const HOVER_FAR = 4;
+
 export function planTactics(
   rules: NonNullable<BrainProfile["tactics"]>,
   context: TacticsContext,
@@ -118,11 +121,40 @@ export function planTactics(
       return result("pack", away ? move(away.direction, true) : wait());
     }
     if (!memory.packed && near.length + 1 < engage) {
-      const ally = [...context.packmates].sort((a, b) => range(a) - range(b))[0];
-      const direction = ally && range(ally) > 1 && route(ally);
-      return result("pack", direction ? move(direction) : wait(), ally);
+      // Gathers while somebody can still come.
+      const ally = [...context.packmates]
+        .filter((point) => range(point) > 1)
+        .sort((a, b) => range(a) - range(b))[0];
+      const direction = ally && route(ally);
+      if (ally && direction) {
+        return result("pack", move(direction), ally);
+      }
+      // Too few to attack and nobody to call: it hovers just out of reach, creeping closer when
+      // the enemy is far and darting off when it comes near. Cornered, it bites (no plan here).
+      const distance = range(enemy);
+      if (distance <= HOVER_NEAR) {
+        const away = steps()
+          .filter(({ point }) => range(enemy, point) > distance)
+          .sort((a, b) => range(enemy, b.point) - range(enemy, a.point))[0];
+        if (away) {
+          return result("pack", move(away.direction, true));
+        }
+      } else if (distance > HOVER_FAR) {
+        const closer = route(enemy);
+        return result("pack", closer ? move(closer) : wait(), enemy);
+      } else {
+        // Restless at a safe distance: a step to the side now and then.
+        const aside = steps().filter(({ point }) => {
+          const next = range(enemy, point);
+          return next > HOVER_NEAR && next <= HOVER_FAR;
+        });
+        const turn = Math.floor(at / 100);
+        const pick = turn % 2 === 0 && aside.length ? aside[turn % aside.length] : undefined;
+        return result("pack", pick ? move(pick.direction) : wait());
+      }
+    } else {
+      memory.packed = true;
     }
-    memory.packed = true;
     if (target && range(enemy) > 1) {
       const around = steps().filter(({ point }) => range(enemy, point) < range(enemy));
       const flank = around.find(({ point }) =>

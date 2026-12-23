@@ -96,3 +96,28 @@ it("returns an armed observer to its assigned firing lane if it loses the shot",
     command: { type: "move", direction: "west" },
   });
 });
+
+it("does not wait for a pack that is not there: a lone rat hovers out of reach", () => {
+  const rules = { pack: { rally: 6, engage: 3, minimum: 2 } };
+  // Seed E18B-0AA9: the only rat on the map stood still forever, waiting for company.
+  expect(planTactics(rules, map(["@.......c"])).command).toMatchObject({
+    type: "move",
+    direction: "west",
+  });
+  expect(planTactics(rules, map(["@.c......"])).command).toMatchObject({
+    type: "move",
+    direction: "east",
+    intent: "flee",
+  });
+  // Cornered, it has no plan of its own: the ordinary bite follows.
+  expect(planTactics(rules, map(["#c@......"])).command).toBeUndefined();
+  // Two rats side by side and nobody else to come: they do not freeze either.
+  expect(
+    planTactics(rules, map(["@.......c"], { packmates: [{ x: 7, y: 0 }] })).command?.type,
+  ).toBe("move");
+  // With a third rat further off they still gather first.
+  expect(planTactics(rules, map(["@....c...."], { packmates: [{ x: 9, y: 0 }] }))).toMatchObject({
+    behavior: "pack",
+    goal: { x: 9, y: 0 },
+  });
+});
