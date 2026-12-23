@@ -33,6 +33,6 @@ exports[`writes the caught stations in the journal, a name only for the ones hea
 │                                                                                                  │
 │                                                                                                  │
 │                                                                                                  │
-│  ←→ — листать                                                      Tab — раздел   Esc — закрыть  │
+│                                                                    Tab — раздел   Esc — закрыть  │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘"
 `;

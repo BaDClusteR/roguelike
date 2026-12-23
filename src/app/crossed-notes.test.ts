@@ -4,6 +4,7 @@ import type { Command } from "../sim/commands/command";
 import { parseDialog } from "../sim/dialog/parse";
 import { createGame, loadGame } from "../sim/game";
 import type { Game } from "../sim/game";
+import { questSource } from "../sim/quests/progress";
 import { decodeSave, encodeSave } from "../sim/save/codec";
 import saved48 from "../sim/save/examples/v48.json?raw";
 import saved49 from "../sim/save/examples/v49.json?raw";
@@ -114,4 +115,48 @@ it("reads crossed notes and the count of doors from a save, and older saves with
     ok: true,
     value: { snapshot: { core: { statistics: { doors: 0 } } } },
   });
+});
+
+it("changes who gave a quest, where, and the words instead of them from a talk", () => {
+  const { game, content, texts } = talk(`
+:hello
+Он ушёл, и мельница сгорела.
+start: delivery
+giver: delivery old Старик
+place: delivery location.wastes.name
+* lost А теперь?
+
+:lost
+Теперь ничего.
+giver: delivery -
+place: delivery -
+about: delivery name пока только имя
+`);
+  const source = () => questSource(content.quests![quest]!, game.state.core.quests![quest]!);
+  expect(texts["quest.delivery.old"]).toBe("Старик");
+  expect(source()).toEqual({ giver: "quest.delivery.old", place: "location.wastes.name" });
+  run(game, { actor, type: "dialogChoose", node: "hello", choice: "lost" });
+  expect(texts["quest.delivery.name"]).toBe("пока только имя");
+  expect(source()).toEqual({ words: "quest.delivery.name" });
+
+  const saved = decodeSave(encodeSave("source", game.snapshot()), content);
+  expect(saved.ok && saved.value.snapshot.core.quests).toEqual(game.state.core.quests);
+  const broken = encodeSave("source", game.snapshot()).replace(
+    /"words":\s*"quest\.delivery\.name"/u,
+    '"words": 5',
+  );
+  expect(broken).toContain('"words": 5');
+  expect(decodeSave(broken, content).ok).toBe(false);
+});
+
+it("points at a line about the source that makes no sense", () => {
+  for (const [line, reason] of [
+    ["giver: delivery", /expected a quest/u],
+    ["place: delivery - Мельница", /expected a quest/u],
+    ["about: delivery name {hero}", /braces/u],
+  ] as const) {
+    expect(() => parseDialog("dialog.settler", `:hello\nДа.\n${line}\n`, "dialog.dlg")).toThrow(
+      reason,
+    );
+  }
 });

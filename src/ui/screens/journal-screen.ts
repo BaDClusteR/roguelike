@@ -1,28 +1,50 @@
 import type { Translator } from "../../i18n";
-import type { TemplateId } from "../../sim/core/ids";
 import type { Game } from "../../sim/game";
 import type { EntryMark, QuestId } from "../../sim/quests/types";
-import { habitFlag } from "../../sim/rules/habits";
 import { caughtStations } from "../../sim/rules/radio";
 import type { ContentRegistry } from "../../sim/templates";
-import { creatureTemplate } from "../../sim/templates";
-import type { Face, PersonId } from "../../sim/templates";
-import { sketchHeads } from "../../content/looks/faces";
-import { faceTones } from "../portraits";
-import { drawBookTabs, drawCover, drawFolio, drawLeaf, layBook } from "../book";
-import { gameDateLabel } from "../game-time";
+import {
+  drawBookTabs,
+  drawCover,
+  drawEdges,
+  drawLeaf,
+  drawTurning,
+  layBook,
+  turningLeaves,
+  turningTime,
+} from "../book";
+import type { Book } from "../book";
+import type { NotedCode } from "../found-codes";
+import type { InputAction } from "../input/input";
+import { penLine, strikeLines, writeByHand } from "../notebook-paper";
 import { stationFrequency } from "../radio-words";
-import { penLine, writeByHand } from "../notebook-paper";
 import type { ColorId, Terminal } from "../terminal";
 import type { Rect } from "../widgets/box";
 import { contains, fill, titledFrame } from "../widgets/box";
-import { drawPicture, pictureSize } from "../widgets/picture";
-import { print, wrapText } from "../widgets/text";
-import { createNotebook } from "./notebook";
-import type { AnimatePage } from "./notebook";
+import { drawPicture, enlargePicture } from "../widgets/picture";
+import { print } from "../widgets/text";
+import {
+  contentsIndent,
+  flatWidth,
+  INNER,
+  layContents,
+  layTopic,
+  photoLeaf,
+  photoScale,
+  TOP,
+} from "./journal-pages";
+import type { PageSize } from "./journal-pages";
+import { journalTopics } from "./journal-topics";
+import type { Photo, Topic, TopicSection } from "./journal-topics";
 import type { Screen, ScreenStack } from "./screen-stack";
 
-type Section = "quests" | "habits" | "people" | "findings" | "radio" | "codes";
+/** Plays a movement of the given length; without a value it is over. */
+export type AnimatePage = (
+  duration: number,
+  paint: (progress: number | undefined) => void,
+) => () => void;
+
+type Section = TopicSection | "radio";
 
 const titles: Readonly<Record<Section, string>> = {
   quests: "ui.journal.title",
@@ -40,55 +62,33 @@ const tabLabels: Readonly<Record<Section, string>> = {
   radio: "ui.journal.radio",
   codes: "ui.journal.codes",
 };
-const headings = {
-  quests: "ui.journal.quests",
+const headings: Readonly<Record<Section, string>> = {
+  ...tabLabels,
   habits: "ui.journal.met",
-  people: "ui.journal.people",
-  findings: "ui.journal.findings",
-} as const;
+  radio: "ui.journal.radio.heading",
+};
 
-/** Rows of a page before its first line and after the last one. */
-const TOP = 3;
-const BOTTOM = 2;
-/** The leaf with a person's head: cells wide and rows high. */
-const LEAF_COLUMNS = 16;
-const LEAF_ROWS = 9;
-/** The narrowest column of words that still runs beside a picture. */
-const MIN_BESIDE = 14;
 /** Empty rows under a station: room to write more about it later. */
 const RADIO_GAP = 4;
-/** Something the Courier has written down. */
-interface Note {
-  readonly words: string;
-  readonly date?: string;
-  /** A goal that is done or failed is crossed out. */
-  readonly mark?: EntryMark | undefined;
-  readonly ink?: ColorId;
-  readonly bullet?: boolean;
-  /** A figure written after the words in red: how many of them the Courier has killed. */
-  readonly figure?: string;
+/** How many leaves go over at once: the further the place in the book, the more of them. */
+const LEAVES = { next: 1, neighbor: 2, contents: 5, section: 7 };
+
+/** What the book is open at: the contents of a section or, with a topic, what is written there. */
+interface View {
+  readonly section: Section;
+  /** The chosen line of the contents. */
+  readonly cursor?: string | undefined;
+  readonly topic?: string | undefined;
+  /** The spread, counted from the first one of the contents or of the topic. */
+  readonly leaf: number;
 }
 
-/** A line of the left page. Its notes are on the right one. */
-interface Topic {
-  readonly id: string;
-  readonly title: string;
-  readonly under?: string;
-  readonly group?: string;
-  readonly mark?: EntryMark;
-  readonly fresh?: boolean;
-  readonly glyph?: string;
-  readonly sketch?: readonly string[] | undefined;
-  /** A person: their head drawn on a leaf taped into the book. */
-  readonly face?: Face;
-  readonly notes: readonly Note[];
-}
+type Side = 0 | 1;
 
-interface Placed extends Omit<Note, "words"> {
-  readonly lines: readonly string[];
-  readonly at: number;
-}
-
+/**
+ * The Courier's book. Every section but the radio opens with its contents over both pages, and a
+ * topic has a spread of its own: Enter leafs to it, Esc leafs back.
+ */
 export function createJournalScreen(
   stack: ScreenStack,
   game: Game,
@@ -96,495 +96,416 @@ export function createJournalScreen(
   text: Translator,
   animatePage?: AnimatePage,
 ): Screen {
-  let section: Section = "quests";
-  const notebook = createNotebook(game, content, text, animatePage);
-  // Quests with something new in them when the book was opened.
+  // Quests with something new in them that has not been opened yet.
   const fresh = new Set<string>();
-  let selected: string | undefined;
-  let hovered: string | undefined;
-  // The last page is shown until the leaves are turned.
-  let page: number | undefined;
-  let pageCount = 1;
-  let first = 0;
+  const source = { game, content, text, fresh };
+  let view: View = { section: "quests", leaf: 0 };
+  let flip: { from: View; forward: boolean; leaves: number; progress: number } | undefined;
+  let stopFlip: (() => void) | undefined;
+  let size: PageSize = { width: 36, height: 24, pictures: true };
   let rows: { id: string; rect: Rect }[] = [];
   let tabs: { section: Section; rect: Rect }[] = [];
-  let right: Rect | undefined;
+  let pages: readonly Rect[] = [];
   let next: Rect | undefined;
   let close: Rect | undefined;
 
-  function quests(): Topic[] {
-    const open: (Topic & { at: number })[] = [];
-    for (const [key, quest] of Object.entries(game.state.core.quests ?? {})) {
-      const id = key as QuestId;
-      const template = content.quests?.[id];
-      if (!quest || !template) {
-        continue;
-      }
-      const { status } = quest;
-      const at = status === "active" ? quest.startedAt : (quest.entries.at(-1)?.at ?? 0);
-      open.push({
-        id,
-        at: quest.startedAt,
-        title: text.t(template.nameKey),
-        under: text.t(`ui.journal.since.${status}`, {
-          date: gameDateLabel(text, at, content.calendar),
-        }),
-        group: status === "active" ? "ui.journal.status.active" : "ui.journal.closed",
-        ...(status !== "active" && { mark: status }),
-        fresh: fresh.has(id),
-        notes: quest.entries.map(({ textKey, at, mark }) => ({
-          words: text.t(textKey),
-          date: gameDateLabel(text, at, content.calendar),
-          mark,
-        })),
-      });
-    }
-    const closed = ({ mark }: Topic) => (mark ? 1 : 0);
-    return open.sort((a, b) => closed(a) - closed(b) || a.at - b.at);
-  }
-
-  function habits(): Topic[] {
-    const { flags, knownZones } = game.state.core;
-    const ids = new Set([
-      ...Object.keys(content.habits ?? {}),
-      ...Object.keys(knownZones ?? {}),
-    ] as TemplateId[]);
-    return [...ids].flatMap((id): Topic[] => {
-      const template = creatureTemplate(content, id);
-      if (!template?.nameKey) {
-        return [];
-      }
-      const notes: Note[] = Object.entries(content.habits?.[id] ?? {}).flatMap(([behavior, key]) =>
-        flags?.[habitFlag(id, behavior)] ? [{ words: text.t(key), bullet: true }] : [],
-      );
-      const body = template.body && content.bodies?.[template.body];
-      for (const zone of knownZones?.[id] ?? []) {
-        const part = body?.find(({ id }) => id === zone);
-        if (part?.weakness === "weak") {
-          const words = text.t("ui.journal.weakPoint", { zone: part.nameKey });
-          notes.push({ words, bullet: true, ink: "bookRed" });
-        }
-      }
-      const picture = content.looks?.creatures[id]?.picture;
-      const killed = game.state.core.statistics.kills[id] ?? 0;
-      if (notes.length && killed) {
-        notes.unshift({ words: text.t("ui.journal.killed"), figure: String(killed) });
-      }
-      return notes.length
-        ? [
-            {
-              id,
-              title: text.t(template.nameKey),
-              ...(template.glyph && { glyph: template.glyph.ch }),
-              sketch: picture ? content.looks?.pictures[picture] : undefined,
-              notes,
-            },
-          ]
-        : [];
-    });
-  }
-
-  function findings(): Topic[] {
-    return Object.entries(game.state.core.findings ?? {}).flatMap(([id, progress]): Topic[] => {
-      const story = content.traces?.stories[id];
-      return story
-        ? [
-            {
-              id,
-              title: text.t(story.name),
-              notes: progress.entries.flatMap(({ fragment, at }): Note[] => {
-                const entry = story.fragments.find(({ id }) => id === fragment);
-                return entry
-                  ? [
-                      {
-                        words: text.t(entry.entry),
-                        date: gameDateLabel(text, at, content.calendar),
-                      },
-                    ]
-                  : [];
-              }),
-            },
-          ]
-        : [];
-    });
-  }
-
-  function topics(): Topic[] {
-    return section === "quests"
-      ? quests()
-      : section === "habits"
-        ? habits()
-        : section === "people"
-          ? people()
-          : section === "findings"
-            ? findings()
-            : [];
-  }
-
-  /** People the Courier knows something about, by the places where they live. */
-  function people(): Topic[] {
-    const known = game.state.core.people ?? {};
-    const list = Object.entries(known).flatMap(([id, facts]): Topic[] => {
-      const person = content.people?.[id as PersonId];
-      return person && facts.length
-        ? [
-            {
-              id,
-              title: text.t(person.nameKey),
-              under: text.t(person.jobKey),
-              group: person.placeKey,
-              ...(person.face && { face: person.face }),
-              notes: facts.flatMap((fact): Note[] => {
-                const entry = person.facts[fact];
-                return entry
-                  ? [
-                      {
-                        words: text.t(entry.textKey),
-                        ...(entry.psi && { ink: "bookPsi" as const }),
-                      },
-                    ]
-                  : [];
-              }),
-            },
-          ]
-        : [];
-    });
-    return list.sort((a, b) => text.t(a.group!).localeCompare(text.t(b.group!)));
-  }
-
+  const topicsOf = (section: Section): Topic[] =>
+    section === "radio" ? [] : journalTopics(section, source);
   const stations = () => caughtStations(content, game.state.core);
-
-  /** Every station the Courier came upon, two leaves at a time, with room left under each. */
-  function drawStations(term: Terminal, pages: readonly [Rect, Rect]): void {
-    const heard = new Set(game.state.core.radio?.heard ?? []);
-    const list = stations();
-    const block = 2 + RADIO_GAP;
-    const perPage = Math.max(1, Math.floor((pages[0].height - TOP - BOTTOM + RADIO_GAP) / block));
-    pageCount = Math.max(1, Math.ceil(list.length / (perPage * 2)));
-    const spread = Math.min(page ?? pageCount - 1, pageCount - 1);
-    underline(term, pages[0].x + 3, pages[0].y + 1, text.t("ui.journal.radio.heading"), 30);
-    pages.forEach((area, side) => {
-      const from = (spread * 2 + side) * perPage;
-      list.slice(from, from + perPage).forEach((station, index) => {
-        const { x, width } = area;
-        const y = area.y + TOP + index * block;
-        const band = content.radio?.bands.find(({ id }) => id === station.band);
-        const tune = stationFrequency(text, band, station);
-        const known = heard.has(station.id);
-        const head = `${text.t(`ui.radio.${station.band}`)} ${tune}`;
-        const end = writeByHand(term, x + 4, y, head, "bookInk", width - 6);
-        writeByHand(
-          term,
-          end + 2,
-          y,
-          known ? text.t(station.nameKey) : "???",
-          known ? "bookInk" : "bookRed",
-          x + width - end - 4,
-        );
-        writeByHand(
-          term,
-          x + 5,
-          y + 1,
-          text.t(known ? station.noteKey : "ui.journal.radio.unknown"),
-          "bookFaded",
-          width - 8,
-        );
-      });
-    });
-    if (!list.length) {
-      writeByHand(term, pages[0].x + 4, pages[0].y + TOP, text.t("ui.journal.empty"), "bookFaded");
-    }
-    if (pageCount > 1) {
-      drawFolio(term, pages[1], false, spread + 1);
-    }
-  }
+  const perPage = () => Math.max(1, Math.floor((size.height - TOP + 2) / (2 + RADIO_GAP)));
 
   function sections(): Section[] {
     return [
       "quests",
       "habits",
-      ...(people().length ? (["people"] as const) : []),
-      ...(Object.keys(game.state.core.findings ?? {}).length ? (["findings"] as const) : []),
+      ...(["people", "findings"] as const).filter((section) => topicsOf(section).length),
       ...(stations().length ? (["radio"] as const) : []),
-      ...(notebook.hasCodes() ? (["codes"] as const) : []),
+      ...(topicsOf("codes").length ? (["codes"] as const) : []),
     ];
   }
 
-  function select(id: string | undefined): void {
-    if (id !== selected) {
-      page = undefined;
-    }
-    selected = id;
-    const quest = section === "quests" && id ? game.state.core.quests?.[id as QuestId] : undefined;
-    if (quest && quest.read < quest.entries.length) {
-      game.execute({
-        type: "readQuest",
-        actor: game.state.core.playerId,
-        quest: id as QuestId,
-      });
-    }
+  const topicOf = ({ section, topic }: View): Topic | undefined =>
+    topic === undefined ? undefined : topicsOf(section).find(({ id }) => id === topic);
+
+  /** How many spreads there are at this place of the book. */
+  function leavesOf(at: View): number {
+    const topic = topicOf(at);
+    const count = topic
+      ? layTopic(topic, size, text).length
+      : at.section === "radio"
+        ? Math.ceil(stations().length / perPage())
+        : layContents(topicsOf(at.section), size).length;
+    return Math.max(1, Math.ceil(count / 2));
   }
 
-  function choose(delta: number): void {
-    const list = topics();
-    if (list.length) {
-      const index = Math.max(
-        0,
-        list.findIndex(({ id }) => id === selected),
-      );
-      select(list[(index + delta + list.length) % list.length]!.id);
-    }
-  }
-
-  function open(to: Section): void {
-    notebook.stop();
-    section = to;
-    page = undefined;
-    hovered = undefined;
-    first = 0;
-    selected = undefined;
-    if (to === "codes") {
-      notebook.enter();
-      return;
-    }
-    const list = topics();
-    select((list.find((topic) => topic.fresh && !topic.mark) ?? list[0])?.id);
-  }
-
-  function turn(delta: number): void {
-    page = Math.max(0, Math.min(pageCount - 1, (page ?? pageCount - 1) + delta));
-  }
-
-  /**
-   * Notes cut into pages. One that is longer than a page goes on over the leaf. While a picture
-   * stands beside them on the first page, the lines are shorter and run round it.
-   */
-  function paginate(
-    notes: readonly Note[],
-    width: number,
-    height: number,
-    beside?: { readonly width: number; readonly rows: number },
-    skip = 0,
-  ): Placed[][] {
-    const pages: Placed[][] = [[]];
-    let at = skip;
-    const widthAt = (row: number) =>
-      beside && pages.length === 1 && row < beside.rows ? beside.width : width;
-    // Lays the words line by line from a row on, as far as the page lets them.
-    const flow = (words: string, row: number, indent: number) => {
-      const lines: string[] = [];
-      let rest = words;
-      while (rest && row + lines.length < height) {
-        const room = Math.max(4, widthAt(row + lines.length) - indent);
-        const line = wrapText(rest, room)[0] ?? rest;
-        lines.push(line);
-        rest = rest.slice(line.length).trimStart();
-      }
-      return { lines, rest };
-    };
-    for (const { words, date, ...note } of notes) {
-      const indent = (note.bullet ? 2 : 0) + (note.figure ? note.figure.length + 1 : 0);
-      let left = words;
-      let first = true;
-      while (left) {
-        const dated = date && first ? 1 : 0;
-        let laid = flow(left, at + dated, indent);
-        // A note that does not fit what is left of a page starts on the next one.
-        if (at > 0 && laid.rest) {
-          pages.push([]);
-          at = 0;
-          laid = flow(left, dated, indent);
-        }
-        if (!laid.lines.length) {
-          break;
-        }
-        pages.at(-1)!.push({
-          ...note,
-          ...(dated && { date }),
-          ...(note.bullet && { bullet: first }),
-          ...(note.figure && first && { figure: note.figure }),
-          lines: laid.lines,
-          at,
-        });
-        at += dated + laid.lines.length + 1;
-        left = laid.rest;
-        first = false;
-        if (left) {
-          pages.push([]);
-          at = 0;
-        }
+  /** The page of the contents where a topic stands and its row there. */
+  function placeOf(section: Section, id: string | undefined): { page: number; at: number } {
+    const list = layContents(topicsOf(section), size);
+    for (const [page, lines] of list.entries()) {
+      const line = lines.find((line) => "topic" in line && line.topic.id === id);
+      if (line) {
+        return { page, at: line.at };
       }
     }
-    return pages;
+    return { page: 0, at: 0 };
   }
 
-  function drawList(term: Terminal, area: Rect, list: readonly Topic[]): void {
-    const { x, y, width, height } = area;
-    underline(term, x + 3, y + 1, text.t(headings[section as keyof typeof headings]), width - 6);
-    if (!list.length) {
-      writeByHand(term, x + 4, y + TOP, text.t("ui.journal.empty"), "bookFaded", width - 6);
+  /** The window may have changed since the view was opened, so the spread is found anew. */
+  function settle(at: View): View {
+    const list = topicsOf(at.section);
+    const cursor = list.some(({ id }) => id === at.cursor) ? at.cursor : list[0]?.id;
+    if (at.topic === undefined && at.section !== "radio") {
+      return { ...at, cursor, leaf: Math.floor(placeOf(at.section, cursor).page / 2) };
+    }
+    return { ...at, cursor, leaf: Math.min(at.leaf, leavesOf(at) - 1) };
+  }
+
+  function order({ section, topic, leaf }: View): [number, number, number] {
+    const index = topic === undefined ? 0 : topicsOf(section).findIndex(({ id }) => id === topic);
+    return [sections().indexOf(section), topic === undefined ? 0 : index + 1, leaf];
+  }
+
+  function stop(): void {
+    stopFlip?.();
+    stopFlip = undefined;
+    flip = undefined;
+  }
+
+  function go(to: View, leaves: number): void {
+    stop();
+    const from = view;
+    view = settle(to);
+    const [before, after] = [order(from), order(view)];
+    const changed = after.findIndex((value, index) => value !== before[index]);
+    if (!animatePage || changed < 0) {
       return;
     }
-    const room = height - TOP - BOTTOM;
-    const indent = list.some(({ glyph }) => glyph) ? 6 : 4;
-    const blocks = list.map((topic, index) => {
-      const heading = topic.group !== list[index - 1]?.group ? topic.group : undefined;
-      const lines = wrapText(topic.title, width - indent - 3);
-      const size = (heading ? 2 : 0) + lines.length + (topic.under ? 1 : 0);
-      return { topic, heading, lines, size };
+    flip = { from, forward: after[changed]! > before[changed]!, leaves, progress: 0 };
+    stopFlip = animatePage(turningTime(leaves), (progress) => {
+      if (progress === undefined) {
+        flip = stopFlip = undefined;
+      } else if (flip) {
+        flip.progress = progress;
+      }
+      stack.requestRender();
     });
-    // Short lists breathe, long ones stand close.
-    const total = blocks.reduce((sum, { size }) => sum + size + 1, -1);
-    const gap = total <= room || blocks.some(({ topic }) => topic.under) ? 1 : 0;
-    const chosen = Math.max(
-      0,
-      list.findIndex(({ id }) => id === selected),
-    );
-    const span = (from: number, to: number) =>
-      blocks.slice(from, to + 1).reduce((sum, { size }) => sum + size + gap, -gap);
-    first = Math.min(first, chosen);
-    while (first < chosen && span(first, chosen) > room) {
-      first += 1;
+  }
+
+  function openTopic(id: string, leaves: number): void {
+    const { section } = view;
+    const quest = section === "quests" ? game.state.core.quests?.[id as QuestId] : undefined;
+    if (quest && quest.read < quest.entries.length) {
+      const actor = game.state.core.playerId;
+      game.execute({ type: "readQuest", actor, quest: id as QuestId });
     }
-    while (first > 0 && span(first - 1, blocks.length - 1) <= room) {
-      first -= 1;
+    fresh.delete(id);
+    // A diary is opened where it ends, a picture where it is.
+    const dated = section === "quests" || section === "findings";
+    go({ section, cursor: id, topic: id, leaf: dated ? Infinity : 0 }, leaves);
+  }
+
+  /** Up and down: the next line of the contents or the next topic itself. */
+  function choose(step: number): void {
+    const list = topicsOf(view.section);
+    if (!list.length) {
+      return;
     }
-    let row = y + TOP;
-    let shown = first;
-    for (const { topic, heading, lines, size } of blocks.slice(first)) {
-      if (shown > first && row + size > y + TOP + room) {
-        break;
+    const index = list.findIndex(({ id }) => id === view.cursor);
+    const { id } = list[(Math.max(0, index) + step + list.length) % list.length]!;
+    if (view.topic === undefined) {
+      go({ ...view, cursor: id }, LEAVES.next);
+    } else {
+      openTopic(id, LEAVES.neighbor);
+    }
+  }
+
+  function turn(step: number): void {
+    const leaf = view.leaf + step;
+    if (leaf < 0 || leaf >= leavesOf(view)) {
+      return;
+    }
+    if (view.topic === undefined && view.section !== "radio") {
+      const lines = layContents(topicsOf(view.section), size)[leaf * 2] ?? [];
+      const first = lines.find((line) => "topic" in line);
+      go({ ...view, cursor: first && "topic" in first ? first.topic.id : undefined }, LEAVES.next);
+    } else {
+      go({ ...view, leaf }, LEAVES.next);
+    }
+  }
+
+  /** Left and right change the side of the spread first, and only from its edge turn the leaf. */
+  function across(step: number): void {
+    if (view.topic !== undefined || view.section === "radio") {
+      turn(step);
+      return;
+    }
+    const { page, at } = placeOf(view.section, view.cursor);
+    const lines = layContents(topicsOf(view.section), size)[page + step] ?? [];
+    let nearest: { id: string; far: number } | undefined;
+    for (const line of lines) {
+      const far = Math.abs(line.at - at);
+      if ("topic" in line && (!nearest || far < nearest.far)) {
+        nearest = { id: line.topic.id, far };
       }
-      shown += 1;
-      let line = row;
-      if (heading) {
-        writeByHand(term, x + 3, line, text.t(heading), "bookMargin", width - 5);
-        line += 2;
+    }
+    if (nearest) {
+      go({ ...view, cursor: nearest.id }, LEAVES.next);
+    }
+  }
+
+  function contentsOf(section: Section): View {
+    const list = topicsOf(section);
+    const start =
+      section === "codes"
+        ? // The codes open at the place where the hero is now, if something is written about it.
+          (list.find(({ id }) => id === game.state.location.id) ?? list.at(-1))
+        : (list.find((topic) => topic.fresh && !topic.mark) ?? list[0]);
+    return { section, cursor: start?.id, leaf: 0 };
+  }
+
+  function show(section: Section): void {
+    if (section !== view.section) {
+      go(contentsOf(section), LEAVES.section);
+    } else {
+      back();
+    }
+  }
+
+  function back(): boolean {
+    if (view.topic === undefined) {
+      return false;
+    }
+    go({ section: view.section, cursor: view.cursor, leaf: 0 }, LEAVES.contents);
+    return true;
+  }
+
+  function drawContents(term: Terminal, area: Rect, at: View, side: Side): void {
+    const { x, y, width } = area;
+    const list = topicsOf(at.section);
+    if (!side) {
+      underline(term, x + 3, y + 1, text.t(headings[at.section]), width - 6);
+    }
+    if (!list.length) {
+      if (!side) {
+        writeByHand(term, x + 4, y + TOP, text.t("ui.journal.empty"), "bookFaded", width - 6);
       }
-      const here = topic.id === selected;
+      return;
+    }
+    const indent = contentsIndent(list);
+    for (const line of layContents(list, size)[at.leaf * 2 + side] ?? []) {
+      let row = y + TOP + line.at;
+      if ("group" in line) {
+        writeByHand(term, x + 3, row, line.group, "bookMargin", width - 5);
+        continue;
+      }
+      const { topic, lines } = line;
+      const here = topic.id === at.cursor;
+      const start = row;
       if (here) {
-        writeByHand(term, x + 2, line, "→", "bookRed");
+        writeByHand(term, x + 3, row, "→", "bookRed");
       }
       if (topic.glyph) {
-        term.letter(x + 4, line, topic.glyph, "bookInk");
+        term.letter(x + 5, row, topic.glyph, "bookInk");
       }
-      const start = line;
       let end = x;
       for (const part of lines) {
-        end = writeByHand(term, x + indent, line, part, "bookInk");
+        end = writeByHand(term, x + indent, row, part, "bookInk");
         if (topic.mark) {
-          term.strike(x + indent, line, [...part].length, pen(topic.mark));
-        } else if (here || topic.id === hovered) {
-          penLine(term, x + indent, line, [...part].length, here ? "bookRed" : "bookFaded");
+          term.strike(x + indent, row, [...part].length, pen(topic.mark));
         }
-        line += 1;
+        if (here) {
+          penLine(term, x + indent, row, [...part].length, "bookRed");
+        }
+        row += 1;
       }
       const news = text.t("ui.journal.new");
-      if (topic.fresh && end + 2 + [...news].length < x + width) {
-        writeByHand(term, end + 2, line - 1, news, "bookRed");
+      if (topic.fresh && end + 1 + [...news].length < x + width) {
+        writeByHand(term, end + 1, row - 1, news, "bookRed");
       }
       if (topic.under) {
-        writeByHand(term, x + indent, line, topic.under, "bookFaded", width - indent - 2);
-        line += 1;
+        writeByHand(term, x + indent, row, topic.under, "bookFaded", width - indent - 2);
+        row += 1;
       }
-      rows.push({
-        id: topic.id,
-        rect: { x: x + 1, y: start, width: width - 2, height: line - start },
-      });
-      row += size + gap;
-    }
-    if (first > 0) {
-      term.letter(x + width - 6, y + 1, "↑", "bookMargin");
-    }
-    if (shown < list.length) {
-      term.letter(x + width - 6, y + height - 1, "↓", "bookMargin");
+      const rect = { x: x + 1, y: start, width: width - 2, height: row - start };
+      rows.push({ id: topic.id, rect });
     }
   }
 
-  function drawNotes(term: Terminal, area: Rect, topic: Topic): void {
-    const { x, y, width, height } = area;
-    underline(term, x + 4, y + 1, topic.title, width - 8);
-    // A person's head or a creature's sketch on a leaf taped to the right; the words run round it.
-    const sketch = term.supportsHalfBlocks && topic.sketch?.length ? topic.sketch : undefined;
-    const drawn = sketch ? pictureSize(sketch) : undefined;
-    const leafSize = topic.face
-      ? { width: LEAF_COLUMNS, height: LEAF_ROWS }
-      : drawn
-        ? { width: drawn.width + 2, height: drawn.height + 1 }
-        : undefined;
-    const leafX = leafSize ? x + width - leafSize.width - 4 : x + width;
-    const besideWidth = leafX - x - 7;
-    const room = height - TOP - BOTTOM;
-    // On a narrow page the leaf goes above the words instead, if the page is tall enough.
-    const beside = !!leafSize && besideWidth >= MIN_BESIDE && room >= leafSize.height + 1;
-    const above = !!leafSize && !beside && room >= leafSize.height + 6;
-    const leaf = beside || above ? leafSize : undefined;
-    const leafLeft = above && leafSize ? x + Math.floor((width - leafSize.width) / 2) : leafX;
-    // Under the name of a person stands who they are; a quest has its dates on the left page.
-    if (topic.under && leaf) {
-      writeByHand(
-        term,
-        x + 4,
-        y + 2,
-        topic.under,
-        "bookFaded",
-        (beside ? leafX - 2 : x + width - 4) - x - 4,
-      );
+  function drawTopic(term: Terminal, area: Rect, topic: Topic, page: number): void {
+    const { x, y, width } = area;
+    const { title, under } = topic.heading ?? topic;
+    const scale = topic.photo && photoScale(topic.photo, size);
+    if (page % 2 === 0) {
+      underline(term, x + 3, y + 1, title, width - 6);
     }
-    // The words keep a blank line under who the person is, as under a heading.
-    const top = TOP + (topic.under && leaf ? 1 : 0);
-    const pages = paginate(
-      topic.notes,
-      width - 9,
-      height - top - BOTTOM,
-      beside && leaf ? { width: besideWidth, rows: leaf.height + TOP + 1 - top } : undefined,
-      above && leaf ? leaf.height + TOP + 2 - top : 0,
-    );
-    pageCount = pages.length;
-    const shown = Math.min(page ?? pageCount - 1, pageCount - 1);
-    if (leaf && shown === 0) {
-      drawTapedLeaf(term, leafLeft, y + TOP, leaf, (inside) => {
-        if (topic.face) {
-          drawFace(term, inside, topic.face);
-        } else if (sketch && drawn) {
-          drawPicture(
-            term,
-            inside.x + Math.floor((inside.width - drawn.width) / 2),
-            inside.y + inside.height - drawn.height,
-            sketch,
-            inked(sketch),
-            "sketchLeaf",
-          );
+    if (page === 0) {
+      const row = y + (topic.codes ? 2 : TOP);
+      if (under) {
+        writeByHand(term, x + 3, row, under, "bookFaded", width - 5);
+      } else if (topic.figure) {
+        const end = writeByHand(term, x + 3, row, topic.figure.label, "bookFaded");
+        writeByHand(term, end + 1, row, topic.figure.value, "bookRed");
+      }
+      if (topic.photo && scale) {
+        drawPhoto(term, area, topic.photo, scale);
+      }
+    }
+    if (page === 1 && scale && topic.lead) {
+      writeByHand(term, x + 3, y + TOP, topic.lead, "bookMargin", width - 5);
+    }
+    for (const line of layTopic(topic, size, text)[page] ?? []) {
+      const row = y + TOP + line.at;
+      if ("code" in line) {
+        drawCode(term, x + 3, row, line);
+        continue;
+      }
+      if (line.date) {
+        writeByHand(term, x + 3, row, line.date, "bookFaded", width - 5);
+      }
+      const left = x + (line.bullet === undefined ? 4 : 6);
+      if (line.bullet) {
+        term.letter(x + 4, row, "•", line.ink ?? "bookInk");
+      }
+      line.lines.forEach((words, index) => {
+        const at = row + (line.date ? 1 : 0) + index;
+        writeByHand(term, left, at, words, line.ink ?? "bookInk");
+        if (line.mark) {
+          term.strike(left, at, [...words].length, pen(line.mark));
         }
       });
     }
-    for (const note of pages[shown] ?? []) {
-      let row = y + top + note.at;
-      if (note.date) {
-        writeByHand(term, x + 4, row, note.date, "bookFaded", width - 6);
-        row += 1;
-      }
-      const left = x + (note.bullet === undefined ? 5 : 6);
-      if (note.bullet) {
-        term.letter(x + 4, row, "•", note.ink ?? "bookInk");
-      }
-      note.lines.forEach((line, index) => {
-        const end = writeByHand(term, left, row + index, line, note.ink ?? "bookInk");
-        if (note.figure && index === 0) {
-          writeByHand(term, end + 1, row, note.figure, "bookRed");
-        }
-        if (note.mark) {
-          term.strike(left, row + index, [...line].length, pen(note.mark));
-        }
-      });
+  }
+
+  /** Every station the Courier came upon, with room left under each. */
+  function drawStations(term: Terminal, { x, y, width }: Rect, page: number): void {
+    const heard = new Set(game.state.core.radio?.heard ?? []);
+    if (page % 2 === 0) {
+      underline(term, x + 3, y + 1, text.t(headings.radio), width - 6);
     }
-    if (pageCount > 1) {
-      drawFolio(term, area, false, shown + 1);
-      if (shown > 0) {
-        term.letter(x + 5, y + height - 1, "←", "bookMargin");
+    const from = page * perPage();
+    stations()
+      .slice(from, from + perPage())
+      .forEach((station, index) => {
+        const row = y + TOP + index * (2 + RADIO_GAP);
+        const band = content.radio?.bands.find(({ id }) => id === station.band);
+        const known = heard.has(station.id);
+        const tune = stationFrequency(text, band, station);
+        const head = `${text.t(`ui.radio.${station.band}`)} ${tune}`;
+        const end = writeByHand(term, x + 4, row, head, "bookInk", width - 6);
+        const name = known ? text.t(station.nameKey) : "???";
+        const room = x + width - end - 4;
+        writeByHand(term, end + 2, row, name, known ? "bookInk" : "bookRed", room);
+        const note = text.t(known ? station.noteKey : "ui.journal.radio.unknown");
+        writeByHand(term, x + 5, row + 1, note, "bookFaded", width - 8);
+      });
+  }
+
+  /** One page of a view; without a view it is a clean one. */
+  function drawPage(term: Terminal, book: Book, at: View | undefined, side: Side): void {
+    const leaf = book.pages[side];
+    drawLeaf(term, leaf, side === 0);
+    if (!at) {
+      return;
+    }
+    const area = { ...leaf, x: leaf.x + (side ? INNER : 0), width: leaf.width - INNER };
+    const page = at.leaf * 2 + side;
+    const topic = topicOf(at);
+    if (topic) {
+      drawTopic(term, area, topic, page);
+    } else if (at.section === "radio") {
+      drawStations(term, area, page);
+    } else {
+      drawContents(term, area, at, side);
+    }
+    if (side ? at.leaf < leavesOf(at) - 1 : at.leaf > 0) {
+      const words = text.t(side ? "ui.journal.later" : "ui.journal.earlier");
+      const x = side ? area.x + area.width - [...words].length - 4 : area.x + 3;
+      writeByHand(term, x, area.y + area.height - 1, words, "bookMargin");
+    }
+  }
+
+  /** How deep in the book a view is, from what is already written there. */
+  const depth = (at: View) => {
+    const all = sections();
+    const topics = topicsOf(at.section).length + 1;
+    const [section, topic] = order(at);
+    return (section + topic / topics) / all.length;
+  };
+
+  function drawBook(term: Terminal, book: Book): void {
+    drawCover(term, book);
+    if (!flip) {
+      drawEdges(term, book, depth(view));
+      drawPage(term, book, view, 0);
+      drawPage(term, book, view, 1);
+      return;
+    }
+    const { from, forward, leaves, progress } = flip;
+    const turned = turningLeaves(leaves, progress);
+    drawEdges(term, book, depth(from) + (depth(view) - depth(from)) * progress);
+    // Under the pile there is a clean page until its last leaf is up or its first one is down.
+    const uncovered = turned.at(-1)! > 0 ? view : undefined;
+    const covered = turned[0]! >= 1 ? undefined : from;
+    drawPage(term, book, forward ? covered : uncovered, 0);
+    drawPage(term, book, forward ? uncovered : covered, 1);
+    drawTurning(term, book, turned, forward);
+    // Nothing can be pointed at while the leaves are in the air.
+    rows = [];
+  }
+
+  function drawFooter(term: Terminal): void {
+    const inside = view.topic !== undefined;
+    const flat = view.section === "radio";
+    const many = leavesOf(view) > 1;
+    const filled = topicsOf(view.section).length > 0;
+    const wide = !flat && layContents(topicsOf(view.section), size).length > 1;
+    const keys = [
+      ...(filled ? [inside ? "neighbor" : "choose"] : []),
+      ...(filled && !inside ? ["open"] : []),
+      ...(inside || flat ? (many ? ["turn"] : []) : wide ? ["side"] : []),
+    ];
+    const row = term.rows - 2;
+    const end = text.t(inside ? "ui.journal.back" : "ui.journal.close");
+    const tab = text.t("ui.journal.next");
+    const length = (value: string) => [...value].length;
+    close = { x: term.cols - 3 - length(end), y: row, width: length(end), height: 1 };
+    next = { x: close.x - 3 - length(tab), y: row, width: length(tab), height: 1 };
+    let x = 3;
+    for (const key of keys) {
+      const words = text.t(`ui.journal.key.${key}`);
+      if (x + length(words) > next.x - 2) {
+        break;
       }
-      if (shown < pageCount - 1) {
-        term.letter(x + width - 7, y + height - 1, "→", "bookMargin");
+      print(term, x, row, words, "dim");
+      x += length(words) + 3;
+    }
+    print(term, next.x, row, tab, "text");
+    print(term, close.x, row, end, "text");
+  }
+
+  function onPointer(action: Extract<InputAction, { type: "pointer" }>): void {
+    if (action.kind === "leave") {
+      return;
+    }
+    if (action.kind === "wheel") {
+      if (view.topic === undefined && view.section !== "radio") {
+        choose(action.delta);
+      } else {
+        turn(action.delta);
+      }
+      return;
+    }
+    const id = rows.find(({ rect }) => contains(rect, action.cell))?.id;
+    if (action.kind === "move") {
+      if (id !== undefined && view.topic === undefined) {
+        view = { ...view, cursor: id };
+      }
+    } else if (id !== undefined) {
+      openTopic(id, LEAVES.contents);
+    } else {
+      const page = pages.findIndex((rect) => contains(rect, action.cell));
+      if (page >= 0) {
+        turn(page ? 1 : -1);
       }
     }
   }
@@ -597,113 +518,66 @@ export function createJournalScreen(
           fresh.add(id);
         }
       }
-      open("quests");
+      view = contentsOf("quests");
     },
-    onExit() {
-      notebook.stop();
-    },
+    onExit: stop,
     onAction(action) {
       const cell = action.type === "pointer" && action.kind === "click" ? action.cell : undefined;
       const tab = cell && tabs.find(({ rect }) => contains(rect, cell));
-      if (
-        action.type === "cancel" ||
-        action.type === "openJournal" ||
-        (cell && close && contains(close, cell))
-      ) {
+      if (action.type === "openJournal") {
         stack.pop();
+      } else if (action.type === "cancel" || (cell && close && contains(close, cell))) {
+        if (!back()) {
+          stack.pop();
+        }
       } else if (tab) {
-        open(tab.section);
+        show(tab.section);
       } else if (action.type === "switchPanel" || (cell && next && contains(next, cell))) {
         const all = sections();
         const step = action.type === "switchPanel" && action.back ? all.length - 1 : 1;
-        open(all[(all.indexOf(section) + step) % all.length]!);
-      } else if (section === "codes") {
-        notebook.onAction(action);
+        show(all[(all.indexOf(view.section) + step) % all.length]!);
+      } else if (action.type === "confirm") {
+        if (view.topic === undefined && view.cursor !== undefined) {
+          openTopic(view.cursor, LEAVES.contents);
+        }
       } else if (action.type === "move") {
         if (action.direction === "north" || action.direction === "south") {
           choose(action.direction === "north" ? -1 : 1);
         } else if (action.direction === "west" || action.direction === "east") {
-          turn(action.direction === "west" ? -1 : 1);
+          across(action.direction === "west" ? -1 : 1);
         }
       } else if (action.type === "scrollText") {
         turn(action.delta);
-      } else if (action.type === "pointer" && action.kind === "leave") {
-        hovered = undefined;
       } else if (action.type === "pointer") {
-        const at = rows.find(({ rect }) => contains(rect, action.cell))?.id;
-        const onNotes = !!right && contains(right, action.cell);
-        if (action.kind === "move") {
-          hovered = at;
-        } else if (action.kind === "wheel") {
-          if (onNotes) {
-            turn(action.delta);
-          } else {
-            choose(action.delta);
-          }
-        } else if (at) {
-          select(at);
-        } else if (onNotes && right) {
-          turn(action.cell.x < right.x + right.width / 2 ? -1 : 1);
-        }
+        onPointer(action);
       }
     },
     render(term: Terminal) {
       rows = [];
       tabs = [];
-      right = next = close = undefined;
+      next = close = undefined;
       if (term.cols < 50 || term.rows < 14) {
         return;
       }
+      const book = layBook(term);
+      pages = book.pages;
+      const { width, height } = book.pages[0];
+      size = { width: width - INNER, height, pictures: !!term.supportsHalfBlocks };
+      view = settle(view);
       titledFrame(
         term,
         { x: 0, y: 0, width: term.cols, height: term.rows },
-        text.t(titles[section]),
+        text.t(titles[view.section]),
       );
-      const book = layBook(term, section === "codes");
+      drawBook(term, book);
       const all = sections();
-      if (section === "codes") {
-        notebook.render(term);
-      } else if (section === "radio") {
-        drawCover(term, book);
-        drawLeaf(term, book.pages[0], true);
-        drawLeaf(term, book.pages[1], false);
-        drawStations(term, [book.pages[0], book.pages[1]]);
-      } else {
-        const list = topics();
-        const chosen = list.find(({ id }) => id === selected);
-        drawCover(term, book);
-        drawLeaf(term, book.pages[0], true);
-        drawLeaf(term, book.pages[1], false);
-        drawList(term, book.pages[0], list);
-        pageCount = 1;
-        right = book.pages[1];
-        if (chosen) {
-          drawNotes(term, right, chosen);
-        }
-      }
       drawBookTabs(
         term,
         book,
         all.map((id) => text.t(tabLabels[id]).toUpperCase()),
-        all.indexOf(section),
+        all.indexOf(view.section),
       ).forEach((rect, index) => tabs.push({ section: all[index]!, rect }));
-
-      const footer = term.rows - 2;
-      const keys = text.t(
-        section === "codes"
-          ? "ui.notebook.keys"
-          : section === "radio"
-            ? "ui.journal.radio.keys"
-            : "ui.journal.keys",
-      );
-      const end = text.t("ui.journal.close");
-      const tab = text.t("ui.journal.next");
-      const size = (value: string) => [...value].length;
-      close = { x: term.cols - 3 - size(end), y: footer, width: size(end), height: 1 };
-      next = { x: close.x - 3 - size(tab), y: footer, width: size(tab), height: 1 };
-      print(term, 3, footer, keys, "dim", undefined, next.x - 5);
-      print(term, next.x, footer, tab, "text");
-      print(term, close.x, footer, end, "text");
+      drawFooter(term);
     },
   };
 }
@@ -717,60 +591,44 @@ function underline(term: Terminal, x: number, y: number, words: string, width: n
   penLine(term, x - 1, y, end - x + 2, "bookInk");
 }
 
-/** A picture as a sketch: its main color is a light hatching, everything else is drawn in ink. */
-function inked(sketch: readonly string[]): Record<string, ColorId> {
-  const counts = new Map<string, number>();
-  for (const letter of sketch.join("").replaceAll(".", "")) {
-    counts.set(letter, (counts.get(letter) ?? 0) + 1);
-  }
-  const main = Math.max(...counts.values());
-  return Object.fromEntries(
-    [...counts].map(([letter, count]) => [letter, count === main ? "bookFaded" : "bookInk"]),
-  );
-}
-
-/** A leaf of its own, held in the book by a strip of tape, with a pencil drawing on it. */
-function drawTapedLeaf(
+/** A code and its place on one line, crossed out in one stroke when the door is behind. */
+function drawCode(
   term: Terminal,
   x: number,
   y: number,
-  size: { readonly width: number; readonly height: number },
-  draw: (inside: Rect) => void,
+  line: { readonly code: NotedCode; readonly placeX: number; readonly lines: readonly string[] },
 ): void {
-  const { width, height } = size;
+  const { digits, place, spent } = line.code;
+  const ink = spent === "opened" ? "bookFaded" : "bookInk";
+  const placeX = x + line.placeX - 3;
+  writeByHand(term, x, y, [...digits].join(" "), ink);
+  line.lines.forEach((part, index) =>
+    writeByHand(term, placeX, y + index, part, place ? ink : "bookRed"),
+  );
+  if (spent) {
+    strikeLines(term, x - 1, placeX, y, line.lines, spent === "broken" ? "bookRed" : "bookInk");
+  }
+}
+
+/** A photo in the middle of the page, on a leaf held by a strip of tape. */
+function drawPhoto(term: Terminal, page: Rect, photo: Photo, scale: number): void {
+  const picture = enlargePicture(photo.rows, scale);
+  const { width, height } = photoLeaf(photo, scale);
+  // The middle of the flat part: the paper bends down to the spine.
+  const x = page.x + Math.floor((flatWidth(page.width) - width) / 2);
+  const y = Math.max(page.y + TOP + 2, page.y + Math.floor((page.height - height) / 2));
   fill(term, { x, y, width, height }, "sketchLeaf");
   // The leaf is a little askew: its lower right corner peeks out.
   term.tint({ x: x + width, y: y + 1, width: 1, height: height - 1 }, [
     { color: "bookCoverDark", opacity: 0.25, backgroundOnly: true },
   ]);
-  draw({ x, y, width, height });
-  // Pencil, not paint: the colors fade into the paper.
-  term.tint({ x, y: y + 1, width, height: height - 1 }, [{ color: "sketchLeaf", opacity: 0.25 }]);
-  const tape = Math.floor((width - 6) / 2);
-  term.tint({ x: x + tape, y: y - 1, width: 6, height: 2 }, [
-    { color: "sketchTape", opacity: 0.75, backgroundOnly: true, quarters: 12 },
+  drawPicture(term, x + 2, y + 1, picture, photo.tones, "sketchLeaf");
+  const tape = x + Math.floor((width - 6) / 2);
+  const LOWER = 12;
+  term.tint({ x: tape, y: y - 1, width: 6, height: 1 }, [
+    { color: "sketchTape", opacity: 0.75, backgroundOnly: true, quarters: LOWER },
   ]);
-  term.tint({ x: x + tape, y, width: 6, height: 1 }, [
-    { color: "sketchTape", opacity: 0.6, backgroundOnly: true },
+  term.tint({ x: tape, y, width: 6, height: 1 }, [
+    { color: "sketchTape", opacity: 0.75, backgroundOnly: true },
   ]);
-}
-
-/** A head in colored pencil. */
-function drawFace(term: Terminal, inside: Rect, face: Face): void {
-  const head = sketchHeads[face.head === "long" ? "long" : "short"];
-  const pale = face.skin === "pale" || face.skin === "fair";
-  const tones = {
-    ...faceTones(face),
-    ...(pale && { s: "sketchSkin" as const }),
-    o: "bookFaded" as const,
-  };
-  const size = pictureSize(head);
-  drawPicture(
-    term,
-    inside.x + Math.floor((inside.width - size.width) / 2),
-    inside.y + inside.height - size.height,
-    head,
-    tones,
-    "sketchLeaf",
-  );
 }

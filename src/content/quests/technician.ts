@@ -6,6 +6,7 @@ export const target = "lab.technician";
 
 export const technician = {
   nameKey: "quest.technician.name",
+  source: { giver: "creature.medic.name", place: "location.settlement.short" },
   start: "search",
   stages: {
     search: { textKey: "quest.technician.search" },

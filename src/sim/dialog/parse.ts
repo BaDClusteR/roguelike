@@ -1,3 +1,4 @@
+import type { QuestSource } from "../quests/types";
 import type { Condition, Effect } from "../script/types";
 import { isScriptKey } from "../script/types";
 import { parseCondition, parseValue, qualified } from "./expression";
@@ -132,6 +133,9 @@ const KNOWN = [
   ...Object.keys(commands),
   ...Object.keys(SPEECH),
   "write",
+  "giver",
+  "place",
+  "about",
   "entry",
   "if",
   "else if",
@@ -237,6 +241,41 @@ export function parseDialog(id: DialogId, source: string, file: string): ParsedD
     return { type: "line", id: line, as, ...entry };
   }
 
+  /**
+   * The line under the name of a quest: who gave it, where, or the Courier's own words. They are
+   * written like a note, taken by a full message key or, with a dash, forgotten.
+   */
+  function describe(part: keyof QuestSource, rest: string | undefined, fail: Fail): DialogStep {
+    const [, name, note, words] = /^(\S+)\s+(\S+)(?:\s+(.*))?$/u.exec(rest ?? "") ?? [];
+    const whole = !!note?.includes(".") && isScriptKey(note);
+    if (
+      !name ||
+      !note ||
+      ((whole || note === "-") && words) ||
+      !(whole || note === "-" || NODE.test(note))
+    ) {
+      return fail(
+        "expected a quest, a name for the words and the words: petrov name пока только имя",
+      );
+    }
+    const quest = qualified("quest", name);
+    const key = note === "-" ? null : whole ? note : `${quest}.${note}`;
+    if (words && key) {
+      noteWords(key, note, words, fail);
+    }
+    return act({ type: "setQuestSource", quest, source: { [part]: key } });
+  }
+
+  function noteWords(key: string, note: string, words: string, fail: Fail): void {
+    if (/[{}]/u.test(words)) {
+      fail("names in braces do not work in the journal");
+    }
+    if (Object.hasOwn(texts, key)) {
+      fail(`the note "${note}" already has words`);
+    }
+    texts[key] = words;
+  }
+
   /** A note in the Courier's journal. Its words may stand in the quest itself. */
   function write(rest: string | undefined, fail: Fail): DialogStep {
     const [, name, note, words] = /^(\S+)\s+(\S+)(?:\s+(.*))?$/u.exec(rest ?? "") ?? [];
@@ -248,13 +287,7 @@ export function parseDialog(id: DialogId, source: string, file: string): ParsedD
     const quest = qualified("quest", name);
     const textKey = `${quest}.${note}`;
     if (words) {
-      if (/[{}]/u.test(words)) {
-        fail("names in braces do not work in the journal");
-      }
-      if (Object.hasOwn(texts, textKey)) {
-        fail(`the note "${note}" already has words`);
-      }
-      texts[textKey] = words;
+      noteWords(textKey, note, words, fail);
     }
     return act({ type: "journalEntry", quest, textKey });
   }
@@ -351,6 +384,8 @@ export function parseDialog(id: DialogId, source: string, file: string): ParsedD
         entries.add(node);
       } else if (name === "write") {
         add(row, write(rest, fail));
+      } else if (name === "giver" || name === "place" || name === "about") {
+        add(row, describe(name === "about" ? "words" : name, rest, fail));
       } else if (name === "if") {
         add(row, conditional(row, rest, guard));
       } else if (name === "else" || name === "else if") {

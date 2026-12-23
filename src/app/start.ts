@@ -413,7 +413,7 @@ export async function start(
       showNoise: () => dev?.showsNoise() ?? false,
       tacticsActor: () => dev?.tacticsActor(),
       animateMessages: (paint) => animate(600, paint),
-      animatePage: (paint) => animate(260, paint),
+      animatePage: (duration, paint) => animate(duration, paint),
       animateNotice: (paint) => animate(1600, paint, true),
       animateCritical: (paint) => animate(2200, paint, true),
       onPause: (heroCell) => screens.push(pauseMenu(game, heroCell)),

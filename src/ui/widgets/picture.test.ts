@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { MemoryTerminal } from "../memory-terminal";
-import { drawPicture, pictureSize } from "./picture";
+import { enlargePicture, drawPicture, pictureSize } from "./picture";
 
 const tones = { a: "metal", b: "item", z: "no such role" };
 
@@ -21,4 +21,8 @@ it("packs two dot rows of a picture into one terminal row", () => {
   // An empty cell stays untouched, as does a letter without a known color role.
   expect(term.cellAt(4, 1)).toBeUndefined();
   expect(term.cellAt(3, 2)).toBeUndefined();
+});
+
+it("enlarges a picture dot by dot", () => {
+  expect(enlargePicture(["a.", ".b"], 2)).toEqual(["aa..", "aa..", "..bb", "..bb"]);
 });

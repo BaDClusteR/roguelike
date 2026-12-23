@@ -14,7 +14,6 @@ import { noteCodes } from "../sim/security/codes";
 import { replayScenario } from "../sim/testing/replay";
 import { stateHash } from "../sim/testing/scenario";
 import { MemoryTerminal } from "../ui/memory-terminal";
-import { createNotebook } from "../ui/screens/notebook";
 import { ScreenStack } from "../ui/screens/screen-stack";
 import { createWorldScreen } from "../ui/screens/world-screen";
 import { createDepotGame } from "./new-game";
@@ -174,6 +173,7 @@ it("crosses out only the codes whose door is known, red for a broken one", () =>
     for (let step = 0; step < 4 && !term.toText().includes("ЗАПИСНАЯ КНИЖКА"); step += 1) {
       stack.handle({ type: "switchPanel" });
     }
+    stack.handle({ type: "confirm" });
     return cellsOf(term, digits)[0]?.struck;
   };
   expect(pen(undefined, true)).toBeUndefined();
@@ -192,39 +192,31 @@ it("keeps the notebook out of the journal until there is a code", () => {
   }
 });
 
-it("moves bookmarks along with the open one when they do not fit the book", () => {
-  const flags: Record<string, string> = {};
-  const codes: Record<string, unknown> = {};
-  const total = 30;
-  for (let index = 0; index < total; index += 1) {
-    flags[`quest.code${index}`] = String(1000 + index);
-    codes[`quest.code${index}`] = { location: `location.extra${index}`, at: index };
-  }
-  const game = { state: { core: { flags, codes }, location: { id: "location.extra15" } } };
-  const names = Object.fromEntries(
-    Array.from({ length: total }, (_, index) => [`location.extra${index}.name`, `Место ${index}`]),
-  );
-  const extra = createTranslator("ru", { ...ruMessages, ...names }, ruLexicon);
-  const book = createNotebook(game as unknown as Game, depotContent, extra);
-  const render = () => {
-    const term = new MemoryTerminal(80, 25);
-    book.render(term);
-    term.flush();
-    return term.toText();
+it("lists the places of codes over both pages and opens at the one where the hero is", () => {
+  const game = factory("many-places");
+  const snapshot = structuredClone(game.snapshot()) as unknown as {
+    core: { flags: Record<string, string>; codes: Record<string, unknown> };
   };
-  book.enter();
-  expect(render()).toContain("МЕСТО 15");
-  expect(render()).toContain("1 0 1 5");
-  expect(render()).toMatch(/▲ ещё \d+/u);
-  expect(render()).toMatch(/▼ ещё \d+/u);
-  for (let step = 0; step < 14; step += 1) {
-    book.onAction({ type: "move", direction: "south" });
-    expect(render()).toContain(`МЕСТО ${16 + step}`);
+  const here = game.state.location.id;
+  const total = 12;
+  snapshot.core.flags = { ...snapshot.core.flags };
+  snapshot.core.codes = {};
+  for (let index = 0; index < total; index += 1) {
+    snapshot.core.flags[`quest.code${index}`] = String(1000 + index);
+    snapshot.core.codes[`quest.code${index}`] = { location: index < 9 ? here : lab, at: 0 };
   }
-  expect(render()).not.toContain("▼ ещё");
-  const above = Number(/▲ ещё (\d+)/u.exec(render())![1]);
-  expect(above + render().match(/МЕСТО/gu)!.length).toBe(total);
-  book.onAction({ type: "move", direction: "south" });
-  expect(render()).toContain("1 0 0 0");
-  expect(render()).not.toContain("▲ ещё");
+  const { term, stack } = mount(loadGame(snapshot as never, depotContent));
+  stack.handle({ type: "openJournal" });
+  stack.handle({ type: "switchPanel", back: true });
+  expect(term.toText()).toContain("ЗАПИСНАЯ КНИЖКА");
+  expect(term.toText()).toContain("9 кодов, не проверено 9");
+  expect(term.toText()).toContain("3 кода, не проверено 3");
+  stack.handle({ type: "confirm" });
+  // One after another, over to the right page.
+  const rows = term.toText().split("\n");
+  expect(rows.some((row) => row.includes("1 0 0 0"))).toBe(true);
+  expect(term.toText()).toContain("1 0 0 8");
+  expect(term.toText()).not.toContain("1 0 0 9");
+  stack.handle({ type: "move", direction: "south" });
+  expect(term.toText()).toContain("1 0 0 9");
 });

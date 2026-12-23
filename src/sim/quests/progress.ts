@@ -1,7 +1,23 @@
 import { giveXp } from "../commands/progression";
 import type { GameEvent } from "../events/event";
 import type { ScriptContext } from "../script/effects";
-import type { EntryMark, QuestEffect, QuestId, QuestState } from "./types";
+import type {
+  EntryMark,
+  QuestEffect,
+  QuestId,
+  QuestSource,
+  QuestState,
+  QuestTemplate,
+} from "./types";
+
+/** Who gave the quest and where, as far as the Courier knows by now. */
+export function questSource(
+  template: Pick<QuestTemplate, "source">,
+  state: { readonly source?: QuestState["source"] },
+): QuestSource {
+  const known = { ...template.source, ...state.source };
+  return Object.fromEntries(Object.entries(known).filter(([, key]) => key));
+}
 
 /** A note is crossed out once: what the author has marked stays as it is. */
 function markEntry(quest: QuestState, textKey: string | undefined, mark: EntryMark): void {
@@ -74,6 +90,10 @@ export function changeQuest(
     }
     case "journalEntry": {
       return append(id, progress, effect);
+    }
+    case "setQuestSource": {
+      progress.source = { ...progress.source, ...effect.source };
+      return [];
     }
     case "markEntry": {
       markEntry(progress, effect.textKey, effect.mark);

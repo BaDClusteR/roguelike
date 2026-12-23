@@ -31,6 +31,8 @@ const CALL_MS = 9_000;
 const QUIET_MS = { least: 5_000, most: 7_000, talks: 3, longest: 120_000 } as const;
 /** Away from the fire turns go by the hero's steps: after bad luck people wait a little. */
 const IDLE_MS = { least: 5_000, most: 10_000 } as const;
+/** The quiet is counted in such steps, so that it can stop and go on. */
+const QUIET_STEP_MS = 250;
 
 export interface Said {
   readonly speaker: EntityId;
@@ -45,6 +47,8 @@ export interface Chatter {
   turn(events: readonly GameEvent[], seated: boolean): void;
   /** While another screen is open, nobody speaks: the line starts again after it is closed. */
   hold(held: boolean): void;
+  /** A quiet moment of the hero: a talk goes on to its end, but no new one starts meanwhile. */
+  hush(hushed: boolean): void;
   stop(): void;
 }
 
@@ -68,7 +72,8 @@ export function createChatter({ game, content, text, schedule }: ChatterOptions)
   let called: string | undefined;
   let quiet: (() => void) | undefined;
   /** Running while people keep quiet after a talk or after luck said no. */
-  let breather: (() => void) | undefined;
+  let breather: { left: number; cancel?: (() => void) | undefined } | undefined;
+  let hushed = false;
   const tired = new Map<string, () => void>();
 
   /** Whether the hero sits now, and how many talks this sitting has heard. */
@@ -76,7 +81,7 @@ export function createChatter({ game, content, text, schedule }: ChatterOptions)
 
   /** A few seconds of quiet; the dice belong to the screen, as everything overheard. */
   function breathe(range: { readonly least: number; readonly most: number } = QUIET_MS): void {
-    breather?.();
+    breather?.cancel?.();
     const { core } = game.state;
     const spread = range.most - range.least + 1;
     const over = sitting ? Math.max(0, sitting.talks - QUIET_MS.talks) : 0;
@@ -84,8 +89,23 @@ export function createChatter({ game, content, text, schedule }: ChatterOptions)
       QUIET_MS.longest,
       (range.least + (hashString(`${core.rng.join(":")}/${core.time}/quiet`) % spread)) * 2 ** over,
     );
-    breather = schedule?.(ms, () => {
-      breather = undefined;
+    breather = schedule && { left: ms };
+    countQuiet();
+  }
+
+  function countQuiet(): void {
+    const current = breather;
+    if (!current || hushed) {
+      return;
+    }
+    const step = Math.min(QUIET_STEP_MS, current.left);
+    current.cancel = schedule?.(step, () => {
+      current.left -= step;
+      if (current.left > 0) {
+        countQuiet();
+      } else {
+        breather = undefined;
+      }
     });
   }
 
@@ -262,7 +282,7 @@ export function createChatter({ game, content, text, schedule }: ChatterOptions)
       } else if (said && !chat && (!schedule || !speakerIsCalm(said.speaker))) {
         silence();
       }
-      if (schedule && !chat && !said && !game.state.core.interaction) {
+      if (schedule && !hushed && !chat && !said && !game.state.core.interaction) {
         begin(seated);
       }
     },
@@ -278,11 +298,22 @@ export function createChatter({ game, content, text, schedule }: ChatterOptions)
         cancel = schedule?.(wait, fire);
       }
     },
+    hush(value) {
+      if (value === hushed) {
+        return;
+      }
+      hushed = value;
+      if (hushed) {
+        breather?.cancel?.();
+      } else {
+        countQuiet();
+      }
+    },
     stop() {
       silence();
       quiet?.();
       quiet = undefined;
-      breather?.();
+      breather?.cancel?.();
       breather = sitting = undefined;
       for (const forget of tired.values()) {
         forget();

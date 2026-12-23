@@ -41,7 +41,6 @@ const pdaPalette = {
   pdaRaiderKey: "#b9ae97",
   sketchLeaf: "#ddd5bf",
   sketchTape: "#e3d79f",
-  sketchSkin: "#cfab8c",
   bookPsi: "#6d2f8f",
   walkieBody: "#2d3026",
   walkieGlass: "#1a0f04",
@@ -260,6 +259,8 @@ const routePalette = {
   routeGold: "#e8ae3e",
   routeOrange: "#ee813a",
   routeEmber: "#ef5537",
+  /** The warmth of a fire on outstretched hands. */
+  handsGlow: "#c8641e",
   routeFar: "#f33236",
   routeReturn: "#ee518d",
 } as const;
@@ -590,7 +591,6 @@ const hearthShift: Readonly<Record<ColorId, number>> = {
   pdaRaiderKey: FIXED,
   sketchLeaf: FIXED,
   sketchTape: FIXED,
-  sketchSkin: FIXED,
   bookPsi: FIXED,
   walkieBody: FIXED,
   walkieGlass: FIXED,
@@ -688,6 +688,7 @@ const hearthShift: Readonly<Record<ColorId, number>> = {
   routeGold: FIXED,
   routeOrange: FIXED,
   routeEmber: FIXED,
+  handsGlow: FIXED,
   routeFar: FIXED,
   routeReturn: FIXED,
   background: FIXED,

@@ -35,6 +35,13 @@ export function drawPicture(
   }
 }
 
+/** A picture whose every dot has become a square of `scale` dots. */
+export function enlargePicture(rows: readonly string[], scale: number): string[] {
+  return rows.flatMap((row) =>
+    Array.from({ length: scale }, () => [...row].map((dot) => dot.repeat(scale)).join("")),
+  );
+}
+
 /**
  * A picture at half its size: every square of four dots becomes one, of the color most of them
  * have. A square with fewer than two dots stays empty, so thin lines do not smear.

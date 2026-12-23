@@ -277,10 +277,18 @@ it("renders the empty journal, active quests ordered by start time and the archi
   run.acceptSearch();
   stack.handle({ type: "openJournal" });
   expect(term.toText()).toMatchSnapshot("active");
+  expect(term.toText()).toContain("Проводник · Перевал");
+  // A line of the contents says nothing about the words: a quest is read when it is open.
+  expect(game.state.core.quests?.[delivery]?.read).toBe(0);
+  stack.handle({ type: "confirm" });
+  expect(term.toText()).toMatchSnapshot("one quest");
+  expect(term.toText()).toContain("Проводник, Перевал");
   expect(game.state.core.quests?.[delivery]?.read).toBe(1);
   expect(game.state.core.quests?.[technician]?.read).toBe(0);
   stack.handle({ type: "move", direction: "south" });
   expect(game.state.core.quests?.[technician]?.read).toBe(1);
+  stack.handle({ type: "cancel" });
+  expect(term.toText()).not.toContain("новое!");
   stack.handle({ type: "cancel" });
   run.completeDelivery();
   run.goto(basementLocation.id);
@@ -288,7 +296,6 @@ it("renders the empty journal, active quests ordered by start time and the archi
   stack.handle({ type: "openJournal" });
   expect(term.toText()).toMatchSnapshot("all");
   expect(term.toText()).toContain("Закрыто");
-  expect(term.toText()).toContain("провалено");
   const rows = term.toText().split("\n");
   for (const [name, pen] of [
     ["Пропавший техник", "bookRed"],
@@ -317,6 +324,7 @@ it("keeps quest notes in one ink, with no frame, and crosses out what is over", 
   const stack = new ScreenStack(term, (draw) => draw());
   stack.push(createWorldScreen(stack, game, depotContent, text));
   stack.handle({ type: "openJournal" });
+  stack.handle({ type: "confirm" });
   term.flush();
   const rows = term.toText().split("\n");
   const note = (words: string) => {

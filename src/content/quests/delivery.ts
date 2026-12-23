@@ -5,6 +5,7 @@ export const target = "wastes.contact";
 
 export const delivery = {
   nameKey: "quest.delivery.name",
+  source: { giver: "quest.delivery.giver", place: "location.settlement.short" },
   start: "parcel",
   stages: {
     parcel: { textKey: "quest.delivery.parcel" },
@@ -29,6 +30,7 @@ export const delivery = {
 
 export const texts = {
   "quest.delivery.name": "Посылка на пустошь",
+  "quest.delivery.giver": "Проводник",
   "quest.delivery.parcel":
     "Я взял у проводника свёрток. Его ждёт связной у западного входа на пустошь, немного южнее тропы.",
   "quest.delivery.road": "Я вышел на пустошь. Надо найти связного и передать свёрток.",

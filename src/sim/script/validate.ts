@@ -3,7 +3,7 @@ import type { DialogId, DialogLine } from "../dialog/types";
 import { dayPeriods } from "../world/schedule";
 import { validHours } from "../world/schedule-validation";
 import { isWeatherKind } from "../world/weather";
-import type { QuestId } from "../quests/types";
+import type { QuestId, QuestSourceChange } from "../quests/types";
 import { isKnownFaction, MIN_REPUTATION, MAX_REPUTATION } from "../rules/reputation";
 import { isInBounds } from "../core/grid";
 import { bodyZones } from "../rules/wounds";
@@ -215,6 +215,7 @@ export function scriptValidator(content: ContentRegistry, source: string, keyExi
         case "finishQuest":
         case "journalEntry":
         case "markEntry":
+        case "setQuestSource":
         case "setQuestStage": {
           requireValid(
             validQuest(content, effect.quest),
@@ -235,6 +236,13 @@ export function scriptValidator(content: ContentRegistry, source: string, keyExi
             );
           } else if (effect.type === "journalEntry" || effect.type === "markEntry") {
             message(effect.textKey, "journal entry");
+          } else if (effect.type === "setQuestSource") {
+            requireValid(validQuestSource(effect.source), source, "invalid quest source");
+            for (const key of Object.values(effect.source)) {
+              if (key !== null) {
+                message(key, "quest source");
+              }
+            }
           }
           break;
         }
@@ -778,6 +786,19 @@ export function isFiredTriggerSlot(value: string): boolean {
 
 export function validQuest(content: ContentRegistry, value: unknown): value is QuestId {
   return typeof value === "string" && value.startsWith("quest.") && exists(content.quests, value);
+}
+
+/** Shared with saves: some of the known parts, each a message key or null. */
+export function validQuestSource(source: unknown): source is QuestSourceChange {
+  return (
+    record(source) &&
+    Object.keys(source).length > 0 &&
+    Object.entries(source).every(
+      ([part, key]) =>
+        (part === "giver" || part === "place" || part === "words") &&
+        (key === null || isScriptKey(key)),
+    )
+  );
 }
 
 export function validQuestStage(content: ContentRegistry, quest: unknown, stage: unknown): boolean {

@@ -295,7 +295,10 @@ export type DevCommand =
   | {
       readonly type: "dev.quest";
       readonly actor: EntityId;
-      readonly effect: Exclude<QuestEffect, { type: "journalEntry" | "markEntry" }>;
+      readonly effect: Exclude<
+        QuestEffect,
+        { type: "journalEntry" | "markEntry" | "setQuestSource" }
+      >;
     }
   | DevDialogCommand
   | DevTerminalCommand

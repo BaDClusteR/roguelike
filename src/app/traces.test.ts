@@ -243,6 +243,7 @@ it("records a whole story in any discovery order and preserves the read screen i
   stack.handle({ type: "switchPanel" });
   stack.handle({ type: "switchPanel" });
   expect(term.toText()).toContain("НАХОДКИ");
+  stack.handle({ type: "confirm" });
   expect(term.toText()).toMatchSnapshot("findings");
   expect(replayScenario(make, recording.replay()).hash).toBe(stateHash(game.state));
 });

@@ -232,8 +232,10 @@ it("records a witnessed habit once and shows it on the journal's habits tab", ()
   expect(stack.wantsTab).toBe(true);
   stack.handle({ type: "switchPanel" });
   expect(term.toText()).toContain("ПОВАДКИ");
+  expect(term.toText()).not.toContain("Кошки отходят");
+  stack.handle({ type: "confirm" });
   expect(term.toText().match(/Кошки отходят/gu)).toHaveLength(1);
-  // The kills go first, the figure in red, and the facts run beside the sketch on its leaf.
+  // The kills go first, the figure in red, and the facts stand across from the photo.
   const rows = term.toText().split("\n");
   const killed = rows.findIndex((row) => row.includes("Убито: 3"));
   expect(killed).toBeGreaterThan(-1);

@@ -71,7 +71,7 @@ it("learns one fact about a person from words and another by Psi, and keeps them
   expect(replayScenario(factory, recording.replay()).hash).toBe(stateHash(game.state));
 });
 
-it("shows the people in the book: a taped sketch, the words in ink and Psi in purple", () => {
+it("shows the people in the book: a taped photo, the words in ink and Psi in purple", () => {
   const game = factory();
   game.execute({ type: "dev.teleport", actor, to: { x: 49, y: 16 } });
   game.execute({ type: "talk", actor, target: keeper });
@@ -97,8 +97,9 @@ it("shows the people in the book: a taped sketch, the words in ink and Psi in pu
   for (let tab = 0; tab < 6 && !term.toText().includes("ЛЮДИ ─"); tab += 1) {
     stack.handle({ type: "switchPanel" });
   }
+  expect(term.toText()).toContain("Старый склад");
+  stack.handle({ type: "confirm" });
   const screen = term.toText();
-  expect(screen).toContain("Старый склад");
   expect(screen).toContain("считает ящики на складе");
   expect(screen).toContain("Ящиков сорок.");
   expect(screen).toContain("Ждёт, что кто-то");

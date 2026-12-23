@@ -340,6 +340,154 @@ it("lets the night close in round the fire slowly, the keys come out in their pl
   expect(shade(corner.x, corner.y)).toBe(0);
 });
 
+/** The hero sits by the fire with a clock that runs when the test says so. */
+function byTheFire(moving: boolean) {
+  const game = village(7, 13);
+  const time = clock();
+  const term = new MemoryTerminal(100, 34);
+  const stack = new ScreenStack(term, (draw) => draw());
+  let paint: ((ms: number | undefined) => void) | undefined;
+  stack.push(
+    createWorldScreen(stack, game, depotContent, text, {
+      scheduleTalk: time.schedule,
+      ...(moving && {
+        runClock: (next: (ms: number | undefined) => void) => {
+          paint = next;
+          return () => {
+            paint = undefined;
+          };
+        },
+      }),
+    }),
+  );
+  stack.handle({ type: "move", direction: "north" });
+  stack.handle({ type: "move", direction: "north" });
+  stack.requestRender();
+  const warmth = (x: number, y: number) =>
+    (term.cellAt(x, y)?.layers ?? [])
+      .filter(({ color }) => color === "handsGlow")
+      .reduce((sum, { opacity }) => sum + opacity, 0);
+  return {
+    game,
+    time,
+    term,
+    stack,
+    warmth,
+    paint: (ms?: number) => paint?.(ms),
+    runs: () => !!paint,
+  };
+}
+
+it("lets the Courier hold their hands out to the fire: words one by one and warmth to the edges", () => {
+  const { game, term, stack, warmth, paint, runs } = byTheFire(true);
+  expect(term.toText()).toContain("E — руки к огню");
+  const before = game.state.core.time;
+  stack.handle({ type: "interact" });
+  paint(2_000);
+  expect(term.toText()).toContain("Вы вытягиваете руки к огню.");
+  const early = warmth(0, 0);
+  paint(16_000);
+  expect(term.toText()).toContain("где всё ещё безопасно.");
+  expect(term.toText()).not.toContain("Вы вытягиваете");
+  // The panels are warm as well, but a corner less than the middle, and nothing gets too bright.
+  expect(warmth(0, 0)).toBeGreaterThan(early);
+  const all = Array.from({ length: 34 }, (_, y) =>
+    Array.from({ length: 100 }, (_, x) => warmth(x, y)),
+  ).flat();
+  expect(Math.max(...all)).toBeGreaterThan(warmth(0, 0));
+  expect(Math.max(...all)).toBeLessThan(0.26);
+  paint(24_000);
+  expect(runs()).toBe(false);
+  expect(warmth(0, 0)).toBe(0);
+  expect(term.toText()).toContain("Вы сидите у костра");
+  expect(game.state.core.time).toBe(before);
+});
+
+it("lowers the hands softly on any key, and the hero stays seated", () => {
+  const { term, stack, warmth, paint, runs } = byTheFire(true);
+  stack.handle({ type: "interact" });
+  paint(9_000);
+  const full = warmth(50, 17);
+  stack.handle({ type: "cancel" });
+  expect(warmth(50, 17)).toBe(full);
+  paint(11_000);
+  expect(warmth(50, 17)).toBeLessThan(full);
+  expect(warmth(50, 17)).toBeGreaterThan(0);
+  expect(term.toText()).not.toContain("умиротворение");
+  paint(13_100);
+  expect(runs()).toBe(false);
+  expect(term.toText()).toContain("Вы сидите у костра");
+  stack.handle({ type: "cancel" });
+  expect(term.toText()).not.toContain("Вы сидите у костра");
+});
+
+it("shows the same words as still pictures when motion is reduced", () => {
+  const { game, time, term, stack, paint } = byTheFire(true);
+  stack.handle({ type: "interact" });
+  paint(undefined);
+  const heard = new Set<string>();
+  for (let step = 0; step < 30; step += 1) {
+    time.pass(1_000);
+    for (const words of ["Вы вытягиваете", "Ладоням", "умиротворение", "На миг"]) {
+      if (term.toText().includes(words)) {
+        heard.add(words);
+      }
+    }
+  }
+  expect([...heard]).toEqual(["Вы вытягиваете", "Ладоням", "умиротворение", "На миг"]);
+  expect(term.toText()).not.toContain("На миг");
+  expect(term.toText()).toContain("Вы сидите у костра");
+  // Nobody spoke meanwhile, and now they may again.
+  const talked = () =>
+    Object.keys(game.state.core.flags ?? {}).some((flag) => flag.startsWith("chat."));
+  expect(talked()).toBe(false);
+  time.pass(240_000);
+  expect(talked()).toBe(true);
+});
+
+it("starts no talk in a hushed moment, lets the current one end and stops the count of quiet", () => {
+  const game = village(7, 12);
+  const time = clock();
+  const chatter = createChatter({ game, content: depotContent, text, schedule: time.schedule });
+  const second = () => {
+    game.execute({ type: "wait", actor });
+    chatter.turn([], true);
+    time.pass(1_000);
+  };
+  const wait = (done: () => boolean) => {
+    let seconds = 0;
+    while (!done() && seconds < 600) {
+      second();
+      seconds += 1;
+    }
+    expect(done()).toBe(true);
+    return seconds;
+  };
+  // The quiet after sitting down does not run out while the hands are at the fire.
+  second();
+  chatter.hush(true);
+  for (let count = 0; count < 120; count += 1) {
+    second();
+    expect(chatter.chat).toBeUndefined();
+  }
+  chatter.hush(false);
+  // At least five seconds of quiet, and only one of them has passed before.
+  expect(wait(() => !!chatter.chat)).toBeGreaterThanOrEqual(4);
+  const talk = chatter.chat;
+  const first = chatter.said?.words;
+  chatter.hush(true);
+  second();
+  expect(chatter.chat).toBe(talk);
+  wait(() => chatter.said?.words !== first && !!chatter.said);
+  wait(() => !chatter.chat);
+  for (let count = 0; count < 120; count += 1) {
+    second();
+    expect(chatter.chat).toBeUndefined();
+  }
+  chatter.hush(false);
+  expect(wait(() => !!chatter.chat)).toBeGreaterThanOrEqual(5);
+});
+
 function findText(term: MemoryTerminal, label: string): { x: number; y: number } {
   for (const [y, line] of term.toText().split("\n").entries()) {
     const x = line.lastIndexOf(label);

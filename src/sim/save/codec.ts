@@ -15,6 +15,7 @@ import { isKnownFaction, MIN_REPUTATION, MAX_REPUTATION } from "../rules/reputat
 import { isFlagValue, isScriptKey } from "../script/types";
 import {
   isFiredTriggerSlot,
+  validQuestSource,
   validQuestStage,
   validateLocationScripts,
   validateMapScripts,
@@ -1237,7 +1238,8 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
           !integer(quest.read) ||
           !Array.isArray(quest.entries) ||
           !quest.entries.length ||
-          quest.read > quest.entries.length
+          quest.read > quest.entries.length ||
+          (quest.source !== undefined && !validQuestSource(quest.source))
         ) {
           return false;
         }
@@ -2802,6 +2804,8 @@ const migrations: Readonly<Record<number, (value: unknown, content: ContentRegis
     // There were no belt, no laid mines and no parts on guns; grenades did not rust.
     // A walkie-talkie had channels: now it has one frequency, and the knob is gone.
     51: (snapshot) => withoutChannels(snapshot),
+    // Who gave a quest stood only in its template and could not change.
+    52: (snapshot) => snapshot,
   };
 
 export function checkSnapshot(

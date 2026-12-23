@@ -49,6 +49,9 @@ export function validateQuests(
     require(quest && isScriptKey(id) && id.startsWith("quest."), "invalid template");
     const { message, script } = scriptValidator(content, id, keyExists);
     message(quest.nameKey, "quest name");
+    for (const key of Object.values(quest.source ?? {})) {
+      message(key, "quest source");
+    }
     require(isScriptKey(quest.start) &&
       Object.hasOwn(quest.stages, quest.start), "unknown starting stage");
     const notes = new Set<string>();

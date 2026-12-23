@@ -12,12 +12,25 @@ export interface QuestEntry {
   mark?: EntryMark;
 }
 
+/** Message keys for the line under the name of a quest. */
+export interface QuestSource {
+  /** Who gave it. Nobody did if the Courier overheard it or read about it. */
+  readonly giver?: string;
+  readonly place?: string;
+  /** The Courier's own words. They stand there while neither the giver nor the place is known. */
+  readonly words?: string;
+}
+
+/** What the story has changed in the source: null takes away what the template says. */
+export type QuestSourceChange = Readonly<Partial<Record<keyof QuestSource, string | null>>>;
+
 export interface QuestState {
   status: QuestStatus;
   stage: string;
   readonly startedAt: number;
   readonly entries: QuestEntry[];
   read: number;
+  source?: QuestSourceChange;
 }
 
 export type QuestEffect =
@@ -25,6 +38,11 @@ export type QuestEffect =
   | { readonly type: "setQuestStage"; readonly quest: QuestId; readonly stage: string }
   | { readonly type: "finishQuest"; readonly quest: QuestId; readonly status: "done" | "failed" }
   | { readonly type: "journalEntry"; readonly quest: QuestId; readonly textKey: string }
+  | {
+      readonly type: "setQuestSource";
+      readonly quest: QuestId;
+      readonly source: QuestSourceChange;
+    }
   | {
       readonly type: "markEntry";
       readonly quest: QuestId;
@@ -41,6 +59,7 @@ export type QuestEvent = Extract<
 
 export interface QuestTemplate {
   readonly nameKey: string;
+  readonly source?: QuestSource;
   readonly start: string;
   readonly stages: Readonly<Record<string, { readonly textKey: string; readonly xp?: number }>>;
   readonly outcomes: Readonly<

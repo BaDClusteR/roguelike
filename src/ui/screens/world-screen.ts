@@ -123,7 +123,17 @@ import { createDeathScreen } from "./death-screen";
 import type { DeathActions, DrawGrave } from "./death-screen";
 import { drawDark } from "./death-dark";
 import type { RunClock } from "../clock";
+import {
+  drawHandsWords,
+  drawWarmth,
+  handsHeld,
+  handsLook,
+  handsOver,
+  nextStill,
+} from "../fire-hands";
+import type { Hands } from "../fire-hands";
 import { createJournalScreen } from "./journal-screen";
+import type { AnimatePage } from "./journal-screen";
 import { createHelpScreen } from "./help-screen";
 import { memoPlaces } from "../memo";
 import type { Memo } from "../memo";
@@ -313,7 +323,7 @@ interface WorldScreenOptions {
   readonly tacticsActor?: () => EntityId | undefined;
   /** The panel behind new messages lights up in their color and goes dark again. */
   readonly animateMessages?: (paint: (progress: number | undefined) => void) => () => void;
-  readonly animatePage?: (paint: (progress: number | undefined) => void) => () => void;
+  readonly animatePage?: AnimatePage;
   readonly animateNotice?: (paint: (progress: number | undefined) => void) => () => void;
   readonly animateCritical?: (paint: (progress: number | undefined) => void) => () => void;
   readonly dev?: boolean;
@@ -497,6 +507,10 @@ export function createWorldScreen(
   /** How dark the world is past the firelight, and how long the hero has been sitting. */
   let dusk: { readonly fire: Point; readonly level: number; readonly time: number } | undefined;
   let stopDusk: (() => void) | undefined;
+  /** The hero holds their hands out to this fire. */
+  let hands: (Hands & { readonly fire: Point; readonly location: string }) | undefined;
+  let stopHands: (() => void) | undefined;
+  let cancelStill: (() => void) | undefined;
   let lightPhase: number | undefined;
   let cardMoves = false;
   const lampStarts = new Map<string, { cancel?: () => void; scale: number }>();
@@ -1357,7 +1371,73 @@ export function createWorldScreen(
     });
   }
 
+  /** Only a moment for the player: nothing changes in the world. */
+  function holdOutHands(fire: Point): void {
+    if (hands || !scheduleTalk) {
+      return;
+    }
+    hands = { fire, location: game.state.location.id, ms: 0 };
+    chatter.hush(true);
+    let still = false;
+    const showStills = () => {
+      still = true;
+      if (hands) {
+        const next = nextStill(hands.ms);
+        const wait = next - hands.ms;
+        cancelStill = scheduleTalk(wait, () => {
+          passHands(next);
+          if (hands) {
+            showStills();
+          }
+        });
+      }
+    };
+    if (!runClock) {
+      showStills();
+      return;
+    }
+    stopHands = runClock((ms) => {
+      if (still) {
+        return;
+      }
+      if (ms === undefined) {
+        showStills();
+      } else {
+        passHands(ms);
+      }
+    });
+  }
+
+  function passHands(ms: number): void {
+    if (hands) {
+      hands = { ...hands, ms };
+      if (handsOver(hands)) {
+        dropHands();
+      }
+      stack.requestRender();
+    }
+  }
+
+  /** The warmth leaves as softly as it came. */
+  function lowerHands(): void {
+    if (hands && handsHeld(hands)) {
+      hands = { ...hands, left: hands.ms };
+      if (cancelStill) {
+        dropHands();
+      }
+      stack.requestRender();
+    }
+  }
+
+  function dropHands(): void {
+    stopHands?.();
+    cancelStill?.();
+    stopHands = cancelStill = hands = undefined;
+    chatter.hush(false);
+  }
+
   function standUp(): void {
+    lowerHands();
     cancelSeat?.();
     if (seat) {
       settle(seat.fire, true);
@@ -3460,7 +3540,10 @@ export function createWorldScreen(
     if (seat) {
       const caption = text.t("ui.world.seated");
       // The radio is offered only when there is one in the bag.
-      const hints: [string, string][] = [["Esc", text.t("ui.world.standUp")]];
+      const hints: [string, string][] = [
+        ["Esc", text.t("ui.world.standUp")],
+        [keysFor(text, "interact"), text.t("ui.world.seatHands")],
+      ];
       if (carriedDevice("radio")) {
         hints.push([keysFor(text, "radio"), text.t("ui.world.seatRadio")]);
       }
@@ -3473,7 +3556,8 @@ export function createWorldScreen(
       const y = area.y + area.height - 1;
       // The words and the keys come out of the dark in their places, one after another.
       const time = dusk?.time ?? SEAT_SETTLED_MS;
-      const fadeIn = (from: number, length: number) => smoothstep((time - from) / length);
+      const free = 1 - (hands ? handsLook(hands).busy : 0);
+      const fadeIn = (from: number, length: number) => smoothstep((time - from) / length) * free;
       const hide = (left: number, right: number, shown: number) => {
         if (shown < 1) {
           term.tint({ x: left, y, width: right - left, height: 1 }, [
@@ -3494,6 +3578,27 @@ export function createWorldScreen(
         );
         left = end;
       });
+    }
+    const sentence = hands && handsLook(hands).sentence;
+    if (sentence) {
+      drawHandsWords(term, area, text.t(sentence.key), sentence.alpha);
+    }
+  }
+
+  function drawHands(term: Terminal, area: Rect, origin: Point): void {
+    const { location, core } = game.state;
+    if (!hands || playback || location.id !== hands.location) {
+      return;
+    }
+    const cellOf = ({ x, y }: Point) => ({ x: area.x + x - origin.x, y: area.y + y - origin.y });
+    const { warm } = handsLook(hands);
+    drawWarmth(term, cellOf(hands.fire), warm, hands.ms);
+    // The Courier takes on the color of the coals.
+    const hero = location.entities[core.playerId];
+    const glyph = hero && creatureTemplate(content, hero.templateId)?.glyph?.ch;
+    const cell = hero?.position && cellOf(hero.position);
+    if (seat && glyph && cell && contains(area, cell)) {
+      term.overlayGlyph(cell.x, cell.y, glyph, "routeOrange", 0.4 * warm);
     }
   }
 
@@ -3838,6 +3943,7 @@ export function createWorldScreen(
       standUp();
       stopDusk?.();
       stopDusk = dusk = undefined;
+      dropHands();
       cancelWeaponHint?.();
       unsubscribeSounds?.();
       clearCue?.();
@@ -3981,7 +4087,15 @@ export function createWorldScreen(
         stopWalking();
       }
       if (seat && !inspection) {
-        if (["cancel", "wait", "interact"].includes(action.type)) {
+        if (hands && handsHeld(hands) && (action.type !== "pointer" || action.kind === "click")) {
+          lowerHands();
+          return;
+        }
+        if (action.type === "interact") {
+          holdOutHands(seat.fire);
+          return;
+        }
+        if (["cancel", "wait"].includes(action.type)) {
           standUp();
           return;
         }
@@ -4483,6 +4597,7 @@ export function createWorldScreen(
       if (!playback) {
         walkie.draw(term, mapRect, statusY, (lightPhase ?? 0) * FIRE_CYCLE_MS);
       }
+      drawHands(term, area, origin);
       if (restDisplay) {
         const { elapsed, progress, duration } = restDisplay;
         const ms = progress * duration;
