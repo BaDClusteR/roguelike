@@ -275,7 +275,9 @@ export function scriptValidator(content: ContentRegistry, source: string, keyExi
         }
         case "changeReputation": {
           requireValid(
-            isKnownFaction(content, effect.faction) && Number.isSafeInteger(effect.delta),
+            isKnownFaction(content, effect.faction) &&
+              Number.isSafeInteger(effect.delta) &&
+              (effect.reasonKey === undefined || isScriptKey(effect.reasonKey)),
             source,
             "invalid reputation effect",
           );

@@ -261,9 +261,10 @@ it("applies reputation on the specific wave band that reaches an NPC", () => {
     },
   );
   expect(result.ok).toBe(true);
-  expect(bandStatus).toEqual([undefined, undefined, -60, -60, -100]);
+  // The attack makes an enemy, the first death adds to it, the second reaches the bottom.
+  expect(bandStatus).toEqual([undefined, undefined, -90, -90, -100]);
   if (result.ok) {
-    expect(result.events.filter(({ type }) => type === "reputationChanged")).toHaveLength(4);
+    expect(result.events.filter(({ type }) => type === "reputationChanged")).toHaveLength(3);
   }
 });
 

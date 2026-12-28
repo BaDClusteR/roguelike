@@ -36,7 +36,8 @@ function open(options: { width?: number; location?: string; clock?: RunClock } =
     stack.requestRender();
     return term.toText();
   };
-  const marks = () => see().split("▲").length - 1;
+  /** Whether the receiver has caught a station here and noted it. The dial itself stays clean. */
+  const marks = () => see().split("отмечено:").length - 1;
   return { game, stack, term, turn, see, marks };
 }
 
@@ -57,7 +58,7 @@ it("finds a station by the arrows, marks it and keeps the place", () => {
     }
   }
   expect(marks()).toBe(1);
-  expect(see()).toContain("отмечено:");
+  expect(see()).not.toContain("▲");
   expect(Math.abs(game.state.core.radio!.step - at)).toBeLessThan(3);
   expect(see()).toMatchSnapshot("weather");
   const { time } = game.state.core;

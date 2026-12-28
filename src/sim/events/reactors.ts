@@ -7,7 +7,7 @@ import type { EventContext } from "./log";
 import { logEvent } from "./log";
 import { openMemoTopics } from "../rules/memo";
 import { merchantEvents } from "../trade/stock";
-import { reputationEvents } from "./reputation";
+import { meetGroups, reputationEvents } from "./reputation";
 import { progressionEvents } from "./progression";
 import { recordStatistics } from "./statistics";
 
@@ -31,6 +31,7 @@ const reactors: readonly Reactor[] = [
   ({ core }, event) => recordStatistics(core, event),
   logEvent,
   progressionEvents,
+  (state, event, context) => meetGroups(state, event, context),
   (state, event, context) =>
     !context.reputationHandled?.(event) ? reputationEvents(state, event, context) : [],
   merchantEvents,

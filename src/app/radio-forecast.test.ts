@@ -7,8 +7,9 @@ import { TICKS_PER_MINUTE } from "../sim/core/time";
 import { weatherForecast } from "../sim/rules/radio";
 import { minuteOfDay } from "../sim/world/schedule";
 import { weatherAt, weatherRegion } from "../sim/world/weather";
+import type { WeatherKind } from "../sim/world/weather";
 import { MemoryTerminal } from "../ui/memory-terminal";
-import { stationWords } from "../ui/radio-words";
+import { forecastWords, stationWords } from "../ui/radio-words";
 import { ScreenStack } from "../ui/screens/screen-stack";
 import { createWorldScreen } from "../ui/screens/world-screen";
 import { createDepotGame } from "./new-game";
@@ -30,10 +31,59 @@ it("reads the four coming parts of the day, as the sky will really be", () => {
   });
   const station = depotContent.radio.stations.find(({ id }) => id === "radio.forecast")!;
   const words = stationWords(text, depotContent, game, station);
-  expect(words).toMatch(
-    /^…говорит метеослужба\. Прогноз на сутки\. Утром .+ Днём .+ Вечером .+ Ночью .+ Следующий выпуск через час…$/u,
+  expect(words).toBe(
+    `…говорит метеослужба. Прогноз на сутки. ${forecastWords(text, parts)} Следующий выпуск через час…`,
   );
   expect(words).not.toContain("{");
+});
+
+const order = ["morning", "day", "evening", "night"] as const;
+
+function forecast(kinds: readonly WeatherKind[], first = 0, strong = false) {
+  return forecastWords(
+    text,
+    kinds.map((kind, index) => ({ part: order[(first + index) % 4]!, kind, strong })),
+  );
+}
+
+it.each([
+  [
+    ["overcast", "overcast", "overcast", "overcast"],
+    "Утром дождя не будет. Днём сохранится сухая погода, и к вечеру она не поменяется. Ночью по-прежнему без дождя.",
+  ],
+  [
+    ["overcast", "overcast", "rain", "rain"],
+    "Утром дождя не будет, и днём останется сухо. Вечером ожидается дождь, и ночью он не прекратится.",
+  ],
+  [
+    ["rain", "storm", "rain", "overcast"],
+    "Утром ожидается дождь. Днём дождь перейдёт в грозу. Вечером снова пойдёт дождь. Ночью дождь прекратится.",
+  ],
+  [
+    ["fog", "fog", "fog", "overcast"],
+    "Утром ожидается туман. Днём туман сохранится, и к вечеру он не поредеет. Ночью туман рассеется, дождя не будет.",
+  ],
+] as const)("tells %j as one speech", (kinds, words) => {
+  expect(forecast(kinds)).toBe(words);
+});
+
+it("calls the next morning tomorrow, and names the strength where the weather begins", () => {
+  expect(forecast(["rain", "rain", "rain", "rain"], 2, true)).toBe(
+    "Вечером ожидается сильный дождь. Ночью дождь продолжится, и к завтрашнему утру он не утихнет. Днём по-прежнему будет лить.",
+  );
+  expect(forecast(["overcast", "storm", "storm", "rain"], 2)).toBe(
+    "Вечером дождя не будет. Ночью ожидается гроза, и завтра утром она не утихнет. Днём гроза уйдёт, но дождь останется.",
+  );
+});
+
+it("has words for every sky and never speaks of a clear one", () => {
+  const kinds = ["overcast", "rain", "fog", "storm", "clear"] as const;
+  for (let code = 0; code < 5 ** 4; code += 1) {
+    const sky = [1, 5, 25, 125].map((place) => kinds[Math.floor(code / place) % 5]!);
+    const words = forecast(sky, code % 4);
+    expect(words).toMatch(/^\p{Lu}[^{}]+\.$/u);
+    expect(words).not.toMatch(/radio\.|ясно|безоблачн|туч|\.\.| {2}/u);
+  }
 });
 
 it("writes the caught stations in the journal, a name only for the ones heard clear", () => {

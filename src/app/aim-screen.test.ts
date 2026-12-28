@@ -236,9 +236,9 @@ it("tells by the reticle what kind of shot there is and draws no line where a hi
     term.flush();
     return term.cellAt(hero.x + dx, hero.y + dy)?.overlay?.fg;
   };
-  expect(near(2, -1)).toBe("hero");
-  expect(reticle(5)).toBe("dim");
-  expect(reticle(8)).toBe("faint");
+  expect(near(2, -1)).toBe("ok");
+  expect(reticle(5)).toBe("hero");
+  expect(reticle(8)).toBe("danger");
   expect(term.toText()).toContain("Поселенец слишком далеко: попасть почти невозможно · чисто 2%");
   expect(term.cellAt(hero.x + 3, hero.y)?.ch).not.toBe("·");
   // The settler under the reticle is not lost from sight.

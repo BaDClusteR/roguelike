@@ -1,169 +1,169 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`lists unlocked perks and the nearest locked perk for each attribute 1`] = `
-"
-     ДАННЫЕ     ПЕРКИ           • ЛИЧНОЕ ДЕЛО •     ТРАВМЫ     СТАТИСТИКА
-
-   Позывной    Курьер                      Уровень     1
-   Занятие     Доставка, частный подряд    Опыт        ━━━━━━━━━━━━━━
-   Сытость     Сыт                         0 опыта · ещё 50 до уровня
-   Бодрость    Не устал
- ───────────────────────────────────────┬──────────────────────────────────────
-   ПЕРКИ                                │  СОСТОЯНИЕ
-   Сила                                 │  Здоровье    ━━━━━━━━━━━  32/32
-     ✓ Тяжёлая рука                     │  Пси         ━━━━━━━━━━━  20/20
-     ✓ Твёрдый хват                     │
-     ○ Плечом · нужно 18                │  ЭКИПИРОВКА
-   Ловкость                             │  в руках     свободно
-     ✓ Быстрые руки                     │  на теле     свободно
-     ○ Навскидку · нужно 9              │  свет        свободно
-   Интеллект                            │  на поясе    свободно
-     ○ Намётанный глаз · нужно 7        │  ЭФФЕКТЫ
-                                        │  Нет активных эффектов
-                                        │
-                                        │
- ───────────────────────────────────────┴──────────────────────────────────────
-   Поселенцы · нейтрально                  Бандиты · враждебно
-                                              Tab — раздел   H / Esc — закрыть
-"
-`;
-
 exports[`opens the document with and without points and lets the player confirm or cancel investment > colors 1`] = `
 "80*text/boardBody
-3*text/boardBody 2*text/background 6*hero/background 2*text/background text/boardBody 2*text/boardSheet 5*dim/boardSheet 2*text/boardSheet 8*text/boardBody text/clipBody clipDark/clipBody text/clipBody 11*clipInk/clipBody text/clipBody clipDark/clipBody text/clipBody 2*text/boardBody 2*text/boardSheet 6*dim/boardSheet 2*text/boardSheet text/boardBody 2*text/boardSheet 10*dim/boardSheet 2*text/boardSheet 5*text/boardBody
+3*text/boardBody text/background 6*hero/background text/background text/boardBody text/boardSheet 5*dim/boardSheet text/boardSheet text/boardBody text/boardSheet 9*dim/boardSheet text/boardSheet 3*text/boardBody text/clipBody clipDark/clipBody text/clipBody 6*clipInk/clipBody text/clipBody clipDark/clipBody text/clipBody 2*text/boardBody text/boardSheet 9*dim/boardSheet text/boardSheet text/boardBody text/boardSheet 10*dim/boardSheet text/boardSheet 8*text/boardBody
 text/boardBody 78*text/background text/boardBody
-text/boardBody 2*text/background 8*dim/background 32*text/background 7*dim/background 29*text/background text/boardBody
-text/boardBody 2*text/background 7*dim/background 33*text/background 4*dim/background 8*text/background 14*faint/background 10*text/background text/boardBody
-text/boardBody 2*text/background 7*dim/background 5*text/background 3*ok/background 25*text/background 26*dim/background 10*text/background text/boardBody
-text/boardBody 2*text/background 8*dim/background 4*text/background 8*ok/background 56*text/background text/boardBody
+text/boardBody 2*text/background 7*dim/background 4*text/background 10*ok/background 2*text/background 3*ok/background 20*text/background 7*dim/background 2*text/background hero/background 20*text/background text/boardBody
+text/boardBody 2*text/background 8*dim/background 3*text/background 10*ok/background 2*text/background 8*ok/background 15*text/background 4*dim/background 5*text/background 10*faint/background text/background 6*dim/background 4*text/background text/boardBody
+text/boardBody 77*faint/background text/background text/boardBody
+text/boardBody 2*text/background 22*dim/background 9*text/background faint/background 2*text/background 17*dim/background 2*text/background 8*dim/background text/background 6*ok/background text/background 5*ok/background 2*text/background text/boardBody
+text/boardBody 15*text/background hero/background 4*text/background 12*faint/background text/background faint/background 26*text/background 3*dim/background text/background 6*psi/background text/background 5*psi/background 2*text/background text/boardBody
+text/boardBody 15*text/background hero/background 4*text/background item/background 11*faint/background text/background faint/background 17*text/background faint/background 11*text/background 10*dim/background 5*text/background text/boardBody
+text/boardBody 15*text/background hero/background 3*text/background 13*faint/background text/background faint/background 19*text/background 4*dim/background 6*text/background faint/background 14*text/background text/boardBody
+text/boardBody 15*text/background hero/background 3*text/background 13*faint/background text/background faint/background 17*text/background faint/background 11*text/background 10*dim/background 5*text/background text/boardBody
+text/boardBody 15*text/background hero/background 3*text/background 13*faint/background text/background faint/background 19*text/background 7*dim/background 3*text/background faint/background 14*text/background text/boardBody
+text/boardBody 4*text/background 17*dim/background 12*text/background faint/background 17*text/background faint/background 11*text/background 10*dim/background 5*text/background text/boardBody
+text/boardBody 4*text/background 23*dim/background 6*text/background faint/background 19*text/background 7*dim/background 3*text/background faint/background 14*text/background text/boardBody
+text/boardBody 33*text/background faint/background 17*text/background faint/background 11*text/background 10*dim/background 5*text/background text/boardBody
+text/boardBody 4*text/background 16*dim/background 13*text/background faint/background 19*text/background 8*dim/background 2*text/background faint/background 14*text/background text/boardBody
+text/boardBody 4*text/background 14*dim/background 15*text/background faint/background 44*text/background text/boardBody
+text/boardBody 4*text/background 6*dim/background 23*text/background faint/background 44*text/background text/boardBody
+text/boardBody 4*text/background 8*dim/background 21*text/background faint/background 2*text/background 7*dim/background 2*text/background 21*dim/background 12*text/background text/boardBody
+text/boardBody 4*text/background 5*dim/background 24*text/background faint/background 44*text/background text/boardBody
+text/boardBody 4*text/background 4*dim/background 2*text/background 10*faint/background 13*text/background faint/background 44*text/background text/boardBody
+text/boardBody 33*text/background faint/background 44*text/background text/boardBody
 text/boardBody 78*faint/background text/boardBody
-text/boardBody 2*text/background 14*dim/background 5*text/background 17*dim/background text/background faint/background 2*text/background 9*dim/background 27*text/background text/boardBody
-text/boardBody 22*text/background hero/background 10*text/background 4*faint/background 2*text/background faint/background 2*text/background 8*dim/background 4*text/background 11*ok/background 13*text/background text/boardBody
-text/boardBody 22*text/background hero/background 11*text/background 3*faint/background 2*text/background faint/background 2*text/background 3*dim/background 9*text/background 11*psi/background 13*text/background text/boardBody
-text/boardBody 22*text/background hero/background 9*text/background 5*faint/background 2*text/background faint/background 38*text/background text/boardBody
-text/boardBody 22*text/background hero/background 9*text/background 5*faint/background 2*text/background faint/background 2*text/background 10*dim/background 26*text/background text/boardBody
-text/boardBody 22*text/background hero/background 9*text/background 5*faint/background 2*text/background faint/background 2*text/background 7*dim/background 29*text/background text/boardBody
-text/boardBody 2*text/background 5*dim/background 32*text/background faint/background 2*text/background 7*dim/background 29*text/background text/boardBody
-text/boardBody 2*text/background 16*dim/background 21*text/background faint/background 2*text/background 4*dim/background 32*text/background text/boardBody
-text/boardBody 2*text/background 14*dim/background 23*text/background faint/background 2*text/background 8*dim/background 28*text/background text/boardBody
-text/boardBody 2*text/background 6*dim/background 31*text/background faint/background 2*text/background 7*dim/background 29*text/background text/boardBody
-text/boardBody 2*text/background 8*dim/background 29*text/background faint/background 2*text/background 21*dim/background 15*text/background text/boardBody
-text/boardBody 2*text/background 5*dim/background 32*text/background faint/background 38*text/background text/boardBody
-text/boardBody 2*text/background 4*dim/background text/background 12*faint/background 20*text/background faint/background 38*text/background text/boardBody
-text/boardBody 78*faint/background text/boardBody
-text/boardBody 2*text/background 22*neutral/background 18*text/background 19*hostile/background 17*text/background text/boardBody
-text/boardBody 45*text/background 32*dim/background text/background text/boardBody
+text/boardBody 44*text/background 32*dim/background 2*text/background text/boardBody
 80*text/boardBody"
 `;
 
 exports[`opens the document with and without points and lets the player confirm or cancel investment > with points 1`] = `
 "
-     ДАННЫЕ     ПЕРКИ           • ЛИЧНОЕ ДЕЛО •     ТРАВМЫ     СТАТИСТИКА
+    ДАННЫЕ   ПЕРКИ   СОСТОЯНИЕ     • КУРЬЕР •    ОТНОШЕНИЯ   СТАТИСТИКА
 
-   Позывной    Курьер                      Уровень     2
-   Занятие     Доставка, частный подряд    Опыт        ━━━━━━━━━━━━━━
-   Сытость     Сыт                         50 опыта · ещё 80 до уровня
-   Бодрость    Не устал
- ───────────────────────────────────────┬──────────────────────────────────────
-   ХАРАКТЕРИСТИКИ     Свободные очки  2 │  СОСТОЯНИЕ
-   › Сила              6    ━━━━━━━━━━  │  Здоровье    ━━━━━━━━━━━  32/32
-     Ловкость          7    ━━━━━━━━━━  │  Пси         ━━━━━━━━━━━  20/20
-     Интеллект         5    ━━━━━━━━━━  │
-     Внимание          5    ━━━━━━━━━━  │  ЭКИПИРОВКА
-     Техника           5    ━━━━━━━━━━  │  в руках     свободно
-   В БОЮ                                │  на теле     свободно
-   Попадание вблизи    88%              │  свет        свободно
-   Урон без брони      3–6              │  на поясе    свободно
-   Защита              0                │  ЭФФЕКТЫ
-   Скорость            100              │  Нет активных эффектов
-   Обзор               12               │
-   Груз ━━━━━━━━━━━━   0/15 кг          │
- ───────────────────────────────────────┴──────────────────────────────────────
-   Поселенцы · нейтрально                  Бандиты · враждебно
-   ↑ ↓ — выбрать   Enter — вложить очко       Tab — раздел   H / Esc — закрыть
+   Сытость    ━━━━━━━━━━  Сыт                    Уровень  2
+   Бодрость   ━━━━━━━━━━  Не устал               Опыт     ━━━━━━━━━━ ещё 80
+ ─────────────────────────────────┬───────────────────────────────────────────
+   ХАРАКТЕРИСТИКИ И ПЕРКИ         │  ТЕЛО И СНАРЯЖЕНИЕ  Здоровье ━━━━━━ 32/32
+   › Сила       6 ━━━◇───◇──────◇ │                          Пси ━━━━━━ 20/20
+     Ловкость   7 ━━━◆─◇─◇─────── │                 ─ Голова    без травмы
+     Интеллект  5 ━━─◇─◇─◇─────── │                   свет      —
+     Внимание   5 ━━───────────── │                 ─ Туловище  без травмы
+     Техника    5 ━━───────────── │                   на теле   —
+     Свободные очки  2            │                 ─ Рука      без травмы
+     ещё 1 до «Тяжёлая рука»      │                   в руках   —
+                                  │                 ─ Нога      без травмы
+     Попадание вблизи 88%         │                   на поясе  —
+     Урон без брони   3–6         │
+     Защита           0           │
+     Скорость         100         │  ЭФФЕКТЫ  Нет активных эффектов
+     Обзор            12          │
+     Груз  ━━━━━━━━━━ 0/15 кг     │
+                                  │
+ ──────────────────────────────────────────────────────────────────────────────
+   ↑ ↓ — выбрать   Enter — вложить очко      Tab — раздел   H / Esc — закрыть
 "
 `;
 
 exports[`opens the document with and without points and lets the player confirm or cancel investment > without points 1`] = `
 "
-     ДАННЫЕ     ПЕРКИ           • ЛИЧНОЕ ДЕЛО •     ТРАВМЫ     СТАТИСТИКА
+    ДАННЫЕ   ПЕРКИ   СОСТОЯНИЕ     • КУРЬЕР •    ОТНОШЕНИЯ   СТАТИСТИКА
 
-   Позывной    Курьер                      Уровень     1
-   Занятие     Доставка, частный подряд    Опыт        ━━━━━━━━━━━━━━
-   Сытость     Сыт                         0 опыта · ещё 50 до уровня
-   Бодрость    Не устал
- ───────────────────────────────────────┬──────────────────────────────────────
-   ХАРАКТЕРИСТИКИ     Свободные очки  0 │  СОСТОЯНИЕ
-     Сила              6    ━━━━━━━━━━  │  Здоровье    ━━━━━━━━━━━  32/32
-     Ловкость          7    ━━━━━━━━━━  │  Пси         ━━━━━━━━━━━  20/20
-     Интеллект         5    ━━━━━━━━━━  │
-     Внимание          5    ━━━━━━━━━━  │  ЭКИПИРОВКА
-     Техника           5    ━━━━━━━━━━  │  в руках     свободно
-   В БОЮ                                │  на теле     свободно
-   Попадание вблизи    88%              │  свет        свободно
-   Урон без брони      3–6              │  на поясе    свободно
-   Защита              0                │  ЭФФЕКТЫ
-   Скорость            100              │  Нет активных эффектов
-   Обзор               12               │
-   Груз ━━━━━━━━━━━━   0/15 кг          │
- ───────────────────────────────────────┴──────────────────────────────────────
-   Поселенцы · нейтрально                  Бандиты · враждебно
-                                              Tab — раздел   H / Esc — закрыть
+   Сытость    ━━━━━━━━━━  Сыт                    Уровень  1
+   Бодрость   ━━━━━━━━━━  Не устал               Опыт     ━━━━━━━━━━ ещё 50
+ ─────────────────────────────────┬───────────────────────────────────────────
+   ХАРАКТЕРИСТИКИ И ПЕРКИ         │  ТЕЛО И СНАРЯЖЕНИЕ  Здоровье ━━━━━━ 32/32
+     Сила       6 ━━━◇───◇──────◇ │                          Пси ━━━━━━ 20/20
+     Ловкость   7 ━━━◆─◇─◇─────── │                 ─ Голова    без травмы
+     Интеллект  5 ━━─◇─◇─◇─────── │                   свет      —
+     Внимание   5 ━━───────────── │                 ─ Туловище  без травмы
+     Техника    5 ━━───────────── │                   на теле   —
+     Свободные очки  0            │                 ─ Рука      без травмы
+     ещё 1 до «Тяжёлая рука»      │                   в руках   —
+                                  │                 ─ Нога      без травмы
+     Попадание вблизи 88%         │                   на поясе  —
+     Урон без брони   3–6         │
+     Защита           0           │
+     Скорость         100         │  ЭФФЕКТЫ  Нет активных эффектов
+     Обзор            12          │
+     Груз  ━━━━━━━━━━ 0/15 кг     │
+                                  │
+ ──────────────────────────────────────────────────────────────────────────────
+                                             Tab — раздел   H / Esc — закрыть
 "
 `;
 
-exports[`shows equipped items and scrolls through effects with their duration and description > effects at bottom 1`] = `
+exports[`shows equipped items and turns the sheets of effects with their duration and description > effects in short 1`] = `
 "
-     ДАННЫЕ     ПЕРКИ           • ЛИЧНОЕ ДЕЛО •     ТРАВМЫ     СТАТИСТИКА
+    ДАННЫЕ   ПЕРКИ   СОСТОЯНИЕ     • КУРЬЕР •    ОТНОШЕНИЯ   СТАТИСТИКА
 
-   Позывной    Курьер                      Уровень     1
-   Занятие     Доставка, частный подряд    Опыт        ━━━━━━━━━━━━━━
-   Сытость     Сыт                         0 опыта · ещё 50 до уровня
-   Бодрость    Не устал
- ───────────────────────────────────────┬──────────────────────────────────────
-   ХАРАКТЕРИСТИКИ     Свободные очки  0 │  СОСТОЯНИЕ
-     Сила              6    ━━━━━━━━━━  │  Здоровье    ━━━━━━━━━━━  32/32
-     Ловкость          7    ━━━━━━━━━━  │  Пси         ━━━━━━━━━━━  20/20
-     Интеллект         5    ━━━━━━━━━━  │
-     Внимание          5    ━━━━━━━━━━  │  ЭКИПИРОВКА
-     Техника           5    ━━━━━━━━━━  │  в руках     свободно
-   В БОЮ                                │  на теле     Куртка
-   Попадание вблизи    95%              │  свет        свободно
-   Урон без брони      3–6              │  на поясе    свободно
-   Защита              2                │  ЭФФЕКТЫ         PgUp PgDn · 7–9 / 9
-   Скорость            190              │    Замедляет действия.
-   Обзор               12               │  Сосредоточение 6 с
-   Груз ━━━━━━━━━━━━   1,1/15 кг        │    Повышает шанс попадания.
- ───────────────────────────────────────┴──────────────────────────────────────
-   Поселенцы · нейтрально                  Бандиты · враждебно
-                                              Tab — раздел   H / Esc — закрыть
+   Сытость    ━━━━━━━━━━  Сыт                    Уровень  1
+   Бодрость   ━━━━━━━━━━  Не устал               Опыт     ━━━━━━━━━━ ещё 50
+ ─────────────────────────────────┬───────────────────────────────────────────
+   ХАРАКТЕРИСТИКИ И ПЕРКИ         │  ТЕЛО И СНАРЯЖЕНИЕ  Здоровье ━━━━━━ 32/32
+     Сила       6 ━━━◇───◇──────◇ │                          Пси ━━━━━━ 20/20
+     Ловкость   7 ━━━◆─◇─◇─────── │                 ─ Голова    без травмы
+     Интеллект  5 ━━─◇─◇─◇─────── │                   свет      —
+     Внимание   5 ━━───────────── │                 ─ Туловище  без травмы
+     Техника    5 ━━───────────── │                   на теле   Куртка
+     Свободные очки  0            │                 ─ Рука      без травмы
+     ещё 1 до «Тяжёлая рука»      │                   в руках   —
+                                  │                 ─ Нога      без травмы
+     Попадание вблизи 95%         │                   на поясе  —
+     Урон без брони   3–6         │
+     Защита           2           │
+     Скорость         190         │  ЭФФЕКТЫ   Усталость   Отравление  ещё 2
+     Обзор            12          │
+     Груз  ━━━━━━━━━━ 1,1/15 кг   │
+                                  │
+ ──────────────────────────────────────────────────────────────────────────────
+                                             Tab — раздел   H / Esc — закрыть
 "
 `;
 
-exports[`shows equipped items and scrolls through effects with their duration and description > effects at top 1`] = `
+exports[`shows every perk under its attribute, open ones with a full diamond 1`] = `
 "
-     ДАННЫЕ     ПЕРКИ           • ЛИЧНОЕ ДЕЛО •     ТРАВМЫ     СТАТИСТИКА
+    ДАННЫЕ   ПЕРКИ   СОСТОЯНИЕ     • КУРЬЕР •    ОТНОШЕНИЯ   СТАТИСТИКА
 
-   Позывной    Курьер                      Уровень     1
-   Занятие     Доставка, частный подряд    Опыт        ━━━━━━━━━━━━━━
-   Сытость     Сыт                         0 опыта · ещё 50 до уровня
-   Бодрость    Не устал
- ───────────────────────────────────────┬──────────────────────────────────────
-   ХАРАКТЕРИСТИКИ     Свободные очки  0 │  СОСТОЯНИЕ
-     Сила              6    ━━━━━━━━━━  │  Здоровье    ━━━━━━━━━━━  32/32
-     Ловкость          7    ━━━━━━━━━━  │  Пси         ━━━━━━━━━━━  20/20
-     Интеллект         5    ━━━━━━━━━━  │
-     Внимание          5    ━━━━━━━━━━  │  ЭКИПИРОВКА
-     Техника           5    ━━━━━━━━━━  │  в руках     свободно
-   В БОЮ                                │  на теле     Куртка
-   Попадание вблизи    95%              │  свет        свободно
-   Урон без брони      3–6              │  на поясе    свободно
-   Защита              2                │  ЭФФЕКТЫ         PgUp PgDn · 1–3 / 9
-   Скорость            190              │  Отравление 4 с
-   Обзор               12               │    Отнимает здоровье раз в секунду.
-   Груз ━━━━━━━━━━━━   1,1/15 кг        │  Спешка 8 с
- ───────────────────────────────────────┴──────────────────────────────────────
-   Поселенцы · нейтрально                  Бандиты · враждебно
-                                              Tab — раздел   H / Esc — закрыть
+   СИЛА 11                │ ЛОВКОСТЬ 7             │ ИНТЕЛЛЕКТ 5
+                          │                        │
+   ◆ Тяжёлая рука     от 7│ ◆ Быстрые руки     от 7│ ◇ Намётанный глаз  от 7
+   │ Удар ближним оружием │ │ Перезарядка вдвое    │ │ Видно, сколько
+   │ отбрасывает на шаг.  │ │ быстрее.             │ │ здоровья у врага и
+   │                      │ │                      │ │ что он задумал.
+   │                      │ │                      │ │
+   ◆ Твёрдый хват    от 11│ ◇ Навскидку        от 9│ ◇ Холодный расчёт  от 9
+   │ Тяжёлое оружие легче │ │ Прицел вдвое быстрее.│ │ Каждый шаг прицела
+   │ держать, отдача не   │ │                      │ │ сильнее бьёт в слабое
+   │ замедляет.           │ │                      │ │ место.
+   │                      │ │                      │ │
+   ◇ Плечом          от 18│ ◇ Уход            от 11│ ◇ Экономия Пси    от 11
+     Запертую дверь можно │   Первый удар вблизи   │   Способности стоят на
+     выбить плечом.       │   идёт вскользь, если  │   2 Пси меньше.
+                          │   есть куда отступить. │
+                          │                        │
+                          │                        │
+                          │                        │
+ ──────────────────────────────────────────────────────────────────────────────
+                                             Tab — раздел   H / Esc — закрыть
+"
+`;
+
+exports[`shows who knows the Courier, how they look at them and what for 1`] = `
+"
+    ДАННЫЕ   ПЕРКИ   СОСТОЯНИЕ     • КУРЬЕР •    ОТНОШЕНИЯ   СТАТИСТИКА
+
+   КТО ВАС ЗНАЕТ               │  ПОСЕЛЕНЦЫ · знакомый
+                               │  Перевал
+  › Поселенцы        знакомый  │
+    Перевал                    │  Два десятка домов у старой дороги. Днём
+                               │  чинят крыши, вечером сидят у костра и
+    Бандиты              враг  │  спорят, чей колодец глубже. Чужих кормят,
+    пустошь                    │  но сначала спрашивают, куда они идут.
+                               │
+                               │  · Здороваются первыми.
+                               │  · Фельдшер верит вам на слово.
+                               │
+                               │  20.07  вы попросили, а не взяли
+                               │
+                               │
+                               │
+                               │
+                               │
+                               │
+                               │
+ ──────────────────────────────────────────────────────────────────────────────
+   ↑ ↓ — кто                                 Tab — раздел   H / Esc — закрыть
 "
 `;

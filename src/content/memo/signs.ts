@@ -51,6 +51,7 @@ const columns: readonly (readonly SignGroupText[])[] = [
         { ch: "?", fg: "dim", meaning: "шум, не видно чей" },
         { ch: "?", fg: "alarmLight", meaning: "чей-то рёв" },
         { ch: "!", fg: "warn", meaning: "сюда сейчас ударят" },
+        { ch: "ø", fg: "danger", meaning: "мина, зелёная — ваша" },
       ],
     },
     {

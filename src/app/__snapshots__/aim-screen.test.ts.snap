@@ -67,7 +67,7 @@ text/hudBody 78*. text/hudBody
 text/hudBody 78*. text/hudBody
 text/hudBody 78*. text/hudBody
 text/hudBody 78*. text/hudBody
-text/hudBody 32*. 7*floor/background 2*dim/selection 4*floor/background 33*. text/hudBody
+text/hudBody 32*. 7*floor/background dim/selection hero/selection 4*floor/background 33*. text/hudBody
 text/hudBody 32*. 3*floor/background 2*dim/selection warn/selection dim/selection floor/background 38*. text/hudBody
 text/hudBody 32*. floor/background hero/background dim/selection floor/background wall/background 41*. text/hudBody
 text/hudBody 32*. 8*floor/background 38*. text/hudBody
@@ -153,7 +153,7 @@ text/hudBody 78*. text/hudBody
 text/hudBody 78*. text/hudBody
 text/hudBody 32*. 13*floor/background 33*. text/hudBody
 text/hudBody 32*. 8*floor/background 38*. text/hudBody
-text/hudBody 32*. floor/background hero/background 3*dim/selection 3*. dim/selection 37*. text/hudBody
+text/hudBody 32*. floor/background hero/background 2*dim/selection hero/selection 3*. hero/selection 37*. text/hudBody
 text/hudBody 32*. 8*floor/background 38*. text/hudBody
 text/hudBody 32*. 13*floor/background 33*. text/hudBody
 text/hudBody 78*. text/hudBody

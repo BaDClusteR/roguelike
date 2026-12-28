@@ -380,6 +380,7 @@ export async function start(
       animateSpecial: (paint, clips) => animate(Math.min(1500, 315 * clips), paint),
       animateThrow: (milliseconds, paint) => animate(milliseconds, paint),
       animateSeat: (milliseconds, paint) => animate(milliseconds, paint),
+      animatePsi: (milliseconds, paint) => animate(milliseconds, paint),
       animateTerminalText: (milliseconds, paint) =>
         animate(milliseconds, (progress) => {
           paint(progress);
@@ -478,7 +479,6 @@ export async function start(
       calendar: depotContent.calendar,
       weather: weatherSetting,
       randomSeed,
-      seedCopying,
       memo: memoItem(createMemo(memoSections, { record: () => latestMemo })),
     });
   }

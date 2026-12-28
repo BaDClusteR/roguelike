@@ -487,12 +487,8 @@ export function createJournalScreen(
     if (action.kind === "leave") {
       return;
     }
+    // The wheel does not turn paper.
     if (action.kind === "wheel") {
-      if (view.topic === undefined && view.section !== "radio") {
-        choose(action.delta);
-      } else {
-        turn(action.delta);
-      }
       return;
     }
     const id = rows.find(({ rect }) => contains(rect, action.cell))?.id;

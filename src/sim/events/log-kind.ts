@@ -58,7 +58,15 @@ export function logKind(
     case "mineTriggered":
       return event.subject.id === hero ? "hurt" : undefined;
     case "mineDisarmed":
-      return ours && event.ok ? "good" : undefined;
+      return !ours || event.outcome === "spoiled"
+        ? undefined
+        : event.outcome === "safe"
+          ? "good"
+          : "alert";
+    case "mineNoticed":
+      return "alert";
+    case "mineSidestepped":
+      return event.noticed ? undefined : "alert";
     case "mineLaid":
       return undefined;
     case "effectApplied":

@@ -1,3 +1,4 @@
+import type { Dealing } from "../rules/reputation";
 import type { FoundCode, SpentLock } from "../security/codes";
 import type { MemoRecord } from "../rules/memo";
 import type { RadioState } from "../rules/radio";
@@ -142,6 +143,8 @@ export interface CoreState {
   /** A talk over a walkie set aside while something else is open: a keypad, a terminal, a shop. */
   parkedTalk?: DialogInteraction;
   factions?: Partial<Record<FactionId, number>>;
+  /** What the groups remember, oldest first. An empty list: met, and nothing to remember yet. */
+  dealings?: Partial<Record<FactionId, Dealing[]>>;
   flags?: Record<string, FlagValue>;
   firedTriggers?: Record<string, true>;
   attackedSurrendered?: true;

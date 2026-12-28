@@ -247,12 +247,18 @@ it("aims a flare from the inventory and draws a red light around the landing mar
   const text = createTranslator("ru", ruMessages, ruLexicon);
   stack.push(createWorldScreen(stack, game, depotContent, text));
   stack.handle({ type: "openInventory" });
-  expect(term.toText()).toContain("прицелиться для броска");
+  // Enter only hangs it on the belt; it is thrown by Shift+G.
+  expect(term.toText()).toContain("Enter — на пояс");
   stack.handle({ type: "confirm" });
+  expect(game.state.location.entities[1]?.equipment?.belt).toBe(20);
+  expect(term.toText()).toContain("Enter — снять с пояса");
+  const hung = game.state.core.time;
+  stack.handle({ type: "throwItem" });
   expect(term.toText()).toContain("Бросок — Фальшфейер");
   stack.handle({ type: "move", direction: "east" });
   stack.handle({ type: "move", direction: "east" });
-  expect(game.state.core.time).toBe(0);
+  // Aiming takes no time.
+  expect(game.state.core.time).toBe(hung);
   stack.handle({ type: "confirm" });
   const lines = term.toText().split("\n");
   const y = lines.findIndex((line) => line.includes("@.*"));
@@ -286,7 +292,7 @@ it("shows a flare in flight, starts light on landing and gradually expands the r
   const col = term.toText().split("\n")[row]!.indexOf("@");
   const cell = (dx: number) => term.cellAt(col + dx, row);
   stack.handle({ type: "openInventory" });
-  stack.handle({ type: "confirm" });
+  stack.handle({ type: "throwItem" });
   stack.handle({ type: "move", direction: "east" });
   stack.handle({ type: "move", direction: "east" });
   stack.handle({ type: "confirm" });

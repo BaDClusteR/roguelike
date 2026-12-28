@@ -5,7 +5,7 @@ import { createTranslator } from "../i18n";
 import { ruLexicon } from "../locale/ru/lexicon";
 import { ruMessages } from "../locale/ru/messages";
 import type { Game } from "../sim/game";
-import { linesNow } from "../sim/dialog/chatter";
+import { HERO_IN_CHAT, linesNow } from "../sim/dialog/chatter";
 import { validateDialogs } from "../sim/dialog/validate";
 import { decodeSave, encodeSave } from "../sim/save/codec";
 import { createChatter, readingTime, type Chatter } from "../ui/chatter";
@@ -285,6 +285,42 @@ it("lets the fire ask the Courier about dreams, one talk at a time, with quiet b
       expect(talk.from - before.to).toBeGreaterThanOrEqual(5_000 * 2 ** Math.max(0, index - 3));
     }
   }
+});
+
+it("breaks off a talk with the Courier when they leave the fire, but not a talk of the others", () => {
+  const withHero = (id: string) =>
+    Object.values(depotContent.chats[id as keyof typeof depotContent.chats]?.cast ?? {}).includes(
+      HERO_IN_CHAT,
+    );
+  const seen = new Set<boolean>();
+  for (let attempt = 0; attempt < 12 && seen.size < 2; attempt += 1) {
+    const game = village(7, 12);
+    const time = clock();
+    const chatter = createChatter({ game, content: depotContent, text, schedule: time.schedule });
+    const wanted = !seen.has(true);
+    for (let second = 0; second < 1800; second += 1) {
+      game.execute({ type: "wait", actor });
+      chatter.turn([], true);
+      if (chatter.chat && chatter.said && withHero(chatter.chat) === wanted) {
+        break;
+      }
+      time.pass(1_000);
+    }
+    const talk = chatter.chat;
+    if (!talk || withHero(talk) !== wanted) {
+      continue;
+    }
+    seen.add(wanted);
+    chatter.rise();
+    expect(chatter.chat).toBe(wanted ? undefined : talk);
+    expect(!!chatter.said).toBe(!wanted);
+    // An unfinished talk is not counted as heard.
+    expect(game.state.core.flags?.[talk]).toBeUndefined();
+    game.execute({ type: "wait", actor });
+    chatter.turn([], false);
+    expect(chatter.chat).toBe(wanted ? undefined : talk);
+  }
+  expect(seen.size).toBe(2);
 });
 
 it("lets the night close in round the fire slowly, the keys come out in their places, and go as slowly", () => {

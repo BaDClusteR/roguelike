@@ -326,9 +326,13 @@ it("shows targeted melee, visible limping and treatment in the document", () => 
   stack.requestRender();
   stack.handle({ type: "wait" });
   stack.handle({ type: "showWounds" });
-  expect(term.toText()).toContain("Нога · тяжёлая травма");
-  expect(term.toText()).toContain("Нужна шина");
+  expect(term.toText()).toContain("Травма ноги");
+  expect(term.toText()).toContain("нужна шина");
+  expect(term.toText()).toContain("Скорость −50 %");
   expect(term.toText()).toMatchSnapshot("wound document");
+  // The first sheet shows the same leg on the figure of the body.
+  stack.handle({ type: "showWounds" });
+  expect(term.toText()).toMatch(/Нога +нужна шина/u);
 });
 
 it("round-trips current and treated injuries and keeps deterministic progression after reloading", async () => {

@@ -1,3 +1,4 @@
+import { WEATHER_OVERRIDE } from "../sim/world/weather";
 import { expect, it, vi } from "vitest";
 import { depotContent } from "../content/depot";
 import { lightTiles } from "../content/lighting";
@@ -380,6 +381,9 @@ it("uses daylight outdoors and turns on night-only sources at dusk", () => {
   expect(light(0)).toBe(0);
   expect(light(7)).toBe(75);
   run(game, { type: "dev.setTime", ...player, minute: 12 * 60 });
+  // The usual closed sky takes a little of the daylight away.
+  expect(light(0)).toBe(86);
+  run(game, { type: "dev.setFlag", ...player, key: WEATHER_OVERRIDE, value: "clear" });
   expect(light(0)).toBe(100);
   expect(light(17)).toBe(100);
   expect(lightField(depotContent, game.state.location, game.state.core.time).glow[7]).toBe(0);

@@ -1,39 +1,27 @@
-import { companionsOf } from "../../sim/rules/party";
 import type { Translator } from "../../i18n";
-import type { FactionId } from "../../sim/core/ids";
-import { TICKS_PER_SECOND } from "../../sim/core/time";
 import type { CommandResult, Game } from "../../sim/game";
-import { combatSummary, hasPerk, maximumHealth } from "../../sim/rules/combat";
-import { slotItem } from "../../sim/rules/items";
 import { progressionSummary } from "../../sim/rules/progression";
-import { needGauges, needStage } from "../../sim/rules/needs";
-import { psiMaximum } from "../../sim/rules/psi";
-import { attitude } from "../../sim/rules/relations";
-import { bodyZones, sightRadius, woundsOf } from "../../sim/rules/wounds";
-import { EQUIP_SLOTS } from "../../sim/state/items";
 import { ATTRIBUTES } from "../../sim/state/progression";
 import type { Attribute } from "../../sim/state/progression";
 import type { ContentRegistry } from "../../sim/templates";
-import { creatureTemplate } from "../../sim/templates";
-import type { ColorId } from "../terminal";
-import { MIN_COLUMNS, MIN_ROWS } from "../terminal";
-import { carriedLoad } from "../../sim/rules/carrying";
-import { drawBar, healthColor, loadColor } from "../widgets/bar";
 import { drawClipboard, layClipboard } from "../clipboard";
-import { contains, highlightRow } from "../widgets/box";
+import { MemoryTerminal } from "../memory-terminal";
+import { createSheetPile, drawEar, drawTurnedSheets, earOf } from "../sheet-turn";
+import type { AnimatePile } from "../sheet-turn";
+import type { Terminal } from "../terminal";
+import { MIN_COLUMNS, MIN_ROWS } from "../terminal";
+import { contains } from "../widgets/box";
 import type { Rect } from "../widgets/box";
-import { print, printRight, wrapText } from "../widgets/text";
+import { print, printRight } from "../widgets/text";
+import { createPerksSheet } from "./perks-sheet";
+import { createPersonSheet } from "./person-sheet";
+import { createRelationsSheet } from "./relations-sheet";
 import type { Screen, ScreenStack } from "./screen-stack";
+import { createStateSheet } from "./state-sheet";
 import { createStatisticsPanel } from "./statistics-screen";
 
-// Rows of the sheet, counted from the top of the board.
-const HEAD_RULE = 7;
-const HEADING_ROW = 8;
-const ATTRIBUTE_ROW = 9;
-const EFFECT_ROW = 18;
-
 /** The sheets under the clip. */
-type Section = "sheet" | "perks" | "wounds" | "statistics";
+type Section = "sheet" | "perks" | "state" | "relations" | "statistics";
 
 interface CharacterOptions {
   readonly stack: ScreenStack;
@@ -41,7 +29,9 @@ interface CharacterOptions {
   readonly content: ContentRegistry;
   readonly text: Translator;
   readonly spend: (attribute: Attribute) => CommandResult;
-  readonly woundsFirst?: boolean;
+  /** Opens at the sheet with wounds and everything else that acts on the body. */
+  readonly stateFirst?: boolean;
+  readonly animatePage?: AnimatePile | undefined;
 }
 
 export function createCharacterScreen({
@@ -50,47 +40,203 @@ export function createCharacterScreen({
   content,
   text,
   spend,
-  woundsFirst = false,
+  stateFirst = false,
+  animatePage,
 }: CharacterOptions): Screen {
   let selected = 0;
   let pending: Attribute | undefined;
   let rejection: string | undefined;
-  let effectOffset = 0;
-  let maxOffset = 0;
-  let middle = 0;
-  let board: Rect = { x: 0, y: 0, width: 0, height: 0 };
-  let section: Section = woundsFirst ? "wounds" : "sheet";
+  let section: Section = stateFirst ? "state" : "sheet";
   let tabs: Rect[] = [];
+  const person = createPersonSheet({ game, content, text });
+  const perks = createPerksSheet(content, text);
+  const state = createStateSheet(game, content, text);
+  const relations = createRelationsSheet(game, content, text);
   const statistics = createStatisticsPanel(game, content, text);
   const sections: readonly Section[] = [
     "sheet",
     ...(content.perks?.length ? (["perks"] as const) : []),
-    "wounds",
+    "state",
+    ...(content.factionNames ? (["relations"] as const) : []),
     "statistics",
   ];
 
-  const hero = () => game.state.location.entities[game.state.core.playerId];
-  function canSpend(): boolean {
-    const progress = hero()?.progression;
-    return (
-      !!progress &&
-      !!content.progression &&
-      progressionSummary(content.progression, progress).unspent > 0
-    );
-  }
+  const pile = createSheetPile(animatePage, () => stack.requestRender());
+  /** The part whose sheets are still coming down after another one has been chosen. */
+  let leaving: Section | undefined;
+  /** Sheets as they looked lying flat, while any of them is off the pile. */
+  let faces = new Map<number, MemoryTerminal>();
+  let count = 1;
+  let board: Rect | undefined;
 
-  function scroll(delta: number): void {
-    effectOffset = Math.max(0, Math.min(maxOffset, effectOffset + delta));
+  const hero = () => game.state.location.entities[game.state.core.playerId];
+  function unspent(): number {
+    const progress = hero()?.progression;
+    return progress && content.progression
+      ? progressionSummary(content.progression, progress).unspent
+      : 0;
   }
 
   function open(next: Section): void {
-    if (!pending && sections.includes(next)) {
-      section = next;
-      rejection = undefined;
+    if (pending || !sections.includes(next) || next === section) {
+      return;
     }
+    pile.settle();
+    leaving = section;
+    section = next;
+    rejection = undefined;
+    faces = new Map();
+    pile.home(() => {
+      leaving = undefined;
+      faces = new Map();
+    });
+  }
+
+  function turnTo(page: number): void {
+    if (!leaving && page >= 0 && page < count) {
+      faces = new Map();
+      pile.goTo(page);
+      if (section === "relations") {
+        relations.open(page);
+      }
+    }
+  }
+
+  function pagesOf(part: Section, area: Rect): number {
+    return part === "state"
+      ? state.pages(area)
+      : part === "relations"
+        ? relations.pages(area)
+        : part === "statistics"
+          ? statistics.pages(area)
+          : 1;
   }
   /** Its own key opens a sheet and puts it back under the first one. */
   const toggle = (next: Section) => open(section === next ? "sheet" : next);
+
+  const sheetArea = ({ x, y, width, height }: Rect): Rect => ({
+    x: x + 3,
+    y: y + 3,
+    width: width - 6,
+    height: height - 6,
+  });
+
+  /** Which way a press on the bent corner or on the sheets over the clip turns the pile. */
+  function turning(cell: { readonly x: number; readonly y: number }): -1 | 0 | 1 {
+    if (!board) {
+      return 0;
+    }
+    const over = { ...board, y: board.y - 2, height: 4 };
+    return pile.page() > 0 && contains(over, cell)
+      ? -1
+      : pile.page() < count - 1 && contains(earOf(board), cell)
+        ? 1
+        : 0;
+  }
+
+  /** One sheet with its tongue, the words on it and the line of keys. */
+  function drawPage(term: Terminal, part: Section, page: number, shown = 1): void {
+    const actor = hero();
+    if (!board || !actor) {
+      return;
+    }
+    const area = sheetArea(board);
+    const pages = pagesOf(part, area);
+    const left = area.x;
+    const end = board.x + board.width - 4;
+    const rule = board.y + board.height - 3;
+    const hints = rule + 1;
+    const clipboard = drawClipboard(
+      term,
+      board,
+      text.t("ui.character.title").toUpperCase(),
+      sections.map((name) => text.t(`ui.character.tab.${name}`)),
+      sections.indexOf(section),
+    );
+    ({ tabs } = clipboard);
+    print(term, board.x + 1, rule, "─".repeat(board.width - 2), "faint");
+    const points = unspent();
+    let hint: string | undefined;
+    switch (part) {
+      case "sheet":
+        person.render(term, area, points > 0 ? selected : undefined);
+        hint = points > 0 ? "ui.character.choose" : undefined;
+        break;
+      case "perks":
+        perks.render(term, area, actor);
+        hint = perks.ruled ? "ui.character.perkChoose" : undefined;
+        break;
+      case "state":
+        state.render(term, area, page);
+        break;
+      case "relations":
+        hint = relations.render(term, area, page) ? "ui.relations.choose" : undefined;
+        break;
+      case "statistics":
+        statistics.renderPage(term, area, page);
+    }
+    if (pages > 1) {
+      if (shown > 0) {
+        drawPagedKeys(term, part, page, pages, hint, shown);
+      }
+    } else {
+      if (pending) {
+        const words = text.t("ui.character.confirm", { attribute: `attribute.${pending}` });
+        print(term, left, hints, words, "warn");
+      } else if (rejection) {
+        print(term, left, hints, text.t(rejection), "warn");
+      } else if (hint) {
+        print(term, left, hints, text.t(hint), "dim");
+      }
+      const keys = pending ? [] : [text.t("ui.character.sections")];
+      const close = text.t(pending ? "ui.character.cancel" : "ui.character.close");
+      printRight(term, end, hints, [...keys, close].join("   "), "dim");
+    }
+    clipboard.age();
+    if (page < pages - 1) {
+      drawEar(term, board, shown);
+    }
+  }
+
+  /** The lowest line of a sheet that has others below or above it. */
+  function drawPagedKeys(
+    term: Terminal,
+    part: Section,
+    page: number,
+    pages: number,
+    hint: string | undefined,
+    shown: number,
+  ): void {
+    if (!board) {
+      return;
+    }
+    const y = board.y + board.height - 2;
+    const wide = board.width >= 96;
+    const put = (x: number, words: string, tone: "dim" | "warn") =>
+      print(term, x, y, words, tone, undefined, undefined, shown);
+    const next = text.t("ui.character.next");
+    const corner = board.x + board.width - 11 - [...next].length;
+    if (page < pages - 1) {
+      put(corner, next, "warn");
+    }
+    const count = text.t("ui.character.page", { page: page + 1, pages });
+    const name = wide ? `${text.t(`ui.character.tab.${part}`)} · ${count}` : count;
+    const place = corner - 3 - [...name].length;
+    put(place, name, "dim");
+    const keys = [
+      ...(hint ? [text.t(hint)] : []),
+      text.t("ui.character.turn"),
+      text.t("ui.character.sections"),
+      text.t(page ? "ui.character.toFirst" : "ui.character.closeSheet"),
+    ];
+    let words = keys.join("   ");
+    // On a small screen the line keeps what is less known than Tab.
+    if (board.x + 3 + [...words].length > place - 2) {
+      keys.splice(keys.length - 2, 1);
+      words = keys.join("   ");
+    }
+    put(board.x + 3, words, "dim");
+  }
 
   return {
     acceptsTab: true,
@@ -99,12 +245,40 @@ export function createCharacterScreen({
         action.type === "pointer" && action.kind === "click"
           ? tabs.findIndex((tab) => contains(tab, action.cell))
           : -1;
-      if (action.type === "cancel" || action.type === "openCharacter") {
+      const paged = count > 1 && !leaving;
+      const sideways =
+        action.type === "move"
+          ? ({ east: 1, west: -1 } as Record<string, number>)[action.direction]
+          : undefined;
+      const upright =
+        action.type === "move"
+          ? ({ south: 1, north: -1 } as Record<string, number>)[action.direction]
+          : undefined;
+      const step =
+        action.type === "scrollText"
+          ? Math.sign(action.delta)
+          : (sideways ?? (section === "relations" ? undefined : upright));
+      if (action.type === "openCharacter" && !pending) {
+        pile.settle();
+        stack.pop();
+      } else if (action.type === "cancel" || action.type === "openCharacter") {
         if (pending) {
           pending = undefined;
+        } else if (paged && pile.page() > 0) {
+          turnTo(0);
         } else {
+          pile.settle();
           stack.pop();
         }
+      } else if (paged && step) {
+        turnTo(pile.page() + step);
+      } else if (
+        paged &&
+        action.type === "pointer" &&
+        action.kind === "click" &&
+        turning(action.cell)
+      ) {
+        turnTo(pile.page() + turning(action.cell));
       } else if (action.type === "switchPanel") {
         const step = action.back ? sections.length - 1 : 1;
         open(sections[(sections.indexOf(section) + step) % sections.length]!);
@@ -115,10 +289,15 @@ export function createCharacterScreen({
       } else if (action.type === "showPerks") {
         toggle("perks");
       } else if (action.type === "showWounds") {
-        toggle("wounds");
-      } else if (section === "statistics") {
-        statistics.onAction(action);
-      } else if (section === "sheet" && action.type === "confirm" && canSpend()) {
+        toggle("state");
+      } else if (section === "perks") {
+        perks.onAction(action);
+      } else if (section === "relations") {
+        relations.onAction(action);
+        turnTo(relations.page());
+      } else if (section !== "sheet" || unspent() <= 0) {
+        return;
+      } else if (action.type === "confirm") {
         if (pending) {
           const result = spend(pending);
           rejection = result.ok ? undefined : result.reason;
@@ -127,461 +306,50 @@ export function createCharacterScreen({
           pending = ATTRIBUTES[selected];
           rejection = undefined;
         }
-      } else if (section === "sheet" && !pending && action.type === "move" && canSpend()) {
+      } else if (!pending && action.type === "move") {
         const delta = action.direction === "north" ? -1 : action.direction === "south" ? 1 : 0;
         selected = (selected + delta + ATTRIBUTES.length) % ATTRIBUTES.length;
-      } else if (
-        section === "sheet" &&
-        !pending &&
-        action.type === "pointer" &&
-        action.kind === "click" &&
-        canSpend()
-      ) {
-        const { x, y } = action.cell;
-        const row = y - board.y - ATTRIBUTE_ROW;
-        if (x > board.x + 1 && x < middle && row >= 0 && row < ATTRIBUTES.length) {
-          selected = row;
-        }
-      } else if (
-        action.type === "scrollText" ||
-        (action.type === "pointer" && action.kind === "wheel")
-      ) {
-        scroll(action.delta);
+      } else if (!pending && action.type === "pointer" && action.kind === "click") {
+        const row = person.attributeAt(action.cell);
+        selected = row < 0 ? selected : row;
       }
     },
     render(term) {
       const actor = hero();
-      const rules = content.progression;
-      if (!actor?.progression || !rules || term.cols < MIN_COLUMNS || term.rows < MIN_ROWS) {
+      if (!actor?.progression || !content.progression) {
+        return;
+      }
+      if (term.cols < MIN_COLUMNS || term.rows < MIN_ROWS) {
         return;
       }
       board = layClipboard(term);
-      const { x: edge, y: top } = board;
-      middle = edge + Math.floor(board.width / 2);
-      const left = edge + 3;
-      const right = middle + 3;
-      const end = edge + board.width - 3;
-      const footer = top + board.height - 4;
-      const hints = footer + 2;
-      const clipboard = drawClipboard(
-        term,
-        board,
-        text.t("ui.character.title").toUpperCase(),
-        sections.map((name) => text.t(`ui.character.tab.${name}`)),
-        sections.indexOf(section),
-      );
-      ({ tabs } = clipboard);
-      const rule = (y: number, seam = "") => {
-        print(term, edge + 1, y, "─".repeat(board.width - 2), "faint");
-        if (seam) {
-          term.put(middle, y, seam, "faint");
-        }
-      };
-      const wayOut = () => {
-        const keys = pending ? [] : [text.t("ui.character.sections")];
-        const close = text.t(pending ? "ui.character.cancel" : "ui.character.close");
-        printRight(term, end, hints, [...keys, close].join("   "), "dim");
-      };
-      if (section === "statistics") {
-        const area = { x: left, y: top + 3, width: end - left + 1, height: footer - top - 3 };
-        const more = statistics.render(term, area);
-        rule(footer + 1);
-        if (more) {
-          print(term, left, hints, text.t("ui.statistics.scroll"), "dim");
-        }
-        wayOut();
-        clipboard.age();
+      count = pagesOf(section, sheetArea(board));
+      if (!leaving) {
+        pile.fit(count);
+      }
+      const phases = pile.phases();
+      const off = phases.filter((phase) => phase > 0).length;
+      if (!off) {
+        faces = new Map();
+        drawPage(term, section, 0);
         return;
       }
-      const progress = progressionSummary(rules, actor.progression);
-      const stats = combatSummary(content, actor);
-      const template = creatureTemplate(content, actor.templateId);
-      const maximum = maximumHealth(content, actor);
-      const now = game.state.core.time;
-
-      const field = (
-        x: number,
-        y: number,
-        label: string,
-        value: string,
-        offset = 20,
-        color: ColorId = "text",
-      ) => {
-        const max = x < middle ? middle - 2 : end;
-        print(term, x, y, text.t(label), "dim", undefined, offset - 1);
-        print(term, x + offset, y, value, color, undefined, max - x - offset + 1);
-      };
-      const heading = (x: number, y: number, key: string) => print(term, x, y, text.t(key), "dim");
-
-      rule(top + HEAD_RULE, "┬");
-      rule(footer, "┴");
-      for (let y = top + HEAD_RULE + 1; y < footer; y += 1) {
-        term.put(middle, y, "│", "faint");
-      }
-
-      field(
-        left,
-        top + 3,
-        "ui.character.callsign",
-        text.t(template?.nameKey ?? "creature.unknown.name"),
-        12,
-      );
-      if (template?.occupationKey) {
-        field(left, top + 4, "ui.character.occupation", text.t(template.occupationKey), 12);
-      }
-      const needs = actor.needs;
-      const needsRules = content.needs;
-      if (needs && needsRules) {
-        needGauges.forEach((gauge, index) => {
-          const y = top + 5 + index;
-          const stage = needStage(needsRules, needs, gauge);
-          const penalty = stage && content.effects?.[stage.effect];
-          const tone = !penalty
-            ? "ok"
-            : (penalty.healthRecovery ?? penalty.psiRecovery ?? 100) <= 45
-              ? "danger"
-              : "warn";
-          const status = stage?.statusKey ?? penalty?.nameKey ?? `ui.needs.${gauge}.normal`;
-          field(left, y, `ui.needs.${gauge}`, text.t(status), 12, tone);
-        });
-      }
-      field(
-        right,
-        top + 3,
-        "ui.character.level",
-        text.t("ui.character.number", { value: progress.level }),
-        12,
-      );
-      if (progress.next !== undefined) {
-        drawBar(
-          term,
-          right + 12,
-          top + 4,
-          14,
-          progress.xp - progress.threshold,
-          progress.next - progress.threshold,
-          "item",
-        );
-      }
-      heading(right, top + 4, "ui.character.experience");
-      print(
-        term,
-        right,
-        top + 5,
-        progress.next === undefined
-          ? text.t("ui.character.xpMax", { xp: progress.xp })
-          : text.t("ui.character.xpNext", {
-              xp: progress.xp,
-              remaining: progress.next - progress.xp,
-            }),
-        "dim",
-        undefined,
-        end - right + 1,
-      );
-
-      if (section === "wounds") {
-        heading(left, top + HEADING_ROW, "ui.character.wounds");
-        const injuries = woundsOf(content, actor);
-        let y = top + ATTRIBUTE_ROW;
-        for (const zone of bodyZones(content, actor)) {
-          const entry = injuries.find(({ zone: wounded }) => wounded.id === zone.id);
-          const state = entry?.wound.treated ? "treated" : (entry?.wound.severity ?? "healthy");
-          const tone = state === "heavy" ? "danger" : state === "light" ? "warn" : "dim";
-          const name = text.t(zone.nameKey);
-          print(
-            term,
-            left,
-            y++,
-            text.t("ui.character.woundRow", { name, state: `ui.character.wound.${state}` }),
-            tone,
-            undefined,
-            middle - left - 1,
-          );
-          if (entry && state !== "healthy") {
-            const key =
-              state === "heavy"
-                ? `ui.character.treatment.${entry.profile.treatment}`
-                : "ui.character.treatment.rest";
-            print(term, left + 2, y++, text.t(key), "dim", undefined, middle - left - 3);
-          }
+      const flying = phases.flatMap((phase, index) => {
+        if (!phase) {
+          return [];
         }
-        if (actor.bleeding && y < footer) {
-          print(
-            term,
-            left,
-            y,
-            text.t("ui.character.woundBleeding"),
-            "danger",
-            undefined,
-            middle - left - 1,
-          );
+        let face = faces.get(index);
+        if (!face || face.cols !== term.cols || face.rows !== term.rows) {
+          face = new MemoryTerminal(term.cols, term.rows);
+          // The last sheet to come down is the first one of the part that has been chosen.
+          drawPage(face, leaving && index > 0 ? leaving : section, index);
+          face.flush();
+          faces.set(index, face);
         }
-      } else if (section === "perks") {
-        heading(left, top + HEADING_ROW, "ui.character.perks");
-        let y = top + ATTRIBUTE_ROW;
-        for (const attribute of ATTRIBUTES) {
-          const list = (content.perks ?? [])
-            .filter((perk) => perk.attribute === attribute)
-            .sort((a, b) => a.threshold - b.threshold);
-          if (list.length) {
-            heading(left, y++, `attribute.${attribute}`);
-          }
-          for (const perk of list) {
-            const open = hasPerk(content, actor, perk.rule);
-            print(
-              term,
-              left + 2,
-              y++,
-              text.t(open ? "ui.character.perkAvailable" : "ui.character.perkNext", {
-                name: perk.nameKey,
-                threshold: perk.threshold,
-              }),
-              open ? "ok" : "dim",
-              undefined,
-              middle - left - 4,
-            );
-            if (!open) {
-              break;
-            }
-          }
-        }
-      } else {
-        heading(left, top + HEADING_ROW, "ui.character.attributes");
-        const scale = Math.max(10, ...ATTRIBUTES.map((attribute) => stats[attribute]));
-        ATTRIBUTES.forEach((attribute, index) => {
-          const row = top + ATTRIBUTE_ROW + index;
-          const active = progress.unspent > 0 && index === selected;
-          const bg = active ? "selection" : undefined;
-          if (active) {
-            highlightRow(term, left, row, middle - left - 2);
-          }
-          print(term, left + 2, row, text.t(`attribute.${attribute}`), "text", bg);
-          print(
-            term,
-            left + 20,
-            row,
-            text.t("ui.character.number", { value: stats[attribute] }),
-            "hero",
-            bg,
-          );
-          drawBar(
-            term,
-            left + 25,
-            row,
-            Math.min(12, middle - left - 27),
-            stats[attribute],
-            scale,
-            "text",
-            bg,
-          );
-        });
-        printRight(
-          term,
-          middle - 2,
-          top + HEADING_ROW,
-          text.t("ui.character.points", { points: progress.unspent }),
-          progress.unspent > 0 ? "warn" : "dim",
-        );
-
-        heading(left, top + 14, "ui.character.combat");
-        field(
-          left,
-          top + 15,
-          "ui.character.accuracy",
-          text.t("ui.character.percent", { value: stats.accuracy }),
-        );
-        field(
-          left,
-          top + 16,
-          "ui.character.damage",
-          text.t("ui.character.range", { min: stats.minDamage, max: stats.maxDamage }),
-        );
-        field(
-          left,
-          top + 17,
-          "ui.character.armor",
-          text.t("ui.character.number", { value: stats.armor }),
-        );
-        field(
-          left,
-          top + 18,
-          "ui.character.speed",
-          text.t("ui.character.number", { value: stats.speed }),
-        );
-        if (template?.sightRadius !== undefined) {
-          field(
-            left,
-            top + 19,
-            "ui.character.sight",
-            text.t("ui.character.number", {
-              value: sightRadius(content, actor),
-            }),
-          );
-        }
-        const { weight, capacity, level } = carriedLoad(content, actor);
-        field(
-          left,
-          top + 20,
-          "ui.world.load",
-          text.t("ui.world.loadValue", { weight: weight / 1000, capacity: capacity / 1000 }),
-          20,
-          level ? loadColor(level) : "text",
-        );
-        drawBar(term, left + 5, top + 20, 12, weight, capacity, loadColor(level));
-      }
-      const companions = companionsOf(game.state.location, actor.id);
-      if (companions.length) {
-        const members = companions.map((companion) =>
-          text.t("ui.party.health", {
-            name:
-              creatureTemplate(content, companion.templateId)?.nameKey ?? "creature.unknown.name",
-            health: companion.health?.hp ?? 0,
-            maximum: maximumHealth(content, companion) ?? 0,
-          }),
-        );
-        print(
-          term,
-          right,
-          top + 6,
-          text.t("ui.party.line", { members: members.join(" · ") }),
-          "ok",
-          undefined,
-          end - right + 1,
-        );
-      }
-      heading(right, top + HEADING_ROW, "ui.character.condition");
-      if (actor.health && maximum !== undefined) {
-        const health = actor.health.hp;
-        field(
-          right,
-          top + 9,
-          "ui.character.health",
-          text.t("ui.world.healthValue", { health, maximum }),
-          25,
-        );
-        drawBar(term, right + 12, top + 9, 11, health, maximum, healthColor(health, maximum));
-      }
-      if (actor.psi) {
-        const limit = psiMaximum(stats.intelligence);
-        const points = actor.psi.points;
-        field(
-          right,
-          top + 10,
-          "ui.character.psi",
-          text.t("ui.world.psiValue", { points, maximum: limit }),
-          25,
-        );
-        drawBar(term, right + 12, top + 10, 11, points, limit, "psi");
-      }
-      heading(right, top + 12, "ui.character.equipment");
-      EQUIP_SLOTS.forEach((slot, index) => {
-        const item = slotItem(actor, slot);
-        const profile = item && content.items?.[item.templateId];
-        field(
-          right,
-          top + 13 + index,
-          `ui.inventory.equipped.${slot}`,
-          text.t(profile?.nameKey ?? "ui.character.emptySlot"),
-          12,
-        );
+        return [{ index, phase, face }];
       });
-
-      const effectLines: { text: string; tone: ColorId }[] = [];
-      function effect(label: string, tone: ColorId, description?: string): void {
-        effectLines.push({ text: label, tone });
-        if (description) {
-          for (const line of wrapText(description, end - right - 1)) {
-            effectLines.push({ text: "  " + line, tone: "dim" });
-          }
-        }
-      }
-      const seconds = (until: number) => Math.ceil((until - now) / TICKS_PER_SECOND);
-      if (actor.bleeding) {
-        effect(
-          text.t("ui.world.effect", {
-            name: "ui.world.bleeding",
-            seconds: seconds(actor.bleeding.until),
-          }),
-          "warn",
-          text.t("ui.character.bleeding"),
-        );
-      }
-      for (const { effectId, expiresAt, stacks } of actor.effects ?? []) {
-        const active = content.effects?.[effectId];
-        if (active && !active.wound) {
-          const label = active.need
-            ? text.t(active.nameKey)
-            : text.t(stacks > 1 ? "ui.world.effectStack" : "ui.world.effect", {
-                name: active.nameKey,
-                stacks,
-                seconds: seconds(expiresAt),
-              });
-          effect(
-            label,
-            active.kind === "buff" ? "ok" : "warn",
-            active.descriptionKey ? text.t(active.descriptionKey) : undefined,
-          );
-        }
-      }
-      const effectTop = top + EFFECT_ROW;
-      const effectHeight = footer - effectTop;
-      maxOffset = Math.max(0, effectLines.length - effectHeight);
-      scroll(0);
-      heading(right, effectTop - 1, "ui.character.effects");
-      if (maxOffset > 0) {
-        printRight(
-          term,
-          end,
-          effectTop - 1,
-          text.t("ui.character.effectPage", {
-            from: effectOffset + 1,
-            to: effectOffset + effectHeight,
-            count: effectLines.length,
-          }),
-          "dim",
-        );
-      }
-      if (effectLines.length === 0) {
-        heading(right, effectTop, "ui.character.noEffects");
-      }
-      effectLines
-        .slice(effectOffset, effectOffset + effectHeight)
-        .forEach(({ text: line, tone }, row) => {
-          print(term, right, effectTop + row, line, tone, undefined, end - right + 1);
-        });
-
-      if (content.factionNames && actor.faction) {
-        (Object.entries(content.factionNames) as [FactionId, string][])
-          .slice(0, 2)
-          .forEach(([faction, name], index) => {
-            const standing = attitude(content, { id: 0, faction }, actor, game.state.core);
-            print(
-              term,
-              index === 0 ? left : right,
-              footer + 1,
-              text.t("ui.character.relation", {
-                name,
-                attitude: `ui.character.relation.${standing}`,
-              }),
-              standing === "hostile" ? "hostile" : standing === "friendly" ? "ok" : "neutral",
-            );
-          });
-      }
-      if (pending) {
-        print(
-          term,
-          left,
-          hints,
-          text.t("ui.character.confirm", { attribute: `attribute.${pending}` }),
-          "warn",
-        );
-      } else if (rejection) {
-        print(term, left, hints, text.t(rejection), "warn");
-      } else if (section === "sheet" && progress.unspent > 0) {
-        heading(left, hints, "ui.character.choose");
-      }
-      wayOut();
-      clipboard.age();
+      drawPage(term, leaving ?? section, off, pile.freed(off));
+      drawTurnedSheets(term, board, flying);
     },
   };
 }

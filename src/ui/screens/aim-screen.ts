@@ -369,8 +369,8 @@ export function createAimScreen({
         return;
       }
       const distance = chebyshevDistance(from, cursor);
-      // The reticle tells what kind of shot there is: white for a called one, gray for a plain
-      // one, dark gray where a hit is a matter of luck.
+      // The reticle tells what kind of shot there is: green for a called one, white for a plain
+      // one, red where a hit is a matter of luck.
       let reticle: ColorId = "hero";
       const paint = (point: Point, ch: string, end: boolean, boundary = false) => {
         const cell = { x: area.x + point.x - origin.x, y: area.y + point.y - origin.y };
@@ -454,7 +454,7 @@ export function createAimScreen({
           target !== undefined &&
           distance <= aimedRange(weapon) &&
           !content.items?.[weapon.ammo]?.explosion;
-        reticle = far ? "faint" : called ? "hero" : "dim";
+        reticle = far ? "danger" : called ? "ok" : "hero";
         // Past the range there is no line: the bullet goes where it goes.
         for (const point of far ? [] : trace.trajectory) {
           if (game.isVisible(point)) {

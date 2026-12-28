@@ -6,10 +6,13 @@ import { avoidsMine, handBurstChance, mineAt } from "../sim/rules/ordnance";
 import { slotItem } from "../sim/rules/items";
 import { woundsOf } from "../sim/rules/wounds";
 import { decodeSave, encodeSave } from "../sim/save/codec";
+import type { Command } from "../sim/commands/command";
+import type { LaidMine } from "../sim/rules/ordnance";
 import type { ItemInstance } from "../sim/state/items";
 import { replayScenario } from "../sim/testing/replay";
 import { asciiStart, stateHash } from "../sim/testing/scenario";
 import saved52 from "../sim/save/examples/v52.json?raw";
+import saved55 from "../sim/save/examples/v55.json?raw";
 
 const actor = 1;
 
@@ -60,7 +63,7 @@ it("hangs a found grenade on an empty belt, and a dead one nowhere", () => {
   });
 });
 
-it("lays a mine under the feet that its owner never steps on again", () => {
+it("lays a mine that its owner steps over safely and takes back", () => {
   const game = setup(["@......"], [mine()], "mines", ({ location }) => {
     location.entities[actor]!.equipment = { belt: 30 };
   });
@@ -75,10 +78,14 @@ it("lays a mine under the feet that its owner never steps on again", () => {
   expect(mineAt(game.state.location, { x: 0, y: 0 })?.mine.owner).toBe(actor);
   expect(slotItem(hero(game), "belt")?.count).toBe(1);
   expect(game.execute({ type: "move", actor, direction: "east" }).ok).toBe(true);
-  expect(game.execute({ type: "move", actor, direction: "west" })).toMatchObject({
-    ok: false,
-    reason: "command.ownMine",
-  });
+  const back = game.execute({ type: "move", actor, direction: "west" });
+  expect(back.ok && back.events.some(({ type }) => type.startsWith("mine"))).toBe(false);
+  expect(hero(game).position).toEqual({ x: 0, y: 0 });
+  const taken = game.execute({ type: "disarm", actor, target: { x: 0, y: 0 } });
+  expect(taken.ok && taken.events).toContainEqual(
+    expect.objectContaining({ type: "mineDisarmed", outcome: "safe" }),
+  );
+  expect(game.state.location.mines).toBeUndefined();
 });
 
 it("blows up a mutant that walks onto the mine and tears its legs", () => {
@@ -114,35 +121,137 @@ it("keeps people off a mine while they keep their head, and beasts never", () =>
   expect(avoidsMine(depotContent, { id: 5, fleeing: true }, { ...laid, owner: 5 })).toBe(true);
 });
 
-it("lets an old mine click under a foot and lie there as dead iron", () => {
-  const game = setup(["@......"], [], "mines", ({ location }) => {
-    location.mines = {
-      50: { templateId: "item.mine", position: { x: 1, y: 0 }, age: 95, laidAt: 0 },
-    };
-  });
-  const result = game.execute({ type: "move", actor, direction: "east" });
-  expect(result.ok && result.events).toContainEqual(
-    expect.objectContaining({ type: "ordnanceFailed", failure: "click" }),
-  );
-  const left = Object.values(game.state.location.entities).find(({ item }) => item?.id === 50);
-  expect(left?.item).toMatchObject({ templateId: "item.mine", age: 95 });
+const laid = (x: number, more: Partial<LaidMine> = {}): LaidMine => ({
+  templateId: "item.mine",
+  position: { x, y: 0 },
+  laidAt: 0,
+  ...more,
 });
 
-it("takes a mine out of the ground with good hands", () => {
-  let taken = 0;
-  for (let index = 0; index < 12; index += 1) {
-    const game = setup(["@......"], [], `disarm ${index}`, ({ location }) => {
-      location.mines = { 50: { templateId: "item.mine", position: { x: 1, y: 0 }, laidAt: 0 } };
+/** Plays the same command with many seeds and counts what comes of it. */
+function outcomes(
+  command: Command,
+  more: Partial<LaidMine>,
+  stats: Partial<Record<"dexterity" | "technique" | "attention", number>>,
+  count = 200,
+) {
+  const seen: Record<string, number> = {};
+  for (let index = 0; index < count; index += 1) {
+    const game = setup(["@......"], [], `mine ${index}`, ({ location }) => {
+      location.mines = { 50: laid(1, more) };
+      location.entities[actor]!.invulnerable = true;
     });
-    game.execute({ type: "dev.setStat", actor, attribute: "technique", value: 9 });
-    const result = game.execute({ type: "disarm", actor, target: { x: 1, y: 0 } });
-    if (result.ok && result.events.some((event) => event.type === "mineDisarmed" && event.ok)) {
-      taken += 1;
-      expect(game.state.location.mines).toBeUndefined();
-      expect(game.state.location.entities[50]?.item?.templateId).toBe("item.mine");
+    for (const [attribute, value] of Object.entries(stats)) {
+      game.execute({
+        type: "dev.setStat",
+        actor,
+        attribute: attribute as keyof typeof stats,
+        value,
+      });
+    }
+    const result = game.execute(command);
+    for (const event of result.ok ? result.events : []) {
+      const name = event.type === "mineDisarmed" ? event.outcome : event.type;
+      seen[name] = (seen[name] ?? 0) + 1;
     }
   }
-  expect(taken).toBeGreaterThan(6);
+  return (name: string) => (seen[name] ?? 0) / count;
+}
+
+const east = { type: "move", actor, direction: "east" } as const;
+const disarm = { type: "disarm", actor, target: { x: 1, y: 0 } } as const;
+
+it("lets an old mine click under a foot and lie there as dead iron", () => {
+  let clicked = 0;
+  for (let index = 0; index < 20; index += 1) {
+    const game = setup(["@......"], [], `click ${index}`, ({ location }) => {
+      location.mines = { 50: laid(1, { age: 95 }) };
+    });
+    const result = game.execute(east);
+    if (result.ok && result.events.some(({ type }) => type === "ordnanceFailed")) {
+      clicked += 1;
+      const left = Object.values(game.state.location.entities).find(({ item }) => item?.id === 50);
+      expect(left?.item).toMatchObject({ templateId: "item.mine", age: 95 });
+    }
+  }
+  expect(clicked).toBeGreaterThan(5);
+});
+
+it("lets dexterity put the foot beside a mine, more often beside a known one", () => {
+  const known = outcomes(east, { noticed: true }, { dexterity: 8 });
+  const unknown = outcomes(east, {}, { dexterity: 8 });
+  const clumsy = outcomes(east, { noticed: true }, { dexterity: 1 });
+  expect(known("mineSidestepped")).toBeGreaterThan(unknown("mineSidestepped") + 0.15);
+  expect(known("mineSidestepped")).toBeGreaterThan(clumsy("mineSidestepped") + 0.15);
+  expect(clumsy("mineSidestepped")).toBeGreaterThan(0.1);
+  expect(clumsy("mineTriggered")).toBeGreaterThan(0.5);
+});
+
+it("takes a mine out, spoils it, fails or sets it off, and good hands do better", () => {
+  const none = outcomes(disarm, {}, { technique: 0 });
+  const good = outcomes(disarm, {}, { technique: 9 });
+  for (const outcome of ["safe", "spoiled", "held", "ordnanceFailed"]) {
+    expect(none(outcome), outcome).toBeGreaterThan(0);
+  }
+  expect(good("safe")).toBeGreaterThan(none("safe") + 0.4);
+  // Every failure makes the next one much worse.
+  const again = outcomes(disarm, { tries: 2, noticed: true }, { technique: 0 });
+  expect(again("ordnanceFailed")).toBeGreaterThan(none("ordnanceFailed") + 0.3);
+});
+
+it("counts the failures and marks the mine that has been touched", () => {
+  for (let index = 0; index < 40; index += 1) {
+    const game = setup(["@......"], [], `held ${index}`, ({ location }) => {
+      location.mines = { 50: laid(1) };
+    });
+    const result = game.execute(disarm);
+    if (result.ok && result.events.some((e) => e.type === "mineDisarmed" && e.outcome === "held")) {
+      expect(game.state.location.mines?.[50]).toMatchObject({ noticed: true, tries: 1 });
+      expect(game.state.core.log.at(-1)?.key).toBe("log.mineDisarmed.held");
+      return;
+    }
+  }
+  throw new Error("The mine has never held in forty tries.");
+});
+
+it("makes a mine out the sooner the higher the attention is, but never through a wall", () => {
+  const walk = (map: string, attention: number, index: number) => {
+    const game = setup([map], [], `notice ${index}`, ({ location }) => {
+      location.mines = { 50: laid(7) };
+    });
+    game.execute({ type: "dev.setStat", actor, attribute: "attention", value: attention });
+    for (let turn = 0; turn < 5; turn += 1) {
+      game.execute(east);
+    }
+    return !!game.state.location.mines?.[50]?.noticed;
+  };
+  const share = (map: string, attention: number) =>
+    Array.from({ length: 100 }, (_, index) => walk(map, attention, index)).filter(Boolean).length;
+  const dull = share("@.........", 0);
+  const sharp = share("@.........", 9);
+  expect(dull).toBeGreaterThan(5);
+  expect(dull).toBeLessThan(60);
+  expect(sharp).toBeGreaterThan(90);
+  expect(share("@.....#...", 9)).toBe(0);
+});
+
+it("loads a save with a noticed mine that has been touched, and rejects a broken one", () => {
+  const saved = decodeSave(saved55, depotContent);
+  if (!saved.ok) {
+    throw new Error(saved.reason);
+  }
+  const { mines } = loadGame(saved.value.snapshot, depotContent).state.location;
+  expect(Object.values(mines ?? {})).toMatchObject([{ noticed: true, tries: 2 }]);
+  expect(decodeSave(encodeSave(saved.value.name, saved.value.snapshot), depotContent)).toEqual(
+    saved,
+  );
+  for (const [from, to] of [
+    ['"noticed": true', '"noticed": false'],
+    ['"tries": 2', '"tries": 0'],
+  ] as const) {
+    expect(saved55).toContain(from);
+    expect(decodeSave(saved55.replace(from, to), depotContent).ok, to).toBe(false);
+  }
 });
 
 it("blows a grenade up where it lands, or after its fuse", () => {

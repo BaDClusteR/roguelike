@@ -183,7 +183,8 @@ it("shows readable mail, scrolling, action focus and confirmation with the devic
   expect(term.toText()).toMatchSnapshot("completed action");
   stack.handle({ type: "cancel" });
   expect(game.state.core.interaction).toBeUndefined();
-  expect(stack.wantsTab).toBe(false);
+  // The world keeps Tab too: over the map of the region it goes to the list of places.
+  expect(stack.wantsTab).toBe(true);
   expect(stack.showsCrt).toBe(false);
 });
 

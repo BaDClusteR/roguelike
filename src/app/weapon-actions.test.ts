@@ -130,8 +130,10 @@ it("traces each shot through the world left by the previous hit, including in re
   const { stack, term } = screen(game);
   stack.handle({ type: "openCharacter" });
   stack.handle({ type: "showStatistics" });
-  expect(term.toText()).toContain("попаданий 1 (33%)");
-  expect(term.toText()).toContain("Любимое оружие");
+  expect(term.toText()).toMatch(/ИЗ ЧЕГО СТРЕЛЯЛИ.*\n.*1 из 3/u);
+  expect(term.toText()).toContain("33%");
+  // The fallen stand by their letters.
+  expect(term.toText()).toMatch(/Крыса +×1\s/u);
   const replay = parseReplay(JSON.stringify(recording.replay()));
   expect(replay).toEqual(recording.replay());
   expect(replayScenario(make, replay!).hash).toBe(stateHash(game.state));

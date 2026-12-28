@@ -7,8 +7,7 @@ import { gameDateLabel } from "../game-time";
 import { fill } from "../widgets/box";
 import type { MenuItem } from "../widgets/menu-list";
 import { MenuList } from "../widgets/menu-list";
-import type { SeedCopying } from "../widgets/seed-label";
-import { SeedLabel, shortSeed } from "../widgets/seed-label";
+import { shortSeed } from "../widgets/seed-label";
 import { print } from "../widgets/text";
 import { drawMenuScene, sceneLayout } from "./menu-scene";
 import type { Screen, ScreenStack } from "./screen-stack";
@@ -28,7 +27,6 @@ export interface MainMenuOptions {
   readonly weather?: WeatherAnimationSetting;
   // Seeds for new worlds. Without it a new game starts at once, with no question about the seed.
   readonly randomSeed?: () => string;
-  readonly seedCopying?: SeedCopying;
   readonly memo?: { readonly hasUnread: boolean; open(): void };
 }
 
@@ -48,7 +46,6 @@ export function createMainMenu(
   let touched = false;
   let seed = randomSeed?.();
   const list = new MenuList(() => (view === "menu" ? menuItems() : settings()));
-  const seedLabel = new SeedLabel(text, () => stack.requestRender(), options.seedCopying);
 
   function start(chosen?: string): void {
     const world = options.newGame(chosen);
@@ -125,8 +122,6 @@ export function createMainMenu(
   }
 
   return {
-    onCover: () => seedLabel.stop(),
-    onExit: () => seedLabel.stop(),
     onAction(action) {
       if (action.type === "cancel") {
         if (view === "settings") {
@@ -137,9 +132,6 @@ export function createMainMenu(
       const before = list.selected;
       list.onAction(action);
       touched ||= action.type === "move" || list.selected !== before;
-      if (seed !== undefined) {
-        seedLabel.onAction(action, seed);
-      }
     },
     render(term) {
       if (term.cols === 0 || term.rows === 0) {
@@ -164,9 +156,6 @@ export function createMainMenu(
         lines.forEach((line, row) => print(term, x + 2, top + row, line, "dim"));
       }
       print(term, 2, term.rows - 1, text.t("ui.menu.controls"), "faint");
-      if (seed !== undefined) {
-        seedLabel.render(term, term.cols - 3, term.rows - 1, "ui.seed.next", seed, true);
-      }
     },
   };
 }

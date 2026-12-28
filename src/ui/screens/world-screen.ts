@@ -75,11 +75,12 @@ import { dayPeriod, scheduleCells, scheduledAtTime } from "../../sim/world/sched
 import { areHostile } from "../../sim/rules/relations";
 import { progressionSummary } from "../../sim/rules/progression";
 import { psiCost, psiMaximum } from "../../sim/rules/psi";
-import { doorAt, exitAt, tileAt } from "../../sim/rules/terrain";
+import { doorAt, exitAt, hasLineOfSight, tileAt } from "../../sim/rules/terrain";
+import type { PsiAbilityId } from "../../sim/state/effects";
 import { ringingLocks } from "../../sim/security/alarm";
 import { BLOOD_POOL_MIN, bloodFacing } from "../../sim/state/blood";
 import { siteAt } from "../../sim/world/overworld";
-import { createSitesScreen, siteGlyph } from "./sites-screen";
+import { createPlacesPanel, placesWidth, siteGlyph } from "./places-panel";
 import { createMinimapScreen } from "./minimap-screen";
 import { facilityRoomAt, isRoomLightCircuit, powered } from "../../sim/world/facility";
 import { handledByStep, leverDoorChanges } from "../../sim/rules/levers";
@@ -147,6 +148,8 @@ import { markPath, somethingAt } from "../path-mark";
 import { createWalkieStrip, WALKIE_ROWS } from "../walkie-strip";
 import { walkieCall } from "../../sim/rules/walkie";
 import { createPsiScreen } from "./psi-screen";
+import type { PsiWave } from "../psi-sight";
+import { drawPsiSight, drawPsiWave } from "../psi-sight";
 import { createTerminalScreen } from "./terminal-screen";
 import type { SurveillanceDisplay } from "./terminal-screen";
 import type { AnimateTerminalText, BlinkTerminalCursor } from "./terminal-screen";
@@ -171,7 +174,7 @@ import {
 import type { Sky, WeatherSign } from "../weather";
 import { showBadgeLock } from "./badge-lock-screen";
 import { createKeypadScreen } from "./keypad-screen";
-import { mineAt, ordnanceOf } from "../../sim/rules/ordnance";
+import { knowsMine, mineAt, ordnanceOf } from "../../sim/rules/ordnance";
 import { facesLock, halves, ledges, wallBehind, wallByDoor, wallSide } from "../wall-mounts";
 import type { WallMount } from "../wall-mounts";
 import { blastLight, drawBlastWave, waveFront } from "../blast-wave";
@@ -187,6 +190,9 @@ import { walkObstacle, walkRoute } from "./walk-route";
 import type { ActionVisual } from "../../sim/commands/blast";
 
 const LOG_ROWS = 3;
+const PSI_FRAME_MS = 90;
+const PSI_WAVE_MS = 900;
+const PSI_GATHER_MS = 1100;
 const STATUS_ROWS = 2;
 const HORIZONTAL_INSET = 2;
 const VERTICAL_INSET = 1;
@@ -282,6 +288,7 @@ const cryTones: Readonly<Record<Cry, ColorId>> = {
 };
 
 const quietMessages: ReadonlySet<string> = new Set([
+  "log.seen",
   "log.itemSeen",
   "log.itemsSeen",
   "log.itemSeen.worn.1",
@@ -306,6 +313,7 @@ interface WorldScreenOptions {
   readonly animateThrow?: (milliseconds: number, paint: Parameters<Animate>[0]) => void;
   /** The night closing in round a fire and leaving again. */
   readonly animateSeat?: (milliseconds: number, paint: Parameters<Animate>[0]) => () => void;
+  readonly animatePsi?: (milliseconds: number, paint: Parameters<Animate>[0]) => () => void;
   readonly animateBreak?: Animate;
   readonly animateFire?: (paint: (progress: number | undefined) => void) => () => void;
   readonly animateTerminalText?: AnimateTerminalText;
@@ -378,6 +386,7 @@ export function createWorldScreen(
     animateSpecial,
     animateThrow,
     animateSeat,
+    animatePsi,
     animateBreak,
     animateFire,
     scheduleKeypad,
@@ -465,6 +474,10 @@ export function createWorldScreen(
   let cancelWeaponHint: (() => void) | undefined;
   let hudActions: { area: Rect; action: InputAction | { type: "partyTalk"; target: EntityId } }[] =
     [];
+  let psiLook: { ability: PsiChoice["ability"]; now: number } | undefined;
+  let psiWave: PsiWave | undefined;
+  let stopPsiWave: (() => void) | undefined;
+  const places = createPlacesPanel(game, content, text);
   let camera: Point | undefined;
   let viewport: Rect | undefined;
   // Cells of walls where things are drawn, and the cells these things really take.
@@ -671,6 +684,9 @@ export function createWorldScreen(
       return;
     }
     renderedLocation = location;
+    places.reset();
+    stopPsiWave?.();
+    stopPsiWave = psiWave = undefined;
     blockedMove = undefined;
     inspection = undefined;
     mouseOrigin = undefined;
@@ -767,6 +783,7 @@ export function createWorldScreen(
       if (
         result.ok &&
         walkTarget === route &&
+        !result.events.some(({ type }) => type === "mineNoticed") &&
         (canOpen || distanceSquared(next, destination) !== 0)
       ) {
         cancelWalkStep = scheduleWalk?.(WALK_STEP_MS, walkStep);
@@ -819,6 +836,38 @@ export function createWorldScreen(
       const cell = { x: area.x + point.x - origin.x, y: area.y + point.y - origin.y };
       if (contains(area, cell)) {
         markPath(term, cell.x, cell.y, ch, color, somethingAt(game, point));
+      }
+    }
+  }
+
+  /** The way to the place picked in the list, dotted as the path under Shift, and the place itself. */
+  function drawPlaceRoute(term: Terminal, area: Rect, origin: Point): void {
+    const goal = places.goal();
+    const from = game.state.location.entities[game.state.core.playerId]?.position;
+    if (!goal || !from || playback || covered || walkTarget) {
+      return;
+    }
+    const cellOf = ({ x, y }: Point) => ({
+      x: area.x + x - origin.x,
+      y: area.y + y - origin.y,
+    });
+    let point = from;
+    for (const direction of places.way()?.route.slice(0, -1) ?? []) {
+      point = step(point, direction);
+      const cell = cellOf(point);
+      if (contains(area, cell)) {
+        markPath(term, cell.x, cell.y, "·", "dim", somethingAt(game, point));
+      }
+    }
+    const { x, y } = cellOf(goal);
+    const known = siteAt(game.state.core.world, goal);
+    for (const [cell, ch] of [
+      [{ x: x - 1, y }, "("],
+      [{ x: x + 1, y }, ")"],
+      [{ x, y }, known && distanceSquared(from, goal) !== 0 ? siteGlyph[known.kind] : undefined],
+    ] as const) {
+      if (ch && contains(area, cell)) {
+        term.put(cell.x, cell.y, ch, "hero", "selection");
       }
     }
   }
@@ -1077,6 +1126,10 @@ export function createWorldScreen(
     );
     if (result.ok) {
       chatter.turn(result.events, !!seat);
+      const place = game.state.location.entities[game.state.core.playerId]?.position;
+      if (command.type === "usePsi" && place) {
+        sendPsiWave(place, command.ability);
+      }
     }
     syncLocation();
     if (!result.ok) {
@@ -1441,6 +1494,7 @@ export function createWorldScreen(
     cancelSeat?.();
     if (seat) {
       settle(seat.fire, true);
+      chatter.rise();
     }
     cancelSeat = seat = undefined;
   }
@@ -1496,7 +1550,25 @@ export function createWorldScreen(
       zonesFirst: zones,
       melee: zones && !heldGun(content, hero),
     });
-    if (psi || (thrown && !fromBelt)) {
+    if (psi) {
+      // The dark and the reach stay while the target is being picked.
+      let stop: (() => void) | undefined;
+      stack.replace({
+        ...screen,
+        onEnter() {
+          psiLook = { ability: psi.ability, now: 0 };
+          stop = moveScene((ms) => {
+            psiLook = { ability: psi.ability, now: ms ?? 0 };
+          }, PSI_FRAME_MS);
+          screen.onEnter?.();
+        },
+        onExit() {
+          stop?.();
+          psiLook = undefined;
+          screen.onExit?.();
+        },
+      });
+    } else if (thrown && !fromBelt) {
       stack.replace(screen);
     } else {
       stack.push(screen);
@@ -1538,6 +1610,73 @@ export function createWorldScreen(
     );
   }
 
+  /** Whether a thought gets from the hero to the cell. */
+  function thoughtReaches(from: Point, point: Point): boolean {
+    const { location } = game.state;
+    return (
+      isInBounds(location, point) &&
+      game.inSight(point) &&
+      !!tileAt(content, location, point)?.passable &&
+      hasLineOfSight(from, point, (cell) => !tileAt(content, location, cell)?.transparent)
+    );
+  }
+
+  function drawPsi(term: Terminal, area: Rect, origin: Point): void {
+    const { location, core } = game.state;
+    const hero = location.entities[core.playerId]?.position;
+    if (psiWave) {
+      const { from } = psiWave;
+      drawPsiWave(term, area, origin, psiWave, (point) => thoughtReaches(from, point));
+    }
+    if (!psiLook || !hero || playback) {
+      return;
+    }
+    const { ability, now } = psiLook;
+    const range = ability.aim.kind === "self" ? undefined : ability.aim.range;
+    const others = Object.values(location.entities).flatMap(({ id, position, actor }) =>
+      position && id !== core.playerId && game.isVisible(position)
+        ? [{ position, alive: !!actor }]
+        : [],
+    );
+    const bodies = Object.values(location.corpses ?? {}).map(({ position }) => position);
+    const things = new Set(
+      [...others.map(({ position }) => position), ...bodies.filter((at) => game.isVisible(at))].map(
+        (point) => cellIndex(point, location.width),
+      ),
+    );
+    drawPsiSight(term, area, origin, {
+      hero,
+      now,
+      ...(range !== undefined && { range }),
+      something: (point) =>
+        isInBounds(location, point) && things.has(cellIndex(point, location.width)),
+      open: (point) => thoughtReaches(hero, point),
+      targets: others.flatMap(({ position, alive }) =>
+        alive &&
+        range !== undefined &&
+        chebyshevDistance(hero, position) <= range &&
+        thoughtReaches(hero, position)
+          ? [position]
+          : [],
+      ),
+    });
+  }
+
+  /** The wave runs on its own: the world has already answered, and nobody waits for it. */
+  function sendPsiWave(from: Point, id: PsiAbilityId): void {
+    const aim = content.psiAbilities?.[id]?.aim;
+    if (!animatePsi || !aim) {
+      return;
+    }
+    stopPsiWave?.();
+    const wave = { from, ...(aim.kind !== "self" && { range: aim.range }) };
+    psiWave = { ...wave, progress: 0 };
+    stopPsiWave = animatePsi(aim.kind === "self" ? PSI_GATHER_MS : PSI_WAVE_MS, (progress) => {
+      psiWave = progress === undefined ? undefined : { ...wave, progress };
+      stack.requestRender();
+    });
+  }
+
   function showPsi(): void {
     const { core, location } = game.state;
     const hero = location.entities[core.playerId];
@@ -1556,16 +1695,41 @@ export function createWorldScreen(
     aiming = undefined;
     pointer = undefined;
     stack.push(
-      createPsiScreen(stack, text, choices, (choice) => {
-        if ((hero.psi?.points ?? 0) < choice.ability.cost) {
-          return "command.lowPsi";
-        }
-        if (choice.ability.aim.kind === "self") {
-          const result = submit({ type: "usePsi", actor: hero.id, ability: choice.id }, "psi");
-          return result.ok ? undefined : result.reason;
-        }
-        showAim(choice);
-        return undefined;
+      createPsiScreen({
+        stack,
+        text,
+        choices,
+        psi: () => ({
+          points: hero.psi?.points ?? 0,
+          maximum: psiMaximum(effectiveStats(content, hero).intelligence),
+        }),
+        view() {
+          const { position } = hero;
+          return viewport && viewOrigin && position
+            ? {
+                area: viewport,
+                hero: {
+                  x: viewport.x + position.x - viewOrigin.x,
+                  y: viewport.y + position.y - viewOrigin.y,
+                },
+              }
+            : undefined;
+        },
+        look(choice, now) {
+          psiLook = choice && { ability: choice.ability, now };
+        },
+        select(choice) {
+          if ((hero.psi?.points ?? 0) < choice.ability.cost) {
+            return "command.lowPsi";
+          }
+          if (choice.ability.aim.kind === "self") {
+            const result = submit({ type: "usePsi", actor: hero.id, ability: choice.id }, "psi");
+            return result.ok ? undefined : result.reason;
+          }
+          showAim(choice);
+          return undefined;
+        },
+        ...(runClock && { run: moveScene }),
       }),
     );
   }
@@ -1581,7 +1745,6 @@ export function createWorldScreen(
         content,
         text,
         ground,
-        dev,
         memo,
         aimThrow(id) {
           const { core, location } = game.state;
@@ -1849,6 +2012,7 @@ export function createWorldScreen(
       core: { playerId: actor },
       location,
     } = game.state;
+    // Whoever reaches for the blinking light has noticed the mine, whatever the Courier thinks.
     if (location.mines && game.isVisible(target) && mineAt(location, target)) {
       return { type: "disarm", actor, target };
     }
@@ -1914,6 +2078,9 @@ export function createWorldScreen(
     const actor = core.playerId;
     if (exitAt(location, position)) {
       return () => submit({ type: "travel", actor });
+    }
+    if (location.mines && mineAt(location, position)) {
+      return () => submit({ type: "disarm", actor, target: position });
     }
     const items = itemsOnFloor(location, position);
     const remains = corpseAt(location, position);
@@ -2015,7 +2182,12 @@ export function createWorldScreen(
       const fire = adjacent.find(isFire);
       const fixtures = adjacent
         .flatMap((point) => contextualAction(point, false) ?? [])
-        .filter(meaningful);
+        .filter(meaningful)
+        // A mine that has not been noticed does not give itself away among other things to do.
+        .filter((command) => {
+          const mine = command.type === "disarm" && mineAt(location, command.target)?.mine;
+          return !mine || knowsMine(actor, mine);
+        });
       // Several things can be done at once: the player points at one, Space means here.
       if ((here && (fixtures.length || fire)) || (fire && fixtures.length)) {
         actionHere = here;
@@ -2837,7 +3009,22 @@ export function createWorldScreen(
     for (const mine of Object.values(location.mines ?? {})) {
       const point = mine.position;
       const cell = { x: area.x + point.x - origin.x, y: area.y + point.y - origin.y };
-      if (!contains(area, cell) || !game.isVisible(point)) {
+      if (!contains(area, cell)) {
+        continue;
+      }
+      const known = knowsMine(core.playerId, mine);
+      const visible = game.isVisible(point);
+      const free = game.actorAt(point) === undefined && !itemsOnFloor(location, point).length;
+      if (known && (visible ? free : location.explored[cellIndex(point, location.width)])) {
+        const color = mine.owner === core.playerId ? "ok" : "danger";
+        term.letter(cell.x, cell.y, "ø", visible ? color : "dim");
+        if (visible) {
+          term.tint({ ...cell, width: 1, height: 1 }, [
+            { color, opacity: 0.16 * opacity, backgroundOnly: true },
+          ]);
+        }
+      }
+      if (!visible) {
         continue;
       }
       movingLightVisible = true;
@@ -2848,7 +3035,11 @@ export function createWorldScreen(
         term.tint({ ...cell, width: 1, height: 1 }, [
           { color: "danger", opacity: 0.35 * opacity, backgroundOnly: true },
         ]);
-        term.overlayGlyph(cell.x, cell.y, "•", "danger", opacity);
+        if (known) {
+          term.letter(cell.x, cell.y, "ø", "hero");
+        } else {
+          term.overlayGlyph(cell.x, cell.y, "•", "danger", opacity);
+        }
       }
     }
     if (!feed) {
@@ -3369,8 +3560,9 @@ export function createWorldScreen(
         : text.t(tileAt(content, location, hero.position)?.nameKey ?? "ui.region.unknown");
       print(term, left + 1, detailsRow, label, "text", glassColor, width - 17);
       const sitesX = right - 13;
-      shortcut(term, sitesX, detailsRow, "F7", text.t("ui.region.sitesShort"), glassColor);
-      clickable(sitesX, detailsRow, 12, { type: "openSites" });
+      const turn = places.focused() ? "ui.region.mapShort" : "ui.region.sitesShort";
+      shortcut(term, sitesX, detailsRow, "Tab", text.t(turn), glassColor);
+      clickable(sitesX, detailsRow, 12, { type: "switchPanel" });
       detailsRow += 1;
     } else if (hero && equipped) {
       const {
@@ -3534,8 +3726,13 @@ export function createWorldScreen(
     const speaker = said && location.entities[said.speaker]?.position;
     if (said && speaker && game.isVisible(speaker)) {
       // The words must not put out the fire everybody looks at.
-      const self = location.entities[core.playerId]?.position;
-      drawSaid(term, area, cellOf(speaker), said.words, isFireRow(speaker), self && cellOf(self));
+      const seen = Object.values(location.entities).flatMap(({ id, actor, position }) =>
+        position &&
+        (id === core.playerId || (actor && game.isVisible(position) && isThreat(id, location)))
+          ? [cellOf(position)]
+          : [],
+      );
+      drawSaid(term, area, cellOf(speaker), said.words, isFireRow(speaker), seen);
     }
     if (seat) {
       const caption = text.t("ui.world.seated");
@@ -3926,6 +4123,8 @@ export function createWorldScreen(
       say(key, "quest");
       stack.requestRender();
     },
+    // Over the map of the region it goes to the list of places; elsewhere it must not leave the game.
+    acceptsTab: true,
     isAwaitingNotice() {
       return !!restDisplay || !!lying || !!playback || pendingNotices.length > 0;
     },
@@ -3939,6 +4138,8 @@ export function createWorldScreen(
     },
     onExit() {
       stopWalking();
+      stopPsiWave?.();
+      stopPsiWave = psiWave = undefined;
       chatter.stop();
       standUp();
       stopDusk?.();
@@ -4171,6 +4372,23 @@ export function createWorldScreen(
         }
         return;
       }
+      if (!aiming && game.state.location.id === game.state.core.world?.overworld) {
+        if (places.onAction(action)) {
+          pointer = undefined;
+          return;
+        }
+        if (action.type === "pointer" && action.kind === "move") {
+          const point = viewport && viewOrigin && contains(viewport, action.cell);
+          places.point(
+            point && viewport && viewOrigin
+              ? {
+                  x: viewOrigin.x + action.cell.x - viewport.x,
+                  y: viewOrigin.y + action.cell.y - viewport.y,
+                }
+              : undefined,
+          );
+        }
+      }
       if (action.type === "inspect") {
         const copying = badgeUnderfoot();
         if (copying) {
@@ -4255,8 +4473,6 @@ export function createWorldScreen(
         }
       } else if (action.type === "aimAttack") {
         aiming = "attack";
-      } else if (action.type === "openSites") {
-        stack.push(createSitesScreen(stack, game, text));
       } else if (action.type === "openMinimap") {
         stack.push(createMinimapScreen(stack, game, content, text));
       } else if (action.type === "openJournal") {
@@ -4306,7 +4522,8 @@ export function createWorldScreen(
               game,
               content,
               text,
-              woundsFirst: action.type === "showWounds",
+              stateFirst: action.type === "showWounds",
+              animatePage,
               spend: (attribute) => submit({ type: "spendSkillPoint", actor, attribute }),
             }),
           );
@@ -4420,7 +4637,13 @@ export function createWorldScreen(
       // The walkie takes the bottom of the map, and the camera keeps the hero above it.
       const stripRows =
         !playback && walkie.shown() && mapRect.height > WALKIE_ROWS + 6 ? WALKIE_ROWS : 0;
-      const area = { ...mapRect, height: mapRect.height - stripRows };
+      const traveling = !playback && location.id === core.world?.overworld;
+      const listWidth = traveling ? placesWidth(term.cols - 2) : 0;
+      const area = {
+        ...mapRect,
+        width: width - Math.max(0, listWidth - 1),
+        height: mapRect.height - stripRows,
+      };
       if (area.width < 4 || area.height < 1) {
         viewport = undefined;
         return;
@@ -4442,12 +4665,15 @@ export function createWorldScreen(
         camera = followCamera(camera, location, area, hero.position, radius + 1);
       }
       const focus = aimFocus ?? inspection;
+      const place = listWidth ? places.shown() : undefined;
       const origin =
         inspection && mouseOrigin
           ? mouseOrigin
           : focus
             ? followCamera(camera, location, area, focus)
-            : (camera ?? { x: 0, y: 0 });
+            : place
+              ? followCamera(camera, location, area, place, 2)
+              : (camera ?? { x: 0, y: 0 });
       const notice = pendingNotices[0];
       const examined = inspection ?? pointedCell(area, origin);
       const look =
@@ -4468,6 +4694,10 @@ export function createWorldScreen(
       drawMap(term, area, origin, opacity);
       drawCoverMarks(term, area, origin, examined);
       drawProjectiles(term, area, origin, opacity);
+      drawPsi(term, area, origin);
+      if (listWidth) {
+        drawPlaceRoute(term, area, origin);
+      }
       drawWalkRoute(term, area, origin);
       drawFireside(term, area, origin);
       drawHealthTint(
@@ -4476,6 +4706,10 @@ export function createWorldScreen(
         location,
         playback?.frame.at ?? core.time,
       );
+      if (listWidth) {
+        const x = term.cols - 1 - listWidth;
+        places.draw(term, { x, y: area.y, width: listWidth, height: area.height });
+      }
 
       const messageX = VERTICAL_INSET;
       const panelWidth = coordinatesOpen && width >= 48 ? 21 : 0;
@@ -4558,6 +4792,7 @@ export function createWorldScreen(
           : undefined;
       const role =
         roomHere && roomHere.role !== "empty" ? content.roomRoles?.[roomHere.role] : undefined;
+      let showCard: (() => void) | undefined;
       if ((inspection || (look && hoverCard)) && examined) {
         const point = { x: area.x + examined.x - origin.x, y: area.y + examined.y - origin.y };
         if (contains(area, point)) {
@@ -4569,7 +4804,7 @@ export function createWorldScreen(
               x: area.x + hero.position.x - origin.x,
               y: area.y + hero.position.y - origin.y,
             };
-            showLookCard(term, statusY, point, player, look.card);
+            showCard = () => showLookCard(term, statusY, point, player, look.card);
           }
         }
       }
@@ -4598,6 +4833,8 @@ export function createWorldScreen(
         walkie.draw(term, mapRect, statusY, (lightPhase ?? 0) * FIRE_CYCLE_MS);
       }
       drawHands(term, area, origin);
+      // A card lies over everything: the frame of the log, the walkie and the glass below.
+      showCard?.();
       if (restDisplay) {
         const { elapsed, progress, duration } = restDisplay;
         const ms = progress * duration;

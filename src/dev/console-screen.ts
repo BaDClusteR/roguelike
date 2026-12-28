@@ -100,7 +100,6 @@ export function createConsoleScreen(stack: ScreenStack, options: ConsoleOptions)
         case "eat":
         case "heal":
         case "openJournal":
-        case "openSites":
         case "panCamera":
         case "openMinimap":
         case "inspect":

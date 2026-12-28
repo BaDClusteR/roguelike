@@ -199,7 +199,6 @@ const baseCreatures = {
     id: "creature.courier",
     body: "body.human",
     nameKey: "creature.courier.name",
-    occupationKey: "creature.courier.occupation",
     faction: hero,
     speed: 100,
     sightRadius: 12,

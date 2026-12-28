@@ -343,7 +343,7 @@ it("drops the entire merchant inventory as loot and costs faction reputation", (
   }
 });
 
-it("has heavily armed local guards intervene even while settlement reputation is high", () => {
+it("turns the settlement and its heavily armed guards against whoever attacks without a reason", () => {
   const game = factory("guards-at-the-shop");
   apply(game, goto);
   apply(game, move);
@@ -363,7 +363,7 @@ it("has heavily armed local guards intervene even while settlement reputation is
     expect(areHostile(depotContent, guard, attacker, game.state.core)).toBe(false);
   }
   const events = [...apply(game, { ...hero, type: "attack", target: npc(game).id })];
-  expect(game.state.core.factions?.["faction.settlers"]).toBeGreaterThan(0);
+  expect(game.state.core.factions?.["faction.settlers"]).toBe(-60);
   for (const guard of guards) {
     expect(guard.hostileTo).toContain(1);
     expect(areHostile(depotContent, guard, attacker, game.state.core)).toBe(true);

@@ -64,8 +64,8 @@ exports[`chooses among ground items, equips the knife and updates the HUD > sele
 │›01 Нож                              1    0,3 │ Громкость        тихое        │
 │                                              │ Урон             1к10         │
 │                                              │ К попаданию      +8 п. п.     │
-│                                              │ Атака            быстрое      │
-│                                              │ Прицел           быстрое      │
+│                                              │ Атака            0,8 с        │
+│                                              │ Прицел           0,7 с        │
 │                                              │ Мин. Сила        4            │
 │                                              │ Состояние        Чистый       │
 │                                              │ Вес единицы      0,3 кг       │
@@ -82,6 +82,34 @@ exports[`chooses among ground items, equips the knife and updates the HUD > sele
 │ Груз ━━━━━━━━━━━━━━━━━━━━ 0,3/15 кг                         Shift+G — бросок │
 │ Enter — экипировать   D — выбросить   Esc — закрыть                          │
 └──────────────────────────────────────────────────────────────────────────────┘"
+`;
+
+exports[`puts the light out while an ability is picked and shows what it reaches 1`] = `
+"   СТАРЫЙ СКЛАД
+ ▌· Вы вошли в локацию «Старый склад».
+
+
+
+      ═════  ══════════
+     ......  ..........   ПСИ                     20 → 14
+    ║....... ........     ●●●●●●●●●●●●●●●●●●●●
+    ║...!!!.  ......  ..
+    ║........ )!)).  ...› Толчок                        6
+    ║........■....■.....  Сосредоточение                4
+    ║.........)♪..♪.....  Отвод глаз                    5
+    ║........~![%.......
+    ║.........@!.|=)....  Отбросить, не касаясь. Рука
+    ║......~..o.........  потом всё равно немеет.
+    ║......~~.!r›.......  до 5 клеток
+    ║...................
+    ║........■....■.....
+    ║........ ..... ....
+    ║.......  ...... ...  Enter — выбрать  Esc — закрыть
+     .?....?  ....... ..
+
+   ЗДР ━━━━━━━ 32/32  ПСИ ━━━━━━━ 20/20 В руках кулаки           Груз 0/15 кг
+   20 июля, 03:28 · ночь                                         F1 — справка
+"
 `;
 
 exports[`renders Psi and the effects summary with zero, three and overflowing entries > empty 1`] = `
@@ -163,8 +191,8 @@ exports[`renders groups, columns and a fixed-width inventory list next to an exp
 │›01 Нож                              1    0,3 │ Громкость        тихое        │
 │ БРОНЯ                                        │ Урон             1к10         │
 │ 02 Куртка                           1    1,1 │ К попаданию      +8 п. п.     │
-│ ПАТРОНЫ                                      │ Атака            быстрое      │
-│ 03 Патрон                           1   0,02 │ Прицел           быстрое      │
+│ ПАТРОНЫ                                      │ Атака            0,8 с        │
+│ 03 Патрон                           1   0,02 │ Прицел           0,7 с        │
 │                                              │ Мин. Сила        4            │
 │                                              │ Состояние        Чистый       │
 │                                              │ Вес единицы      0,3 кг       │
@@ -191,8 +219,8 @@ faint/background . 6*dim/background 39*. faint/background . 29*faint/background 
 faint/background hero/selection 2*dim/selection text/selection 3*hero/selection 39*text/selection faint/background . 9*dim/background 8*. 5*text/background 8*. faint/background
 faint/background . 5*dim/background 40*. faint/background . 4*dim/background 13*. 4*text/background 9*. faint/background
 faint/background . 2*dim/background . 6*text/background 27*. text/background 4*. 3*text/background . faint/background . 11*dim/background 6*. 8*text/background 5*. faint/background
-faint/background . 7*dim/background 38*. faint/background . 5*dim/background 12*. 7*text/background 6*. faint/background
-faint/background . 2*dim/background . 6*text/background 27*. text/background 3*. 4*text/background . faint/background . 6*dim/background 11*. 7*text/background 6*. faint/background
+faint/background . 7*dim/background 38*. faint/background . 5*dim/background 12*. 5*text/background 8*. faint/background
+faint/background . 2*dim/background . 6*text/background 27*. text/background 3*. 4*text/background . faint/background . 6*dim/background 11*. 5*text/background 8*. faint/background
 faint/background 46*. faint/background . 9*dim/background 8*. ok/background 12*. faint/background
 faint/background 46*. faint/background . 9*dim/background 8*. 6*ok/background 7*. faint/background
 faint/background 46*. faint/background . 11*dim/background 6*. 6*text/background 7*. faint/background
@@ -212,152 +240,152 @@ faint/background . 3*text/background 8*dim/background 3*. 5*text/background 14*d
 `;
 
 exports[`renders groups, columns and a fixed-width inventory list next to an expanding card > wide 1`] = `
-"┌─ ОПИСЬ ГРУЗА ──────┬──────────────────────────────────────────────┬────────────────────────────────────── форма К-2 ─┐
-│┌ в руках ─────────┐│ №  наименование                  кол.     кг │ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ │
-││                  │├──────────────────────────────────────────────┤                                                  │
-││                  ││ ОРУЖИЕ                                       │                                                  │
-││                  ││›01 Нож                              1    0,3 │                                                  │
-││      пусто       ││ БРОНЯ                                        │              ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀               │
-││                  ││ 02 Куртка                           1    1,1 │              ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                  │
-││                  ││ ПАТРОНЫ                                      │                                                  │
-│└──────────────────┘│ 03 Патрон                           1   0,02 │                                                  │
-│┌ на теле ─────────┐│                                              │                                                  │
-││                  ││                                              │                                                  │
-││                  ││                                              │   НОЖ                                            │
-││                  ││                                              │   ближнее оружие · чистый                        │
-││      пусто       ││                                              │                                                  │
-││                  ││                                              │   Громкость        тихое                         │
-││                  ││                                              │   Урон             1к10                          │
-│└──────────────────┘│                                              │   К попаданию      +8 п. п.                      │
-│┌ свет ────────────┐│                                              │   Атака            быстрое                       │
-││                  ││                                              │   Прицел           быстрое                       │
-││                  ││                                              │   Мин. Сила        4                             │
-││                  ││                                              │   Вес единицы      0,3 кг                        │
-││      пусто       ││                                              │                                                  │
-││                  ││                                              │   Влезает в карман. На складе за такой           │
-││                  ││                                              │   попросят половину аванса.                      │
-│└──────────────────┘│                                              │                                                  │
-│┌ пояс ────────────┐│                                              │                                                  │
-││                  ││                                              │                                                  │
-││                  ││                                              │                                                  │
-││                  ││                                              │                                                  │
-││      пусто       ││                                              │                                                  │
-││                  ││                                              │                                                  │
-││                  ││                                              │                                                  │
-│└──────────────────┘│                                              │                                                  │
-│                    │                                              │                                                  │
-│                    │                                              │                                                  │
-│                    │                                              │ ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ │
-├────────────────────┴──────────────────────────────────────────────┴──────────────────────────────────────────────────┤
-│ Груз ━━━━━━━━━━━━━━━━━━━━ 1,42/15 кг                                                                Shift+G — бросок │
-│ ↑ ↓ — выбор   Enter — экипировать   D — выбросить   Esc — закрыть                                                    │
-└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘"
+"  ОПИСЬ ГРУЗА
+   в руках ▀▀▀▀▀▀▀▀                      РЮКЗАК                        ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+                        ОРУЖИЕ
+                       ›  Нож                                 0,3
+        пусто                                                                      ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+                        БРОНЯ                                                      ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+                          Куртка                              1,1
+  ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+   на теле ▀▀▀▀▀▀▀▀     ПАТРОНЫ
+                          Патрон                             0,02
+                                                                         НОЖ
+                                                                         ближнее оружие · чистый
+        пусто
+                                                                         Громкость        тихое
+                                                                         Урон             1к10
+  ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄                                                      К попаданию      +8 п. п.
+   свет ▀▀▀▀▀▀▀▀▀▀▀                                                      Атака            быстрое · 0,8 с
+                                                                         Прицел           быстрое · 0,7 с
+                                                                         Мин. Сила        4
+                                                                         Вес единицы      0,3 кг
+        пусто
+                                                                         Влезает в карман. На складе за такой
+                                                                         попросят половину аванса.
+  ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+   пояс ▀▀▀▀▀▀▀▀▀▀▀
+
+
+
+        пусто
+
+
+  ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+
+                                                                       ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+  Груз ━━━━━━━━━━━━━━━━━━━━ 1,42/15 кг                                                                Shift+G — бросок
+  ↑ ↓ — выбор   Enter — экипировать   D — выбросить   Esc — закрыть
+"
 `;
 
 exports[`renders groups, columns and a fixed-width inventory list next to an expanding card > wide colors 1`] = `
-"2*faint/background 13*text/background 105*faint/background
-2*faint/background 9*dim/background 11*faint/background . dim/background 2*. 12*dim/background 18*. 4*dim/background 5*. 2*dim/background . faint/background text/background cardLight/cardRim 46*cardLight/cardBody cardLight/cardRim text/background faint/background
-2*faint/background 18*. 49*faint/background text/background text/cardRim text/cardBody 44*text/cardWell text/cardBody text/cardRim text/background faint/background
-2*faint/background 18*. 2*faint/background . 6*dim/background 39*. faint/background text/background text/cardRim text/cardBody 44*text/cardWell text/cardBody text/cardRim text/background faint/background
-2*faint/background 18*. 2*faint/background hero/selection 2*dim/selection text/selection 3*hero/selection 39*text/selection faint/background text/background text/cardRim text/cardBody 44*text/cardWell text/cardBody text/cardRim text/background faint/background
-2*faint/background 6*. 5*faint/background 7*. 2*faint/background . 5*dim/background 40*. faint/background text/background text/cardRim text/cardBody 11*text/cardWell 7*cardWell/metal cardWell/faint 12*text/dim 13*text/cardWell text/cardBody text/cardRim text/background faint/background
-2*faint/background 18*. 2*faint/background . 2*dim/background . 6*text/background 27*. text/background 4*. 3*text/background . faint/background text/background text/cardRim text/cardBody 11*text/cardWell 7*metal/cardWell faint/cardWell dim/faint 9*dim/cardWell 15*text/cardWell text/cardBody text/cardRim text/background faint/background
-2*faint/background 18*. 2*faint/background . 7*dim/background 38*. faint/background text/background text/cardRim text/cardBody 44*text/cardWell text/cardBody text/cardRim text/background faint/background
-22*faint/background . 2*dim/background . 6*text/background 27*. text/background 3*. 4*text/background . faint/background text/background text/cardRim text/cardBody 44*text/cardWell text/cardBody text/cardRim text/background faint/background
-2*faint/background 9*dim/background 11*faint/background 46*. faint/background text/background text/cardRim text/cardBody 44*text/cardWell text/cardBody text/cardRim text/background faint/background
-2*faint/background 18*. 2*faint/background 46*. faint/background text/background text/cardRim 46*text/cardBody text/cardRim text/background faint/background
-2*faint/background 18*. 2*faint/background 46*. faint/background text/background text/cardRim text/cardBody 3*hero/cardBody 42*text/cardBody text/cardRim text/background faint/background
-2*faint/background 18*. 2*faint/background 46*. faint/background text/background text/cardRim text/cardBody 17*dim/cardBody 6*ok/cardBody 22*text/cardBody text/cardRim text/background faint/background
-2*faint/background 6*. 5*faint/background 7*. 2*faint/background 46*. faint/background text/background text/cardRim 46*text/cardBody text/cardRim text/background faint/background
-2*faint/background 18*. 2*faint/background 46*. faint/background text/background text/cardRim text/cardBody 9*dim/cardBody 36*text/cardBody text/cardRim text/background faint/background
-2*faint/background 18*. 2*faint/background 46*. faint/background text/background text/cardRim text/cardBody 4*dim/cardBody 41*text/cardBody text/cardRim text/background faint/background
-22*faint/background 46*. faint/background text/background text/cardRim text/cardBody 11*dim/cardBody 34*text/cardBody text/cardRim text/background faint/background
-2*faint/background 6*dim/background 14*faint/background 46*. faint/background text/background text/cardRim text/cardBody 5*dim/cardBody 40*text/cardBody text/cardRim text/background faint/background
-2*faint/background 18*. 2*faint/background 46*. faint/background text/background text/cardRim text/cardBody 6*dim/cardBody 39*text/cardBody text/cardRim text/background faint/background
-2*faint/background 18*. 2*faint/background 46*. faint/background text/background text/cardRim text/cardBody 9*dim/cardBody 8*text/cardBody ok/cardBody 27*text/cardBody text/cardRim text/background faint/background
-2*faint/background 18*. 2*faint/background 46*. faint/background text/background text/cardRim text/cardBody 11*dim/cardBody 34*text/cardBody text/cardRim text/background faint/background
-2*faint/background 6*. 5*faint/background 7*. 2*faint/background 46*. faint/background text/background text/cardRim 46*text/cardBody text/cardRim text/background faint/background
-2*faint/background 18*. 2*faint/background 46*. faint/background text/background text/cardRim 46*text/cardBody text/cardRim text/background faint/background
-2*faint/background 18*. 2*faint/background 46*. faint/background text/background text/cardRim 46*text/cardBody text/cardRim text/background faint/background
-22*faint/background 46*. faint/background text/background text/cardRim 46*text/cardBody text/cardRim text/background faint/background
-2*faint/background 6*dim/background 14*faint/background 46*. faint/background text/background text/cardRim 46*text/cardBody text/cardRim text/background faint/background
-2*faint/background 18*. 2*faint/background 46*. faint/background text/background text/cardRim 46*text/cardBody text/cardRim text/background faint/background
-2*faint/background 18*. 2*faint/background 46*. faint/background text/background text/cardRim 46*text/cardBody text/cardRim text/background faint/background
-2*faint/background 18*. 2*faint/background 46*. faint/background text/background text/cardRim 46*text/cardBody text/cardRim text/background faint/background
-2*faint/background 6*. 5*faint/background 7*. 2*faint/background 46*. faint/background text/background text/cardRim 46*text/cardBody text/cardRim text/background faint/background
-2*faint/background 18*. 2*faint/background 46*. faint/background text/background text/cardRim 46*text/cardBody text/cardRim text/background faint/background
-2*faint/background 18*. 2*faint/background 46*. faint/background text/background text/cardRim 46*text/cardBody text/cardRim text/background faint/background
-22*faint/background 46*. faint/background text/background text/cardRim 46*text/cardBody text/cardRim text/background faint/background
-faint/background 20*. faint/background 46*. faint/background text/background text/cardRim 46*text/cardBody text/cardRim text/background faint/background
-faint/background 20*. faint/background 46*. faint/background text/background text/cardRim 46*text/cardBody text/cardRim text/background faint/background
-faint/background 20*. faint/background 46*. faint/background text/background cardRim/cardRim 46*cardRim/cardBody cardRim/cardRim text/background faint/background
-120*faint/background
-faint/background . 4*dim/background . 2*ok/background 18*faint/background . 10*text/background 64*. 7*text/background 9*dim/background . faint/background
-faint/background . 3*text/background 8*dim/background 3*. 5*text/background 14*dim/background 3*. text/background 12*dim/background 3*. 3*text/background 10*dim/background 52*. faint/background
-120*faint/background"
+"2*text/background 11*hero/background 107*text/background
+text/background text/cardRim 9*dim/cardWell 8*cardRim/cardWell text/cardRim text/background 19*text/bagCloth 8*bagInk/bagLabel 20*text/bagCloth 3*text/background cardLight/cardRim 45*cardLight/cardBody cardLight/cardRim 2*text/background
+text/background text/cardRim 17*text/cardWell text/cardRim text/background 2*text/bagCloth 43*text/bagInside 2*text/bagCloth 3*text/background text/cardRim text/cardBody 43*text/cardWell text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 17*text/cardWell text/cardRim text/background 2*text/bagCloth text/bagInside 6*bagGroup/bagInside 36*text/bagInside 2*text/bagCloth 3*text/background text/cardRim text/cardBody 43*text/cardWell text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 17*text/cardWell text/cardRim text/background 2*text/bagCloth hero/bagChosen 2*text/bagChosen 3*hero/bagChosen 33*text/bagChosen 3*dim/bagChosen text/bagChosen 2*text/bagCloth 3*text/background text/cardRim text/cardBody 43*text/cardWell text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 6*text/cardWell 5*faint/cardWell 6*text/cardWell text/cardRim text/background 2*text/bagCloth 43*text/bagInside 2*text/bagCloth 3*text/background text/cardRim text/cardBody 10*text/cardWell 7*cardWell/metal cardWell/faint 12*text/dim 13*text/cardWell text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 17*text/cardWell text/cardRim text/background 2*text/bagCloth text/bagInside 5*bagGroup/bagInside 37*text/bagInside 2*text/bagCloth 3*text/background text/cardRim text/cardBody 10*text/cardWell 7*metal/cardWell faint/cardWell dim/faint 9*dim/cardWell 15*text/cardWell text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 17*text/cardWell text/cardRim text/background 2*text/bagCloth 39*text/bagInside 3*dim/bagInside text/bagInside 2*text/bagCloth 3*text/background text/cardRim text/cardBody 43*text/cardWell text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 17*cardRim/cardWell text/cardRim text/background 2*text/bagCloth 43*text/bagInside 2*text/bagCloth 3*text/background text/cardRim text/cardBody 43*text/cardWell text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 9*dim/cardWell 8*cardRim/cardWell text/cardRim text/background 2*text/bagCloth text/bagInside 7*bagGroup/bagInside 35*text/bagInside 2*text/bagCloth 3*text/background text/cardRim text/cardBody 43*text/cardWell text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 17*text/cardWell text/cardRim text/background 2*text/bagCloth 38*text/bagInside 4*dim/bagInside text/bagInside 2*text/bagCloth 3*text/background text/cardRim 45*text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 17*text/cardWell text/cardRim text/background 2*text/bagCloth 43*text/bagInside 2*text/bagCloth 3*text/background text/cardRim text/cardBody 3*hero/cardBody 41*text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 17*text/cardWell text/cardRim text/background 2*text/bagCloth 43*text/bagInside 2*text/bagCloth 3*text/background text/cardRim text/cardBody 17*dim/cardBody 6*ok/cardBody 21*text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 6*text/cardWell 5*faint/cardWell 6*text/cardWell text/cardRim text/background 2*text/bagCloth 43*text/bagInside 2*text/bagCloth 3*text/background text/cardRim 45*text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 17*text/cardWell text/cardRim text/background 2*text/bagCloth 43*text/bagInside 2*text/bagCloth 3*text/background text/cardRim text/cardBody 9*dim/cardBody 35*text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 17*text/cardWell text/cardRim text/background 2*text/bagCloth 43*text/bagInside 2*text/bagCloth 3*text/background text/cardRim text/cardBody 4*dim/cardBody 40*text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 17*cardRim/cardWell text/cardRim text/background 2*text/bagCloth 43*text/bagInside 2*text/bagCloth 3*text/background text/cardRim text/cardBody 11*dim/cardBody 33*text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 6*dim/cardWell 11*cardRim/cardWell text/cardRim text/background 2*text/bagCloth 43*text/bagInside 2*text/bagCloth 3*text/background text/cardRim text/cardBody 5*dim/cardBody 39*text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 17*text/cardWell text/cardRim text/background 2*text/bagCloth 43*text/bagInside 2*text/bagCloth 3*text/background text/cardRim text/cardBody 6*dim/cardBody 38*text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 17*text/cardWell text/cardRim text/background 2*text/bagCloth 43*text/bagInside 2*text/bagCloth 3*text/background text/cardRim text/cardBody 9*dim/cardBody 8*text/cardBody ok/cardBody 26*text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 17*text/cardWell text/cardRim text/background 2*text/bagCloth 43*text/bagInside 2*text/bagCloth 3*text/background text/cardRim text/cardBody 11*dim/cardBody 33*text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 6*text/cardWell 5*faint/cardWell 6*text/cardWell text/cardRim text/background 2*text/bagCloth 43*text/bagInside 2*text/bagCloth 3*text/background text/cardRim 45*text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 17*text/cardWell text/cardRim text/background 2*text/bagCloth 43*text/bagInside 2*text/bagCloth 3*text/background text/cardRim 45*text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 17*text/cardWell text/cardRim text/background 2*text/bagCloth 43*text/bagInside 2*text/bagCloth 3*text/background text/cardRim 45*text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 17*cardRim/cardWell text/cardRim text/background 2*text/bagCloth 43*text/bagInside 2*text/bagCloth 3*text/background text/cardRim 45*text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 6*dim/cardWell 11*cardRim/cardWell text/cardRim text/background 2*text/bagCloth 43*text/bagInside 2*text/bagCloth 3*text/background text/cardRim 45*text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 17*text/cardWell text/cardRim text/background 2*text/bagCloth 43*text/bagInside 2*text/bagCloth 3*text/background text/cardRim 45*text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 17*text/cardWell text/cardRim text/background 2*text/bagCloth 43*text/bagInside 2*text/bagCloth 3*text/background text/cardRim 45*text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 17*text/cardWell text/cardRim text/background 2*text/bagCloth 43*text/bagInside 2*text/bagCloth 3*text/background text/cardRim 45*text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 6*text/cardWell 5*faint/cardWell 6*text/cardWell text/cardRim text/background 2*text/bagCloth 43*text/bagInside 2*text/bagCloth 3*text/background text/cardRim 45*text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 17*text/cardWell text/cardRim text/background 2*text/bagCloth 43*text/bagInside 2*text/bagCloth 3*text/background text/cardRim 45*text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 17*text/cardWell text/cardRim text/background 2*text/bagCloth 43*text/bagInside 2*text/bagCloth 3*text/background text/cardRim 45*text/cardBody text/cardRim 2*text/background
+text/background text/cardRim 17*cardRim/cardWell text/cardRim text/background 2*text/bagCloth 43*text/bagInside 2*text/bagCloth 3*text/background text/cardRim 45*text/cardBody text/cardRim 2*text/background
+21*text/background 2*text/bagCloth 43*text/bagInside 2*text/bagCloth 3*text/background text/cardRim 45*text/cardBody text/cardRim 2*text/background
+21*text/background 2*text/bagCloth 43*text/bagInside 2*text/bagCloth 3*text/background text/cardRim 45*text/cardBody text/cardRim 2*text/background
+21*text/background 47*text/bagCloth 3*text/background cardRim/cardRim 45*cardRim/cardBody cardRim/cardRim 2*text/background
+120*text/background
+2*text/background 4*dim/background text/background 2*ok/background 18*faint/background 82*text/background 9*dim/background 2*text/background
+5*text/background 8*dim/background 8*text/background 14*dim/background 4*text/background 12*dim/background 6*text/background 10*dim/background 53*text/background
+120*text/background"
 `;
 
 exports[`renders help from the binding table and closes it without taking a turn > colors 1`] = `
-"2*faint/background 9*text/background 69*faint/background
-faint/background 2*. 9*background/text . 7*dim/background 45*. 12*dim/background 2*. faint/background
-80*faint/background
-faint/background 78*. faint/background
-faint/background 2*. 8*dim/background 17*. 3*dim/background 22*. 6*dim/background 20*. faint/background
-faint/background 3*. 3*item/selection 2*. 3*item/selection 2*. 3*item/selection 11*. item/background 9*. 8*text/background 7*. item/background 9*. 11*text/background 5*. faint/background
-faint/background 27*. item/background 9*. 11*text/background 4*. item/background 9*. 5*text/background 11*. faint/background
-faint/background 3*. 3*item/selection 3*. hero/background 3*. 3*item/selection 11*. item/background 9*. 10*text/background 5*. 7*item/background 3*. 10*text/background 6*. faint/background
-faint/background 27*. item/background 9*. 5*text/background 10*. item/background 9*. 6*text/background 10*. faint/background
-faint/background 3*. 3*item/selection 2*. 3*item/selection 2*. 3*item/selection 11*. item/background 9*. 4*text/background 11*. item/background 9*. 11*text/background 5*. faint/background
-faint/background 2*. 15*faint/background 10*. item/background 9*. 3*text/background 12*. 2*item/background 8*. 7*text/background 9*. faint/background
-faint/background 2*. 6*item/background 4*. 5*text/background 10*. item/background 9*. 11*text/background 4*. item/background 9*. 6*text/background 10*. faint/background
-faint/background 2*. 8*item/background 2*. 6*text/background 9*. 7*item/background 3*. 11*text/background 4*. item/background 9*. 10*text/background 6*. faint/background
-faint/background 27*. 7*item/background 3*. 6*text/background 9*. 2*item/background 8*. 5*text/background 11*. faint/background
-faint/background 2*. 4*dim/background 46*. 9*item/background . 7*text/background 9*. faint/background
-faint/background 2*. item/background 9*. 7*text/background 8*. 5*dim/background 46*. faint/background
-faint/background 2*. item/background 9*. 9*text/background 6*. 5*item/background 5*. 11*text/background 4*. 8*dim/background 18*. faint/background
-faint/background 2*. item/background 9*. 12*text/background 3*. 3*item/background 7*. 5*text/background 10*. item/background 9*. 6*text/background 10*. faint/background
-faint/background 2*. item/background 9*. 8*text/background 7*. 3*item/background 7*. 6*text/background 9*. 7*item/background 3*. 11*text/background 5*. faint/background
-faint/background 2*. item/background 9*. 6*text/background 9*. 9*item/background . 12*text/background 3*. item/background 9*. 9*text/background 7*. faint/background
-faint/background 2*. item/background 9*. 12*text/background 3*. 3*item/background 7*. 5*text/background 10*. item/background 9*. 13*text/background 3*. faint/background
-faint/background 2*. 7*item/background 3*. 11*text/background 4*. 2*item/background 8*. 9*text/background 6*. item/background 9*. 8*text/background 8*. faint/background
-faint/background 2*. 9*item/background . 11*text/background 4*. 2*item/background 8*. 9*text/background 6*. item/background 9*. 9*text/background 7*. faint/background
-faint/background 2*. 45*dim/background 11*. 18*faint/background 2*. faint/background
-80*faint/background"
+"clipLight/clipDark 2*text/clipDark 7*hero/clipDark 69*text/clipDark clipLight/clipDark
+text/clipDark 2*text/background 9*background/text text/background 7*dim/background 45*text/background 12*dim/background 2*text/background text/clipDark
+text/clipDark 78*faint/background text/clipDark
+text/clipDark 78*text/background text/clipDark
+text/clipDark 2*text/background 8*dim/background 17*text/background 3*dim/background 22*text/background 6*dim/background 20*text/background text/clipDark
+text/clipDark 3*text/background 3*item/selection 2*text/background 3*item/selection 2*text/background 3*item/selection 11*text/background item/background 24*text/background item/background 25*text/background text/clipDark
+text/clipDark 27*text/background item/background 24*text/background item/background 25*text/background text/clipDark
+text/clipDark 3*text/background 3*item/selection 3*text/background hero/background 3*text/background 3*item/selection 11*text/background item/background 24*text/background 7*item/background 19*text/background text/clipDark
+text/clipDark 27*text/background item/background 24*text/background item/background 25*text/background text/clipDark
+text/clipDark 3*text/background 3*item/selection 2*text/background 3*item/selection 2*text/background 3*item/selection 11*text/background item/background 24*text/background item/background 25*text/background text/clipDark
+text/clipDark 2*text/background 15*faint/background 10*text/background item/background 24*text/background 2*item/background 24*text/background text/clipDark
+text/clipDark 2*text/background 6*item/background 19*text/background item/background 24*text/background item/background 25*text/background text/clipDark
+text/clipDark 2*text/background 8*item/background 17*text/background 7*item/background 18*text/background item/background 25*text/background text/clipDark
+text/clipDark 27*text/background 7*item/background 18*text/background 9*item/background 17*text/background text/clipDark
+text/clipDark 2*text/background 4*dim/background 72*text/background text/clipDark
+text/clipDark 2*text/background item/background 24*text/background 5*dim/background 20*text/background 8*dim/background 18*text/background text/clipDark
+text/clipDark 2*text/background item/background 24*text/background 5*item/background 20*text/background item/background 25*text/background text/clipDark
+text/clipDark 2*text/background item/background 24*text/background 3*item/background 22*text/background 7*item/background 19*text/background text/clipDark
+text/clipDark 2*text/background item/background 24*text/background 3*item/background 22*text/background item/background 25*text/background text/clipDark
+text/clipDark 2*text/background item/background 24*text/background 9*item/background 16*text/background item/background 25*text/background text/clipDark
+text/clipDark 2*text/background item/background 24*text/background 3*item/background 22*text/background item/background 25*text/background text/clipDark
+text/clipDark 2*text/background 7*item/background 18*text/background 2*item/background 23*text/background item/background 25*text/background text/clipDark
+text/clipDark 2*text/background 9*item/background 16*text/background 2*item/background 49*text/background text/clipDark
+text/clipDark 2*text/background 45*dim/background 11*text/background 18*faint/background 2*text/background text/clipDark
+clipLight/clipDark 78*text/clipDark clipLight/clipDark"
 `;
 
 exports[`renders help from the binding table and closes it without taking a turn 1`] = `
-"┌─ СПРАВКА ────────────────────────────────────────────────────────────────────┐
-│   КЛАВИШИ   ЗНАКИ                                              Tab — раздел  │
-├──────────────────────────────────────────────────────────────────────────────┤
-│                                                                              │
-│  ДВИЖЕНИЕ                 МИР                      ЭКРАНЫ                    │
-│    Q    ↑    9            E         действие       H         личное дело     │
-│                           X         осмотреться    K         перки           │
-│    ←    @    →            T         поговорить     Shift+K   статистика      │
-│                           O         дверь          W         травмы          │
-│    Z    ↓    C            A         удар           I         опись груза     │
-│  и цифровой блок          P         Пси            F3        дневник         │
-│  Пробел    ждать          J         передохнуть    L         журнал          │
-│  Shift+↑↓  камера         Shift+J   отдых и сон    M         мини-карта      │
-│                           Shift+L   фонарь         F7        места           │
-│  ГРУЗ                                              PgUp PgDn листать         │
-│  ,         поднять        ВЕЗДЕ                                              │
-│  D         выбросить      Enter     да, выбрать    СТРЕЛЬБА                  │
-│  S         часть стопки   Esc       назад          F         прицел          │
-│  V         лечиться       Tab       раздел         Shift+T   другая цель     │
-│  N         поесть         Shift+Tab раздел назад   Y         зона тела       │
-│  G         пояс: бросок   + −       шрифт          B         прицел, замах   │
-│  Shift+G   пояс: запал    F5        сохранить      R         зарядить        │
-│  Shift+H/W радио/рация    F9        загрузить      U         разрядить       │
-│  Мышь: наведите — осмотр, Shift+щелчок — дойти           F1 / Esc — закрыть  │
-└──────────────────────────────────────────────────────────────────────────────┘"
+"•  СПРАВКА                                                                     •
+    КЛАВИШИ   ЗНАКИ                                              Tab — раздел
+ ──────────────────────────────────────────────────────────────────────────────
+
+   ДВИЖЕНИЕ                 МИР                      ЭКРАНЫ
+     Q    ↑    9            E         действие       H         курьер
+                            X         осмотреться    K         перки
+     ←    @    →            T         поговорить     Shift+K   статистика
+                            O         дверь          W         травмы
+     Z    ↓    C            A         удар           I         опись груза
+   и цифровой блок          P         Пси            F3        дневник
+   Пробел    ждать          J         передохнуть    L         журнал
+   Shift+↑↓  камера         Shift+J   отдых и сон    M         мини-карта
+                            Shift+L   фонарь         PgUp PgDn листать
+   ГРУЗ
+   ,         поднять        ВЕЗДЕ                    СТРЕЛЬБА
+   D         выбросить      Enter     да, выбрать    F         прицел
+   S         часть стопки   Esc       назад          Shift+T   другая цель
+   V         лечиться       Tab       раздел         Y         зона тела
+   N         поесть         Shift+Tab раздел назад   B         прицел, замах
+   G         пояс: бросок   + −       шрифт          R         зарядить
+   Shift+G   пояс: запал    F5        сохранить      U         разрядить
+   Shift+H/W радио/рация    F9        загрузить
+   Мышь: наведите — осмотр, Shift+щелчок — дойти           F1 / Esc — закрыть
+•                                                                              •"
 `;
 
 exports[`renders the start and the next room at 80×25 > next room 1`] = `
 "   СТАРЫЙ СКЛАД
  ▌◆ Вы видите: четыре дробовых патрона.
  ▌◆ Вы видите: обрез.
- ▌◆ Вы видите: Открытая дверь.
+ ▌◆ Вы видите: открытая дверь.
 
       ══════════════════════╗         ╔══════════════
      .......................║         ║...............
@@ -469,7 +497,7 @@ exports[`renders the start and the next room at 120×40 > next room 1`] = `
 "   СТАРЫЙ СКЛАД
  ▌◆ Вы видите: четыре дробовых патрона.
  ▌◆ Вы видите: обрез.
- ▌◆ Вы видите: Открытая дверь.
+ ▌◆ Вы видите: открытая дверь.
 
 
 

@@ -47,7 +47,8 @@ export function retaliate(
       defender.position &&
       chebyshevDistance(entity.position, defender.position) <= sightRadius(content, entity);
     const ally = sameFaction && (providesProtection || (!alreadyHostile && !usesReputation));
-    const victim = entity.id === defender.id && !alreadyHostile;
+    // An attack on a member of a group is answered by its attitude, see `reputationEvents`.
+    const victim = entity.id === defender.id && !alreadyHostile && !usesReputation;
     if (!entity.actor || entity.id === actor.id || (!ally && !victim)) {
       continue;
     }

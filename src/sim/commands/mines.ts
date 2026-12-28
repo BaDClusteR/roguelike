@@ -5,9 +5,20 @@ import type { Rng } from "../core/rng";
 import type { GameEvent } from "../events/event";
 import { effectiveStats } from "../rules/combat";
 import { placeItem } from "../rules/items";
-import { disarmChance, DISARM_BLAST_SHARE, dudChance, mineAt, ordnanceOf } from "../rules/ordnance";
+import {
+  disarmBlastChance,
+  disarmChance,
+  dudChance,
+  knowsMine,
+  mineAt,
+  noticeChance,
+  NOTICE_REACH,
+  ordnanceOf,
+  sidestepChance,
+  spoilChance,
+} from "../rules/ordnance";
 import { SEIZED_AGE } from "../rules/rust";
-import { canStandAt } from "../rules/terrain";
+import { canStandAt, hasLineOfSight, tileAt } from "../rules/terrain";
 import { bodyZones } from "../rules/wounds";
 import type { ItemTemplateId } from "../state/items";
 import type { SpatialIndex } from "../state/spatial-index";
@@ -122,6 +133,46 @@ export function burstInHand(
   ];
 }
 
+function removeMine({ location }: GameView, id: number): void {
+  delete location.mines![id];
+  if (!Object.keys(location.mines!).length) {
+    delete location.mines;
+  }
+}
+
+/** With every step the Courier may make out the mines ahead: the closer, the likelier. */
+export function noticeMines({ state, content, rng }: Surroundings, walker: Actor): GameEvent[] {
+  const { location, core } = state;
+  const from = walker.position;
+  if (walker.id !== core.playerId || !from || !location.mines) {
+    return [];
+  }
+  const attention = effectiveStats(content, walker).attention ?? 0;
+  const events: GameEvent[] = [];
+  for (const mine of Object.values(location.mines)) {
+    const distance = chebyshevDistance(from, mine.position);
+    if (
+      distance <= NOTICE_REACH &&
+      !knowsMine(core.playerId, mine) &&
+      hasLineOfSight(
+        from,
+        mine.position,
+        (point) => !tileAt(content, location, point)?.transparent,
+      ) &&
+      rng.chance(noticeChance(attention, distance))
+    ) {
+      mine.noticed = true;
+      events.push({
+        type: "mineNoticed",
+        actor: walker.id,
+        at: core.time,
+        position: { ...mine.position },
+      });
+    }
+  }
+  return events;
+}
+
 /** Someone has stepped into a cell with a mine. */
 export function stepOnMine(surroundings: Surroundings, walker: Actor): GameEvent[] {
   const { state, rng } = surroundings;
@@ -133,10 +184,22 @@ export function stepOnMine(surroundings: Surroundings, walker: Actor): GameEvent
     return [];
   }
   const { id, mine } = found;
-  delete location.mines![id];
-  if (!Object.keys(location.mines!).length) {
-    delete location.mines;
+  // Whoever has laid a mine knows where not to press.
+  if (mine.owner === walker.id) {
+    return [];
   }
+  // Beasts and those who run for their lives do not look under their feet.
+  if (walker.id === core.playerId) {
+    const dexterity = effectiveStats(surroundings.content, walker).dexterity;
+    if (rng.chance(sidestepChance(dexterity, !!mine.noticed))) {
+      const noticed = !!mine.noticed;
+      location.mines![id]!.noticed = true;
+      return [
+        { type: "mineSidestepped", actor: walker.id, at, position: { ...position }, noticed },
+      ];
+    }
+  }
+  removeMine(state, id);
   const age = mine.age ?? 0;
   if (rng.chance(dudChance(age))) {
     // It only clicks: what is left of it lies there as rusty iron.
@@ -205,30 +268,38 @@ export function prepareDisarm(
       const { id, mine } = found;
       const technique = effectiveStats(content, actor).technique ?? 0;
       const position = { ...mine.position };
-      if (rng.chance(disarmChance(technique, mine.age ?? 0))) {
-        delete location.mines![id];
-        if (!Object.keys(location.mines!).length) {
-          delete location.mines;
-        }
+      const report = (outcome: "safe" | "spoiled" | "held"): GameEvent => ({
+        type: "mineDisarmed",
+        actor: actor.id,
+        at,
+        item: mine.templateId,
+        position,
+        outcome,
+      });
+      // The hands of whoever has laid the mine remember how it was done.
+      const own = mine.owner === actor.id;
+      if (own || rng.chance(disarmChance(technique, mine.age ?? 0))) {
+        const spoiled = !own && rng.chance(spoilChance(technique));
+        const age = spoiled ? Math.max(mine.age ?? 0, SEIZED_AGE) : mine.age;
+        removeMine(state, id);
         placeItem(content, location, position, {
           id,
           templateId: mine.templateId,
           count: 1,
-          ...(mine.age && { age: mine.age }),
+          ...(age && { age }),
         });
-        return [
-          { type: "mineDisarmed", actor: actor.id, at, item: mine.templateId, position, ok: true },
-        ];
+        return [report(spoiled ? "spoiled" : "safe")];
       }
-      if (!rng.chance(DISARM_BLAST_SHARE)) {
-        return [
-          { type: "mineDisarmed", actor: actor.id, at, item: mine.templateId, position, ok: false },
-        ];
+      if (!rng.chance(disarmBlastChance(technique, mine.tries ?? 0))) {
+        // Whoever works on a mine knows where it is by now.
+        const left = location.mines![id]!;
+        left.tries = (left.tries ?? 0) + 1;
+        if (actor.id === state.core.playerId) {
+          left.noticed = true;
+        }
+        return [report("held")];
       }
-      delete location.mines![id];
-      if (!Object.keys(location.mines!).length) {
-        delete location.mines;
-      }
+      removeMine(state, id);
       const blast = content.items?.[mine.templateId]?.explosion;
       if (!blast) {
         return [];

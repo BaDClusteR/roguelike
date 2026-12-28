@@ -97,14 +97,6 @@ const commands: Readonly<Record<string, Command>> = {
     !quest || !stage || extra
       ? fail("expected a quest and its stage: delivery road")
       : act({ type: "setQuestStage", quest: qualified("quest", quest), stage }),
-  reputation: ([faction, delta, extra], fail) =>
-    !faction || extra
-      ? fail("expected a faction and a change: settlers +10")
-      : act({
-          type: "changeReputation",
-          faction: qualified("faction", faction),
-          delta: whole(delta, fail),
-        }),
   learn: ([person, fact, extra], fail) =>
     !person || !fact || extra
       ? fail("expected a person and one of their facts: medic hands")
@@ -136,6 +128,7 @@ const KNOWN = [
   "giver",
   "place",
   "about",
+  "reputation",
   "entry",
   "if",
   "else if",
@@ -266,6 +259,28 @@ export function parseDialog(id: DialogId, source: string, file: string): ParsedD
     return act({ type: "setQuestSource", quest, source: { [part]: key } });
   }
 
+  /** A change of the attitude and, if anybody will remember why, a name for the reason and it. */
+  function regard(rest: string | undefined, fail: Fail): DialogStep {
+    const [, name, delta, note, words] =
+      /^(\S+)\s+(\S+)(?:\s+(\S+)\s+(.+))?$/u.exec(rest ?? "") ?? [];
+    if (!name || !delta || (note && !NODE.test(note))) {
+      return fail(
+        "expected a faction, a change and, if needed, a name for the reason and its words: settlers +10 parcel свёрток дошёл",
+      );
+    }
+    const faction = qualified("faction", name);
+    const reasonKey = note && `${faction}.${note}`;
+    if (reasonKey && words) {
+      noteWords(reasonKey, note, words, fail);
+    }
+    return act({
+      type: "changeReputation",
+      faction,
+      delta: whole(delta, fail),
+      ...(reasonKey && { reasonKey }),
+    });
+  }
+
   function noteWords(key: string, note: string, words: string, fail: Fail): void {
     if (/[{}]/u.test(words)) {
       fail("names in braces do not work in the journal");
@@ -384,6 +399,8 @@ export function parseDialog(id: DialogId, source: string, file: string): ParsedD
         entries.add(node);
       } else if (name === "write") {
         add(row, write(rest, fail));
+      } else if (name === "reputation") {
+        add(row, regard(rest, fail));
       } else if (name === "giver" || name === "place" || name === "about") {
         add(row, describe(name === "about" ? "words" : name, rest, fail));
       } else if (name === "if") {

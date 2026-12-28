@@ -90,6 +90,7 @@ else:
 | `set: global.mood = angry`           | записывает в переменную слово или число                                     |
 | `xp: 10`                             | даёт опыт                                                                   |
 | `reputation: settlers +10`           | меняет отношение фракции                                                    |
+| `reputation: settlers +10 parcel свёрток дошёл` | то же, и фракция помнит за что: имя причины и слова для листа отношений |
 | `start: delivery`                    | начинает задание                                                            |
 | `stage: delivery road`               | переводит задание на стадию                                                 |
 | `finish: delivery`, `fail: delivery` | завершает или проваливает задание                                           |

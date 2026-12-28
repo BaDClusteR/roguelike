@@ -15,7 +15,7 @@ import { MemoryTerminal } from "../ui/memory-terminal";
 import { heads } from "../content/looks/faces";
 import { badgePosition } from "../ui/screens/badge-screen";
 import type { LookCard } from "../ui/screens/look-card";
-import { drawLookCard, lookCardHeights } from "../ui/screens/look-card";
+import { drawLookCard, lookCardHeights, showLookCard } from "../ui/screens/look-card";
 import { attachedBadgeItem, lookAt } from "../ui/screens/look-subject";
 import { ScreenStack } from "../ui/screens/screen-stack";
 import { createWorldScreen } from "../ui/screens/world-screen";
@@ -422,6 +422,34 @@ it("waits for the mouse, longer over furniture, and puts the card away on any ke
   stack.handle({ type: "pointer", kind: "move", cell });
   fire!();
   expect(open()).toBe(true);
+});
+
+it("lies over the glass below the map when it does not fit above it", () => {
+  const start = asciiStart([".....", ".@...", "....."], {
+    ".": { tile: 0 },
+    "@": { tile: 0, creature: "creature.courier", player: true },
+  });
+  const point = { x: 2, y: 1 };
+  start.location.entities[20] = { id: 20, position: point, object: "object.unusedLocker" };
+  const game = createGame({ start, content, seed: "over-all", allowDevCommands: true });
+  run(game, { type: "dev.fullbright", actor, enabled: true });
+  const card = cardAt(game, point)!.card;
+  const at = { x: 40, y: 4 };
+  const rowsWith = (bottom: number) => {
+    const term = new MemoryTerminal(80, 25);
+    showLookCard(term, bottom, at, { x: 39, y: 4 }, card);
+    term.flush();
+    return term
+      .toText()
+      .split("\n")
+      .flatMap((row, y) => (row.trim() ? [y] : []));
+  };
+  // With room on the map it keeps to the map, without it the whole card lies over the instruments.
+  expect(Math.max(...rowsWith(24))).toBeLessThan(24);
+  expect(rowsWith(24).length).toBeGreaterThan(5);
+  const rows = rowsWith(5);
+  expect(Math.max(...rows)).toBeGreaterThanOrEqual(5);
+  expect(rows).toHaveLength(rowsWith(24).length);
 });
 
 it("tells which skill an action takes and colors it by whether the hero has enough", () => {

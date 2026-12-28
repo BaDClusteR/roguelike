@@ -68,7 +68,9 @@ export function drawClipboard(
 
   const clipWidth = [...title].length + 2 * CLIP_SIDE;
   const clip = { x: x + Math.floor((width - clipWidth) / 2), width: clipWidth };
-  const widths = labels.map((label) => [...label].length + 4);
+  // On a small screen the tongues are narrower, so that all of them look out beside the clip.
+  const padding = width < 96 ? 1 : 2;
+  const widths = labels.map((label) => [...label].length + 2 * padding);
   const before = Math.ceil(labels.length / 2);
   let left = x + 3;
   const tabs = labels.map((label, index): Rect => {
@@ -89,7 +91,7 @@ export function drawClipboard(
       },
     ]);
     fill(term, { ...tab, y: y + 1, height: 1 }, paper);
-    print(term, tab.x + 2, y + 1, label, active ? "hero" : "dim", paper);
+    print(term, tab.x + padding, y + 1, label, active ? "hero" : "dim", paper);
     if (!active) {
       term.tint({ ...tab, y: y + 1, height: 1 }, [
         { color: "boardDark", opacity: 0.8, backgroundOnly: true, band: [0.88, 1] },

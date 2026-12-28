@@ -125,7 +125,6 @@ export interface CreatureTemplate {
   readonly nameKey?: string;
   readonly glyph?: Glyph;
   readonly maxHp?: number;
-  readonly occupationKey?: string;
   readonly talker?: DialogId;
   /** Single lines said over the head instead of a conversation. */
   readonly barks?: DialogId;

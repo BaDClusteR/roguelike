@@ -48,7 +48,13 @@ export type Effect =
   | ({ readonly type: "scheduleAppointment"; readonly npc: string } & Appointment)
   | { readonly type: "searchSurrendered"; readonly found: string; readonly empty: string }
   | { readonly type: "openTrade" }
-  | { readonly type: "changeReputation"; readonly faction: FactionId; readonly delta: number }
+  | {
+      readonly type: "changeReputation";
+      readonly faction: FactionId;
+      readonly delta: number;
+      /** Why, as the Courier reads it on the sheet of relations. */
+      readonly reasonKey?: string;
+    }
   | { readonly type: "setFlag"; readonly key: string; readonly value: FlagValue }
   | {
       readonly type: "giveItem" | "takeItem";

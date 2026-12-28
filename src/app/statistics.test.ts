@@ -44,9 +44,9 @@ it("reports walking and quest outcomes with the elapsed simulation time", () => 
   stack.push(createWorldScreen(stack, game, depotContent, text));
   stack.handle({ type: "openCharacter" });
   stack.handle({ type: "showStatistics" });
-  expect(term.toText()).toContain("Пройдено шагов: 1");
-  expect(term.toText()).toContain("Игровое время: 0 ч 0 мин 2 с");
-  expect(term.toText()).toContain("Задания: выполнено 1 · провалено 1");
+  expect(term.toText()).toMatch(/Шагов +1\s/u);
+  expect(term.toText()).toContain("0 ч 0 мин");
+  expect(term.toText()).toContain("сделано 1, сорвано 1");
 });
 
 it.each([

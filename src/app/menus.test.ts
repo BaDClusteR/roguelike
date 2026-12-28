@@ -82,7 +82,7 @@ it("only adds to the picture when the window grows", () => {
   const large = setupMenu(140, 48).term;
   // The sky and the ground around the middle; the heading moves and the last row holds the hints.
   const missing: string[] = [];
-  for (let y = 8; y < 23; y += 1) {
+  for (let y = 9; y < 23; y += 1) {
     for (let x = 0; x < 80; x += 1) {
       const here = small.cellAt(x, y);
       const there = large.cellAt(x + 30, y + 12);
@@ -160,40 +160,17 @@ it("starts the world whose seed is shown, or the pasted one", () => {
     newGame,
     randomSeed: () => seeds.shift()!,
   });
-  expect(term.toText()).toContain("Сид нового мира AAAA-0001");
+  // The menu itself keeps the seed to itself: it is told when a world is about to start.
+  expect(term.toText()).not.toContain("AAAA-0001");
   click("Новая игра");
   expect(stack.wantsPaste).toBe(true);
   expect(term.toText()).toContain("он будет AAAA-0001");
   send({ type: "confirm" });
   expect(newGame).toHaveBeenLastCalledWith("AAAA-0001");
   stack.pop();
-  expect(term.toText()).toContain("Сид нового мира BBBB-0002");
   click("Новая игра");
   send({ type: "paste", text: " 4F2A-91C7\n" }, { type: "confirm" });
   expect(newGame).toHaveBeenLastCalledWith("4F2A-91C7");
-});
-
-it("copies the whole seed of the new world by a click, but not the one of the save", async () => {
-  const long = "0b5e6a5e-5b3c-4d5c-9a55-1f2e3d4c5b6a";
-  const copy = vi.fn(() => Promise.resolve());
-  let expire: (() => void) | undefined;
-  const schedule = (_ms: number, run: () => void) => ((expire = run), () => {});
-  const { term, stack, click } = setupMenu(80, 25, {
-    resume: resume(),
-    randomSeed: () => long,
-    seedCopying: { copy, schedule },
-  });
-  click("сид 4F2A-91C7");
-  expect(copy).not.toHaveBeenCalled();
-  click("Сид нового мира 0b5e6a5e");
-  expect(copy).toHaveBeenCalledWith(long);
-  await vi.waitFor(() => expect(term.toText()).toContain("Сид скопирован"));
-  expire?.();
-  stack.requestRender();
-  expect(term.toText()).toContain("Сид нового мира 0b5e6a5e-5b3c-4d5c-…");
-  copy.mockImplementation(() => Promise.reject(new Error("denied")));
-  click("Сид нового мира");
-  await vi.waitFor(() => expect(term.toText()).toContain("Не удалось скопировать сид"));
 });
 
 it("opens the world by mouse and starts a fresh game after returning to the menu", () => {

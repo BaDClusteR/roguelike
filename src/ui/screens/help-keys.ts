@@ -96,7 +96,6 @@ export const keySheet: readonly KeyColumn[] = [
           "journal",
           "log",
           "minimap",
-          "sites",
           "characterScroll",
         ],
       },

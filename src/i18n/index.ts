@@ -24,7 +24,13 @@ type Param =
       readonly kind: "nounList";
       readonly keys: readonly string[];
       readonly counts?: readonly number[];
-    };
+    }
+  /** Messages said one after another as members of one sentence. */
+  | { readonly kind: "list"; readonly parts: readonly MessageRef[] };
+interface MessageRef {
+  readonly key: string;
+  readonly params: Params;
+}
 type Params = Readonly<Record<string, Param>>;
 
 export type Tone = "hostile" | "neutral" | "danger" | "item" | "psi" | "tech" | "warn" | "ok";
@@ -143,12 +149,13 @@ export function createTranslator(
     if (typeof value === "object" && value.kind === "nounKey" && !noun) {
       return value.key;
     }
-    if (typeof value === "string" && format === "key") {
+    if (typeof value === "string" && (format === "key" || format === "inside")) {
       const reference = messageAt(value);
-      if (typeof reference === "string") {
-        return reference;
-      }
-      return nounAt(value)?.forms.nom ?? value;
+      const words = typeof reference === "string" ? reference : nounAt(value)?.forms.nom;
+      // Inside a sentence a name begins with a small letter.
+      return format === "inside" && words
+        ? words.charAt(0).toLocaleLowerCase(locale) + words.slice(1)
+        : (words ?? value);
     }
     if (typeof value === "string" && format.startsWith("agree|")) {
       const subject = params[format.slice(6)];
@@ -183,7 +190,17 @@ export function createTranslator(
         append(text.slice(offset, index));
       }
       const param = Object.hasOwn(params, name) ? params[name] : undefined;
-      if (typeof param === "object" && param.kind === "nounList") {
+      if (typeof param === "object" && param.kind === "list") {
+        let member = 0;
+        for (const part of lists.formatToParts(param.parts.map(({ key }) => key))) {
+          const said = part.type === "element" ? param.parts[member++] : undefined;
+          if (said) {
+            segments.push(...parts(said.key, said.params));
+          } else {
+            append(part.value);
+          }
+        }
+      } else if (typeof param === "object" && param.kind === "nounList") {
         const values = param.keys.map((key, index) => {
           const fallback = messageAt(key);
           const label =

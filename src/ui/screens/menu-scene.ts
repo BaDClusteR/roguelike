@@ -73,14 +73,16 @@ export function drawMenuScene(term: Terminal, title: string): void {
   const { middle, horizon } = sceneLayout(term);
   const bottom = term.rows - 1;
   const heights = skyline(term.cols);
+  const widthOf = (words: string) => [...words].length * LETTER_STEP - 2;
+  // A long name goes in one line where there is room for it, otherwise word under word.
+  const lines = widthOf(title) + 8 <= term.cols ? [title] : title.split(" ");
+  const height = lines.length * (BLOCK_LETTER_ROWS + 1) - 1;
   const heading = {
-    x: middle - Math.ceil(([...title].length * LETTER_STEP - 2) / 2),
-    y: Math.max(3, Math.floor((horizon - SKYLINE_ROWS) * 0.4)),
+    x: middle - Math.ceil(Math.max(...lines.map(widthOf)) / 2),
+    y: Math.max(lines.length > 1 ? 1 : 3, Math.floor((horizon - SKYLINE_ROWS - height + 3) * 0.4)),
   };
   const overHeading = ({ x, y }: CellPosition) =>
-    Math.abs(x - middle) <= middle - heading.x + 1 &&
-    y >= heading.y - 1 &&
-    y <= heading.y + BLOCK_LETTER_ROWS;
+    Math.abs(x - middle) <= middle - heading.x + 1 && y >= heading.y - 1 && y <= heading.y + height;
 
   for (let x = 0; x < term.cols; x += 1) {
     const height = heights[x]!;
@@ -123,5 +125,15 @@ export function drawMenuScene(term: Terminal, title: string): void {
     const [top, low] = upper ? (["warn", "memory"] as const) : (["memory", "warn"] as const);
     term.put(middle + x, horizon - 2, "▀", top, low);
   }
-  drawBlockLetters(term, heading.x, heading.y, title, "hero", LETTER_STEP);
+  lines.forEach((line, index) => {
+    const x = middle - Math.ceil(widthOf(line) / 2);
+    drawBlockLetters(
+      term,
+      x,
+      heading.y + index * (BLOCK_LETTER_ROWS + 1),
+      line,
+      "hero",
+      LETTER_STEP,
+    );
+  });
 }

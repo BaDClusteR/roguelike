@@ -93,8 +93,11 @@ export function showLookCard(
   card: LookCard,
 ): void {
   const places = lookCardHeights(card).flatMap((height) => {
-    const place = badgePosition(term.cols, bottom, target, hero, { width: WIDTH, height });
-    return place ? [{ ...place, height }] : [];
+    // The map comes first, but a full card may lie over the lines below it.
+    return [bottom, term.rows - 1].flatMap((limit) => {
+      const place = badgePosition(term.cols, limit, target, hero, { width: WIDTH, height });
+      return place && place.y >= 0 ? [{ ...place, height }] : [];
+    });
   });
   const place = places.find(({ coversHero }) => !coversHero) ?? places.at(-1);
   if (place) {

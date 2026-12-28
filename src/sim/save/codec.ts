@@ -11,7 +11,12 @@ import { chebyshevDistance } from "../core/geometry";
 import { cellPoint, isInBounds } from "../core/grid";
 import type { Lockout } from "../security/types";
 import { DUMP_BLOCKS, isDumpWord, validBlock } from "../security/dump";
-import { isKnownFaction, MIN_REPUTATION, MAX_REPUTATION } from "../rules/reputation";
+import {
+  DEALINGS_LIMIT,
+  isKnownFaction,
+  MAX_REPUTATION,
+  MIN_REPUTATION,
+} from "../rules/reputation";
 import { isFlagValue, isScriptKey } from "../script/types";
 import {
   isFiredTriggerSlot,
@@ -1162,6 +1167,38 @@ function validRadio(value: unknown): boolean {
   );
 }
 
+function validDealings(value: unknown, content: ContentRegistry): boolean {
+  return (
+    record(value) &&
+    Object.entries(value).every(([faction, dealings]) => {
+      let latest = 0;
+      return (
+        isKnownFaction(content, faction) &&
+        Array.isArray(dealings) &&
+        dealings.length <= DEALINGS_LIMIT &&
+        dealings.every((dealing: unknown) => {
+          if (
+            !record(dealing) ||
+            !record(dealing.reason) ||
+            !integer(dealing.at, latest) ||
+            !integer(dealing.delta, MIN_REPUTATION * 2) ||
+            dealing.delta > MAX_REPUTATION * 2
+          ) {
+            return false;
+          }
+          latest = dealing.at;
+          const { type, who, textKey } = dealing.reason;
+          return type === "words"
+            ? isScriptKey(textKey)
+            : (type === "attack" || type === "kill") &&
+                (who === undefined ||
+                  (typeof who === "string" && Object.hasOwn(content.creatures, who)));
+        })
+      );
+    })
+  );
+}
+
 function validSnapshot(value: unknown, content: ContentRegistry): value is GameSnapshot {
   if (!record(value) || !record(value.core) || !Array.isArray(value.locations)) {
     return false;
@@ -1180,6 +1217,7 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
             integer(value, MIN_REPUTATION) &&
             value <= MAX_REPUTATION,
         ))) ||
+    (core.dealings !== undefined && !validDealings(core.dealings, content)) ||
     (core.flags !== undefined &&
       (!record(core.flags) ||
         !Object.entries(core.flags).every(
@@ -1477,6 +1515,8 @@ function validSnapshot(value: unknown, content: ContentRegistry): value is GameS
             point(mine.position, width, height) &&
             (mine.owner === undefined || (integer(mine.owner, 1) && mine.owner < nextId)) &&
             (mine.age === undefined || (integer(mine.age, 1) && mine.age <= MAX_AGE)) &&
+            (mine.noticed === undefined || mine.noticed === true) &&
+            (mine.tries === undefined || integer(mine.tries, 1)) &&
             integer(mine.laidAt) &&
             mine.laidAt <= time,
         ))
@@ -2806,6 +2846,10 @@ const migrations: Readonly<Record<number, (value: unknown, content: ContentRegis
     51: (snapshot) => withoutChannels(snapshot),
     // Who gave a quest stood only in its template and could not change.
     52: (snapshot) => snapshot,
+    // Nobody remembered why they thought so of the Courier.
+    53: (snapshot) => snapshot,
+    // A mine could not be made out, and nobody counted the attempts to take it out.
+    54: (snapshot) => snapshot,
   };
 
 export function checkSnapshot(

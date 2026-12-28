@@ -1,7 +1,8 @@
 import type { Translator } from "../../i18n";
 import { bindings } from "../input/bindings";
+import { drawPlate } from "../hardware";
 import type { Memo } from "../memo";
-import { centered, contains, titledFrame } from "../widgets/box";
+import { centered, contains } from "../widgets/box";
 import type { Rect } from "../widgets/box";
 import { print, printRight } from "../widgets/text";
 import { drawKeySheet } from "./help-keys";
@@ -65,7 +66,7 @@ export function createHelpScreen(
       return { area, tab: name };
     });
     printRight(term, box.x + box.width - 4, box.y + 1, text.t("ui.help.tabs"), "dim");
-    print(term, box.x, box.y + 2, `├${"─".repeat(box.width - 2)}┤`, "faint");
+    print(term, box.x + 1, box.y + 2, "─".repeat(box.width - 2), "faint");
   }
 
   function drawMemoLines(term: Parameters<Screen["render"]>[0], box: Rect): void {
@@ -75,7 +76,7 @@ export function createHelpScreen(
     for (let row = 3; row < line; row += 1) {
       term.put(x, box.y + row, "│", "faint");
     }
-    print(term, box.x, box.y + line, `├${"─".repeat(box.width - 2)}┤`, "faint");
+    print(term, box.x + 1, box.y + line, "─".repeat(box.width - 2), "faint");
     term.put(x, box.y + line, "┴", "faint");
   }
 
@@ -119,7 +120,7 @@ export function createHelpScreen(
         x: box.x + Math.floor((width - SMALL.width - 2 * spread) / 2),
         y: box.y + 4 + Math.floor((height - SMALL.height) / 3),
       };
-      titledFrame(
+      const finish = drawPlate(
         term,
         box,
         text.t(tab === "memo" ? "ui.memo.heading" : "ui.help.title"),
@@ -136,6 +137,7 @@ export function createHelpScreen(
       }
       print(term, box.x + 3, footer, text.t(`ui.help.foot.${tab}`), "dim");
       printRight(term, box.x + box.width - 4, footer, text.t("ui.help.close"), "faint");
+      finish();
     },
   };
 }

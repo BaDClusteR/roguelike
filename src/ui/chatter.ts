@@ -3,7 +3,14 @@ import { hashString } from "../sim/core/hash";
 import type { EntityId } from "../sim/core/ids";
 import type { GameEvent } from "../sim/events/event";
 import type { Game } from "../sim/game";
-import { atEase, chatCast, chatMember, chatReady, linesNow } from "../sim/dialog/chatter";
+import {
+  HERO_IN_CHAT,
+  atEase,
+  chatCast,
+  chatMember,
+  chatReady,
+  linesNow,
+} from "../sim/dialog/chatter";
 import type { DialogLine, DialogSpeech } from "../sim/dialog/types";
 import { walkieCall } from "../sim/rules/walkie";
 import type { ContentRegistry } from "../sim/templates";
@@ -49,6 +56,8 @@ export interface Chatter {
   hold(held: boolean): void;
   /** A quiet moment of the hero: a talk goes on to its end, but no new one starts meanwhile. */
   hush(hushed: boolean): void;
+  /** The hero has left the fire: a talk they had a part in breaks off, other people go on. */
+  rise(): void;
   stop(): void;
 }
 
@@ -309,6 +318,14 @@ export function createChatter({ game, content, text, schedule }: ChatterOptions)
         countQuiet();
       }
     },
+    rise() {
+      sitting = undefined;
+      const template = chat && content.chats?.[chat.id];
+      if (template && Object.values(template.cast).includes(HERO_IN_CHAT)) {
+        silence();
+        breathe(IDLE_MS);
+      }
+    },
     stop() {
       silence();
       quiet?.();
@@ -329,7 +346,7 @@ export function createChatter({ game, content, text, schedule }: ChatterOptions)
 }
 
 const BUBBLE_WIDTH = 30;
-/** How clear the bubble is over the hero, beside them and one cell further. */
+/** How clear the bubble is over the hero or an enemy, beside them and one cell further. */
 const SEE_THROUGH = [0.8, 0.5, 0.1];
 
 function rowLetters(row: readonly ColoredPart[]): { ch: string; tone: ColorId }[] {
@@ -343,7 +360,7 @@ export function drawSaid(
   at: { readonly x: number; readonly y: number },
   words: string,
   below = false,
-  hero?: { readonly x: number; readonly y: number },
+  seen: readonly { readonly x: number; readonly y: number }[] = [],
 ): void {
   if (!contains(area, at)) {
     return;
@@ -368,16 +385,14 @@ export function drawSaid(
   if (box.y + box.height > area.y + area.height) {
     return;
   }
-  // Over the hero and around them the bubble thins out, so that it never hides where they stand;
-  // a bubble that does not cover the hero stays solid all over.
-  const covers =
-    !!hero &&
-    hero.x >= box.x &&
-    hero.x < box.x + box.width &&
-    hero.y >= box.y &&
-    hero.y < box.y + box.height;
+  // Over the hero, over enemies and around them the bubble thins out, so that it never hides where
+  // they stand; a bubble that covers nobody stays solid all over.
+  const covered = seen.filter((cell) => contains(box, cell));
   const clearness = (x: number, y: number) => {
-    const distance = hero && covers ? Math.max(Math.abs(x - hero.x), Math.abs(y - hero.y)) : 3;
+    const distance = Math.min(
+      3,
+      ...covered.map((cell) => Math.max(Math.abs(x - cell.x), Math.abs(y - cell.y))),
+    );
     return SEE_THROUGH[distance] ?? 0;
   };
   for (let y = box.y; y < box.y + box.height; y += 1) {

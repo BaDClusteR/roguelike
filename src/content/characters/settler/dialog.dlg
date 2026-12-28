@@ -27,5 +27,5 @@ note: Посылка у вас.
 
 :help
 set: global.settlement.sentToMedic
-reputation: faction.settlers +10
+reputation: settlers +10 asked вы попросили, а не взяли
 Скажи, что тебя послал я. Фельдшер обычно сидит у южной стены.

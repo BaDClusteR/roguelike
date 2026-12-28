@@ -19,6 +19,10 @@ export interface LaidMine {
   readonly owner?: EntityId;
   readonly age?: number;
   readonly laidAt: number;
+  /** The Courier has made it out. */
+  noticed?: true;
+  /** How many times somebody has failed to take it out. */
+  tries?: number;
 }
 
 export type Ordnance = "grenade" | "mine";
@@ -54,14 +58,43 @@ export function handBurstChance(age: number): number {
   return age < 75 || age >= SEIZED_AGE ? 0 : age - 74;
 }
 
-/** How likely a pair of hands is to take a mine out of the ground safely, in percent. */
+const percent = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+
+/** How likely a pair of hands is to take a mine out safely, in percent. Anybody has a chance. */
 export function disarmChance(technique: number, age: number): number {
   const rust = age < 50 ? 0 : Math.floor((age - 50) / 4);
-  return Math.max(10, Math.min(95, 40 + Math.max(0, technique) * 7 - rust));
+  return percent(35 + Math.max(0, technique) * 7 - rust, 15, 95);
 }
 
-/** One of four failures blows the mine up in the hands of who was working on it. */
-export const DISARM_BLAST_SHARE = 25;
+/** The chance, in percent, that a mine taken out safely is good for nothing after that. */
+export function spoilChance(technique: number): number {
+  return percent(45 - Math.max(0, technique) * 5, 5, 45);
+}
+
+/** The chance, in percent, that a failure sets the mine off. Every earlier one makes it worse. */
+export function disarmBlastChance(technique: number, tries: number): number {
+  return percent(18 + tries * 35 - Math.max(0, technique) * 2, 3, 95);
+}
+
+/** The chance, in percent, to put the foot beside a mine. It takes knowing where the mine is. */
+export function sidestepChance(dexterity: number, noticed: boolean): number {
+  const chance = percent(25 + Math.max(0, dexterity) * 6, 25, 90);
+  return noticed ? chance : Math.floor(chance / 2);
+}
+
+export const NOTICE_REACH = 6;
+
+/** The chance, in percent for every step, to make out a mine at this distance. */
+export function noticeChance(attention: number, distance: number): number {
+  return distance > NOTICE_REACH
+    ? 0
+    : percent(40 - distance * 15 + Math.max(0, attention) * 6, distance > 1 ? 0 : 20, 95);
+}
+
+/** The mines the Courier knows of: those already made out and their own. */
+export function knowsMine(playerId: EntityId, mine: DeepReadonly<LaidMine>): boolean {
+  return !!mine.noticed || mine.owner === playerId;
+}
 
 export function mineAt(
   location: DeepReadonly<Pick<LocationState, "mines">>,

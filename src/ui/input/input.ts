@@ -9,7 +9,6 @@ export type InputAction =
   | { readonly type: "selectNumber"; readonly number: number }
   | { readonly type: "commitTrade" }
   | { readonly type: "openJournal" }
-  | { readonly type: "openSites" }
   | { readonly type: "openMinimap" }
   | { readonly type: "inspect" }
   | { readonly type: "talk" }

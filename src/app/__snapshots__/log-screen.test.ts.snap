@@ -1,8 +1,8 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`parts messages by places and, within one place, by days 1`] = `
-"
-   ЖУРНАЛ                                1 всё   2 бой   3 находки   4 голоса
+"    ЖУРНАЛ
+                                         1 всё   2 бой   3 находки   4 голоса
 
    СТАРЫЙ СКЛАД ───────────────────────────────────────────────────── 20 июля
    03:28  · Там преграда.

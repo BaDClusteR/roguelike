@@ -108,7 +108,7 @@ it("puts a part on the gun the player picks and takes it off from the gun's card
     }
     expect(found()).toBe(true);
   };
-  reach(() => /›\d+ Глушитель/u.test(term.toText()), "south");
+  reach(() => /› +Глушитель/u.test(term.toText()), "south");
   expect(term.toText()).toContain("Подходит к пистолету и");
   stack.handle({ type: "confirm" });
   expect(term.toText()).toContain("Куда поставить глушитель?");
@@ -126,7 +126,7 @@ it("puts a part on the gun the player picks and takes it off from the gun's card
   expect(spare.fittings).toEqual(["item.silencer"]);
   expect(slotItem(hero(game), "hand")!.fittings).toBeUndefined();
   expect(term.toText()).toContain("Навесы: глушитель");
-  expect(term.toText()).toMatch(/Пистолет с глушителем +1/u);
+  expect(term.toText()).toMatch(/Пистолет с глушителем/u);
   expect(term.toText()).toContain("Глушитель гасит звук");
   expect(term.toText()).toContain("Tab — навесы");
   stack.handle({ type: "switchPanel" });

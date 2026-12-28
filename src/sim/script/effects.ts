@@ -216,8 +216,9 @@ export const effectHandlers = {
     core.interaction = { kind: "trade", merchantId: merchant.id };
     return [...events, { type: "tradeOpened", ...origin(context), merchant: merchant.id }];
   },
-  changeReputation({ faction, delta }, { state: { core } }) {
-    return setReputation(core, faction, reputation(core, faction) + delta);
+  changeReputation({ faction, delta, reasonKey }, { state: { core } }) {
+    const reason = reasonKey ? ({ type: "words", textKey: reasonKey } as const) : undefined;
+    return setReputation(core, faction, reputation(core, faction) + delta, reason);
   },
   setFlag({ key, value }, context) {
     const flags = (context.state.core.flags ??= {});

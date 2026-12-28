@@ -60,6 +60,8 @@ import { faceTones } from "../portraits";
 import { pictureFrame } from "../fixture-light";
 import { wearing } from "../worn";
 import { lockerOwner } from "../script-text";
+import { disarmBlastChance, disarmChance, knowsMine, mineAt } from "../../sim/rules/ordnance";
+import type { LaidMine } from "../../sim/rules/ordnance";
 import type { ColorId } from "../terminal";
 import { isColorId } from "../theme";
 import { healthColor } from "../widgets/bar";
@@ -156,6 +158,10 @@ export function lookAt(context: LookContext, point: Point): LookResult | undefin
       card: { lines: [{ text: text.t("ui.world.surface.flare"), tone: "flareLight" }] },
       wait: SOON,
     };
+  }
+  const mine = location.mines && mineAt(location, point)?.mine;
+  if (mine && knowsMine(core.playerId, mine) && (!overHero || inspecting)) {
+    return { card: mineCard(context, mine, point), wait: SOON };
   }
   const floor = itemsOnFloor(location, point);
   const loose = floor.find(
@@ -591,6 +597,31 @@ function merit(content: ContentRegistry, template: ItemTemplate): number | undef
 function countedName({ content, text }: LookContext, item: Readonly<ItemInstance>): string {
   const name = text.t(content.items?.[item.templateId]?.nameKey ?? item.templateId);
   return item.count > 1 ? text.t("look.item.count", { name, count: item.count }) : name;
+}
+
+function mineCard(context: LookContext, mine: DeepReadonly<LaidMine>, point: Point): LookCard {
+  const { game, content, text } = context;
+  const hero = heroOf(context);
+  const own = mine.owner === game.state.core.playerId;
+  const technique = hero ? (effectiveStats(content, hero).technique ?? 0) : 0;
+  const lines: LookLine[] = [title(context, own ? "look.mine.own" : "look.mine")];
+  if (own) {
+    lines.push({ text: text.t("look.mine.own.about"), tone: "dim" });
+  } else {
+    const chance = disarmChance(technique, mine.age ?? 0);
+    lines.push({ text: text.t("look.mine.chance", { chance }), tone: "text" });
+    const worse = disarmBlastChance(technique, mine.tries ?? 0) >= 50;
+    lines.push(
+      mine.tries
+        ? { text: text.t(worse ? "look.mine.touchy" : "look.mine.tried"), tone: "danger" }
+        : { text: text.t("look.mine.about"), tone: "dim" },
+    );
+  }
+  return {
+    ...pictured(context, mine.templateId),
+    lines,
+    ...action(context, distanceTo(context, point) <= 1, "disarm"),
+  };
 }
 
 function itemCard(

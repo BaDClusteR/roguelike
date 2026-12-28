@@ -22,9 +22,11 @@ import { stateHash } from "../sim/testing/scenario";
 import type { ContentRegistry } from "../sim/templates";
 import { buildLocation, buildStart } from "../sim/world/build-location";
 import { encounterLocation, installOverworld } from "../sim/world/overworld";
+import { localWeather, weatherModifier } from "../sim/world/weather";
 import type { WorldIndex } from "../sim/world/world";
 import { MemoryTerminal } from "../ui/memory-terminal";
 import { ScreenStack } from "../ui/screens/screen-stack";
+import { quickestWay } from "../ui/screens/walk-route";
 import { createWorldScreen } from "../ui/screens/world-screen";
 import { createDepotGame } from "./new-game";
 import { upgradeDepotSave } from "./upgrade-depot-save";
@@ -196,13 +198,127 @@ it("reveals the wastes by dialogue and shows known locations in the guide", () =
   run(game, { type: "dialogChoose", actor, node: "hello", choice: "directions" });
   expect(game.state.core.world?.sites?.["site.wastes"]?.known).toBe(true);
   run(game, { type: "endInteraction", actor });
-  const terminal = new MemoryTerminal(80, 25);
-  const stack = new ScreenStack(terminal, (draw) => draw());
+  run(game, tp({ x: 2, y: 8 }));
+  run(game, travel);
+  const { term } = openMap(game);
+  expect(term.toText()).toContain("ИЗВЕСТНЫЕ МЕСТА");
+  expect(term.toText()).toContain(text.t("location.wastes.name"));
+  expect(term.toText()).not.toContain(text.t("site.cave.name"));
+});
+
+function openMap(game: Game, cols = 80, rows = 25) {
+  const term = new MemoryTerminal(cols, rows);
+  const stack = new ScreenStack(term, (draw) => draw());
   stack.push(createWorldScreen(stack, game, depotContent, text));
-  stack.handle({ type: "openSites" });
-  expect(terminal.toText()).toContain("ИЗВЕСТНЫЕ МЕСТА");
-  expect(terminal.toText()).toContain(text.t("location.wastes.name"));
-  expect(terminal.toText()).not.toContain(text.t("location.cave.1.name"));
+  const see = () => {
+    stack.requestRender();
+    return term.toText();
+  };
+  /** The cells with the dots of the route. */
+  const dots = () => {
+    stack.requestRender();
+    return Array.from({ length: cols * rows }, (_, at) => at).filter((at) => {
+      const cell = term.cellAt(at % cols, Math.floor(at / cols));
+      return cell?.ch === "·" && cell.bg === "selection";
+    });
+  };
+  return { term, stack, see, dots };
+}
+
+function atlas(seed: string) {
+  const game = gameFor(seed, "never");
+  run(game, tp({ x: 3, y: 16 }));
+  run(game, travel);
+  run(game, { type: "dev.revealSites", actor });
+  return game;
+}
+
+it("keeps the list of places beside the map, and Tab takes the arrows to it", () => {
+  const game = atlas("places-list");
+  const { stack, see, dots, term } = openMap(game);
+  const { time } = game.state.core;
+  expect(see()).toMatchSnapshot("list");
+  expect(dots()).toEqual([]);
+  stack.handle({ type: "switchPanel" });
+  for (let row = 0; row < 3; row += 1) {
+    stack.handle({ type: "move", direction: "south" });
+  }
+  expect(see()).toContain("ПЕЩЕРЫ");
+  expect(see()).toMatch(/около \d+ ч пути/u);
+  expect(dots().length).toBeGreaterThan(3);
+  expect(see()).toMatchSnapshot("cave");
+  // Down to the last place: the list scrolls and the map shows the place in brackets.
+  for (let row = 0; row < 20; row += 1) {
+    stack.handle({ type: "move", direction: "south" });
+  }
+  expect(see()).toContain("ОБЛОМКИ КОРАБЛЯ");
+  expect(term.toText().slice(0, -1)).toContain("(□)");
+  // Enter gives the arrows back to the hero and leaves the route, Esc in the list takes it away.
+  stack.handle({ type: "confirm" });
+  expect(see()).toContain("ОБЛОМКИ КОРАБЛЯ");
+  expect(game.state.core.time).toBe(time);
+  stack.handle({ type: "switchPanel" });
+  stack.handle({ type: "cancel" });
+  expect(see()).not.toContain("ОБЛОМКИ КОРАБЛЯ");
+  expect(dots()).toEqual([]);
+  expect(game.state.core.time).toBe(time);
+});
+
+it("draws the route to the place under the mouse and keeps it after a click", () => {
+  const { stack, see, dots, term } = openMap(atlas("places-mouse"), 120, 40);
+  const y = see()
+    .split("\n")
+    .findIndex((line) => line.includes("Каменистая пустошь"));
+  const cell = { x: term.toText().split("\n")[y]!.indexOf("Каменистая"), y };
+  stack.handle({ type: "pointer", kind: "move", cell });
+  expect(see()).toContain("КАМЕНИСТАЯ ПУСТОШЬ");
+  const route = dots();
+  expect(route.length).toBeGreaterThan(3);
+  stack.handle({ type: "pointer", kind: "leave" });
+  expect(dots()).toEqual([]);
+  stack.handle({ type: "pointer", kind: "click", cell });
+  stack.handle({ type: "pointer", kind: "leave" });
+  expect(dots()).toEqual(route);
+  stack.handle({ type: "pointer", kind: "click", cell });
+  expect(dots()).toEqual([]);
+});
+
+it("finds the quickest way: as cheap as any over the seen land, no matter how it winds", () => {
+  const game = atlas("places-way");
+  run(game, { type: "dev.reveal", actor });
+  const { location, core } = game.state;
+  const from = location.entities[actor]!.position!;
+  // Every cell relaxed until nothing changes: slow, but surely right.
+  const costs = new Map([[from.y * location.width + from.x, 0]]);
+  for (let changed = true; changed;) {
+    changed = false;
+    for (let y = 0; y < location.height; y += 1) {
+      for (let x = 0; x < location.width; x += 1) {
+        const here = costs.get(y * location.width + x);
+        if (here === undefined) {
+          continue;
+        }
+        for (const next of neighbors(location, { x, y })) {
+          const tile = tileAt(depotContent, location, next);
+          const cost = here + (tile?.travelMinutes ?? 40);
+          const at = next.y * location.width + next.x;
+          if (tile?.passable && cost < (costs.get(at) ?? Infinity)) {
+            costs.set(at, cost);
+            changed = true;
+          }
+        }
+      }
+    }
+  }
+  const slow =
+    100 + weatherModifier(depotContent, localWeather(depotContent, core, location), "travelExtra");
+  for (const { position, id } of Object.values(core.world!.sites!)) {
+    const way = quickestWay(game, depotContent, from, position)!;
+    const { x, y } = way.route.reduce((point, direction) => step(point, direction), from);
+    expect({ x, y }, id).toEqual(position);
+    const cost = costs.get(position.y * location.width + position.x)!;
+    expect(way.minutes, id).toBe(Math.round((cost * slow) / 100));
+  }
 });
 
 it("places companions at an encounter and drops the temporary map after departure and save", () => {

@@ -91,7 +91,6 @@ export const bindings: readonly Binding[] = [
   { codes: ["KeyP"], section: "world", label: "psi", action: { type: "openPsi" } },
   { codes: ["KeyH"], section: "world", label: "character", action: { type: "openCharacter" } },
   { codes: ["F3"], section: "interface", label: "journal", action: { type: "openJournal" } },
-  { codes: ["F7"], section: "interface", label: "sites", action: { type: "openSites" } },
   { codes: ["KeyM"], section: "interface", label: "minimap", action: { type: "openMinimap" } },
   { codes: ["F5"], section: "interface", label: "quickSave", action: { type: "quickSave" } },
   { codes: ["F9"], section: "interface", label: "quickLoad", action: { type: "quickLoad" } },

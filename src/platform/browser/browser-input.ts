@@ -99,7 +99,6 @@ export class BrowserInput implements InputSource {
         if (
           event.repeat &&
           (action.type === "openJournal" ||
-            action.type === "openSites" ||
             action.type === "openMinimap" ||
             action.type === "switchPanel" ||
             action.type === "quickSave" ||

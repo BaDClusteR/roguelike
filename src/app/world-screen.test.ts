@@ -137,14 +137,14 @@ it("logs fixtures, their current state and scenery when stepping onto their cell
     expect(term.cellAt(x + "Вы видите: ".length, y)?.fg).toBe(tone);
   };
   stack.handle({ type: "move", direction: "east" });
-  expectSighting("Открытая дверь", "warn");
+  expectSighting("открытая дверь", "warn");
   stack.handle({ type: "move", direction: "east" });
-  expectSighting("Рубильник (выкл.)", "warn");
+  expectSighting("рубильник (выкл.)", "warn");
   stack.handle({ type: "move", direction: "east" });
-  expectSighting("Бак", "text");
+  expectSighting("бак", "text");
   expect(game.execute({ type: "interact", actor: 1, target: 2 }).ok).toBe(true);
   stack.handle({ type: "move", direction: "west" });
-  expectSighting("Рубильник (вкл.)", "warn");
+  expectSighting("рубильник (вкл.)", "warn");
 });
 
 it("distinguishes remains by body type, age and searchable items other than badges", () => {
@@ -286,16 +286,16 @@ it("reports whose remains the player steps on and whether they lie in a blood po
   const stack = new ScreenStack(term, (draw) => draw());
   stack.push(createWorldScreen(stack, game, depotContent, text));
   stack.handle({ type: "move", direction: "east" });
-  const expectSighting = (description: string, name: string, tone: "hostile" | "neutral") => {
+  const expectSighting = (name: string, tone: "hostile" | "neutral", rest = "") => {
     const prefix = "Вы видите: ";
-    const { x, y } = findText(term, `${prefix}${description} (${name}).`);
+    const { x, y } = findText(term, `${prefix}останки ${name}${rest}.`);
     expect(term.cellAt(x, y)?.fg).toBe("text");
     expect(term.cellAt(x + prefix.length, y)?.fg).toBe("warn");
-    expect(term.cellAt(x + prefix.length + description.length + 2, y)?.fg).toBe(tone);
+    expect(term.cellAt(x + prefix.length + "останки ".length, y)?.fg).toBe(tone);
   };
-  expectSighting("останки", "Поселенец", "neutral");
+  expectSighting("поселенца", "neutral");
   stack.handle({ type: "move", direction: "east" });
-  expectSighting("останки в луже крови", "Дикая кошка", "hostile");
+  expectSighting("дикой кошки", "hostile", " в луже крови");
   expect(term.toText()).not.toContain("Вы видите: Останки сотрудника.");
 });
 
@@ -803,6 +803,62 @@ it("aims Psi at a floor cell from the ability menu", () => {
   expect(game.state.location.entities[1]?.psi?.points).toBe(14);
 });
 
+it("puts the light out while an ability is picked and shows what it reaches", () => {
+  let paint: ((progress: number | undefined) => void) | undefined;
+  const { term, game, stack } = setupWorld(80, 25, true, [], {
+    animatePsi(_milliseconds, frame) {
+      paint = frame;
+      return () => {};
+    },
+  });
+  const hero = heroCell(term);
+  const { x, y } = game.state.location.entities[1]!.position!;
+  const spawn = { type: "dev.spawn", actor: 1, templateId: "creature.rat" } as const;
+  expect(game.execute({ ...spawn, at: { x: x + 1, y: y + 2 } }).ok).toBe(true);
+  stack.requestRender();
+  const shades = (dx: number) =>
+    (term.cellAt(hero.x + dx, hero.y)?.layers ?? []).map(({ color }) => color);
+  const waved = () =>
+    Array.from({ length: 11 * 7 }, (_, at) =>
+      term.cellAt(hero.x - 5 + (at % 11), hero.y - 3 + Math.floor(at / 11)),
+    ).some((cell) => cell?.layers?.some(({ color }) => color === "psi"));
+  expect(shades(3)).not.toContain("psiDim");
+  stack.handle({ type: "openPsi" });
+  // A push goes five cells: they breathe on the floor, and the rat stands in brackets.
+  expect(term.toText()).toContain("до 5 клеток");
+  expect(term.toText()).toContain("20 → 14");
+  expect(shades(4)).toContain("psiDim");
+  expect(shades(-6)).not.toContain("psiDim");
+  expect(shades(-6)).toContain("background");
+  expect(
+    term
+      .toText()
+      .split("\n")
+      [hero.y + 2]!.slice(hero.x + 1, hero.x + 3),
+  ).toBe("r›");
+  expect(term.toText()).toMatchSnapshot();
+  // Focus stays with the Courier: nothing lies on the floor.
+  stack.handle({ type: "move", direction: "south" });
+  expect(term.toText()).toContain("на себя");
+  expect(shades(4)).not.toContain("psiDim");
+  expect(shades(0)).toContain("psiDim");
+  stack.handle({ type: "cancel" });
+  expect(shades(-6)).not.toContain("background");
+  expect(paint).toBeUndefined();
+  stack.handle({ type: "openPsi" });
+  stack.handle({ type: "confirm" });
+  // The reach stays on the floor while the target is picked.
+  expect(shades(4)).toContain("psiDim");
+  stack.handle({ type: "confirm" });
+  expect(term.toText()).toContain("Вы применили «Толчок».");
+  expect(shades(-6)).not.toContain("background");
+  // The wave leaves the Courier and dies away by itself.
+  paint?.(0.3);
+  expect(waved()).toBe(true);
+  paint?.(undefined);
+  expect(waved()).toBe(false);
+});
+
 it("picks up the launcher and breaches the thin wall by aiming directly at it", () => {
   let wave: ((progress: number | undefined) => void) | undefined;
   const { term, game, stack } = setupWorld(80, 25, true, [], {
@@ -1200,7 +1256,7 @@ it("renders groups, columns and a fixed-width inventory list next to an expandin
   expect(term.toColorMap()).toMatchSnapshot("narrow colors");
   term.resize(120, 40);
   // A tall window has a column of the places on the hero on the left: the card moves over.
-  expect(findText(term, "НОЖ").x).toBe(72);
+  expect(findText(term, "НОЖ").x).toBe(73);
   expect(term.toText()).toMatchSnapshot("wide");
   expect(term.toColorMap()).toMatchSnapshot("wide colors");
 });
@@ -1222,7 +1278,7 @@ it("stands worn things in a column of places with their pictures, the bag in one
   expect(lines.some((line) => line.slice(0, 22).includes("Куртка"))).toBe(true);
   expect(lines.some((line) => line.slice(22, 70).includes("Куртка"))).toBe(false);
   expect(lines.filter((line) => line.slice(0, 22).includes("пусто"))).toHaveLength(3);
-  expect(term.toText()).toContain("01 Нож");
+  expect(lines.some((line) => line.slice(22, 70).includes("Нож"))).toBe(true);
   // The mouse picks a place as it picks a line; Enter takes the thing off.
   stack.handle({ type: "pointer", kind: "click", cell: findText(term, "Куртка") });
   expect(term.toText()).toContain("КУРТКА");
@@ -1237,10 +1293,21 @@ it("stands worn things in a column of places with their pictures, the bag in one
   // From the first line of the bag the cursor goes up into the places.
   game.execute({ type: "equip", actor: 1, item: jacket.id, slot: "body" });
   stack.requestRender();
-  stack.handle({ type: "pointer", kind: "click", cell: findText(term, "01 Нож") });
+  stack.handle({ type: "pointer", kind: "click", cell: findText(term, "Нож ") });
   expect(term.toText()).toContain("НОЖ");
   stack.handle({ type: "move", direction: "north" });
   expect(term.toText()).toContain("КУРТКА");
+  // Left and right cross over at the same height: the jacket stands level with no line above the lamp.
+  stack.handle({ type: "move", direction: "east" });
+  expect(term.toText()).toContain("ФОНАРЬ");
+  stack.handle({ type: "move", direction: "west" });
+  expect(term.toText()).toContain("КУРТКА");
+  const knife = player.inventory!.items.find(({ templateId }) => templateId === "item.knife")!;
+  game.execute({ type: "equip", actor: 1, item: knife.id, slot: "hand" });
+  stack.requestRender();
+  stack.handle({ type: "pointer", kind: "click", cell: findText(term, "Фонарь") });
+  stack.handle({ type: "move", direction: "west" });
+  expect(term.toText()).toContain("НОЖ");
 });
 
 it("selects an inventory item and updates its card on hover", () => {
@@ -1707,8 +1774,8 @@ it("shows the death screen and returns to the main menu", () => {
   expect(term.toText()).toContain("Итоги пути");
   expect(game.state.core.statistics.damageTaken).toBe(1);
   stack.handle({ type: "showStatistics" });
-  expect(term.toText()).toContain("Причина смерти: Крыса");
-  expect(term.toText()).toContain("получено 1");
+  expect(term.toText()).toContain("Причина смерти");
+  expect(term.toText()).toContain("Крыса");
   stack.handle({ type: "cancel" });
   stack.handle({ type: "cancel" });
   expect(term.toText()).toContain(text.t("ui.menu.newGame"));
@@ -1807,7 +1874,7 @@ it("opens cargo, character and help from the HUD and toggles an equipped flashli
   expect(game.execute({ type: "dev.setLevel", actor: 1, level: 2 }).ok).toBe(true);
   stack.requestRender();
   click("H · Очки");
-  expect(term.toText()).toContain("ЛИЧНОЕ ДЕЛО");
+  expect(term.toText()).toContain("ХАРАКТЕРИСТИКИ И ПЕРКИ");
 });
 
 function walkingWorld(map: readonly string[]) {

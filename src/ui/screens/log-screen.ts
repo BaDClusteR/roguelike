@@ -2,17 +2,26 @@ import type { Translator } from "../../i18n";
 import type { CalendarStart } from "../../sim/core/calendar";
 import type { LogEntry } from "../../sim/events/log";
 import type { LogKind } from "../../sim/events/log-kind";
+import { drawRustyFrame } from "../hardware";
 import { formatGameDate } from "../game-time";
 import type { ColorId, Terminal } from "../terminal";
 import type { Rect } from "../widgets/box";
-import { contains } from "../widgets/box";
+import { contains, fill } from "../widgets/box";
 import { foldLog, logMark } from "../widgets/log-entry";
 import type { ColoredPart } from "../widgets/text";
-import { drawTextParts, print, printRight, shortcut, wrapTextParts } from "../widgets/text";
+import {
+  drawTextParts,
+  engrave,
+  print,
+  printRight,
+  shortcut,
+  wrapTextParts,
+} from "../widgets/text";
 import type { Screen, ScreenStack } from "./screen-stack";
 
 const MARGIN = 3;
 const TOP = 3;
+const GLASS = "hudGlass" satisfies ColorId;
 const SIGN_X = MARGIN + 7;
 const WORDS_X = SIGN_X + 2;
 
@@ -94,15 +103,17 @@ export function createLogScreen(
 
   function drawHead(term: Terminal): void {
     const right = term.cols - MARGIN;
-    print(term, MARGIN, 1, text.t("ui.log.title").toUpperCase(), "hero");
+    fill(term, { x: 1, y: 1, width: term.cols - 2, height: term.rows - 2 }, "hudGlass");
+    drawRustyFrame(term, { x: 0, y: 0, width: term.cols, height: term.rows }, "log");
+    engrave(term, MARGIN, 0, ` ${text.t("ui.log.title").toUpperCase()} `, "hero");
     tabs = [];
     let x = right;
     for (let index = filters.length - 1; index >= 0; index -= 1) {
       const label = `${index + 1} ${text.t(`ui.log.filter.${filters[index]!.id}`)}`;
       x -= [...label].length;
       const chosen = index === filter;
-      print(term, x, 1, label, chosen ? "text" : "faint");
-      term.put(x, 1, String(index + 1), chosen ? "action" : "dim");
+      print(term, x, 1, label, chosen ? "text" : "faint", GLASS);
+      term.put(x, 1, String(index + 1), chosen ? "action" : "dim", GLASS);
       tabs.push({ area: { x, y: 1, width: [...label].length, height: 1 }, index });
       x -= 3;
     }
@@ -147,28 +158,28 @@ export function createLogScreen(
       scroll(0);
       const end = all.length - offsetFromEnd;
       if (!all.length) {
-        print(term, MARGIN, TOP, text.t("ui.log.empty"), "dim");
+        print(term, MARGIN, TOP, text.t("ui.log.empty"), "dim", GLASS);
       }
       all.slice(Math.max(0, end - page), end).forEach((row, index) => {
         const y = TOP + index;
         if (row.type === "head") {
           for (let x = MARGIN; x < right; x += 1) {
-            term.put(x, y, "─", "hudLine");
+            term.put(x, y, "─", "hudLine", GLASS);
           }
           if (row.place) {
-            print(term, MARGIN, y, `${row.place.toUpperCase()} `, "wall");
+            print(term, MARGIN, y, `${row.place.toUpperCase()} `, "wall", GLASS);
           }
-          printRight(term, right - 1, y, ` ${row.date}`, "faint");
+          printRight(term, right - 1, y, ` ${row.date}`, "faint", GLASS);
         } else if (row.type === "line") {
           if (row.first) {
-            print(term, MARGIN, y, row.first.time, "faint");
-            term.put(SIGN_X, y, row.first.sign, row.first.tone);
+            print(term, MARGIN, y, row.first.time, "faint", GLASS);
+            term.put(SIGN_X, y, row.first.sign, row.first.tone, GLASS);
           }
-          drawTextParts(term, WORDS_X, y, right - WORDS_X, row.parts, row.words);
+          drawTextParts(term, WORDS_X, y, right - WORDS_X, row.parts, row.words, GLASS);
         }
       });
-      const scrollEnd = shortcut(term, MARGIN, footer, "↑ ↓", text.t("ui.log.scroll"));
-      shortcut(term, scrollEnd + 3, footer, "Esc", text.t("ui.close"));
+      const scrollEnd = shortcut(term, MARGIN, footer, "↑ ↓", text.t("ui.log.scroll"), GLASS);
+      shortcut(term, scrollEnd + 3, footer, "Esc", text.t("ui.close"), GLASS);
     },
   };
 }

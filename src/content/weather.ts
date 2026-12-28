@@ -4,11 +4,13 @@ import type { WeatherRules } from "../sim/world/weather";
 
 export const weather: WeatherRules = {
   interval: 6 * 60 * TICKS_PER_MINUTE,
+  start: "overcast",
+  // The sky has been closed for years: nothing leads to "clear", so it never comes by itself.
   transitions: {
-    clear: { clear: 73, overcast: 13, rain: 7, fog: 7, storm: 0 },
-    overcast: { clear: 39, overcast: 34, rain: 16, fog: 9, storm: 2 },
-    rain: { clear: 22, overcast: 29, rain: 34, fog: 5, storm: 10 },
-    fog: { clear: 38, overcast: 15, rain: 8, fog: 39, storm: 0 },
+    clear: { clear: 0, overcast: 71, rain: 18, fog: 9, storm: 2 },
+    overcast: { clear: 0, overcast: 71, rain: 18, fog: 9, storm: 2 },
+    rain: { clear: 0, overcast: 49, rain: 36, fog: 5, storm: 10 },
+    fog: { clear: 0, overcast: 55, rain: 8, fog: 37, storm: 0 },
     storm: { clear: 0, overcast: 0, rain: 82, fog: 0, storm: 18 },
   },
   effects: {

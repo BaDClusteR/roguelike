@@ -209,7 +209,7 @@ export function createDungeonPreviewActions(
     },
     inventory(floor: InspectedFloor): void {
       if (visit(floor)) {
-        stack.push(createInventoryScreen({ stack, game, content, text, submit, dev: true }));
+        stack.push(createInventoryScreen({ stack, game, content, text, submit }));
       }
     },
   };

@@ -132,7 +132,7 @@ event looting · #27
 exports[`reads only the selected schematic and inspects remembered terrain without issuing a turn > inspection 1`] = `
 "   ИССЛЕДОВАТЕЛЬСКИЙ КОМПЛЕКС · УРОВЕНЬ 2
  ▌· Вы вошли в локацию «Исследовательский комплекс · уровень 2».
- ▌◆ Вы видите: Схема этажа.
+ ▌◆ Вы видите: схема этажа.
  ▌◆ Схема добавлена на мини-карту · рабочий блок.
 
                             ║.║

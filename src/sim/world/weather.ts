@@ -16,6 +16,8 @@ export interface Weather {
 export interface WeatherRules {
   readonly interval: number;
   readonly regionSize?: number;
+  /** The sky the game begins with. */
+  readonly start: WeatherKind;
   readonly transitions: Readonly<Record<WeatherKind, Readonly<Record<WeatherKind, number>>>>;
   readonly effects: Readonly<
     Partial<
@@ -60,7 +62,7 @@ export function weatherAt(
   while (start > lowerBound && roll(start) >= shared) {
     start -= 1;
   }
-  let kind: WeatherKind = start === 0 ? "clear" : "rain";
+  let kind: WeatherKind = start === 0 ? rules.start : "rain";
   for (let index = start + 1; index <= segment; index += 1) {
     let ticket = roll(index);
     const row: Readonly<Record<WeatherKind, number>> = rules.transitions[kind];

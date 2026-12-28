@@ -607,11 +607,6 @@ export function createRadioScreen(
         engrave(term, Math.min(start, left + SCALE_WIDTH - label.length + 1), row, label, ink);
         term.letter(at, row + 1, "┼", ink);
       }
-      for (const station of rules.stations) {
-        if (station.band === entry.id && heard(station)) {
-          term.letter(left + spot(entry.steps, station.at), row + 1, "▲", "hero");
-        }
-      }
     });
     const steps = scale()?.steps ?? 1;
     const half = Math.round((step / steps) * (SCALE_WIDTH - 1) * 2);

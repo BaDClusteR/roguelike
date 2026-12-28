@@ -27,6 +27,13 @@ export type LogParam =
       readonly kind: "nounList";
       readonly keys: readonly string[];
       readonly counts?: readonly number[];
+    }
+  | {
+      readonly kind: "list";
+      readonly parts: readonly {
+        readonly key: string;
+        readonly params: Readonly<Record<string, LogParam>>;
+      }[];
     };
 
 export interface LogEntry {
@@ -460,7 +467,20 @@ export function logEvent(
     }
     case "mineDisarmed": {
       if (event.actor === playerId) {
-        write({ key: event.ok ? "log.mineDisarmed" : "log.mineHeld", at: event.at, params: {} });
+        write({ key: `log.mineDisarmed.${event.outcome}`, at: event.at, params: {} });
+      }
+      break;
+    }
+    case "mineNoticed": {
+      if (event.actor === playerId) {
+        write({ key: "log.mineNoticed", at: event.at, params: {} });
+      }
+      break;
+    }
+    case "mineSidestepped": {
+      if (event.actor === playerId) {
+        const key = event.noticed ? "log.mineSidestepped" : "log.mineSidestepped.late";
+        write({ key, at: event.at, params: {} });
       }
       break;
     }
@@ -758,32 +778,7 @@ export function logEvent(
             heaps.push({ key: template.nameKey, count: item.count, age: ageOf(item), template });
           }
         }
-        const only = heaps.length === 1 ? heaps[0] : undefined;
-        const worn =
-          only && only.count === 1 && ("weapon" in only.template || ordnanceOf(only.template))
-            ? wearStage(only.age)
-            : 0;
-        if (heaps.length > 3) {
-          write({ key: "log.pileSeen", at: event.at, params: {} });
-        } else if (only && worn) {
-          write({
-            key: `log.itemSeen.worn.${worn}`,
-            at: event.at,
-            params: { item: { kind: "nounKey", key: only.key } },
-          });
-        } else if (heaps.length) {
-          write({
-            key: "log.itemsSeen",
-            at: event.at,
-            params: {
-              items: {
-                kind: "nounList",
-                keys: heaps.map(({ key }) => key),
-                counts: heaps.map(({ count }) => count),
-              },
-            },
-          });
-        }
+        const seen: { key: string; params: Readonly<Record<string, LogParam>> }[] = [];
         const remains = corpseAt(location, event.to);
         if (remains) {
           const tile = tileAt(content, location, event.to);
@@ -801,18 +796,32 @@ export function logEvent(
               core,
               location.entities,
             );
-          write({
-            key: hostile ? "log.hostileRemainsSeen" : "log.neutralRemainsSeen",
-            at: event.at,
+          seen.push({
+            key: `log.seen.remains.${hostile ? "hostile" : "neutral"}${pool ? ".pool" : ""}`,
             params: {
-              name: creature?.nameKey ?? "creature.unknown.name",
-              remains: pool ? "log.remainsInPool" : "log.remains",
+              name: { kind: "nounKey", key: creature?.nameKey ?? "creature.unknown.name" },
             },
           });
         }
+        if (heaps.length > 3) {
+          seen.push({ key: "log.seen.pile", params: {} });
+        } else {
+          for (const { key, count, age, template } of heaps) {
+            const worn =
+              count === 1 && ("weapon" in template || ordnanceOf(template)) ? wearStage(age) : 0;
+            seen.push(
+              worn
+                ? { key: `log.seen.worn.${worn}`, params: { item: { kind: "nounKey", key } } }
+                : {
+                    key: "log.seen.item",
+                    params: { item: { kind: "nounList", keys: [key], counts: [count] } },
+                  },
+            );
+          }
+        }
         if (doorAt(location, event.to)?.open) {
           const door = tileAt(content, location, event.to)?.nameKey ?? "tile.openDoor.name";
-          write({ key: "log.fixtureSeen", at: event.at, params: { fixture: door } });
+          seen.push({ key: "log.seen.fixture", params: { fixture: door } });
         }
         for (const fixture of Object.values(location.entities)) {
           if (
@@ -847,12 +856,21 @@ export function logEvent(
                   object.bump ||
                   object.pushStrength !== undefined ||
                   object.do.length));
-            write({
-              key: interactive ? "log.fixtureSeen" : "log.decorationSeen",
-              at: event.at,
+            seen.push({
+              key: interactive ? "log.seen.fixture" : "log.seen.decoration",
               params: { fixture: label },
             });
           }
+        }
+        // Everything in the cell is named in one sentence.
+        if (seen.length === 1 && seen[0]!.key === "log.seen.pile") {
+          write({ key: "log.pileSeen", at: event.at, params: {} });
+        } else if (seen.length) {
+          write({
+            key: "log.seen",
+            at: event.at,
+            params: { things: { kind: "list", parts: seen } },
+          });
         }
       }
       break;

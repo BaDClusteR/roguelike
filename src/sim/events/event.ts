@@ -501,7 +501,22 @@ export type GameEvent =
       readonly at: number;
       readonly item: ItemTemplateId;
       readonly position: Point;
-      readonly ok: boolean;
+      /** Taken out, taken out as mere iron, or still there and touchier than before. */
+      readonly outcome: "safe" | "spoiled" | "held";
+    }
+  | {
+      readonly type: "mineNoticed";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly position: Point;
+    }
+  | {
+      readonly type: "mineSidestepped";
+      readonly actor: EntityId;
+      readonly at: number;
+      readonly position: Point;
+      /** Whether the mine was known before the step. */
+      readonly noticed: boolean;
     }
   | {
       readonly type: "actorMoved";

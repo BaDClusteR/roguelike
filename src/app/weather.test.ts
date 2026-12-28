@@ -74,7 +74,7 @@ function field(seed: string, outdoors = true) {
   });
 }
 
-it("derives all five kinds for a year with clear weather most common and gradual transitions", () => {
+it("keeps the sky closed all year, dry more often than not, with gradual transitions", () => {
   const intervals = Array.from({ length: 365 * 4 }, (_, index) => index * weather.interval);
   const sequence = intervals.map((time) => weatherAt("year", time, "default", weather));
   const counts = new Map<string, number>();
@@ -84,8 +84,8 @@ it("derives all five kinds for a year with clear weather most common and gradual
       expect(["rain", "storm"]).toContain(kind);
     }
   });
-  expect(counts.size).toBe(5);
-  expect(counts.get("clear")).toBe(Math.max(...counts.values()));
+  expect(new Set(counts.keys())).toEqual(new Set(["overcast", "rain", "fog", "storm"]));
+  expect(counts.get("overcast")).toBe(Math.max(...counts.values()));
   for (const index of [800, 4, 9, 1000, 256, 1, 127, 129]) {
     expect(weatherAt("year", intervals[index]! + 73, "default", weather)).toEqual(sequence[index]);
   }
@@ -146,12 +146,12 @@ it("reduces daylight, vision and noise outdoors and fires weather script conditi
 it("changes during a turn and resolves to the same forecast after a time jump", () => {
   const seeds = Array.from({ length: 100 }, (_, index) => `weather-change-${index}`);
   const seed = seeds.find(
-    (candidate) => weatherAt(candidate, weather.interval, "default", weather).kind !== "clear",
+    (candidate) => weatherAt(candidate, weather.interval, "default", weather).kind !== "overcast",
   )!;
   const game = field(seed);
   const jump = field(seed);
   run(game, { type: "dev.skipTime", actor, ticks: weather.interval - TICKS_PER_SECOND });
-  expect(sky(game)?.kind).toBe("clear");
+  expect(sky(game)?.kind).toBe("overcast");
   expect(run(game, { type: "wait", actor })).toContainEqual({
     type: "weatherChanged",
     actor,

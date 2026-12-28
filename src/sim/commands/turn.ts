@@ -73,8 +73,7 @@ import { sameParty } from "../rules/party";
 import type { Weather } from "../world/weather";
 import { localWeather, weatherModifier } from "../world/weather";
 import { companionSpeech } from "./party-turn";
-import { prepareDisarm, stepOnMine } from "./mines";
-import { mineAt } from "../rules/ordnance";
+import { noticeMines, prepareDisarm, stepOnMine } from "./mines";
 import type { PartySituation } from "../state/state";
 
 interface PreparedAttack {
@@ -227,9 +226,6 @@ function validate(
       }
       if (!canStandAt(content, location, to)) {
         return { ok: false, reason: "command.blockedTile" };
-      }
-      if (mineAt(location, to)?.mine.owner === actor.id) {
-        return { ok: false, reason: "command.ownMine" };
       }
       const object = Object.values(location.entities).find(
         (entity) =>
@@ -913,7 +909,8 @@ function apply(
       if (action.flee && actor.combat?.morale !== "flee") {
         events.push({ type: "actorFled", actor: actor.id, at, runner: combatant(actor, to) });
       }
-      events.push(...stepOnMine({ state, content, spatial, rng, present, impact }, actor));
+      const surroundings = { state, content, spatial, rng, present, impact };
+      events.push(...stepOnMine(surroundings, actor), ...noticeMines(surroundings, actor));
       return events;
     }
     case "swap": {
@@ -930,11 +927,13 @@ function apply(
           delete entity.combat.preparation;
         }
       }
+      const surroundings = { state, content, spatial, rng, present, impact };
       return [
         { type: "actorMoved", actor: actor.id, at, from, to, walked: true },
         { type: "actorMoved", actor: follower.id, at, from: to, to: from },
         ...enterFacilityRoom(state, actor),
-        ...stepOnMine({ state, content, spatial, rng, present, impact }, actor),
+        ...stepOnMine(surroundings, actor),
+        ...noticeMines(surroundings, actor),
       ];
     }
     case "strikePartition": {

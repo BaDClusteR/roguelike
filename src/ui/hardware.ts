@@ -3,6 +3,8 @@ import type { BloodDot } from "./screens/blood-dots";
 import { stream } from "./screens/blood-dots";
 import type { ColorId, Terminal, Tint } from "./terminal";
 import type { Rect } from "./widgets/box";
+import { contains, fill } from "./widgets/box";
+import { engrave } from "./widgets/text";
 
 /*
  * Painted metal. Everything lies under the glyphs as tints of half a cell, so letters stay readable
@@ -12,6 +14,9 @@ import type { Rect } from "./widgets/box";
 const UPPER = 3;
 const LOWER = 12;
 const CACHE_LIMIT = 24;
+
+/** How rusty a frame around a screen is. */
+const RUST = 0.2;
 
 type Skip = (x: number, y: number) => boolean;
 
@@ -131,6 +136,76 @@ export function drawSheetEdges(
 ): void {
   term.tint({ x, y, width, height: 1 }, [halfTint(light, 0.8, false)]);
   term.tint({ x, y: y + height - 1, width, height: 1 }, [halfTint(dark, 1, true)]);
+}
+
+/**
+ * A dark plate in a rim of brushed steel with a screw in every corner. The title is stamped on the
+ * rim. What it returns goes over the finished content: the backdrop is not quite even.
+ */
+export function drawPlate(term: Terminal, box: Rect, title: string, note = ""): () => void {
+  const { x, y, width, height } = box;
+  // A narrow window has no room for the second column of the rim.
+  const extra = x > 0 && x + width < term.cols ? 1 : 0;
+  const rim = { x: x - extra, y, width: width + 2 * extra, height };
+  const side = 1 + extra;
+  const right = rim.x + rim.width;
+  fill(term, box, "background");
+  const parts: readonly Rect[] = [
+    { ...rim, height: 1 },
+    { ...rim, y: y + height - 1, height: 1 },
+    { ...rim, y: y + 1, width: side, height: height - 2 },
+    { x: right - side, y: y + 1, width: side, height: height - 2 },
+  ];
+  for (const part of parts) {
+    fill(term, part, "clipDark");
+    for (let row = part.y; row < part.y + part.height; row += 1) {
+      for (let col = part.x; col < part.x + part.width; col += 1) {
+        for (const lower of [false, true]) {
+          const line = (row - y) * 2 + (lower ? 1 : 0);
+          const brushed =
+            smooth(530, (col - rim.x) / 30, line / 2) * 0.4 + grain(531, col - rim.x, line) * 0.16;
+          term.tint({ x: col, y: row, width: 1, height: 1 }, [
+            halfTint("clipBody", Math.round(brushed * 25) / 25, lower),
+          ]);
+        }
+      }
+    }
+  }
+  drawSheetEdges(term, rim, { light: "clipBody", dark: "hudDark" });
+  for (const row of [y, y + height - 1]) {
+    for (const col of [rim.x, right - 1]) {
+      term.letter(col, row, "•", "clipLight");
+    }
+  }
+  engrave(term, x + 3, y, title.toUpperCase(), "hero", width - 6);
+  if (note) {
+    engrave(term, x + width - 3 - [...note].length, y, note, "clipLight");
+  }
+  return () => {
+    for (let row = 1; row < height - 1; row += 1) {
+      for (let col = 1; col < width - 1; col += 1) {
+        const shade = smooth(532, col / 8, row / 5) * 0.6 + grain(533, col, row) * 0.12;
+        term.tint({ x: x + col, y: y + row, width: 1, height: 1 }, [
+          { color: "boardSheet", opacity: Math.round(shade * 25) / 50, backgroundOnly: true },
+        ]);
+      }
+    }
+  };
+}
+
+/** The rust of the instruments around a whole screen: a rail on every side and glass inside. */
+export function drawRustyFrame(term: Terminal, box: Rect, seed: string): void {
+  const { x, y, width, height } = box;
+  const metal = { light: "hudLight", dark: "hudDark" } as const;
+  const inside = (col: number, row: number) =>
+    contains({ x: x + 1, y: y + 1, width: width - 2, height: height - 2 }, { x: col, y: row });
+  fill(term, { ...box, height: 1 }, "hudBody");
+  fill(term, { ...box, y: y + height - 1, height: 1 }, "hudBody");
+  for (const col of [x, x + width - 1]) {
+    fill(term, { x: col, y: y + 1, width: 1, height: height - 2 }, "hudBody");
+  }
+  drawSheetEdges(term, box, metal);
+  drawRust(term, box, seed, RUST, inside);
 }
 
 /** Old blood under the letters. The dots count half cells from the top of the screen. */
